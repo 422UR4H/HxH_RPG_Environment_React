@@ -154,8 +154,8 @@ Com colunas laterais, coluna de 280 px, ou 200 onde o mapa ficaria com menos de 
 `closed | docked | expanded | expandedOverDocked` (`MatchStageTemplate.types.ts`):
 - botão "Histórico" com ele fechado → `expanded`: 280 **por cima** do mapa, com sombra, sem coluna
   embaixo (a célula da grade fica com 0, o mapa não muda de tamanho); tocar fora → fecha;
-- botão de largura (‹ "Ampliar o Histórico" / › "Reduzir o Histórico", pendurado inteiro sobre a borda
-  do mapa, na altura das abas, sem cobrir nenhuma) em `docked` → `expandedOverDocked`: a célula
+- botão de largura (‹ "Ampliar o Histórico" / › "Reduzir o Histórico", a cavalo na borda esquerda da
+  superfície: 56 px, 20 dentro do Histórico e 36 sobre o mapa, no meio da altura, sem cobrir nenhuma aba) em `docked` → `expandedOverDocked`: a célula
   continua com 200 e a superfície de 280 vaza 80 px sobre o mapa; tocar fora → volta a 200;
 - "Reduzir" em qualquer modo ampliado → `docked` (fixa em 200); "Histórico" com ele à mostra → fecha;
 - o toque fora cai num véu transparente (`aside-expand-scrim`) que mata o `pointerdown`: não

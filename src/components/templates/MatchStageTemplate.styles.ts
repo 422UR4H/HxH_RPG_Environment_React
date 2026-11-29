@@ -420,8 +420,15 @@ export const SheetScrim = styled.div`
   background: transparent;
 `;
 
-/** O botão de largura do Histórico: alvo de toque de 44 px, preso à borda esquerda da superfície. */
-const WIDTH_BUTTON_SIZE = 44;
+/** O botão de largura do Histórico: quadrado de 56 px, a cavalo na borda esquerda da superfície. */
+const WIDTH_BUTTON_SIZE = 56;
+
+/*
+ * Quantos px do botão ficam DENTRO da superfície do Histórico (os 36 restantes pendem sobre o mapa).
+ * Uma parte menor por dentro, porque a coluna de 200 px é apertada; a maior por cima do mapa, que
+ * fica livre no meio da altura, à direita.
+ */
+const WIDTH_BUTTON_INSET = 20;
 
 /*
  * A célula do Histórico na grade. Gaveta sobre o mapa no celular em pé (com sombra e véu). Em coluna
@@ -500,9 +507,9 @@ export const AsideSurface = styled.div<{ $expanded: boolean }>`
 `;
 
 /*
- * Ampliar/reduzir o Histórico: inteiro para fora da superfície, pendurado no mapa com a borda direita
- * encostada na borda esquerda dela, no meio da altura (a faixa da direita do mapa é livre; nunca cobre o "Barras" da barra geral). Mora na célula,
- * não na superfície que rola, para poder vazar.
+ * Ampliar/reduzir o Histórico: a cavalo na borda esquerda da superfície (20 px por dentro, 36 por
+ * cima do mapa), no meio da altura, onde nunca cobre o "Barras" da barra geral. Mora na célula, não
+ * na superfície que rola, para poder vazar.
  */
 export const AsideWidthButton = styled.button<{ $mode: AsideMode }>`
   position: absolute;
@@ -512,7 +519,7 @@ export const AsideWidthButton = styled.button<{ $mode: AsideMode }>`
     // A borda esquerda da superfície em relação à célula: 0 (200), -280 (ampliado sozinho), -80 (sobre o encaixado).
     const surfaceLeft =
       $mode === "expanded" ? -ASIDE_WIDTH : $mode === "expandedOverDocked" ? ASIDE_NARROW_WIDTH - ASIDE_WIDTH : 0;
-    return surfaceLeft - WIDTH_BUTTON_SIZE;
+    return surfaceLeft - (WIDTH_BUTTON_SIZE - WIDTH_BUTTON_INSET);
   }}px;
   z-index: ${ASIDE_DRAWER_Z_INDEX};
   display: flex;
@@ -531,8 +538,8 @@ export const AsideWidthButton = styled.button<{ $mode: AsideMode }>`
 /* A seta do ion aponta para baixo; girada, aponta ‹ (ampliar, para o lado do mapa) ou › (reduzir). */
 export const AsideWidthIcon = styled.span<{ $expanded: boolean }>`
   display: block;
-  width: 28px;
-  height: 28px;
+  width: 52px;
+  height: 52px;
   transform: rotate(${({ $expanded }) => ($expanded ? -90 : 90)}deg);
 
   & img {
