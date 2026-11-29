@@ -1,7 +1,6 @@
 import type { CSSProperties, RefObject } from "react";
 import { createPortal } from "react-dom";
-import avatarPlaceholderUrl from "../../assets/placeholder/avatar.png";
-import gungiFrameUrl from "../../assets/icons/gungi.svg";
+import PieceIcon from "../../components/atoms/PieceIcon";
 import { colors } from "../../styles/tokens";
 
 // size = on-screen token diameter (px). The ghost is lifted to 1.2× so it
@@ -26,28 +25,7 @@ export function ghostStyle(size: number): CSSProperties {
 // avatar as a 70%-size circle centered on top (matching avatarRadius/tokenRadius
 // in PieceSprite). Single visual for the whole drag — no second icon.
 export default function PieceDragGhost({ avatarUrl }: { avatarUrl: string | null | undefined }) {
-  return (
-    <div style={{ position: "relative", width: "100%", height: "100%" }}>
-      <img
-        src={gungiFrameUrl}
-        style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
-        alt=""
-      />
-      <img
-        src={avatarUrl ?? avatarPlaceholderUrl}
-        style={{
-          position: "absolute",
-          top: "15%",
-          left: "15%",
-          width: "70%",
-          height: "70%",
-          objectFit: "cover",
-          borderRadius: "50%",
-        }}
-        alt=""
-      />
-    </div>
-  );
+  return <PieceIcon avatarUrl={avatarUrl} />;
 }
 
 // Portal do ghost que segue o cursor. O posicionamento é imperativo (style.left/top

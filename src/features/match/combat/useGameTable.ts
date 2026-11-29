@@ -26,6 +26,7 @@ import { createViewportStore } from "./viewportStore";
 import { wallName } from "./wallVerbs";
 import { actionMechanicsText, actorResultText, reactionMechanicsText, targetResultText } from "./balloonText";
 import type { BalloonTone } from "./balloonText";
+import type { FocusSubject } from "./panelFocus";
 
 export type TableBalloon = { characterId: string; text: string; tone: BalloonTone };
 
@@ -227,6 +228,24 @@ export function useGameTable({
     [participants, live.npcMap, live.liveWalls],
   );
 
+  // Quem o painel de ação mostra no círculo: parede (com a vida ao vivo) ou personagem.
+  const subjectOf = useCallback(
+    (id: string): FocusSubject => {
+      const wall = live.liveWalls.find((w) => w.id === id);
+      if (wall) {
+        return { kind: "wall", id, name: wallName(wall), wallType: wall.wallType, hp: wall.hp, maxHp: wall.maxHp };
+      }
+      const p = participants.find((x) => x.characterSheet.uuid === id);
+      return {
+        kind: "character",
+        id,
+        name: nameOf(id),
+        avatarUrl: p?.characterSheet.avatarUrl ?? live.npcMap.get(id)?.avatarUrl,
+      };
+    },
+    [participants, live.npcMap, live.liveWalls, nameOf],
+  );
+
   // ─── Balões (spec §4.9) ────────────────────────────────────────────────────
   // Cinza enquanto há turno aberto: a mecânica da ação (no ator) e de cada reação aberta
   // (no reator). Liquidado e sem turno aberto: o resultado em cada alvo e no ator, até o
@@ -299,6 +318,7 @@ export function useGameTable({
     chainMoves,
     balloons,
     nameOf,
+    subjectOf,
     canDeclare,
     blockedReason,
     declare,

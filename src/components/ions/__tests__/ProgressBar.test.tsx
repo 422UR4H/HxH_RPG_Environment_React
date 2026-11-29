@@ -65,4 +65,15 @@ describe("ProgressBar", () => {
     expect(css).toContain("round(");
     expect(css).toContain("min-resolution: 1.45dppx");
   });
+
+  it("fills from the right and keeps the number on the left when mirrored", () => {
+    render(<ProgressBar current={25} max={100} color="red" mirrored />);
+    expect(getComputedStyle(screen.getByTestId("progress-fill")).clipPath).toBe("inset(0 0 0 75%)");
+    expect(getComputedStyle(screen.getByText("25/100")).textAlign).toBe("left");
+  });
+
+  it("is unchanged without mirrored", () => {
+    render(<ProgressBar current={25} max={100} color="red" />);
+    expect(getComputedStyle(screen.getByTestId("progress-fill")).clipPath).toBe("inset(0 75% 0 0)");
+  });
 });

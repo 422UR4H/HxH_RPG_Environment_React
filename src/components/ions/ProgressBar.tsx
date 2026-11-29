@@ -10,6 +10,8 @@ interface ProgressBarProps {
   // Tom escuro que fica sob o número, à direita; sem ele o preenchimento é a cor lisa.
   deepColor?: string;
   backgroundColor?: string;
+  // Espelhada: enche da direita para a esquerda e o número fica à esquerda.
+  mirrored?: boolean;
 }
 
 export default function ProgressBar({
@@ -20,6 +22,7 @@ export default function ProgressBar({
   color,
   deepColor,
   backgroundColor = colors.surfaceControl,
+  mirrored = false,
 }: ProgressBarProps) {
   const range = max - min;
   const percentage =
@@ -34,8 +37,8 @@ export default function ProgressBar({
         aria-valuemax={max}
         $backgroundColor={backgroundColor}
       >
-        <BarFill data-testid="progress-fill" $percentage={percentage} $color={color} $deepColor={deepColor} />
-        <Label>
+        <BarFill data-testid="progress-fill" $percentage={percentage} $color={color} $deepColor={deepColor} $mirrored={mirrored} />
+        <Label $mirrored={mirrored}>
           {current}/{max}
         </Label>
       </BarBackground>
@@ -66,28 +69,30 @@ const BarFill = styled.div<{
   $percentage: number;
   $color: string;
   $deepColor?: string;
+  $mirrored: boolean;
 }>`
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   font-size: 3.8cqi;
-  background: ${({ $color, $deepColor }) =>
+  background: ${({ $color, $deepColor, $mirrored }) =>
     $deepColor
-      ? `linear-gradient(to right, ${$color} calc(100% - 8em), ${$deepColor} calc(100% - 4em))`
+      ? `linear-gradient(to ${$mirrored ? "left" : "right"}, ${$color} calc(100% - 8em), ${$deepColor} calc(100% - 4em))`
       : $color};
-  clip-path: inset(0 ${({ $percentage }) => 100 - $percentage}% 0 0);
+  clip-path: ${({ $percentage, $mirrored }) =>
+    $mirrored ? `inset(0 0 0 ${100 - $percentage}%)` : `inset(0 ${100 - $percentage}% 0 0)`};
   transition: clip-path 0.3s ease;
 `;
 
 // Número fixo à direita, branco com sombra suave (legível sobre preenchimento e trilha).
 // A etiqueta segue em fluxo: a altura da barra continua vindo dela.
-const Label = styled.span`
+const Label = styled.span<{ $mirrored: boolean }>`
   display: block;
   position: relative; /* pinta a etiqueta acima do preenchimento, que é absoluto */
-  padding-right: 8px;
+  ${({ $mirrored }) => ($mirrored ? "padding-left: 8px;" : "padding-right: 8px;")}
   white-space: nowrap;
-  text-align: right;
+  text-align: ${({ $mirrored }) => ($mirrored ? "left" : "right")};
 
   font-family: ${fonts.display};
   /* Sem piso: a etiqueta define a altura da barra, e um piso a deixaria mais alta que o card
