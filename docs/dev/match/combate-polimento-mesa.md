@@ -100,7 +100,7 @@ só renderiza. A fila do mestre aparece **na ordem em que as ações vão abrir*
 
 > Spec: `System_X_System/docs/superpowers/specs/2026-11-04-live-bars-design.pt-br.md`. Contrato:
 > [`bars_updated`](../../../../System_X_System/docs/dev/api/match-combat-ws.md#bars_updated).
-> Código: `combat/GeneralBar.tsx`, `CharacterBarsStrip.tsx`, `barsMath.ts`, `OwnBars.tsx`,
+> Código: `combat/GeneralBar.tsx`, `CharacterBarsStrip.tsx`, `barsMath.ts`, `ActionBalances.tsx`,
 > `normalizeWire.ts`. Isto corrige o que as fases 6 e o fechamento diziam da barra geral e da faixa
 > ("igual para mestre e jogador", saldo congelado no round).
 
@@ -172,7 +172,7 @@ O saldo que chega (`actionBalance`/`moveBalance`) já pagou a próxima ação no
   mais fracas, e as **adiadas** depois de `Próximo round` (não entram no total). O `x̄` saiu: o total
   ao lado da barra o substitui.
 
-**`OwnBars`** mostra `actionBalance`/`moveBalance`, agora o saldo ao vivo.
+**`ActionBalances`** mostra `actionBalance`/`moveBalance`, agora o saldo ao vivo (a vida fica no `ActionHead`).
 
 ## "Abrir próxima" / "Encerrar rodada" e o `Tooltip`
 

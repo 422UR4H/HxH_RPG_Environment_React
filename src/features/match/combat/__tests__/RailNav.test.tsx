@@ -82,6 +82,9 @@ describe("RailNav", () => {
     const item = screen.getByRole("button", { name: /Inventário/ });
     expect(item).toBeDisabled();
     expect(item).toHaveTextContent("em breve");
+    // Fora do fluxo: ícone e rótulo ficam na altura dos vizinhos.
+    expect(screen.getByText("em breve")).toHaveStyle({ position: "absolute", bottom: "2px" });
+    expect(getComputedStyle(item).padding).toBe("8px 4px");
     fireEvent.click(item);
     expect(onSelect).not.toHaveBeenCalled();
   });

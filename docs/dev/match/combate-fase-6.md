@@ -72,7 +72,8 @@ mais abaixo.
 | `src/features/match/combat/RailNav.tsx` | rail/rodapé — um componente só, CSS decide a forma |
 | `src/features/match/combat/AsideTabs.tsx` | as abas Histórico/Personagens da gaveta |
 | `src/features/match/combat/GeneralBar.tsx` | a barra geral, flutuando sobre o mapa (a fila de ordem só com `showOrder`, mestre) + a faixa `CharacterBarsStrip` |
-| `src/features/match/combat/OwnBars.tsx` | as duas barras do próprio personagem/ator (saldo ao vivo) |
+| `src/features/match/combat/ActionBalances.tsx` | o saldo das duas barras do próprio personagem/ator (ao vivo) |
+| `src/features/match/combat/ActionHead.tsx` | a cabeça do painel de ação: o círculo de quem está em foco, com vida e stamina |
 | `src/features/match/combat/EventStream.tsx` | a aba Histórico |
 | `src/features/match/combat/QueuePanel.tsx` | a fila do mestre (um separador `Próximo round` para as adiadas) |
 | `src/features/match/combat/CloseTurnRefusedDialog.tsx` | o diálogo de `close_turn_refused` |

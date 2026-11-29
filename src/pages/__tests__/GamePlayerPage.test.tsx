@@ -730,6 +730,7 @@ describe("GamePlayerPage", () => {
         move: { category: "Dash", from: [1, 1, 0], position: [9, 9, 0] },
       },
     });
+    passSendGuard();
     act(() => railButton("Ação").click());
     expect(sendButton()).toHaveAttribute("aria-disabled", "true");
 
@@ -968,6 +969,7 @@ describe("GamePlayerPage", () => {
     clickSend();
 
     // Ainda sem o ack: um segundo envio (mesmo ator) tem que estar bloqueado.
+    passSendGuard();
     act(() => railButton("Ação").click());
     expect(sendButton()).toHaveAttribute("aria-disabled", "true");
     clickSend();
@@ -1492,6 +1494,13 @@ describe("GamePlayerPage", () => {
     }
     const tapPiece = (id: string) => act(() => screen.getByTestId(`select-actor-${id}`).click());
     const tapEmpty = () => act(() => emptySlot().click());
+    const tapOutsideGrid = () => {
+      act(() => screen.getByTestId("report-viewport").click());
+      const canvas = screen.getByTestId("map-canvas");
+      // 25 casas de 64 px: a grade acaba em 1600.
+      fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 1700, clientY: 10 });
+      fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 1700, clientY: 10 });
+    };
     const mapHint = () =>
       screen
         .queryAllByText("Toque num espaço do mapa para escolher o destino.")
@@ -1516,10 +1525,29 @@ describe("GamePlayerPage", () => {
       const button = sendButton();
       fireEvent.click(button);
       fireEvent.click(button);
+      expect(ws.sent("enqueue_action")).toHaveLength(1);
+    });
+
+    it("a double tap on Enviar ação leaves the card closed; a later tap on Ação opens it", async () => {
+      const ws = await openBoard();
+      tapPiece("c2");
+      clickSend();
       // No aparelho o 2º toque cai no item "Ação", que voltou ao lugar do botão.
       fireEvent.click(railButton("Ação"));
-      fireEvent.click(sendButton());
+      expect(panelIsOpen()).toBe(false);
       expect(ws.sent("enqueue_action")).toHaveLength(1);
+
+      passSendGuard();
+      fireEvent.click(railButton("Ação"));
+      expect(panelIsOpen()).toBe(true);
+    });
+
+    it("Ficha still opens right after a send", async () => {
+      await openBoard();
+      tapPiece("c2");
+      clickSend();
+      fireEvent.click(railButton("Ficha"));
+      expect(screen.getByTestId("match-sheet-zone")).toHaveAttribute("data-open", "true");
     });
 
     it("a double tap on Ação never sends: the round button waits a moment", async () => {
@@ -1593,12 +1621,8 @@ describe("GamePlayerPage", () => {
 
     it("tapping the map outside the grid closes the card", async () => {
       await openBoard();
-      act(() => screen.getByTestId("report-viewport").click());
       tapPiece("c2");
-      const canvas = screen.getByTestId("map-canvas");
-      // 25 casas de 64 px: a grade acaba em 1600.
-      fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 1700, clientY: 10 });
-      fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 1700, clientY: 10 });
+      tapOutsideGrid();
       expect(panelIsOpen()).toBe(false);
       expect(storedDraft()?.act).toEqual({ targets: ["c2"] });
     });
@@ -1652,6 +1676,9 @@ describe("GamePlayerPage", () => {
         }),
         { key: "Enter" },
       );
+      tapOutsideGrid();
+      expect(panelIsOpen()).toBe(true);
+      expect(screen.getByText("Toque na casa para onde Gon escapa.")).toBeInTheDocument();
       tapEmpty();
       expect(panelIsOpen()).toBe(true);
       expect(storedDraft()).toBeNull();

@@ -41,6 +41,13 @@ describe("ActionHead", () => {
     expect(screen.queryByRole("group", { name: "Stamina" })).toBeNull();
   });
 
+  it("lets a long name wrap instead of cutting it on one line", () => {
+    render(<ActionHead subject={ch("w", "Porta de madeira")} vitals={{}} targets={[]} onFocus={() => {}} />);
+    const style = getComputedStyle(screen.getByText("Porta de madeira"));
+    expect(style.whiteSpace).not.toBe("nowrap");
+    expect(style.lineHeight).toBe("1.15");
+  });
+
   it("lists the other targets and switches the focus on tap", () => {
     const onFocus = vi.fn();
     render(

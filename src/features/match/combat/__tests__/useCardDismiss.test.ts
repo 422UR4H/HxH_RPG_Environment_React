@@ -14,8 +14,8 @@ const grid: GridShape = {
 let wrapper: HTMLDivElement;
 let canvas: HTMLCanvasElement;
 
-function fire(type: string, x: number, y: number, target: EventTarget = canvas, pointerId = 1) {
-  const e = Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }), { pointerId });
+function fire(type: string, x: number, y: number, target: EventTarget = canvas, pointerId = 1, button = 0) {
+  const e = Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button }), { pointerId });
   target.dispatchEvent(e);
 }
 function tap(x: number, y: number, target: EventTarget = canvas) {
@@ -77,6 +77,13 @@ describe("useCardDismiss", () => {
     fire("pointerdown", 210, 100);
     fire("pointercancel", 210, 100);
     fire("pointerup", 210, 100);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("ignores the right button", () => {
+    const onDismiss = setup();
+    fire("pointerdown", 210, 100, canvas, 1, 2);
+    fire("pointerup", 210, 100, canvas, 1, 2);
     expect(onDismiss).not.toHaveBeenCalled();
   });
 

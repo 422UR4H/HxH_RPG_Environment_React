@@ -251,26 +251,28 @@ export default function ActionComposer({
         </S.Section>
       )}
 
-      <S.Footer>
-        {showDeclare && (
-          <S.DeclareButton
-            as={BlockableButton}
-            blockedReason={unavailableReason}
-            stretch
-            type="button"
-            // Indisponível usa aria-disabled (o Tooltip explica); `disabled` não recebe foco nem toque.
-            disabled={!unavailableReason && sendBlocked({ verdict, canDeclare })}
-            onClick={onDeclare}
-          >
-            {declareLabel(verdict, actKind)}
-          </S.DeclareButton>
-        )}
-        {(moveOn || actOn) && (
-          <S.ClearButton type="button" onClick={() => onDraftChange({ moveMode: "none" })}>
-            Limpar
-          </S.ClearButton>
-        )}
-      </S.Footer>
+      {(showDeclare || moveOn || actOn) && (
+        <S.Footer>
+          {showDeclare && (
+            <S.DeclareButton
+              as={BlockableButton}
+              blockedReason={unavailableReason}
+              stretch
+              type="button"
+              // Indisponível usa aria-disabled (o Tooltip explica); `disabled` não recebe foco nem toque.
+              disabled={!unavailableReason && sendBlocked({ verdict, canDeclare })}
+              onClick={onDeclare}
+            >
+              {declareLabel(verdict, actKind)}
+            </S.DeclareButton>
+          )}
+          {(moveOn || actOn) && (
+            <S.ClearButton type="button" onClick={() => onDraftChange({ moveMode: "none" })}>
+              Limpar
+            </S.ClearButton>
+          )}
+        </S.Footer>
+      )}
       {unavailableReason ? (
         <S.Hint data-testid="composer-hint">{unavailableReason}</S.Hint>
       ) : !verdict.ready ? (

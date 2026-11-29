@@ -3,7 +3,7 @@ import { colors } from "../../../styles/tokens";
 
 export const Root = styled.div`
   position: relative;
-  padding: 12px 14px 0;
+  padding: 12px 12px 0;
   color: ${colors.textPrimary};
 `;
 
@@ -19,9 +19,13 @@ export const Nick = styled.span`
   max-width: calc(50% - 58px);
   font-size: 15px;
   font-weight: 700;
+  /* Até 2 linhas: o nome de uma parede não cabe ao lado do círculo no celular. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 `;
 
 const tagTone = (tone: "self" | "target") =>
@@ -116,7 +120,7 @@ export const QueueSide = styled.div<{ $side: "left" | "right"; $withBars: boolea
   ${({ $side }) =>
     $side === "left"
       ? css`
-          left: 14px;
+          left: 12px;
           right: calc(50% + 58px);
           justify-content: flex-end;
           /* flex-end corta o início de uma lista que rola; a margem automática não. */
@@ -126,7 +130,7 @@ export const QueueSide = styled.div<{ $side: "left" | "right"; $withBars: boolea
         `
       : css`
           left: calc(50% + 58px);
-          right: 14px;
+          right: 12px;
         `}
   display: flex;
   gap: 6px;

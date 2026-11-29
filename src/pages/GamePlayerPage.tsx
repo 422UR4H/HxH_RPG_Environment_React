@@ -153,7 +153,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const card = layout.stacked && !!actorId;
   const cardOpen = card && panelOpen;
   const [cardHeight, setCardHeight] = useState(0);
-  const sendHeld = useSendGuard(cardOpen);
+  const { sendHeld, markSent, reopenHeld } = useSendGuard(cardOpen);
   const closePanel = useCallback(() => setPanelOpen(false), [setPanelOpen]);
 
   // Trocar de tamanho com a ficha aberta não a fecha: ela muda de lugar (painel <-> zona).
@@ -190,6 +190,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
 
   const handleRailSelect = useCallback(
     (id: string) => {
+      // O 2º toque de um toque duplo em "Enviar ação": o mapa fica à mostra.
+      if (id === "acao" && reopenHeld()) return;
       if (sheetAsZone) {
         if (id === "ficha") {
           if (sheetOpen) setSheetOpen(false);
@@ -207,7 +209,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       setRailActive(id as RailTab);
       setPanelOpen(true);
     },
-    [sheetAsZone, sheetOpen, openSheet, layout.stacked, railActive, setPanelOpen, setSheetOpen],
+    [sheetAsZone, sheetOpen, openSheet, layout.stacked, railActive, setPanelOpen, setSheetOpen, reopenHeld],
   );
 
   const pieceCharacter = useCallback(
@@ -428,6 +430,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                     onSend: () => {
                       if (sendHeld()) return;
                       game.declare();
+                      markSent();
                       setPanelOpen(false);
                     },
                   }

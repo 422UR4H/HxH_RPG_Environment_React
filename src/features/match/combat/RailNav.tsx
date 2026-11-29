@@ -182,10 +182,8 @@ const Icon = styled.span`
   line-height: 1;
 `;
 
-/* Três linhas na barra de 56: menos respiro que o item comum. */
+/* Ícone e rótulo na altura dos vizinhos: o "em breve" fica fora do fluxo. */
 const ComingSoonButton = styled(NavButton)`
-  padding: 4px;
-  gap: 1px;
   cursor: default;
 
   & > span {
@@ -194,9 +192,14 @@ const ComingSoonButton = styled(NavButton)`
 `;
 
 const ComingSoonText = styled.small`
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  text-align: center;
   color: ${colors.statusComingSoon};
   font-size: 10px;
-  line-height: 1.1;
+  line-height: 10px;
 `;
 
 const Badge = styled.span`

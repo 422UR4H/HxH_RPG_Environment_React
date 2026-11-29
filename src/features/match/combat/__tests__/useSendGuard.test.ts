@@ -9,15 +9,26 @@ describe("useSendGuard", () => {
     const now = vi.spyOn(performance, "now").mockReturnValue(1000);
     const { result, rerender } = renderHook(({ open }) => useSendGuard(open), { initialProps: { open: false } });
     rerender({ open: true });
-    expect(result.current()).toBe(true);
+    expect(result.current.sendHeld()).toBe(true);
     now.mockReturnValue(1000 + SEND_GUARD_MS - 1);
-    expect(result.current()).toBe(true);
+    expect(result.current.sendHeld()).toBe(true);
     now.mockReturnValue(1000 + SEND_GUARD_MS);
-    expect(result.current()).toBe(false);
+    expect(result.current.sendHeld()).toBe(false);
 
     rerender({ open: false });
     now.mockReturnValue(5000);
     rerender({ open: true });
-    expect(result.current()).toBe(true);
+    expect(result.current.sendHeld()).toBe(true);
+  });
+
+  it("holds the reopening for a moment after a send, and only then", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const { result } = renderHook(() => useSendGuard(false));
+    expect(result.current.reopenHeld()).toBe(false);
+    result.current.markSent();
+    now.mockReturnValue(1000 + SEND_GUARD_MS - 1);
+    expect(result.current.reopenHeld()).toBe(true);
+    now.mockReturnValue(1000 + SEND_GUARD_MS);
+    expect(result.current.reopenHeld()).toBe(false);
   });
 });

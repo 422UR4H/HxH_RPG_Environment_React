@@ -274,6 +274,13 @@ describe("ActionComposer — leaner panel", () => {
     expect(screen.getByRole("button", { name: "Limpar" })).toBeInTheDocument();
   });
 
+  it("renders no footer when it would be empty", () => {
+    render(<Harness showDeclare={false} />);
+    expect(screen.getByTestId("composer-hint").previousElementSibling).toBe(
+      screen.getByRole("group", { name: "O que fazer" }),
+    );
+  });
+
   it("explains Mover in the empty hint when collapsible", () => {
     render(<Harness collapsible />);
     expect(screen.getByTestId("composer-hint")).toHaveTextContent(/ou em Mover para escolher para onde ir\./);

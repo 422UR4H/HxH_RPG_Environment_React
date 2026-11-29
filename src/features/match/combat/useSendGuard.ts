@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useRef } from "react";
 
-/** Quanto o envio espera depois de o cartão abrir. */
+/** Quanto dura a trava depois de o cartão abrir e depois de um envio o fechar. */
 export const SEND_GUARD_MS = 400;
 
 /**
- * O botão redondo de enviar nasce no lugar do item "Ação": o 2º toque de um toque duplo em "Ação"
- * cairia nele. A função devolvida diz se o envio ainda deve ser ignorado.
+ * O botão redondo de enviar e o item "Ação" ocupam o mesmo lugar: o 2º toque de um toque duplo
+ * cairia no outro. `sendHeld`: o cartão acabou de abrir, o envio é ignorado. `reopenHeld`: um envio
+ * acabou de fechá-lo (`markSent`), "Ação" não o reabre.
  */
-export function useSendGuard(cardOpen: boolean): () => boolean {
+export function useSendGuard(cardOpen: boolean) {
   const openedAt = useRef(-Infinity);
+  const sentAt = useRef(-Infinity);
   useEffect(() => {
     if (cardOpen) openedAt.current = performance.now();
   }, [cardOpen]);
-  return useCallback(() => performance.now() - openedAt.current < SEND_GUARD_MS, []);
+  const sendHeld = useCallback(() => performance.now() - openedAt.current < SEND_GUARD_MS, []);
+  const markSent = useCallback(() => {
+    sentAt.current = performance.now();
+  }, []);
+  const reopenHeld = useCallback(() => performance.now() - sentAt.current < SEND_GUARD_MS, []);
+  return { sendHeld, markSent, reopenHeld };
 }
