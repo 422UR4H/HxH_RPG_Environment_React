@@ -155,7 +155,7 @@ Com colunas laterais, coluna de 280 px, ou 200 onde o mapa ficaria com menos de 
 - botão "Histórico" com ele fechado → `expanded`: 280 **por cima** do mapa, com sombra, sem coluna
   embaixo (a célula da grade fica com 0, o mapa não muda de tamanho); tocar fora → fecha;
 - botão de largura (‹ "Ampliar o Histórico" / › "Reduzir o Histórico", a cavalo na borda esquerda da
-  superfície: 56 px, 24 dentro do Histórico e 32 sobre o mapa (a seta visível, ~40 px, fica ~16 dentro e ~24 fora), no meio da altura, sem cobrir nenhuma aba) em `docked` → `expandedOverDocked`: a célula
+  superfície: 56 px, 28 dentro do Histórico e 28 sobre o mapa (a seta visível, ~40 px, fica ~20 dentro e ~20 fora), no meio da altura, sem cobrir nenhuma aba) em `docked` → `expandedOverDocked`: a célula
   continua com 200 e a superfície de 280 vaza 80 px sobre o mapa; tocar fora → volta a 200;
 - "Reduzir" em qualquer modo ampliado → `docked` (fixa em 200); "Histórico" com ele à mostra → fecha;
 - o toque fora cai num véu transparente (`aside-expand-scrim`) que mata o `pointerdown`: não

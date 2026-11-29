@@ -424,13 +424,13 @@ export const SheetScrim = styled.div`
 const WIDTH_BUTTON_SIZE = 56;
 
 /*
- * Quantos px do botão ficam DENTRO da superfície do Histórico (os 32 restantes pendem sobre o mapa).
+ * Quantos px do botão ficam DENTRO da superfície do Histórico (os 28 restantes pendem sobre o mapa).
  * Uma parte menor por dentro, porque a coluna de 200 px é apertada; a maior por cima do mapa, que
  * fica livre no meio da altura, à direita. A seta visível tem ~40 px de largura dentro da caixa de
- * 56 px (proporção 203:156, girada), centrada: o recuo é contado da caixa, não da seta (~16 px da
- * seta ficam por dentro e ~24 por fora).
+ * 56 px (proporção 203:156, girada), centrada: o recuo é contado da caixa, não da seta (~20 px da
+ * seta ficam por dentro e ~20 por fora).
  */
-const WIDTH_BUTTON_INSET = 24;
+const WIDTH_BUTTON_INSET = 28;
 
 /*
  * A célula do Histórico na grade. Gaveta sobre o mapa no celular em pé (com sombra e véu). Em coluna
@@ -509,7 +509,7 @@ export const AsideSurface = styled.div<{ $expanded: boolean }>`
 `;
 
 /*
- * Ampliar/reduzir o Histórico: a cavalo na borda esquerda da superfície (24 px por dentro, 32 por
+ * Ampliar/reduzir o Histórico: a cavalo na borda esquerda da superfície (28 px por dentro, 28 por
  * cima do mapa), no meio da altura, onde nunca cobre o "Barras" da barra geral. Mora na célula, não
  * na superfície que rola, para poder vazar.
  */
