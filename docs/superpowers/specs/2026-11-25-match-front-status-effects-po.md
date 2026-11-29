@@ -173,7 +173,9 @@ despachar cada uma, a sessão de PO escreve aqui a seção detalhada dela, com a
 0. ~~O que muda para o jogador no layout?~~ — **decidido** [dono, 2026-11-25]: a fila sempre à
    mostra é **só do mestre**. Na F1 o jogador só ganha a ficha como folha no celular e, no celular
    deitado, a navegação à esquerda.
-1. O jogador vê os **números** dos status de outro personagem (ex.: "Queimando 1")? (F3)
+1. ~~O jogador vê os **números** dos status de outro personagem?~~ — **decidido** [dono, 2026-11-29]:
+   **quem vê o status vê o número**. Separar os dois fica complexo agora; o dono pode acrescentar isso
+   no futuro. O back já manda assim.
 2. ~~Vários alvos no painel de ação~~ — **decidido** [dono, 2026-11-29]: avatares dos alvos em fila
    no topo, o escolhido no círculo, os outros menores; tocar troca (§8.3).
 3. ~~Intensidade "não definida"~~ — **decidido** [dono, 2026-11-25]: Paralisado, Atônito e
