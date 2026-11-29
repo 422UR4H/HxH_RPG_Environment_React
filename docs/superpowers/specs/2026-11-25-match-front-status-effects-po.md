@@ -219,10 +219,21 @@ da F3: espaço vazio que parece faltar algo é pior que o espaço surgir depois.
   de dentro (§8.4) [dono, 2026-11-21].
 - **O formato de cartão é só do jogador no layout empilhado** (em pé até 1279 px): cartão
   arredondado, afastado das laterais, vindo de trás e de baixo da navegação [dono, 2026-11-21].
-- **Com colunas** (deitado a partir de 1280 px e celular deitado), o mesmo conteúdo vai no painel
-  lateral, sem cartão [Claude-PD].
+- **O cartão fica por cima do mapa**, que não muda de tamanho nem se mexe ao abrir e fechar [dono,
+  2026-11-29].
+- **Com colunas** (qualquer tela deitada e a partir de 1280 px, a regra da F1), o mesmo conteúdo vai no
+  painel lateral, sem cartão [Claude-PD]. O cartão nunca "fecha" ali.
 - **Mestre:** o formato não muda. O "Agir" **não** vira o botão redondo: o mestre envia de dentro do
   painel, como hoje, e ganha só o miolo novo [dono, 2026-11-29].
+- **Mestre, "agindo"** [dono, 2026-11-29]: tocar numa peça mostra as informações dela no painel.
+  **NPC** entra com a etiqueta **"agindo"** ligada; o mestre pode **desligá-la** para só olhar. Com
+  "agindo" ligado, a peça seguinte entra como alvo; desligado, a peça seguinte é que entra no
+  círculo (e, se for NPC, "agindo"). **Personagem de jogador** entra com "agindo" desligado.
+  *Espera o back:* o mestre ligar "agindo" num personagem de jogador (e, na 2ª vez que agir por ele
+  na mesma partida, isso virar o padrão dele). Hoje o servidor recusa (`match-combat-ws.md` §2,
+  "Ficha de jogador continua negada ao mestre"); até lá o personagem de jogador só é visto. Regras a
+  fechar junto: o jogador vê a ação que o mestre declarou por ele? quem cancela? o que conta como
+  "agir uma vez"?
 
 ### 8.3 O círculo e as barras
 
@@ -236,9 +247,14 @@ da F3: espaço vazio que parece faltar algo é pior que o espaço surgir depois.
   SP à direita (número na ponta direita) [dono].
 - **Só aparecem para quem tem acesso a elas**: o jogador vê as próprias; o mestre vê todas. Com um
   alvo no círculo, o jogador não vê barras (os dados não chegam) — sem barra vazia nem "?" no lugar.
+  Tocando em si mesmo, o jogador vê as próprias barras [dono, 2026-11-29].
+- **Parede no círculo** [dono, 2026-11-29]: a moldura de gungi com o ícone do tipo da parede, o nome
+  ("Porta de madeira") no lugar do nick, a etiqueta "alvo" e a **barra de vida dela para todos** (só
+  vida; objeto não tem stamina). Casos de exceção ficam para depois.
 - **Vários alvos** [dono, 2026-11-29]: os avatares dos alvos ficam **em fila no topo**, o escolhido
   no círculo e os outros menores; **tocar num deles troca** quem está no círculo. Nesta fase isso
-  troca o nome, a peça e (para o mestre) as barras; os status entram na F3.
+  troca o nome, a peça e (para o mestre) as barras; os status entram na F3. Trocar muda **só o que
+  está acima do cartão**, não a ação nem o alvo principal [dono, 2026-11-29].
 
 ### 8.4 Dentro do painel
 
@@ -257,14 +273,19 @@ da F3: espaço vazio que parece faltar algo é pior que o espaço surgir depois.
   `~/MEGAsync/HxH_Project/hxh images/Partidas e Batalhas/Batalhas-SxS.png`, lado direito), da cor da
   navegação (`brown850`; o cartão é `brown900`), encaixado num **recorte em "U" que o contorna com
   folga igual**, saindo só um pouco por cima do cartão. Seta grande e o texto "**Enviar ação**" em
-  `green500`; **cinza quando não dá para enviar** [dono].
+  `green500`; **cinza quando não dá para enviar** [dono]. O rodapé ganha um **terceiro item**, para o
+  recorte ficar no meio: **Ficha · Ação · Inventário**; Inventário desabilitado, "em breve" (Nen também
+  virá) [dono, 2026-11-29; a escolha do Inventário é da implementação].
+- **Enviar fecha o cartão** e mostra o mapa [dono, 2026-11-29]. Só no empilhado.
 - **Com colunas** (jogador): um botão "**Enviar ação**" grande, verde, **no pé da coluna do painel**,
   com a mesma regra de cinza [dono, 2026-11-29]. O recorte em "U" só existe no rodapé empilhado.
 - **Mestre:** envia de dentro do painel, como hoje (§8.2).
-- **Tocar no mapa recolhe o cartão** e a navegação volta ao normal; **o rascunho da ação fica
-  guardado** [dono]. Leitura do PO: "tocar no mapa" é tocar fora de peça e parede; tocar numa peça
-  ou parede continua escolhendo alvo como hoje. Se isso brigar com o fluxo atual de escolha de alvo
-  (`combate-parede-alvo.md`), **liste e pare**.
+- **Tocar fora do cartão o recolhe** (só jogador, só no empilhado) e a navegação volta ao normal; **o
+  rascunho da ação fica guardado** [dono]. Peça e parede continuam escolhendo alvo, com o cartão aberto.
+- **Mover recolhe o cartão** e o mapa mostra a dica de escolher o destino; a casa tocada vira o destino
+  e o cartão reabre [dono, 2026-11-29]. Detalhes da implementação: só recolhe quando falta o destino
+  (a aproximação de um alvo longe já tem um); enquanto a ação espera um destino, a casa tocada é
+  sempre ele; com o cartão fechado, tocar numa casa vazia começa um movimento, como hoje.
 
 ### 8.6 Como provar
 
