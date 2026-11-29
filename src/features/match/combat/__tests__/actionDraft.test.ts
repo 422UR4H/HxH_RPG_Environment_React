@@ -4,6 +4,7 @@ import {
   buildEnqueuePayload, chooseDestination, chooseTarget, chooseWallTarget, clearDraft, defaultWeaponOf, draftFromDeclared,
   draftVerdict, emptyDraft, loadDraft, purgeLegacyMatchStorage, removeTarget, resolveDraft, saveDraft, setActKind,
   setMoveCategory, setWeapon, toggleAct, toggleMove, toggleTarget, toggleWallTarget,
+  sendBlocked,
 } from "../actionDraft";
 import type { ActionDraft, ReachContext } from "../actionDraft";
 import { useActionComposerState } from "../useActionComposerState";
@@ -574,5 +575,16 @@ describe("stacked move origin", () => {
     );
     act(() => result.current.onSlotTap(sq(9, 4)));
     expect(result.current.preview?.from).toEqual(sq(2, 4));
+  });
+});
+
+describe("sendBlocked", () => {
+  const ready = { ready: true, kind: "move" } as const;
+  const empty = { ready: false, reason: "empty" } as const;
+  it("blocks on an incomplete draft, a busy connection or an unavailable room", () => {
+    expect(sendBlocked({ verdict: ready, canDeclare: true })).toBe(false);
+    expect(sendBlocked({ verdict: empty, canDeclare: true })).toBe(true);
+    expect(sendBlocked({ verdict: ready, canDeclare: false })).toBe(true);
+    expect(sendBlocked({ verdict: ready, canDeclare: true, unavailableReason: "x" })).toBe(true);
   });
 });

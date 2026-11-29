@@ -146,3 +146,8 @@ export const QueueButton = styled.button`
   background: none;
   cursor: pointer;
 `;
+
+/** O invólucro da cabeça no painel do mestre (sem cartão): reserva a folga em que o círculo sobe. */
+export const MasterHead = styled.div`
+  padding-top: 66px;
+`;

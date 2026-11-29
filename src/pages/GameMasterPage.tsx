@@ -37,7 +37,12 @@ import { endMatchBlockReason, isMatchOver } from "../features/match/clock/endMat
 import { useMatchEndedRedirect } from "../features/match/clock/useMatchEndedRedirect";
 import { useMatchDetails } from "../hooks/useMatchDetails";
 import { useStoryClock } from "../features/match/clock/useStoryClock";
-import OwnBars from "../features/match/combat/OwnBars";
+import ActionBalances from "../features/match/combat/ActionBalances";
+import ActionHead from "../features/match/combat/ActionHead";
+import type { HeadTag } from "../features/match/combat/ActionHead";
+import { MasterHead } from "../features/match/combat/ActionHead.styles";
+import { useFocusedTarget } from "../features/match/combat/panelFocus";
+import { useFocusVitals } from "../features/match/combat/useFocusVitals";
 import EventStream from "../features/match/combat/EventStream";
 import { historyRows } from "../features/match/combat/historyRows";
 import ActionComposer from "../features/match/combat/ActionComposer";
@@ -483,8 +488,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         return;
       }
       setInspectedId(charId);
+      // Quem ele inspeciona aparece na seção "agir"; a lista de personagens só rola até a linha.
+      if (shownSection !== "personagens") setSection("agir");
     },
-    [pieceCharacter, sheetOpen, sheetWaiting, actorId, composer, npcIds, chooseActor, setSheetOpen],
+    [pieceCharacter, sheetOpen, sheetWaiting, actorId, composer, npcIds, chooseActor, setSheetOpen, shownSection],
   );
   const handlePieceHold = useCallback(
     (pieceId: string) => {
@@ -587,11 +594,31 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     [participants, state.hp],
   );
 
-  const actorSheet = participants.find((p) => p.characterSheet.uuid === actorId)?.characterSheet;
-  const actorRestHealth = actorSheet?.private?.health;
-  const actorHp = actorId
-    ? (state.hp[actorId] ?? (actorRestHealth ? { hp: actorRestHealth.current, maxHp: actorRestHealth.max } : undefined))
-    : undefined;
+  // Quem está no círculo do painel: com ator, o alvo em foco (ou ele mesmo); sem ator, o inspecionado.
+  const actTargets = composer.resolved.act?.targets ?? [];
+  const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
+  const headId = actorId ? (focusedTarget ?? actorId) : inspectedId;
+  const headSubject = headId ? game.subjectOf(headId) : undefined;
+  const headVitals = useFocusVitals({
+    token,
+    subject: headSubject,
+    allowed: true,
+    participants,
+    liveHp: state.hp,
+  });
+  const releaseActor = () => {
+    const id = actorId;
+    chooseActor(undefined);
+    setInspectedId(id);
+  };
+  let headTag: HeadTag | undefined;
+  if (headId && actorId && headId === actorId) {
+    headTag = { label: "agindo", tone: "self", pressed: true, onToggle: releaseActor };
+  } else if (headId && actorId) {
+    headTag = { label: "alvo", tone: "target" };
+  } else if (headId && npcIds.has(headId)) {
+    headTag = { label: "agindo", tone: "self", pressed: false, onToggle: () => chooseActor(headId) };
+  }
 
   // F2: NPCs da campanha (sem jogador) que ainda não são participantes — candidatos a
   // "pôr na partida" (`add_npc`).
@@ -926,25 +953,35 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onInteract={(kind, targetIds) => combat.send.masterAction({ targetIds, interact: { kind } })}
         onDismiss={() => setMasterWallIds([])}
       />
-      {actorId && (
-        <>
-          <OwnBars bars={state.bars} characterId={actorId} hp={actorHp} />
-          <ActionComposer
-            actorName={actorSheet?.nickName ?? nameOf(actorId)}
-            onClearActor={() => chooseActor(undefined)}
-            draft={composer.draft}
-            resolved={composer.resolved}
-            verdict={composer.verdict}
-            catalogue={catalogue}
-            gridKind={gridKind}
-            defaultCategory={defaultMoveCategory(state)}
-            nameOf={nameOf}
-            onDraftChange={composer.updateDraft}
-            onDeclare={game.declare}
-            canDeclare={game.canDeclare}
-            blockedReason={game.blockedReason}
+      {headSubject && (
+        <MasterHead>
+          <ActionHead
+            subject={headSubject}
+            tag={headTag}
+            vitals={headVitals}
+            targets={actorId ? actTargets.map(game.subjectOf) : []}
+            onFocus={focusTarget}
           />
-        </>
+        </MasterHead>
+      )}
+      {actorId && (
+        <ActionComposer
+          actors={npcs.map((p) => ({ id: p.characterSheet.uuid, name: p.characterSheet.nickName }))}
+          actorId={actorId}
+          onActorChange={chooseActor}
+          onClearActor={() => chooseActor(undefined)}
+          balances={<ActionBalances bars={state.bars} characterId={actorId} />}
+          draft={composer.draft}
+          resolved={composer.resolved}
+          verdict={composer.verdict}
+          catalogue={catalogue}
+          defaultCategory={defaultMoveCategory(state)}
+          nameOf={nameOf}
+          onDraftChange={composer.updateDraft}
+          onDeclare={game.declare}
+          canDeclare={game.canDeclare}
+          blockedReason={game.blockedReason}
+        />
       )}
     </>
   );

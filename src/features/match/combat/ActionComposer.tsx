@@ -1,14 +1,14 @@
+import type { ReactNode } from "react";
 import { formatDamage } from "../../../utils/dice";
 import BlockableButton from "../../../components/molecules/BlockableButton";
 import usePointerVerb from "../../../hooks/usePointerVerb";
 import type { CombatCatalogue } from "../../../services/characterSheetsService";
-import type { GridKind } from "../../../types/tacticalMap";
 import {
-  removeTarget, setActKind, setMoveCategory, setWeapon, toggleAct, toggleMove,
+  removeTarget, sendBlocked, setActKind, setMoveCategory, setWeapon, toggleAct, toggleMove,
 } from "./actionDraft";
 import type { ActionDraft, DraftVerdict, ResolvedDraft } from "./actionDraft";
 import type { MoveCategory } from "./combatMessages";
-import { formatSlot, weaponLabel } from "./combatText";
+import { weaponLabel } from "./combatText";
 import { ACT_ICONS, ACT_LABELS, ACT_NOUNS } from "./wallVerbs";
 import type { ActKind } from "./wallVerbs";
 import * as S from "./ActionComposer.styles";
@@ -44,7 +44,6 @@ const NOT_READY_HINTS: Record<Exclude<DraftVerdict, { ready: true }>["reason"], 
  * Nenhum `isMaster` aqui: a página decide quem pode compor e para qual ator.
  */
 export default function ActionComposer({
-  actorName,
   actors,
   actorId,
   onActorChange,
@@ -53,7 +52,6 @@ export default function ActionComposer({
   resolved,
   verdict,
   catalogue,
-  gridKind,
   defaultCategory,
   nameOf,
   onDraftChange,
@@ -61,8 +59,10 @@ export default function ActionComposer({
   canDeclare,
   blockedReason,
   unavailableReason,
+  balances,
+  showDeclare = true,
+  collapsible = false,
 }: {
-  actorName: string;
   /** Mais de um personagem para agir (o jogador com duas fichas na partida): vira seletor. */
   actors?: Array<{ id: string; name: string }>;
   actorId?: string;
@@ -72,7 +72,6 @@ export default function ActionComposer({
   resolved: ResolvedDraft;
   verdict: DraftVerdict;
   catalogue?: CombatCatalogue;
-  gridKind: GridKind;
   defaultCategory: MoveCategory;
   nameOf: (characterId: string) => string;
   onDraftChange: (next: ActionDraft) => void;
@@ -83,6 +82,12 @@ export default function ActionComposer({
   blockedReason?: string;
   /** A sala ainda não está pronta (sem conexão ou sem tabuleiro): Mover, Atacar e Declarar ficam indisponíveis, com este motivo. */
   unavailableReason?: string;
+  /** A linha de saldo, logo acima de Mover/Atacar. */
+  balances?: ReactNode;
+  /** O envio mora dentro do painel (mestre). Padrão true; o jogador passa false. */
+  showDeclare?: boolean;
+  /** Textos do painel que recolhe (jogador empilhado): tocar no mapa fecha o cartão. */
+  collapsible?: boolean;
 }) {
   const verb = usePointerVerb();
   const move = resolved.move;
@@ -101,8 +106,8 @@ export default function ActionComposer({
 
   return (
     <S.Sheet aria-label="Compor ação">
-      <S.Header>
-        {actors && actors.length > 1 && onActorChange ? (
+      {actors && actors.length > 1 && onActorChange && (
+        <S.Header>
           <S.ActorLabel as="label">
             Agindo como{" "}
             <S.ActorSelect aria-label="Personagem" value={actorId} onChange={(e) => onActorChange(e.target.value)}>
@@ -113,17 +118,14 @@ export default function ActionComposer({
               ))}
             </S.ActorSelect>
           </S.ActorLabel>
-        ) : (
-          <S.ActorLabel>
-            Agindo como <strong>{actorName}</strong>
-          </S.ActorLabel>
-        )}
-        {onClearActor && (
-          <S.IconButton type="button" aria-label="Soltar ator" title="Soltar ator" onClick={onClearActor}>
-            ×
-          </S.IconButton>
-        )}
-      </S.Header>
+          {onClearActor && (
+            <S.IconButton type="button" aria-label="Soltar ator" title="Soltar ator" onClick={onClearActor}>
+              ×
+            </S.IconButton>
+          )}
+        </S.Header>
+      )}
+      {balances}
 
       <S.Toggles role="group" aria-label="O que fazer">
         <S.Toggle
@@ -155,18 +157,11 @@ export default function ActionComposer({
 
       {moveOn && (
         <S.Section $tone="move" aria-label="Movimento">
-          <S.SectionRow>
-            {move.to ? (
-              <S.Detail data-testid="move-destination">
-                Destino: {formatSlot(move.to, gridKind)}
-                {move.auto && primaryTarget && (
-                  <S.Muted> — ao lado de {nameOf(primaryTarget)}</S.Muted>
-                )}
-              </S.Detail>
-            ) : (
+          {!move.to && (
+            <S.SectionRow>
               <S.Hint>{verb} num espaço do mapa para escolher o destino.</S.Hint>
-            )}
-          </S.SectionRow>
+            </S.SectionRow>
+          )}
           <S.Segmented role="radiogroup" aria-label="Tipo de movimento">
             {MOVE_CATEGORIES.map((c) => (
               <S.Segment
@@ -257,17 +252,19 @@ export default function ActionComposer({
       )}
 
       <S.Footer>
-        <S.DeclareButton
-          as={BlockableButton}
-          blockedReason={unavailableReason}
-          stretch
-          type="button"
-          // Indisponível usa aria-disabled (o Tooltip explica); `disabled` não recebe foco nem toque.
-          disabled={!unavailableReason && (!verdict.ready || !canDeclare)}
-          onClick={onDeclare}
-        >
-          {declareLabel(verdict, actKind)}
-        </S.DeclareButton>
+        {showDeclare && (
+          <S.DeclareButton
+            as={BlockableButton}
+            blockedReason={unavailableReason}
+            stretch
+            type="button"
+            // Indisponível usa aria-disabled (o Tooltip explica); `disabled` não recebe foco nem toque.
+            disabled={!unavailableReason && sendBlocked({ verdict, canDeclare })}
+            onClick={onDeclare}
+          >
+            {declareLabel(verdict, actKind)}
+          </S.DeclareButton>
+        )}
         {(moveOn || actOn) && (
           <S.ClearButton type="button" onClick={() => onDraftChange({ moveMode: "none" })}>
             Limpar
@@ -277,7 +274,11 @@ export default function ActionComposer({
       {unavailableReason ? (
         <S.Hint data-testid="composer-hint">{unavailableReason}</S.Hint>
       ) : !verdict.ready ? (
-        <S.Hint data-testid="composer-hint">{NOT_READY_HINTS[verdict.reason](verb)}</S.Hint>
+        <S.Hint data-testid="composer-hint">
+          {collapsible && verdict.reason === "empty"
+            ? `${verb} em alguém (ou numa parede) para agir, ou em Mover para escolher para onde ir.`
+            : NOT_READY_HINTS[verdict.reason](verb)}
+        </S.Hint>
       ) : (
         blockedReason && <S.Hint data-testid="composer-hint">{blockedReason}</S.Hint>
       )}

@@ -1173,10 +1173,88 @@ describe("GameMasterPage", () => {
     const chip = await screen.findByRole("button", { name: "Capanga" });
     act(() => chip.click());
     expect(screen.getByRole("button", { name: "Capanga" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("Compor ação")).toHaveTextContent("Agindo como Capanga");
+    expect(screen.getByLabelText("Compor ação")).toBeInTheDocument();
 
     act(() => screen.getByRole("button", { name: "Capanga" }).click());
     expect(screen.getByRole("button", { name: "Capanga" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  describe("o círculo do painel de ação", () => {
+    const door = {
+      id: "door-1", p1: [0, 0], p2: [1, 0], wallType: "door", material: "wood",
+      move: true, sense: "full", direction: "both", open: false, locked: false,
+      hp: 7, maxHp: 10, resistance: 0, destroyed: false,
+    };
+
+    it("shows the acting NPC in the circle with the agindo tag and its bars", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      expect(await screen.findByText("Capanga", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "agindo", pressed: true })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Vida" })).toBeInTheDocument();
+      expect(screen.getByTestId("balance-action")).toBeInTheDocument();
+    });
+
+    it("the target takes the circle, and the bars are the target's", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      act(() => screen.getByTestId("select-actor-c1").click());
+      expect(await screen.findByText("alvo")).toBeInTheDocument();
+      expect(screen.getByText("Gon", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "agindo" })).toBeNull();
+      expect(screen.getByRole("group", { name: "Vida" })).toHaveTextContent("18");
+    });
+
+    it("turning agindo off keeps showing the NPC and the next piece tapped becomes the actor", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      act(() => screen.getByRole("button", { name: "agindo", pressed: true }).click());
+      expect(screen.queryByLabelText("Compor ação")).toBeNull();
+      expect(screen.getByText("Capanga", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "agindo", pressed: false })).toBeInTheDocument();
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      expect(await screen.findByLabelText("Compor ação")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "agindo", pressed: true })).toBeInTheDocument();
+    });
+
+    it("tapping a player character shows it without a tag and opens Agir", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+
+      act(() => screen.getByTestId("select-actor-c1").click());
+      expect(await screen.findByText("Gon", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "agindo" })).toBeNull();
+      expect(screen.queryByText("alvo")).toBeNull();
+      expect(screen.queryByLabelText("Compor ação")).toBeNull();
+      expect(screen.getByRole("button", { name: "Capanga" })).toBeInTheDocument();
+    });
+
+    it("two targets: tapping the small one switches the circle and not the payload order", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws, piecesFixture, [door]);
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      act(() => screen.getByTestId("select-actor-c1").click());
+      fireEvent.contextMenu(screen.getByTestId("wall-door-1"));
+      // O último marcado leva o círculo; o primeiro vai para a fila.
+      const toGon = await screen.findByRole("button", { name: "Ver Gon" });
+      act(() => toGon.click());
+      expect(screen.getByText("Gon", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /^Ver (?!histórico)/ })).toHaveLength(1);
+      expect(screen.queryByRole("button", { name: "Ver Gon" })).toBeNull();
+
+      act(() => screen.getByRole("button", { name: /^declarar/i }).click());
+      const sent = ws.sent("enqueue_action") as Array<{ targetId: string[] }>;
+      expect(sent[0].targetId).toEqual(["c1", "door-1"]);
+    });
   });
 
   it("passa draggablePieceIds vazio ao mapa — o servidor decide onde a peça para (I1)", async () => {

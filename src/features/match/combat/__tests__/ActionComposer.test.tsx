@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import ActionComposer from "../ActionComposer";
 import { chooseDestination, chooseTarget, chooseWallTarget, draftVerdict, emptyDraft, resolveDraft } from "../actionDraft";
@@ -49,7 +50,15 @@ function Harness({
   blockedReason,
   unavailableReason,
   spy,
+  actors,
+  balances,
+  showDeclare,
+  collapsible,
 }: {
+  actors?: Array<{ id: string; name: string }>;
+  balances?: ReactNode;
+  showDeclare?: boolean;
+  collapsible?: boolean;
   initial?: ActionDraft;
   onDeclare?: () => void;
   canDeclare?: boolean;
@@ -61,12 +70,17 @@ function Harness({
   const resolved = resolveDraft(draft, ctx, "Dash");
   return (
     <ActionComposer
-      actorName="Gon"
+      actors={actors}
+      actorId="gon"
+      onActorChange={() => {}}
+      onClearActor={() => {}}
+      balances={balances}
+      showDeclare={showDeclare}
+      collapsible={collapsible}
       draft={draft}
       resolved={resolved}
       verdict={draftVerdict(resolved)}
       catalogue={catalogue}
-      gridKind="square"
       defaultCategory="Dash"
       nameOf={nameOf}
       onDraftChange={(d) => {
@@ -132,7 +146,7 @@ describe("ActionComposer", () => {
     render(<Harness initial={chooseDestination(emptyDraft(), [5, 4, 0])} spy={spy} />);
     expect(moveToggle()).toHaveAttribute("aria-pressed", "true");
     expect(attackToggle()).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByTestId("move-destination")).toHaveTextContent("coluna 6, linha 5");
+    expect(screen.queryByText(/Destino/)).toBeNull();
     expect(declare()).toHaveTextContent("Declarar movimento");
     expect(screen.getByRole("radio", { name: "Dash" })).toHaveAttribute("aria-checked", "true");
 
@@ -162,7 +176,7 @@ describe("ActionComposer", () => {
   it("ataque em alvo longe liga a aproximação — e dá para desligar e atacar à distância", () => {
     render(<Harness initial={chooseTarget(emptyDraft(), "hisoka")} />);
     expect(moveToggle()).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("move-destination")).toHaveTextContent("ao lado de Hisoka");
+    expect(screen.queryByText(/ao lado de/)).toBeNull();
     expect(declare()).toHaveTextContent("Declarar movimento + ataque");
 
     fireEvent.click(moveToggle());
@@ -210,7 +224,7 @@ describe("ActionComposer", () => {
     const actToggle = screen.getByRole("button", { name: /Abrir/ });
     expect(actToggle).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Remover Porta" })).toBeInTheDocument();
-    expect(screen.getByTestId("move-destination")).toHaveTextContent("ao lado de Porta");
+    expect(screen.queryByText(/ao lado de/)).toBeNull();
     expect(declare()).toHaveTextContent("Declarar movimento + abertura");
     const verbs = screen.getByRole("radiogroup", { name: "O que fazer" });
     expect(verbs).toHaveTextContent("Abrir");
@@ -232,14 +246,54 @@ describe("ActionComposer", () => {
   });
 });
 
+describe("ActionComposer — leaner panel", () => {
+  const two = [{ id: "gon", name: "Gon" }, { id: "killua", name: "Killua" }];
+
+  it("hides Agindo como with a single actor", () => {
+    render(<Harness actors={[two[0]]} />);
+    expect(screen.queryByText(/Agindo como/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Soltar ator" })).toBeNull();
+  });
+
+  it("shows the selector and the release button with two actors", () => {
+    render(<Harness actors={two} />);
+    expect(screen.getByText(/Agindo como/)).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Personagem" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Soltar ator" })).toBeInTheDocument();
+  });
+
+  it("never prints the destination", () => {
+    render(<Harness initial={chooseDestination(emptyDraft(), [5, 4, 0])} />);
+    expect(screen.queryByText(/Destino/)).toBeNull();
+    expect(screen.getByRole("radiogroup", { name: "Tipo de movimento" })).toBeInTheDocument();
+  });
+
+  it("has no Declarar but keeps Limpar without showDeclare", () => {
+    render(<Harness showDeclare={false} initial={chooseTarget(emptyDraft(), "killua")} />);
+    expect(screen.queryByRole("button", { name: /^Declarar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Limpar" })).toBeInTheDocument();
+  });
+
+  it("explains Mover in the empty hint when collapsible", () => {
+    render(<Harness collapsible />);
+    expect(screen.getByTestId("composer-hint")).toHaveTextContent(/ou em Mover para escolher para onde ir\./);
+  });
+
+  it("renders the balances above Mover", () => {
+    render(<Harness balances={<div data-testid="bal" />} />);
+    const bal = screen.getByTestId("bal");
+    expect(bal.compareDocumentPosition(moveToggle()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe("ActionComposer — wall distance hint", () => {
   const renderWith = (outOfReach: boolean) => {
     const draft: ActionDraft = { ...chooseWallTarget(emptyDraft(), door), moveMode: "stay" };
     const resolved = { act: { targets: ["door"], kind: "open" as const, verbs: ["open" as const, "attack" as const] }, targetSteps: 6, approachBlocked: false, outOfReach };
     render(
       <ActionComposer
-        actorName="Gon" draft={draft} resolved={resolved} verdict={draftVerdict(resolved)} catalogue={catalogue}
-        gridKind="square" defaultCategory="Dash" nameOf={nameOf} onDraftChange={() => {}} onDeclare={() => {}} canDeclare
+        draft={draft} resolved={resolved} verdict={draftVerdict(resolved)} catalogue={catalogue}
+        defaultCategory="Dash" nameOf={nameOf} onDraftChange={() => {}} onDeclare={() => {}} canDeclare
       />,
     );
   };

@@ -270,9 +270,10 @@ describe("GamePlayerPage", () => {
 
   it("aplica bars_updated e descarta snapshot atrasado", async () => {
     renderPlayerPage();
-    // Espera participants (React Query) resolver, para nameOf("c1") já enxergar "Gon" —
+    // Espera participants (React Query) resolver (o painel de ação só monta com o personagem),
+    // para nameOf("c1") já enxergar "Gon" —
     // senão o primeiro bars_updated chega antes do fetch, e a linha nasce com o id cru.
-    await screen.findByText("Gon");
+    await screen.findByLabelText("Compor ação");
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
     act(() =>
@@ -297,7 +298,7 @@ describe("GamePlayerPage", () => {
   // lookup) throw "bars.order is not iterable" and take the whole page down.
   it("bars_updated com order/characters/prices null não derruba a página (R33)", async () => {
     renderPlayerPage();
-    await screen.findByText("Gon");
+    await screen.findByLabelText("Compor ação");
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
     act(() =>
@@ -725,8 +726,7 @@ describe("GamePlayerPage", () => {
     );
 
     act(() => screen.getByTestId("select-actor-c2").click());
-    expect(await screen.findByTestId("move-destination")).toHaveTextContent("ao lado de Killua");
-    expect(screen.getByRole("button", { name: "Declarar movimento + ataque" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Declarar movimento + ataque" })).toBeInTheDocument();
 
     act(() => screen.getByRole("button", { name: /Mover/ }).click());
     const declareButton = await screen.findByRole("button", { name: "Declarar ataque" });

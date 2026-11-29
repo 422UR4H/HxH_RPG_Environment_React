@@ -111,7 +111,6 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     () => historyRows(historyData?.history, state.events, historyData?.fetchStartedAt, state.openTurn?.turnId),
     [historyData, state.events, state.openTurn],
   );
-  const actorName = myCharacters.find((p) => p.characterSheet.uuid === actorId)?.characterSheet.nickName ?? "Você";
 
   // ─── Reações (spec §4.5, §4.6) ─────────────────────────────────────────────
   // O jogador reage pelos personagens dele que são alvo da ação aberta: botões ao lado da
@@ -387,7 +386,6 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
               />
               <OwnBars bars={state.bars} characterId={actorId} hp={ownHp} />
               <ActionComposer
-                actorName={actorName}
                 actors={actorChoices}
                 actorId={actorId}
                 onActorChange={setChosenActor}
@@ -395,7 +393,6 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 resolved={composer.resolved}
                 verdict={composer.verdict}
                 catalogue={catalogue}
-                gridKind={map?.grid.kind ?? "square"}
                 defaultCategory={defaultMoveCategory(state)}
                 nameOf={nameOf}
                 onDraftChange={composer.updateDraft}

@@ -37,8 +37,8 @@ export function useFocusVitals({
   const live = liveHp[subject.id];
   const hp = live
     ? { current: live.hp, max: live.maxHp }
-    : (priv?.health ?? sheet?.status.health);
-  const sp = sheet?.status.stamina ?? priv?.stamina;
+    : (priv?.health ?? sheet?.status?.health);
+  const sp = sheet?.status?.stamina ?? priv?.stamina;
   return {
     ...(hp && { hp: { current: hp.current, max: hp.max } }),
     ...(sp && { sp: { current: sp.current, max: sp.max } }),
