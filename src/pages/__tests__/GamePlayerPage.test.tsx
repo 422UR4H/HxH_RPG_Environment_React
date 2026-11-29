@@ -12,6 +12,8 @@ import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
 import { mockScreen } from "../../test/mockScreen";
 import type { FakeWS } from "../../test/fakeWebSocket";
+import { HEAD_OVERHANG } from "../../components/templates/MatchStageTemplate.styles";
+import { SEND_GUARD_MS } from "../../features/match/combat/useSendGuard";
 
 const baseUrl = "http://localhost:5000";
 const user = userEvent.setup();
@@ -33,6 +35,8 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
     onEmptySlotClick?: (slot: { kind: "square"; col: number; row: number }, x: number, y: number) => void;
     targetPieceIds?: Set<string>;
     intentPreview?: unknown;
+    fitInsetBottom?: number;
+    onViewportTransform?: (t: { x: number; y: number; scale: number }) => void;
   }) => (
     <div
       data-testid="map-stub"
@@ -45,7 +49,13 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
       data-intent-preview={props.intentPreview ? JSON.stringify(props.intentPreview) : ""}
       data-has-piece-select={String(!!props.onPieceSelect)}
       data-has-long-press={String(!!props.onPieceLongPress)}
+      data-fit-inset-bottom={String(props.fitInsetBottom)}
     >
+      {/* O canvas do Pixi: o toque fora da grade o usa com o enquadramento reportado. */}
+      <canvas data-testid="map-canvas" />
+      <button data-testid="report-viewport" onClick={() => props.onViewportTransform?.({ x: 0, y: 0, scale: 1 })}>
+        report-viewport
+      </button>
       {props.map.pieces.map((piece) => (
         <button
           key={piece.id}
@@ -156,12 +166,32 @@ function railButton(name: string | RegExp) {
   return found;
 }
 
+// O botão redondo nasce no lugar do item "Ação" e ignora o toque nos primeiros instantes
+// (useSendGuard, que lê performance.now). Os testes adiantam esse relógio, e só ele.
+const realNow = performance.now.bind(performance);
+let clockSkew = 0;
+const passSendGuard = () => { clockSkew += SEND_GUARD_MS; };
+
+const sendButton = () => screen.getByRole("button", { name: "Enviar ação" });
+function clickSend() {
+  passSendGuard();
+  act(() => sendButton().click());
+}
+const panelIsOpen = () => screen.getByTestId("match-panel").getAttribute("data-open") === "true";
+const composerToggle = (name: RegExp) =>
+  within(screen.getByRole("group", { name: "O que fazer" })).getByRole("button", { name });
+/** O nick do círculo do painel (o único com `title`). */
+const headNick = (name: string) => screen.queryByText(name, { selector: "[title]" });
+const emptySlot = () => screen.getByTestId("empty-slot");
+
 function renderPlayerPage() {
   return renderWithProviders(<GamePlayerPage token="fake-jwt-token" matchId="match-1" />);
 }
 
 beforeEach(() => {
   installFakeWebSocket();
+  clockSkew = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + clockSkew);
 
   server.use(
     http.get(`${baseUrl}/matches/:id`, () => HttpResponse.json({ match: matchApiFixture })),
@@ -185,6 +215,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.matchMedia = originalMatchMedia;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -294,7 +325,7 @@ describe("GamePlayerPage", () => {
 
   // R33 regression (post-PR#67): Go serializes a nil slice as JSON `null`, not `[]` — an
   // empty round's bars_updated genuinely arrives with order/characters/prices null.
-  // Without normalizeWire.ts, GeneralBar's `[...bars.order]` (and OwnBars' `bars.prices`
+  // Without normalizeWire.ts, GeneralBar's `[...bars.order]` (and ActionBalances' `bars.characters`
   // lookup) throw "bars.order is not iterable" and take the whole page down.
   it("bars_updated com order/characters/prices null não derruba a página (R33)", async () => {
     renderPlayerPage();
@@ -317,7 +348,7 @@ describe("GamePlayerPage", () => {
     expect(screen.queryByTestId("order-row")).not.toBeInTheDocument();
   });
 
-  it("clica numa peça e Declarar manda enqueue_action com meu ator e o alvo clicado", async () => {
+  it("clica numa peça e Enviar ação manda enqueue_action com meu ator e o alvo clicado", async () => {
     renderPlayerPage();
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
@@ -338,9 +369,10 @@ describe("GamePlayerPage", () => {
     act(() => targetButton.click());
 
     // Alvo colado: só ataque — ninguém é obrigado a se mover.
-    const declareButton = await screen.findByRole("button", { name: "Declarar ataque" });
-    expect(declareButton).not.toBeDisabled();
-    act(() => declareButton.click());
+    expect(composerToggle(/Atacar/)).toHaveAttribute("aria-pressed", "true");
+    expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "false");
+    expect(sendButton()).toHaveAttribute("aria-disabled", "false");
+    clickSend();
 
     const calls = ws.send.mock.calls;
     const lastSend = calls[calls.length - 1]?.[0] as string;
@@ -412,7 +444,7 @@ describe("GamePlayerPage", () => {
 
   // Final review, Important 2/M3 (R28): o rascunho só some no ack que CORRESPONDE ao
   // envio do composer (clearsDraft:true) — não em qualquer action_enqueued que chegue.
-  // O teste agora manda de verdade (clica Declarar) em vez de só emitir o ack solto, para
+  // O teste agora manda de verdade (clica Enviar ação) em vez de só emitir o ack solto, para
   // exercitar o FIFO de pendingSends que carrega essa metadata.
   it("rascunho persiste no localStorage e some quando o PRÓPRIO envio é confirmado (action_enqueued)", async () => {
     renderPlayerPage();
@@ -436,8 +468,7 @@ describe("GamePlayerPage", () => {
 
     await waitFor(() => expect(storedDraft()?.act).toEqual({ targets: ["c2"] }));
 
-    const declareButton = await screen.findByRole("button", { name: /^declarar/i });
-    act(() => declareButton.click());
+    clickSend();
 
     act(() => ws.emit("action_enqueued", { actionId: "action-1" }));
 
@@ -468,7 +499,7 @@ describe("GamePlayerPage", () => {
       );
     const declare = async (ws: FakeWS, pick: () => void, actionId: string) => {
       act(pick);
-      act(() => screen.getByRole("button", { name: /^declarar/i }).click());
+      clickSend();
       act(() => ws.emit("action_enqueued", { actionId }));
       await waitFor(() => expect(storedDraft()).toBeNull());
     };
@@ -657,7 +688,7 @@ describe("GamePlayerPage", () => {
   // Uma recusa do servidor ao envio do composer (ex.: move_blocked) mantém o rascunho
   // inteiro — destino e alvo — para o jogador só corrigir o que o servidor recusou e
   // declarar de novo; nada some da lista de "declaradas" como se tivesse entrado na fila.
-  it("recusa do servidor ao Declarar mantém o rascunho e libera Declarar de novo", async () => {
+  it("recusa do servidor ao envio mantém o rascunho e libera Enviar ação de novo", async () => {
     renderPlayerPage();
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
@@ -675,7 +706,10 @@ describe("GamePlayerPage", () => {
     );
 
     act(() => screen.getByTestId("select-actor-c2").click());
-    act(() => screen.getByTestId("empty-slot").click());
+    // Com o cartão aberto a casa vazia só o fecha; com ele fechado, escolhe o destino.
+    act(() => emptySlot().click());
+    expect(storedDraft().to).toBeUndefined();
+    act(() => emptySlot().click());
 
     await waitFor(() => {
       const draft = storedDraft();
@@ -683,8 +717,9 @@ describe("GamePlayerPage", () => {
       expect(draft.to).toEqual([9, 9, 0]);
     });
 
-    const declareButton = await screen.findByRole("button", { name: "Declarar movimento + ataque" });
-    act(() => declareButton.click());
+    expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "true");
+    expect(composerToggle(/Atacar/)).toHaveAttribute("aria-pressed", "true");
+    clickSend();
     const sent = JSON.parse(lastSent(ws) as string);
     expect(sent).toEqual({
       type: "enqueue_action",
@@ -695,12 +730,13 @@ describe("GamePlayerPage", () => {
         move: { category: "Dash", from: [1, 1, 0], position: [9, 9, 0] },
       },
     });
-    expect(screen.getByRole("button", { name: "Declarar movimento + ataque" })).toBeDisabled();
+    act(() => railButton("Ação").click());
+    expect(sendButton()).toHaveAttribute("aria-disabled", "true");
 
     act(() => ws.emit("error", { code: "move_blocked", message: "move blocked by a wall" }));
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Declarar movimento + ataque" })).not.toBeDisabled(),
+      expect(sendButton()).toHaveAttribute("aria-disabled", "false"),
     );
     expect(storedDraft().to).toEqual([9, 9, 0]);
     expect(screen.queryByTestId("declared-row")).not.toBeInTheDocument();
@@ -726,18 +762,20 @@ describe("GamePlayerPage", () => {
     );
 
     act(() => screen.getByTestId("select-actor-c2").click());
-    expect(await screen.findByRole("button", { name: "Declarar movimento + ataque" })).toBeInTheDocument();
+    expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "true");
+    expect(composerToggle(/Atacar/)).toHaveAttribute("aria-pressed", "true");
+    expect(sendButton()).toHaveAttribute("aria-disabled", "false");
 
-    act(() => screen.getByRole("button", { name: /Mover/ }).click());
-    const declareButton = await screen.findByRole("button", { name: "Declarar ataque" });
-    act(() => declareButton.click());
+    act(() => composerToggle(/Mover/).click());
+    expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "false");
+    clickSend();
     expect(JSON.parse(lastSent(ws) as string)).toEqual({
       type: "enqueue_action",
       payload: { actorId: "c1", targetId: ["c2"], attack: {} },
     });
   });
 
-  it("tocar num espaço vazio declara só movimento", async () => {
+  it("tocar num espaço vazio envia só movimento", async () => {
     renderPlayerPage();
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
@@ -754,8 +792,9 @@ describe("GamePlayerPage", () => {
     );
 
     act(() => screen.getByTestId("empty-slot").click());
-    const declareButton = await screen.findByRole("button", { name: "Declarar movimento" });
-    act(() => declareButton.click());
+    expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "true");
+    expect(composerToggle(/Atacar/)).toHaveAttribute("aria-pressed", "false");
+    clickSend();
     expect(JSON.parse(lastSent(ws) as string)).toEqual({
       type: "enqueue_action",
       payload: { actorId: "c1", move: { category: "Dash", from: [1, 1, 0], position: [9, 9, 0] } },
@@ -765,9 +804,9 @@ describe("GamePlayerPage", () => {
   });
 
   // A parede é alvo do compositor, como uma peça (o menu de parede saiu): o toque a marca, o
-  // verbo padrão de uma porta fechada é Abrir, e Declarar manda enqueue_action com meu actorId e
+  // verbo padrão de uma porta fechada é Abrir, e Enviar ação manda enqueue_action com meu actorId e
   // `interact` — o ack, como qualquer envio do compositor, limpa o rascunho.
-  it("tocar numa parede faz dela o alvo do compositor; Declarar manda interact com meu actorId", async () => {
+  it("tocar numa parede faz dela o alvo do compositor; Enviar ação manda interact com meu actorId", async () => {
     renderPlayerPage();
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
@@ -795,7 +834,7 @@ describe("GamePlayerPage", () => {
     await waitFor(() => expect(storedDraft()?.act).toEqual({ targets: ["wall-1"], kind: "open" }));
     expect(screen.getByRole("radiogroup", { name: "O que fazer" })).toBeInTheDocument();
 
-    act(() => screen.getByRole("button", { name: /^declarar/i }).click());
+    clickSend();
     const calls = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
     const wallSend = calls.find((m) => m.payload?.targetId?.[0] === "wall-1");
     expect(wallSend?.type).toBe("enqueue_action");
@@ -808,7 +847,7 @@ describe("GamePlayerPage", () => {
 
   // Golpe em área: segurar numa parede a junta aos alvos que já havia (um personagem aqui).
   // Com mais de um alvo a ação é ataque — sai `attack`, nunca `interact`.
-  it("segurar numa parede a junta a um personagem: Declarar manda um ataque com os dois alvos", async () => {
+  it("segurar numa parede a junta a um personagem: Enviar ação manda um ataque com os dois alvos", async () => {
     renderPlayerPage();
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
@@ -836,16 +875,16 @@ describe("GamePlayerPage", () => {
     await waitFor(() => expect(storedDraft()?.act?.targets).toEqual(["c2", "wall-1"]));
     expect(screen.queryByRole("radiogroup", { name: "O que fazer" })).not.toBeInTheDocument();
 
-    act(() => screen.getByRole("button", { name: /^declarar/i }).click());
+    clickSend();
     const calls = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
     const sent = calls.find((m) => m.type === "enqueue_action");
     expect(sent?.payload).toMatchObject({ actorId: "c1", targetId: ["c2", "wall-1"], attack: {} });
     expect(sent?.payload).not.toHaveProperty("interact");
   });
 
-  // Final review, Important 2(b): Declarar não pode ficar habilitado enquanto o socket
+  // Final review, Important 2(b): Enviar ação não pode ficar habilitado enquanto o socket
   // não está "connected" — enfileirar ali seria descartado em silêncio por sendRaw.
-  it("Declarar fica desabilitado enquanto o socket não está conectado", async () => {
+  it("Enviar ação fica desabilitado enquanto o socket não está conectado", async () => {
     renderPlayerPage();
     const ws = await waitForSocket();
     // Sem chamar ws.onopen(): status continua "connecting", nunca "connected".
@@ -863,12 +902,15 @@ describe("GamePlayerPage", () => {
     );
     const targetButton = await screen.findByTestId("select-actor-c2");
     act(() => targetButton.click());
-    // O socket caiu de vez (fechamento normal): nada de reconexão, Declarar trava.
+    // O socket caiu de vez (fechamento normal): nada de reconexão, o envio trava.
     act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
 
-    const declareButton = await screen.findByRole("button", { name: /^declarar/i });
-    // Sala sem conexão: indisponível (aria-disabled, com o motivo no Tooltip), não `disabled`.
-    expect(declareButton).toHaveAttribute("aria-disabled", "true");
+    // Sala sem conexão: indisponível, com o motivo no painel.
+    await waitFor(() => expect(sendButton()).toHaveAttribute("aria-disabled", "true"));
+    expect(screen.getByTestId("composer-hint")).not.toBeEmptyDOMElement();
+    const before = ws.send.mock.calls.length;
+    clickSend();
+    expect(ws.send.mock.calls).toHaveLength(before);
   });
 
   it("map taps do not edit the draft while the composer is unavailable", async () => {
@@ -892,15 +934,18 @@ describe("GamePlayerPage", () => {
 
     // A sala fecha: o mapa continua na tela, mas o compositor está indisponível.
     act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
-    expect(await screen.findByRole("button", { name: /^declarar/i })).toHaveAttribute("aria-disabled", "true");
-    act(() => screen.getByTestId("empty-slot").click());
+    await waitFor(() => expect(sendButton()).toHaveAttribute("aria-disabled", "true"));
+    // A 1ª casa vazia só fecha o cartão; a 2ª, com ele fechado, escolheria um destino.
+    act(() => emptySlot().click());
+    act(() => emptySlot().click());
     act(() => screen.getByTestId("select-actor-c1").click());
+    expect(storedDraft()?.moveMode).toBe("approach");
     expect(storedDraft()?.act).toEqual({ targets: ["c2"] });
   });
 
-  // M4: sem isto, um link lento deixaria o jogador clicar Declarar de novo antes do ack
+  // M4: sem isto, um link lento deixaria o jogador enviar de novo antes do ack
   // do primeiro envio, enfileirando a mesma ação duas vezes.
-  it("Declarar fica desabilitado enquanto o meu próprio envio ainda não teve ack", async () => {
+  it("Enviar ação fica desabilitado enquanto o meu próprio envio ainda não teve ack", async () => {
     renderPlayerPage();
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
@@ -919,19 +964,21 @@ describe("GamePlayerPage", () => {
     const targetButton = await screen.findByTestId("select-actor-c2");
     act(() => targetButton.click());
 
-    const declareButton = await screen.findByRole("button", { name: /^declarar/i });
-    expect(declareButton).not.toBeDisabled();
-    act(() => declareButton.click());
+    expect(sendButton()).toHaveAttribute("aria-disabled", "false");
+    clickSend();
 
-    // Ainda sem o ack: um segundo Declarar (mesmo ator) tem que estar bloqueado.
-    expect(await screen.findByRole("button", { name: /^declarar/i })).toBeDisabled();
+    // Ainda sem o ack: um segundo envio (mesmo ator) tem que estar bloqueado.
+    act(() => railButton("Ação").click());
+    expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+    clickSend();
+    expect(ws.sent("enqueue_action")).toHaveLength(1);
 
     // O ack chega e limpa o rascunho (R28, clearsDraft:true por padrão do composer) — a
-    // trava de "envio pendente" solta; escolher um novo alvo já habilita Declarar de novo,
+    // trava de "envio pendente" solta; escolher um novo alvo já habilita Enviar ação de novo,
     // provando que não é mais o pendingSend que está travando.
     act(() => ws.emit("action_enqueued", { actionId: "action-1" }));
     act(() => targetButton.click());
-    expect(await screen.findByRole("button", { name: /^declarar/i })).not.toBeDisabled();
+    expect(sendButton()).toHaveAttribute("aria-disabled", "false");
   });
 
   it("passa draggablePieceIds vazio ao mapa — o servidor decide onde a peça para (I1)", async () => {
@@ -1382,15 +1429,16 @@ describe("GamePlayerPage", () => {
       expect(reactionGroup()).toBeInTheDocument();
       expect(hint()).not.toBeInTheDocument();
 
-      // Painel fechado (o toque na própria aba) também esconde a seção.
-      await user.click(screen.getByRole("button", { name: /Ação/ }));
+      // Painel fechado (a casa vazia recolhe o cartão) também esconde a seção.
+      act(() => emptySlot().click());
       expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "false");
       act(() => hint()!.click());
       expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "true");
 
       // Reagiu: não há mais o que avisar.
       quick("Esquivar");
-      await user.click(screen.getByRole("button", { name: /Ação/ }));
+      act(() => emptySlot().click());
+      expect(panelIsOpen()).toBe(false);
       expect(hint()).not.toBeInTheDocument();
     });
 
@@ -1417,6 +1465,300 @@ describe("GamePlayerPage", () => {
       expect(mapStub()).toHaveAttribute("data-has-piece-select", "true");
     });
   });
+  describe("the action panel", () => {
+    const door = {
+      id: "wall-1", p1: [0, 0], p2: [1, 0], wallType: "door", material: "wood",
+      move: false, sense: "none", direction: "both", open: false, locked: false,
+      hp: 7, maxHp: 10, resistance: 0, destroyed: false,
+    };
+    /** Gon em (1,1); Killua colado em (2,2), ou longe. */
+    async function openBoard({ far = false } = {}) {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      act(() =>
+        ws.emit("map_full_state", {
+          grid: mapApiFixture.grid, bg: null,
+          pieces: [
+            { pieceId: "piece-c1", slot: { kind: "square", col: 1, row: 1 }, characterId: "c1", visible: true, z: 0 },
+            { pieceId: "piece-c2", slot: { kind: "square", col: far ? 8 : 2, row: 2 }, characterId: "c2", visible: true, z: 0 },
+          ],
+          walls: [door], visiblePolygons: [], fogMode: "explored",
+        }),
+      );
+      await screen.findByTestId("map-stub");
+      await screen.findByLabelText("Compor ação");
+      return ws;
+    }
+    const tapPiece = (id: string) => act(() => screen.getByTestId(`select-actor-${id}`).click());
+    const tapEmpty = () => act(() => emptySlot().click());
+    const mapHint = () =>
+      screen
+        .queryAllByText("Toque num espaço do mapa para escolher o destino.")
+        .find((el) => !el.closest('[data-testid="match-panel"]'));
+    const vida = () => screen.queryByRole("group", { name: "Vida" });
+
+    it("sends from the round footer button and closes the card", async () => {
+      const ws = await openBoard();
+      tapPiece("c2");
+      expect(panelIsOpen()).toBe(true);
+      clickSend();
+      expect(ws.sent("enqueue_action")).toEqual([{ actorId: "c1", targetId: ["c2"], attack: {} }]);
+      expect(panelIsOpen()).toBe(false);
+      expect(railButton("Ação")).toBeInTheDocument();
+      expect(document.querySelector("[data-rail-bar]")).toBeNull();
+    });
+
+    it("sends once on a double tap", async () => {
+      const ws = await openBoard();
+      tapPiece("c2");
+      passSendGuard();
+      const button = sendButton();
+      fireEvent.click(button);
+      fireEvent.click(button);
+      // No aparelho o 2º toque cai no item "Ação", que voltou ao lugar do botão.
+      fireEvent.click(railButton("Ação"));
+      fireEvent.click(sendButton());
+      expect(ws.sent("enqueue_action")).toHaveLength(1);
+    });
+
+    it("a double tap on Ação never sends: the round button waits a moment", async () => {
+      const ws = await openBoard();
+      tapPiece("c2");
+      tapEmpty();
+      expect(panelIsOpen()).toBe(false);
+
+      fireEvent.click(railButton("Ação"));
+      fireEvent.click(sendButton());
+      expect(ws.sent("enqueue_action")).toHaveLength(0);
+      expect(panelIsOpen()).toBe(true);
+
+      clickSend();
+      expect(ws.sent("enqueue_action")).toHaveLength(1);
+    });
+
+    it("keeps the panel open after sending with side columns", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      const ws = await openBoard();
+      const foot = () => within(screen.getByTestId("match-panel")).getByRole("button", { name: "Enviar ação" });
+      expect(foot()).toBeDisabled();
+      tapPiece("c2");
+      expect(foot()).not.toBeDisabled();
+      const button = foot();
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(ws.sent("enqueue_action")).toEqual([{ actorId: "c1", targetId: ["c2"], attack: {} }]);
+      expect(panelIsOpen()).toBe(true);
+      expect(foot()).toBeDisabled();
+      expect(document.querySelector("[data-rail-bar]")).toBeNull();
+    });
+
+    it("explains why the foot button is unavailable with side columns", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      const ws = await openBoard();
+      tapPiece("c2");
+      act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
+      await waitFor(() => expect(sendButton()).toHaveAttribute("aria-disabled", "true"));
+      expect(sendButton()).not.toBeDisabled();
+    });
+
+    it("tapping an empty square with the card open only closes it", async () => {
+      await openBoard();
+      tapPiece("c2");
+      const before = storedDraft();
+      tapEmpty();
+      expect(panelIsOpen()).toBe(false);
+      expect(storedDraft()).toEqual(before);
+      expect(storedDraft().to).toBeUndefined();
+    });
+
+    it("tapping an empty square with the card closed picks the destination and opens the card", async () => {
+      await openBoard();
+      tapEmpty();
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+    });
+
+    it("tapping an empty square with side columns still picks the destination", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      await openBoard();
+      tapEmpty();
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+      act(() => composerToggle(/Mover/).click());
+      act(() => composerToggle(/Mover/).click());
+      expect(panelIsOpen()).toBe(true);
+      expect(mapHint()).toBeUndefined();
+    });
+
+    it("tapping the map outside the grid closes the card", async () => {
+      await openBoard();
+      act(() => screen.getByTestId("report-viewport").click());
+      tapPiece("c2");
+      const canvas = screen.getByTestId("map-canvas");
+      // 25 casas de 64 px: a grade acaba em 1600.
+      fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 1700, clientY: 10 });
+      fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 1700, clientY: 10 });
+      expect(panelIsOpen()).toBe(false);
+      expect(storedDraft()?.act).toEqual({ targets: ["c2"] });
+    });
+
+    it("Mover closes the card and shows the destination hint; the square picked reopens it", async () => {
+      await openBoard();
+      act(() => railButton("Ação").click());
+      expect(mapHint()).toBeUndefined();
+      act(() => composerToggle(/Mover/).click());
+      expect(panelIsOpen()).toBe(false);
+      expect(mapHint()).toBeInTheDocument();
+
+      tapEmpty();
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft().to).toEqual([9, 9, 0]);
+      expect(mapHint()).toBeUndefined();
+    });
+
+    it("picks the awaited destination even with the card reopened", async () => {
+      await openBoard();
+      act(() => railButton("Ação").click());
+      act(() => composerToggle(/Mover/).click());
+      act(() => railButton("Ação").click());
+      tapEmpty();
+      expect(storedDraft().to).toEqual([9, 9, 0]);
+      expect(panelIsOpen()).toBe(true);
+    });
+
+    it("Mover with a far target keeps the card open (the approach already has a destination)", async () => {
+      await openBoard({ far: true });
+      tapPiece("c2");
+      act(() => composerToggle(/Mover/).click());
+      expect(storedDraft().moveMode).toBe("stay");
+      act(() => composerToggle(/Mover/).click());
+      expect(storedDraft().moveMode).toBe("approach");
+      expect(panelIsOpen()).toBe(true);
+    });
+
+    it("the escape-square pick owns the tap and does not close the card", async () => {
+      const ws = await openBoard();
+      act(() =>
+        ws.emit("turn_opened", {
+          turnId: "t1", actorId: "c2", actionId: "a1", actionType: "",
+          action: { uuid: "a1", actorId: "c2", reactionKind: "", targetId: ["c1"], attack: {} },
+        }),
+      );
+      act(() => railButton("Ação").click());
+      fireEvent.keyDown(
+        within(screen.getByRole("group", { name: "Reagir — Gon" })).getByRole("button", {
+          name: "Escapar — segure para configurar",
+        }),
+        { key: "Enter" },
+      );
+      tapEmpty();
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft()).toBeNull();
+      expect(screen.queryByText("Toque na casa para onde Gon escapa.")).not.toBeInTheDocument();
+    });
+
+    it("keeps the draft when the card closes", async () => {
+      await openBoard();
+      tapPiece("c2");
+      tapEmpty();
+      act(() => railButton("Ação").click());
+      expect(within(screen.getByLabelText("Alvos")).getByText("Killua")).toBeInTheDocument();
+      expect(headNick("Killua")).toBeInTheDocument();
+    });
+
+    it("shows you with your own bars, and the target without bars", async () => {
+      await openBoard();
+      act(() => railButton("Ação").click());
+      expect(headNick("Gon")).toBeInTheDocument();
+      expect(screen.getByText("você")).toBeInTheDocument();
+      expect(vida()).toHaveTextContent("18/20");
+      expect(screen.getByRole("group", { name: "Stamina" })).toBeInTheDocument();
+
+      tapPiece("c2");
+      expect(headNick("Killua")).toBeInTheDocument();
+      expect(screen.getByText("alvo")).toBeInTheDocument();
+      expect(screen.queryByText("você")).toBeNull();
+      expect(vida()).toBeNull();
+      expect(screen.queryByRole("group", { name: "Stamina" })).toBeNull();
+    });
+
+    it("tapping your own piece shows the você tag with bars", async () => {
+      await openBoard();
+      tapPiece("c1");
+      expect(storedDraft()?.act?.targets).toEqual(["c1"]);
+      expect(headNick("Gon")).toBeInTheDocument();
+      expect(screen.getByText("você")).toBeInTheDocument();
+      expect(vida()).toHaveTextContent("18/20");
+    });
+
+    it("shows a wall's name and life in the circle", async () => {
+      await openBoard();
+      act(() => screen.getByTestId("wall-wall-1").click());
+      expect(headNick("Porta de madeira")).toBeInTheDocument();
+      expect(screen.getByText("alvo")).toBeInTheDocument();
+      expect(vida()).toHaveTextContent("7/10");
+      expect(screen.queryByRole("group", { name: "Stamina" })).toBeNull();
+    });
+
+    it("a target that leaves hands the circle to the first target, then back to you", async () => {
+      await openBoard();
+      tapPiece("c2");
+      fireEvent.contextMenu(screen.getByTestId("wall-wall-1"));
+      expect(headNick("Porta de madeira")).toBeInTheDocument();
+      act(() => screen.getByRole("button", { name: "Ver Killua" }).click());
+      expect(headNick("Killua")).toBeInTheDocument();
+      // Trocar o círculo não muda a ação.
+      expect(storedDraft().act.targets).toEqual(["c2", "wall-1"]);
+
+      act(() => screen.getByRole("button", { name: "Remover Killua" }).click());
+      expect(headNick("Porta de madeira")).toBeInTheDocument();
+      act(() => screen.getByRole("button", { name: "Remover Porta de madeira" }).click());
+      expect(headNick("Gon")).toBeInTheDocument();
+      expect(screen.getByText("você")).toBeInTheDocument();
+    });
+
+    it("has Ficha, Ação and Inventário in the footer, Inventário disabled", async () => {
+      await openBoard();
+      const labels = () =>
+        within(document.querySelector("nav")!).getAllByRole("button").map((b) => b.textContent);
+      expect(labels()).toEqual(["📜Ficha", "⚔Ação", "Inventárioem breve"]);
+      expect(railButton(/Inventário/)).toBeDisabled();
+    });
+
+    it("keeps Ação and Ficha in the side rail", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      await openBoard();
+      const labels = within(document.querySelector("nav")!).getAllByRole("button").map((b) => b.textContent);
+      expect(labels).toEqual(["⚔Ação", "📜Ficha"]);
+    });
+
+    it("without a character the Ação item stays a plain item", async () => {
+      server.use(http.get(`${baseUrl}/matches/:id/participants`, () => HttpResponse.json({ participants: [] })));
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      act(() => railButton("Ação").click());
+      expect(panelIsOpen()).toBe(true);
+      expect(screen.getByText("Você não tem personagem nesta partida.")).toBeInTheDocument();
+      expect(railButton("Ação")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.queryByRole("button", { name: "Enviar ação" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Inventário/ })).toBeNull();
+      // O painel comum continua com o véu que o fecha.
+      act(() => screen.getByTestId("panel-scrim").click());
+      expect(panelIsOpen()).toBe(false);
+    });
+
+    it("has no scrim behind the card and frames the map above it", async () => {
+      await openBoard();
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", "0");
+      act(() => railButton("Ação").click());
+      expect(screen.queryByTestId("panel-scrim")).toBeNull();
+      // 600 = a medida falsa do useResizeObserver.
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", String(600 + HEAD_OVERHANG));
+    });
+  });
+
   // Spec 2026-11-08 §5: o mestre encerrou — o jogador também sai da mesa, com replace.
   it("match_ended sends the player to the match page with the ended notice state", async () => {
     function LocationProbe() {

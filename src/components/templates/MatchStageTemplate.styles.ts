@@ -245,11 +245,12 @@ const railUpright = css`
   --rail-item-min-height: 64px;
 `;
 
-/* Com colunas laterais não há cartão nem recorte: o fundo de sempre. */
+/* Com colunas laterais não há cartão nem recorte: o fundo e a transição global (ResetStyle) de sempre. */
 const railCardOff = ({ $card }: { $card: boolean }) =>
   $card &&
   css`
     background: ${colors.surfaceSidebar};
+    transition: color 200ms, background-color 200ms;
   `;
 
 /* Rodapé deitado (empilhado) ou coluna em pé (colunas laterais). Um componente, duas formas; o RailNav lê as variáveis. */

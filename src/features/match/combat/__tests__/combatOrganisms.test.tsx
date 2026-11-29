@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, within, act } from "@testing-library/react";
 import GeneralBar from "../GeneralBar";
-import OwnBars from "../OwnBars";
 import QueuePanel from "../QueuePanel";
 import CloseTurnRefusedDialog from "../CloseTurnRefusedDialog";
 import EventStream from "../EventStream";
@@ -135,28 +134,6 @@ describe("GeneralBar", () => {
 });
 
 // Faixa de barras (CharacterBarsStrip) e barsMath: em CharacterBarsStrip.test.tsx e barsMath.test.ts (D7).
-
-describe("OwnBars", () => {
-  it("mostra os saldos fracionários com sinal e uma casa decimal", () => {
-    render(
-      <OwnBars
-        characterId="c1"
-        bars={bars({
-          characters: [
-            { characterId: "c1", actionCarry: -2.5, moveCarry: 3, actionBalance: -2.5, moveBalance: 3, actionSpeeds: [], moveSpeeds: [], pendingActionSpeeds: [], pendingMoveSpeeds: [], deferredActionSpeeds: [], deferredMoveSpeeds: [] },
-          ],
-        })}
-      />,
-    );
-    expect(screen.getByTestId("balance-action")).toHaveTextContent(`${MINUS}2.5`);
-    expect(screen.getByTestId("balance-move")).toHaveTextContent("+3.0");
-  });
-
-  it("mostra a vida quando informada", () => {
-    render(<OwnBars characterId="c1" bars={null} hp={{ hp: 13, maxHp: 20 }} />);
-    expect(screen.getByLabelText("Vida 13 de 20")).toHaveTextContent("13/20");
-  });
-});
 
 // T13/F1: a declaração inteira de uma ação na fila do mestre (actionwire.Full, B1) — o mesmo
 // formato do histórico, reusado em action_queued/match_full_state.queue.

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { IoSend } from "react-icons/io5";
 import styled, { css } from "styled-components";
 import { RAIL_BAR_HEIGHT } from "../../../components/templates/MatchStageTemplate.styles";
@@ -9,7 +9,7 @@ import { NAV_RAISE, notchPath, ORB_SIZE } from "./railNotch";
 export type RailNavItem = {
   id: string;
   label: string;
-  icon?: string;
+  icon?: ReactNode;
   badge?: number;
   /** Quando definido, substitui o cálculo `id === active && panelOpen` (ex.: "Ficha" marcada com o painel em outra aba). */
   pressed?: boolean;

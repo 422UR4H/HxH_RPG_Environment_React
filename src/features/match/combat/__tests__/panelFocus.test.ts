@@ -27,4 +27,11 @@ describe("useFocusedTarget", () => {
     rerender({ t: ["a"] });
     expect(result.current[0]).toBe("a");
   });
+
+  it("settles with a fresh array on every render", () => {
+    const { result, rerender } = renderHook(() => useFocusedTarget(["a", "b"]));
+    act(() => result.current[1]("b"));
+    rerender();
+    expect(result.current[0]).toBe("b");
+  });
 });

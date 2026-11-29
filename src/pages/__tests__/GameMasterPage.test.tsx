@@ -1193,7 +1193,7 @@ describe("GameMasterPage", () => {
       act(() => screen.getByTestId("select-actor-npc1").click());
       expect(await screen.findByText("Capanga", { selector: "[title]" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "agindo", pressed: true })).toBeInTheDocument();
-      expect(screen.getByRole("group", { name: "Vida" })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Vida" })).toHaveTextContent("10/10");
       expect(screen.getByTestId("balance-action")).toBeInTheDocument();
     });
 

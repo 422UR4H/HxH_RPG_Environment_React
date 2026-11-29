@@ -13,7 +13,7 @@ import type {
  * `docs/dev/match/combate-fase-6.md`, section "Normalização do wire (R33)" (post-PR#67
  * fix). combatMessages.ts's types say these
  * fields are always arrays/objects; this file is what makes that true, once, before a
- * combat message reaches the reducer. Everything downstream (GeneralBar, OwnBars,
+ * combat message reaches the reducer. Everything downstream (GeneralBar, ActionBalances,
  * combatReducer, …) may keep assuming the TS types at face value.
  *
  * Applied in useMatchWs's COMBAT_TYPES branch, to every message this switch touches —

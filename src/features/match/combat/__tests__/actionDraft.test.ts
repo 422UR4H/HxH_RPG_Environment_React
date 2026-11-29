@@ -4,7 +4,7 @@ import {
   buildEnqueuePayload, chooseDestination, chooseTarget, chooseWallTarget, clearDraft, defaultWeaponOf, draftFromDeclared,
   draftVerdict, emptyDraft, loadDraft, purgeLegacyMatchStorage, removeTarget, resolveDraft, saveDraft, setActKind,
   setMoveCategory, setWeapon, toggleAct, toggleMove, toggleTarget, toggleWallTarget,
-  sendBlocked,
+  awaitsDestination, sendBlocked,
 } from "../actionDraft";
 import type { ActionDraft, ReachContext } from "../actionDraft";
 import { useActionComposerState } from "../useActionComposerState";
@@ -586,5 +586,15 @@ describe("sendBlocked", () => {
     expect(sendBlocked({ verdict: empty, canDeclare: true })).toBe(true);
     expect(sendBlocked({ verdict: ready, canDeclare: false })).toBe(true);
     expect(sendBlocked({ verdict: ready, canDeclare: true, unavailableReason: "x" })).toBe(true);
+  });
+});
+
+describe("awaitsDestination", () => {
+  it("is true only with a manual move still without a square", () => {
+    expect(awaitsDestination({ moveMode: "manual" })).toBe(true);
+    expect(awaitsDestination({ moveMode: "manual", to: [1, 2, 0] })).toBe(false);
+    expect(awaitsDestination({ moveMode: "approach", act: { targets: ["x"] } })).toBe(false);
+    expect(awaitsDestination({ moveMode: "stay" })).toBe(false);
+    expect(awaitsDestination(emptyDraft())).toBe(false);
   });
 });

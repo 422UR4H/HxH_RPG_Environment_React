@@ -621,6 +621,10 @@ describe("MatchStageTemplate", () => {
         rerender(<MatchStageTemplate {...base} panelCard panelOpen={open} />);
         expect(background(media.side)).toBe(colors.surfaceSidebar);
         expect(background(media.landscapePhone)).toBe(colors.surfaceSidebar);
+        // Sem cartão, a transição de cor global (ResetStyle) volta.
+        for (const at of [media.side, media.landscapePhone]) {
+          expect(lastValue(declarationsOf(nav, at), "transition")).toBe("color 200ms,background-color 200ms");
+        }
       }
     });
 

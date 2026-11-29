@@ -76,8 +76,6 @@ export const SectionRow = styled.div`
   gap: 6px;
 `;
 
-export const Detail = styled.span``;
-
 export const Muted = styled.span`
   color: ${colors.textPlaceholderStrong};
   font-size: 12px;
