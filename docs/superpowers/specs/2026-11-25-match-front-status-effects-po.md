@@ -160,9 +160,7 @@ status presa embaixo de cada card e o "＋ status" chegam na F3/F4. Não existe 
 O que cada uma entrega está no prompt do PD, "Decisões por lugar", e no índice do PD. Antes de
 despachar cada uma, a sessão de PO escreve aqui a seção detalhada dela, com as respostas da §6.
 
-- **F2 — painel de ação:** "Decisões por lugar", item 2. O formato novo (cartão arredondado,
-  afastado das laterais) é **só do jogador**; o miolo vale para todos [dono, 2026-11-21]. As barras
-  da ficha no painel mostram só o que a pessoa já recebe hoje.
+- **F2 — painel de ação:** **detalhada na §8**.
 - **F3 — status para ler:** itens 1 e 4 (peça e lista), as cores por família e a regra dos
   Debilitados na cor da aptidão.
 - **F4 — mestre aplica:** item 3 (`mestre-v7.html`), com "Amarrado" no lugar de "Enredado" e a
@@ -176,8 +174,8 @@ despachar cada uma, a sessão de PO escreve aqui a seção detalhada dela, com a
    mostra é **só do mestre**. Na F1 o jogador só ganha a ficha como folha no celular e, no celular
    deitado, a navegação à esquerda.
 1. O jogador vê os **números** dos status de outro personagem (ex.: "Queimando 1")? (F3)
-2. **Vários alvos** no painel de ação: de quem mostrar barras e status? Ideia do dono: avatares dos
-   alvos no topo, o escolhido no centro, os outros menores; tocar troca. (F2/F3)
+2. ~~Vários alvos no painel de ação~~ — **decidido** [dono, 2026-11-29]: avatares dos alvos em fila
+   no topo, o escolhido no círculo, os outros menores; tocar troca (§8.3).
 3. ~~Intensidade "não definida"~~ — **decidido** [dono, 2026-11-25]: Paralisado, Atônito e
    Atordoado sem intensidade **não se recuperam sozinhos** (seguem bloqueando; duram até o mestre
    definir ou tirar); os de vida começam em **1 por round**. **Lento e o modelo de "dois valores
@@ -195,3 +193,92 @@ despachar cada uma, a sessão de PO escreve aqui a seção detalhada dela, com a
 - ~~Aba "Partida" só com o que funciona~~ — o dono preferiu mostrar o resto com "(em breve)".
 - Footer do mestre no celular com cinco itens, pela `partida-v6` (a mais nova).
 - ~~Leitura da pergunta 0~~ — confirmada pelo dono.
+
+## 8. Fase 2 — Painel de ação
+
+> Detalhada em 2026-11-29. Fontes: o prompt do PD, "Decisões por lugar", item 2 (vale inteiro, com
+> as "Regras de desenho" do mesmo arquivo), e as notas do PD (`2026-11-21-…-design-notes.md`,
+> seção do painel de ação). **O layout da F1 vale sobre a §4 deste documento:** a fonte é
+> `docs/dev/match/layout-da-mesa.md` (em pé até 1279 px = empilhado, para mestre e jogador; colunas
+> só deitado e a partir de 1280 px, e no celular deitado).
+
+### 8.1 Objetivo e limites
+
+Trocar o painel de ação pelo novo: o círculo com quem está em foco, as barras da ficha, o cartão do
+jogador e o botão "Enviar ação". **As mesmas ações de hoje**, nos lugares novos.
+
+Fica **fora** da F2: as etiquetas de status (no alvo e em si mesmo) — **F3**; o aviso de bloqueio,
+o cadeado e o bloqueio parcial — **F5** (até lá, o bloqueio funciona como hoje); barras de outros
+personagens para o jogador (esperam a visibilidade por jogador no back, L1); qualquer mudança no
+formato da tela do mestre além do miolo [dono]. **Não deixar espaço vazio** reservado para os status
+da F3: espaço vazio que parece faltar algo é pior que o espaço surgir depois.
+
+### 8.2 Para quem vale o quê
+
+- **O miolo vale para todos** (mestre e jogador, em todo tamanho): o círculo, as barras, o conteúdo
+  de dentro (§8.4) [dono, 2026-11-21].
+- **O formato de cartão é só do jogador no layout empilhado** (em pé até 1279 px): cartão
+  arredondado, afastado das laterais, vindo de trás e de baixo da navegação [dono, 2026-11-21].
+- **Com colunas** (deitado a partir de 1280 px e celular deitado), o mesmo conteúdo vai no painel
+  lateral, sem cartão [Claude-PD].
+- **Mestre:** o formato não muda. O "Agir" **não** vira o botão redondo: o mestre envia de dentro do
+  painel, como hoje, e ganha só o miolo novo [dono, 2026-11-29].
+
+### 8.3 O círculo e as barras
+
+- **Sem alvo** (só movendo, ou nada escolhido), o círculo é o **próprio personagem que age**. Ao
+  tocar num alvo, o círculo vira o alvo [dono]. A vida mostrada é a de quem está no círculo (hoje é
+  sempre a de quem age, `OwnBars`) [dono].
+- Ícone = a peça (moldura de gungi + avatar), **sem o emblema vermelho**, quase todo acima do cartão,
+  dividindo a linha do **nick (esquerda)** e da etiqueta **"você"/"alvo" (direita)** [dono].
+- **Barras = as da ficha** (`HpBar`/`SpBar`), passando **por trás** do ícone: vida à esquerda
+  **espelhada** (cheia encostada no ícone, esvazia de fora para dentro, número na ponta esquerda),
+  SP à direita (número na ponta direita) [dono].
+- **Só aparecem para quem tem acesso a elas**: o jogador vê as próprias; o mestre vê todas. Com um
+  alvo no círculo, o jogador não vê barras (os dados não chegam) — sem barra vazia nem "?" no lugar.
+- **Vários alvos** [dono, 2026-11-29]: os avatares dos alvos ficam **em fila no topo**, o escolhido
+  no círculo e os outros menores; **tocar num deles troca** quem está no círculo. Nesta fase isso
+  troca o nome, a peça e (para o mestre) as barras; os status entram na F3.
+
+### 8.4 Dentro do painel
+
+- Em cima, o lugar dos status do alvo (vazio até a F3, sem reserva de espaço); embaixo, a ação [dono].
+- **"Destino: coluna x, linha y" sai** [dono].
+- **Dash/Shift** logo abaixo do botão Mover quando ele está ligado; a linha cresce depois para
+  Deslizar, Rolar e Saltar [dono].
+- **Saldo** (as barras de ação e de movimento de quem age) fica na parte de ação [Claude-PD].
+- **"Agindo como X"** (com seletor) só para quem pode agir com **mais de um** personagem — mesma
+  regra para jogador e mestre; mestre com 1 NPC não vê [dono].
+
+### 8.5 Enviar ação
+
+- **Empilhado, jogador:** navegação fechada = plana, "Ação" é item comum. Aberta = o item vira um
+  **botão circular** (~48 px numa tela de ~328 px; referência:
+  `~/MEGAsync/HxH_Project/hxh images/Partidas e Batalhas/Batalhas-SxS.png`, lado direito), da cor da
+  navegação (`brown850`; o cartão é `brown900`), encaixado num **recorte em "U" que o contorna com
+  folga igual**, saindo só um pouco por cima do cartão. Seta grande e o texto "**Enviar ação**" em
+  `green500`; **cinza quando não dá para enviar** [dono].
+- **Com colunas** (jogador): um botão "**Enviar ação**" grande, verde, **no pé da coluna do painel**,
+  com a mesma regra de cinza [dono, 2026-11-29]. O recorte em "U" só existe no rodapé empilhado.
+- **Mestre:** envia de dentro do painel, como hoje (§8.2).
+- **Tocar no mapa recolhe o cartão** e a navegação volta ao normal; **o rascunho da ação fica
+  guardado** [dono]. Leitura do PO: "tocar no mapa" é tocar fora de peça e parede; tocar numa peça
+  ou parede continua escolhendo alvo como hoje. Se isso brigar com o fluxo atual de escolha de alvo
+  (`combate-parede-alvo.md`), **liste e pare**.
+
+### 8.6 Como provar
+
+- Mesa do `go run ./cmd/devseed` em `System_X_System/`, **mestre e jogador**, com as contas do
+  seed (nunca derrubar a aba do dono). A ação é enviada de verdade em cada caso: um alvo, vários
+  alvos (trocando o círculo), só movendo, Dash/Shift, "Agindo como" com dois personagens.
+- Larguras: **390 × 844**, **753 × 1200** (o Tab S9 do dono em pé), **844 × 390**, **1280 × 800**,
+  **1920 × 1080**. Prints de cada uma no PR.
+- Não regredir: a escolha de alvo no mapa, a escolha da casa (queda ou fuga), o cálculo do mestre, a
+  ficha (folha e coluna da F1), o Histórico, os avisos do palco e o mapa parado ao abrir e fechar
+  coisas (`resizeAnchor.ts`).
+
+### 8.7 Dependências para despachar a F2
+
+1. **Merge do PR #118** (F1). A F2 parte do layout dela.
+2. **Nada do back.**
+
