@@ -115,7 +115,6 @@ Geometria do `ActionHead` (do mockup; "linha" = o topo do cartão, y = 0):
 - Barra com rótulo acessível: envolver em `<div role="group" aria-label="Vida">` / `"Stamina"`. Sem dado → a barra não existe no DOM.
 - Parede: `PieceIcon` com o ícone dentro (`react-icons/gi`): door `GiWoodenDoor`, window `GiWindow`, secret_door `GiSecretDoor`, wall `GiBrickWall`, terrain `GiMountains`; cor `colors.textMuted`, 46 px.
 - Fila de alvos (`targets.length > 1`): os que vêm antes do escolhido à esquerda do círculo, os depois à direita (ordem da lista mantida), botões redondos de 36 px com `PieceIcon`, `gap: 6px`; a base deles fica 28 px acima da linha com barras e 6 px acima sem barras; cada lado rola na horizontal se não couber (`overflow-x: auto`, sem barra de rolagem visível). Cada um é `<button aria-label="Ver {nome}">`; grupo `role="group" aria-label="Alvos da ação"`.
-- `export const HEAD_OVERHANG = 64` (px que a cabeça sobe acima da linha: círculo 58, com folga) em `ActionHead.styles.ts`.
 
 - [ ] **Step 1: testes que falham**
 
@@ -209,6 +208,9 @@ Regras do mestre (`GameMasterPage`):
 // MatchStageTemplate
 panelCard?: boolean;                        // no empilhado, o painel é um cartão por cima do mapa
 onPanelCardHeight?: (px: number) => void;   // altura visível do cartão (0 fechado, com colunas ou sem panelCard)
+
+// MatchStageTemplate.styles.ts
+export const HEAD_OVERHANG = 64; // px que a cabeça do painel (ActionHead: círculo 58) sobe acima da linha do cartão
 
 // railNotch.ts
 export const NAV_RAISE = 10;   // quanto o rodapé aberto sobe acima da barra de 56
