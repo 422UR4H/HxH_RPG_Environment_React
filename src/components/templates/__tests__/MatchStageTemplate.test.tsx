@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import MatchStageTemplate from "../MatchStageTemplate";
-import { MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
+import { HEAD_OVERHANG, MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
 import { colors } from "../../../styles/tokens";
 import {
   asideNarrowQuery,
@@ -9,6 +9,9 @@ import {
   media,
   QUEUE_COLUMN_WIDTH,
 } from "../../../styles/breakpoints";
+
+// O jsdom mede tudo 0: a altura do cartão é dada por aqui.
+vi.mock("../../../hooks/useResizeObserver", () => ({ useResizeObserver: () => ({ width: 374, height: 300 }) }));
 
 const emittedCss = () => Array.from(document.querySelectorAll("style")).map((s) => s.textContent).join("\n");
 
@@ -524,6 +527,125 @@ describe("MatchStageTemplate", () => {
       render(<MatchStageTemplate {...base} sheetOpen onDismissSheet={onDismissSheet} />);
       fireEvent.click(screen.getByTestId("sheet-scrim"));
       expect(onDismissSheet).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("the panel as a card over the map", () => {
+    const base = {
+      topbar: <div />,
+      rail: <div />,
+      stage: <div data-testid="stage-content" />,
+      panel: <div />,
+      columnWidth: PLAYER_COLUMN_WIDTH,
+    };
+    const stageZone = () => screen.getByTestId("stage-content").parentElement!;
+
+    it("lays the player's panel as a card over the map when stacked", () => {
+      render(<MatchStageTemplate {...base} panelCard />);
+      const rules = declarationsOf(screen.getByTestId("match-panel"));
+      expect(lastValue(rules, "grid-area")).toBe("stage");
+      expect(lastValue(rules, "align-self")).toBe("end");
+      expect(lastValue(rules, "position")).toBe("relative");
+      expect(lastValue(rules, "z-index")).toBe("45");
+      expect(lastValue(rules, "margin")).toBe("0 8px -56px");
+      expect(lastValue(rules, "padding-bottom")).toBe("56px");
+      expect(lastValue(rules, "max-height")).toBe("calc(46dvh + 56px)");
+      expect(lastValue(rules, "overflow")).toBe("visible");
+      expect(lastValue(rules, "display")).toBe("flex");
+      expect(lastValue(rules, "flex-direction")).toBe("column");
+      expect(lastValue(rules, "border-top")).toBe("none");
+      expect(lastValue(rules, "border-radius")).toBe("22px 22px 0 0");
+      expect(lastValue(rules, "box-shadow")).toBe(`0 -6px 24px ${colors.shadowStrong}`);
+    });
+
+    it("hides the closed card everywhere", () => {
+      render(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+      const panel = screen.getByTestId("match-panel");
+      expect(lastValue(declarationsOf(panel), "display")).toBe("none");
+      expect(lastValue(declarationsOf(panel, media.side), "display")).toBe("none");
+      expect(lastValue(declarationsOf(panel, media.landscapePhone), "display")).toBe("none");
+    });
+
+    it("puts the card panel back in its column under media.side", () => {
+      render(<MatchStageTemplate {...base} panelCard />);
+      const panel = screen.getByTestId("match-panel");
+      for (const at of [media.side, media.landscapePhone]) {
+        const rules = declarationsOf(panel, at);
+        expect(lastValue(rules, "grid-area")).toBe("panel");
+        expect(lastValue(rules, "align-self")).toBe("auto");
+        expect(lastValue(rules, "position")).toBe("static");
+        expect(lastValue(rules, "z-index")).toBe("auto");
+        expect(lastValue(rules, "margin")).toBe("0");
+        expect(lastValue(rules, "padding-bottom")).toBe("0");
+        expect(lastValue(rules, "max-height")).toBe("none");
+        expect(lastValue(rules, "overflow-x")).toBe("hidden");
+        expect(lastValue(rules, "overflow-y")).toBe("auto");
+        expect(lastValue(rules, "display")).toBe("block");
+        expect(lastValue(rules, "border-radius")).toBe("0");
+        expect(lastValue(rules, "box-shadow")).toBe("none");
+        expect(lastValue(rules, "border-right")).toBe(`1px solid ${colors.surfaceInput}`);
+        expect(lastValue(rules, "width")).toBe("340px");
+      }
+    });
+
+    it("still gives its column to the docked sheet", () => {
+      render(<MatchStageTemplate {...base} panelCard sheet={<div />} sheetOpen />);
+      const panel = screen.getByTestId("match-panel");
+      expect(lastValue(declarationsOf(panel, media.sideBelowAsideUp), "display")).toBe("none");
+      expect(lastValue(declarationsOf(panel, media.landscapePhone), "display")).toBe("none");
+    });
+
+    it("keeps the pushed panel without panelCard", () => {
+      const { container } = render(<MatchStageTemplate {...base} />);
+      const rules = declarationsOf(screen.getByTestId("match-panel"));
+      expect(lastValue(rules, "grid-area")).toBe("panel");
+      expect(lastValue(rules, "display")).toBe("block");
+      expect(lastValue(rules, "margin")).toBeUndefined();
+      expect(lastValue(rules, "border-radius")).toBeUndefined();
+      expect(lastValue(declarationsOf(screen.getByTestId("match-panel"), media.side), "grid-area")).toBeUndefined();
+      const nav = declarationsOf(container.querySelector("nav")!);
+      expect(lastValue(nav, "background")).toBe(colors.surfaceSidebar);
+      expect(lastValue(nav, "border-top")).toBe(`1px solid ${colors.surfaceInput}`);
+      expect(stageZone().style.getPropertyValue("--panel-card-height")).toBe("");
+    });
+
+    it("paints the notched nav transparent only while the card is open", () => {
+      const { container, rerender } = render(<MatchStageTemplate {...base} panelCard />);
+      const nav = container.querySelector("nav")!;
+      const background = (at?: string) => lastValue(declarationsOf(nav, at), "background");
+      expect(background()).toBe("transparent");
+      expect(lastValue(declarationsOf(nav), "border-top")).toBe("none");
+      rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+      expect(background()).toBe(colors.surfaceNav);
+      for (const open of [true, false]) {
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={open} />);
+        expect(background(media.side)).toBe(colors.surfaceSidebar);
+        expect(background(media.landscapePhone)).toBe(colors.surfaceSidebar);
+      }
+    });
+
+    it("reports the visible card height and lifts what sits at the bottom of the map", () => {
+      const onPanelCardHeight = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
+      expect(onPanelCardHeight).toHaveBeenLastCalledWith(300);
+      expect(stageZone().style.getPropertyValue("--panel-card-height")).toBe("300px");
+      expect(lastValue(declarationsOf(stageZone()), "--stage-bottom-inset")).toBe(
+        `calc(var(--panel-card-height, 0px) + ${HEAD_OVERHANG}px)`,
+      );
+      expect(lastValue(declarationsOf(stageZone(), media.side), "--stage-bottom-inset")).toBe("0px");
+    });
+
+    it("reports zero card height while closed", () => {
+      const onPanelCardHeight = vi.fn();
+      const { rerender } = render(
+        <MatchStageTemplate {...base} panelCard panelOpen={false} onPanelCardHeight={onPanelCardHeight} />,
+      );
+      expect(onPanelCardHeight).toHaveBeenLastCalledWith(0);
+      expect(lastValue(declarationsOf(stageZone()), "--stage-bottom-inset")).toBe("0px");
+      rerender(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
+      expect(onPanelCardHeight).toHaveBeenLastCalledWith(300);
+      rerender(<MatchStageTemplate {...base} onPanelCardHeight={onPanelCardHeight} />);
+      expect(onPanelCardHeight).toHaveBeenLastCalledWith(0);
     });
   });
 });

@@ -17,10 +17,13 @@ import type { AsideMode } from "./MatchStageTemplate.types";
 
 /** Altura do rodapé: o rail deita no empilhado (em pé até 1279 px); com colunas laterais (`media.side`) ele é coluna. */
 export const RAIL_BAR_HEIGHT = 56;
+/** Quanto a cabeça do painel de ação (o círculo do `ActionHead`, 58) sobe acima da linha do cartão, com folga. */
+export const HEAD_OVERHANG = 64;
 
 // BF4: a gaveta (aside) é posicionada sobre o palco no celular em pé e precisa ficar
 // acima de QUALQUER coisa que flutue sobre o mapa. Pilha de baixo para cima:
 // - barra geral e botão de enquadrar do mapa: 30; pílula do relógio: 40;
+// - o cartão do painel (`PANEL_CARD_Z_INDEX`): 45, por trás da navegação;
 // - avisos do palco (`StageNotices`, onde mora o MatchErrorBanner): 50;
 // - painel do relógio do mestre (`CLOCK_PANEL_Z_INDEX`, em clockLayout.ts): 52;
 // - véu transparente da ficha (`SHEET_SCRIM_Z_INDEX`, dentro do palco): 53;
@@ -34,6 +37,7 @@ export const RAIL_BAR_HEIGHT = 56;
 const ASIDE_DRAWER_Z_INDEX = 60;
 const SCRIM_Z_INDEX = 55;
 const NAV_Z_INDEX = 55;
+const PANEL_CARD_Z_INDEX = 45;
 export const SHEET_SCRIM_Z_INDEX = 53;
 export const SHEET_Z_INDEX = 54;
 
@@ -217,12 +221,19 @@ export const Middle = styled.div<{ $queue: boolean; $half: boolean }>`
 `;
 
 /* O mapa ocupa o palco inteiro; tudo o mais flutua sobre ele (posição absoluta). */
-export const StageZone = styled.main`
+export const StageZone = styled.main<{ $cardOpen: boolean }>`
   grid-area: stage;
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  /* O pé do mapa coberto pelo cartão e pela cabeça dele: dicas e botões de canto sobem isto. */
+  --stage-bottom-inset: ${({ $cardOpen }) =>
+    $cardOpen ? `calc(var(--panel-card-height, 0px) + ${HEAD_OVERHANG}px)` : "0px"};
+
+  ${media.side} {
+    --stage-bottom-inset: 0px;
+  }
 `;
 
 const railUpright = css`
@@ -234,8 +245,15 @@ const railUpright = css`
   --rail-item-min-height: 64px;
 `;
 
+/* Com colunas laterais não há cartão nem recorte: o fundo de sempre. */
+const railCardOff = ({ $card }: { $card: boolean }) =>
+  $card &&
+  css`
+    background: ${colors.surfaceSidebar};
+  `;
+
 /* Rodapé deitado (empilhado) ou coluna em pé (colunas laterais). Um componente, duas formas; o RailNav lê as variáveis. */
-export const RailZone = styled.nav`
+export const RailZone = styled.nav<{ $card: boolean; $notched: boolean }>`
   grid-area: rail;
   position: relative;
   z-index: ${NAV_Z_INDEX};
@@ -246,20 +264,73 @@ export const RailZone = styled.nav`
   border-top: 1px solid ${colors.surfaceInput};
   --rail-item-flex: 1;
   --rail-item-min-height: auto;
+  /* À frente do cartão. Com o recorte, quem pinta a barra é o SVG do RailNav; sem a transição de
+     cor global, que apagaria o fundo aos poucos por dentro do recorte. */
+  ${({ $card, $notched }) =>
+    $card &&
+    css`
+      background: ${$notched ? "transparent" : colors.surfaceNav};
+      border-top: none;
+      transition: none;
+    `}
 
   ${media.side} {
     ${railUpright}
+    ${railCardOff}
   }
   ${media.landscapePhone} {
     ${railUpright}
+    ${railCardOff}
     /* Cinco itens precisam caber na altura do celular deitado. */
     --rail-item-flex: 1 1 0;
     --rail-item-min-height: 0;
   }
 `;
 
+/*
+ * O painel como cartão por cima do mapa (empilhado). Mora na área do palco, não na linha do painel
+ * (que fica vazia): o mapa não muda de altura e, no tablet em pé, o cartão não passa sobre o
+ * Histórico. A margem de baixo negativa o faz descer por trás da navegação, onde o recorte o mostra.
+ * Quem rola é o conteúdo, não a zona: a cabeça dele precisa vazar por cima.
+ */
+const panelCard = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
+  $card &&
+  css`
+    grid-area: stage;
+    align-self: end;
+    position: relative;
+    z-index: ${PANEL_CARD_Z_INDEX};
+    display: ${$open ? "flex" : "none"};
+    flex-direction: column;
+    margin: 0 8px -${RAIL_BAR_HEIGHT}px;
+    padding-bottom: ${RAIL_BAR_HEIGHT}px;
+    max-height: calc(46dvh + ${RAIL_BAR_HEIGHT}px);
+    overflow: visible;
+    border-top: none;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -6px 24px ${colors.shadowStrong};
+  `;
+
+/* Desfaz o `panelCard`, propriedade por propriedade (altura e bordas são do `sideColumn`). */
+const panelCardOff = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
+  $card &&
+  css`
+    grid-area: panel;
+    align-self: auto;
+    position: static;
+    z-index: auto;
+    display: ${$open ? "block" : "none"};
+    margin: 0;
+    padding-bottom: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-radius: 0;
+    box-shadow: none;
+  `;
+
 export const PanelZone = styled.section<{
   $open: boolean;
+  $card: boolean;
   $wide: boolean;
   $queue: boolean;
   $half: boolean;
@@ -275,9 +346,11 @@ export const PanelZone = styled.section<{
   overscroll-behavior: contain;
   background: ${colors.surfaceSidebar};
   border-top: 1px solid ${colors.surfaceInput};
+  ${panelCard}
 
   ${media.side} {
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
+    ${panelCardOff}
   }
   ${media.asideUp} {
     ${({ $queue, $wide }) =>
@@ -289,7 +362,23 @@ export const PanelZone = styled.section<{
   /* O celular deitado vale sobre os outros: por último. */
   ${media.landscapePhone} {
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
+    ${panelCardOff}
     ${hiddenBySheet}
+  }
+`;
+
+/*
+ * Mede a parte visível do cartão (a zona menos o que desce por trás da navegação). Some com as
+ * colunas laterais, onde não há cartão: a medida vira 0.
+ */
+export const PanelCardProbe = styled.div`
+  position: absolute;
+  inset: 0 0 ${RAIL_BAR_HEIGHT}px;
+  visibility: hidden;
+  pointer-events: none;
+
+  ${media.side} {
+    display: none;
   }
 `;
 

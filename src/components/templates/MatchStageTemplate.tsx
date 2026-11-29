@@ -1,4 +1,5 @@
-import type { PointerEvent, ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useResizeObserver } from "../../hooks/useResizeObserver";
 import type { AsideMode } from "./MatchStageTemplate.types";
 import ExpandButton from "../ions/ExpandButton";
 import {
@@ -9,6 +10,7 @@ import {
   AsideWidthIcon,
   AsideZone,
   Middle,
+  PanelCardProbe,
   PanelScrim,
   PanelZone,
   QueueZone,
@@ -44,6 +46,10 @@ type Props = {
   onToggleAsideWidth?: () => void;
   /** O véu transparente do Histórico ampliado: o toque fora o dispensa. */
   onDismissExpandedAside?: () => void;
+  /** No empilhado o painel é um cartão por cima do mapa, com a navegação recortada à frente dele. */
+  panelCard?: boolean;
+  /** Altura (px) do mapa coberta pelo cartão; 0 com ele fechado, com colunas laterais ou sem `panelCard`. */
+  onPanelCardHeight?: (px: number) => void;
   /** A fila fixa do mestre (só com colunas laterais): a coluna da esquerda divide em painel e fila. */
   queue?: ReactNode;
   /** No empilhado, painel e palco dividem a altura meio a meio. */
@@ -69,7 +75,8 @@ type Props = {
  * colunas laterais (`media.side`):
  *
  * - Empilhado, celular em pé (< 600 px): mapa, painel e o rail deitado no rodapé. O painel
- *   EMPURRA o mapa (com `panelHalf`, divide a altura ao meio). A ficha é uma folha por trás do
+ *   EMPURRA o mapa (com `panelHalf`, divide a altura ao meio); com `panelCard` ele é um cartão por
+ *   cima do mapa, que não muda de tamanho, e a navegação ganha o recorte do envio. A ficha é uma folha por trás do
  *   rodapé e o Histórico, uma gaveta com véu.
  * - Empilhado, tablet em pé (`media.tabletPortrait`): o mesmo, com o Histórico em coluna
  *   encaixada de 280 (200 só sob `asideNarrow`, a regra do mapa, com a alternância
@@ -99,6 +106,8 @@ export default function MatchStageTemplate({
   onDismissAside,
   onToggleAsideWidth,
   onDismissExpandedAside,
+  panelCard = false,
+  onPanelCardHeight,
   queue,
   panelHalf = false,
   sheet,
@@ -109,11 +118,17 @@ export default function MatchStageTemplate({
   const sheetInColumn = !!sheet && sheetOpen;
   const asideOpen = asideMode !== "closed";
   const asideExpanded = asideMode === "expanded" || asideMode === "expandedOverDocked";
+  const [measuredCard, setMeasuredCard] = useState(0);
+  const cardOpen = panelCard && panelOpen && !!panel;
+  const cardHeight = cardOpen ? measuredCard : 0;
+  useEffect(() => {
+    onPanelCardHeight?.(cardHeight);
+  }, [cardHeight, onPanelCardHeight]);
   return (
     <Shell>
       <TopBarZone>{topbar}</TopBarZone>
       <Middle $queue={!!queue} $half={panelHalf}>
-        <StageZone>
+        <StageZone $cardOpen={cardOpen} style={cardOpen ? panelCardHeightVar(cardHeight) : undefined}>
           {stage}
           {panel && panelOpen && panelDismissible && (
             <PanelScrim data-testid="panel-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissPanel} />
@@ -128,6 +143,7 @@ export default function MatchStageTemplate({
             data-open={panelOpen}
             data-wide={!!panelWide}
             $open={panelOpen}
+            $card={panelCard}
             $wide={panelWide}
             $queue={!!queue}
             $half={panelHalf}
@@ -135,6 +151,7 @@ export default function MatchStageTemplate({
             $sheetInColumn={sheetInColumn}
           >
             {panel}
+            {panelCard && <CardHeightProbe onHeight={setMeasuredCard} />}
           </PanelZone>
         )}
         {queue && (
@@ -152,7 +169,7 @@ export default function MatchStageTemplate({
             <SheetBody>{sheet}</SheetBody>
           </SheetZone>
         )}
-        <RailZone>{rail}</RailZone>
+        <RailZone $card={panelCard} $notched={cardOpen}>{rail}</RailZone>
         {aside && (
           <AsideZone
             data-testid="match-aside"
@@ -198,3 +215,17 @@ export default function MatchStageTemplate({
 // pointerdown: dispensar no pointerdown desmontaria o véu no meio do gesto e o soltar cairia
 // no canvas recém-descoberto. Por isso o pointerdown morre aqui.
 const stopPointerDown = (e: PointerEvent<HTMLElement>) => e.stopPropagation();
+
+const panelCardHeightVar = (px: number) => ({ "--panel-card-height": `${px}px` }) as CSSProperties;
+
+/**
+ * Mede o cartão por um filho absoluto, não pela própria zona: ele só existe com `panelCard` (o
+ * observador começa junto com o alvo) e não tem padding (o hook, no `resize` da janela, mede a
+ * caixa inteira e contaria o que fica por trás da navegação).
+ */
+function CardHeightProbe({ onHeight }: { onHeight: (px: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { height } = useResizeObserver(ref);
+  useEffect(() => onHeight(height), [height, onHeight]);
+  return <PanelCardProbe ref={ref} aria-hidden />;
+}

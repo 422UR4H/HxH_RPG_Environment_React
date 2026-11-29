@@ -64,6 +64,7 @@ export default function ViewportInner({
   highlightHoverSlot,
   fitRequest,
   fitFocusSlots,
+  fitInsetBottom = 0,
   refitOnGridChange = true,
   onPieceDragToRoster,
   onPieceDragStart,
@@ -238,6 +239,9 @@ export default function ViewportInner({
   // peça própria aparece (sujeito à regra do `userMovedRef`).
   const focusSlotsRef = useRef(fitFocusSlots);
   focusSlotsRef.current = fitFocusSlots;
+  // Idem: abrir ou fechar o cartão do jogador não pode mexer no mapa.
+  const fitInsetBottomRef = useRef(fitInsetBottom);
+  fitInsetBottomRef.current = fitInsetBottom;
   const hasFocus = !!fitFocusSlots?.length;
   const fittedRequestRef = useRef<number | undefined>(undefined);
   // Última rodada vista por este efeito: separa "só o canvas mudou de tamanho" das outras
@@ -258,7 +262,9 @@ export default function ViewportInner({
     const w = wb.maxX - wb.minX;
     const h = wb.maxY - wb.minY;
     if (w <= 0 || h <= 0) return;
-    const view = { width, height };
+    // Com o pé do canvas coberto, enquadra na parte visível: ela é mais baixa e o centro dela sobe.
+    const inset = Math.min(fitInsetBottomRef.current, height / 2);
+    const view = { width, height: height - inset };
     const whole = wholeMapScale(view, w, h);
     const focusSlots = focusSlotsRef.current;
     let scale = whole;
@@ -273,7 +279,7 @@ export default function ViewportInner({
       ));
     }
     vp.setZoom(scale, true);
-    vp.moveCenter(center.x, center.y);
+    vp.moveCenter(center.x, center.y + inset / 2 / scale);
     setVpScale(scale);
   }, [fitRequest, vpReady, width, height, gridTrigger, hasFocus]);
 

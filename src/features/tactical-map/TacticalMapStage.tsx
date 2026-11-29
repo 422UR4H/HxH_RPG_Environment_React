@@ -40,6 +40,7 @@ export default function TacticalMapStage({
   highlightHoverSlot,
   fitRequest,
   fitFocusSlots,
+  fitInsetBottom,
   refitOnGridChange,
   onPieceDragToRoster,
   onPieceDragStart,
@@ -158,6 +159,7 @@ export default function TacticalMapStage({
           highlightHoverSlot={highlightHoverSlot}
           fitRequest={fitRequest}
           fitFocusSlots={fitFocusSlots}
+          fitInsetBottom={fitInsetBottom}
           refitOnGridChange={refitOnGridChange}
           onPieceDragToRoster={onPieceDragToRoster}
           onPieceDragStart={onPieceDragStart}
