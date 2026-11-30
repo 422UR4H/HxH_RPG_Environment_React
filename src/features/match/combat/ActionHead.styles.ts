@@ -136,6 +136,8 @@ export const QueueSide = styled.div<{ $side: "left" | "right"; $withBars: boolea
   gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
+  /* A faixa fica sobre o mapa e não engole o toque dele; a rolagem começa nos avatares. */
+  pointer-events: none;
   &::-webkit-scrollbar {
     display: none;
   }
@@ -149,6 +151,7 @@ export const QueueButton = styled.button`
   border: none;
   background: none;
   cursor: pointer;
+  pointer-events: auto;
 `;
 
 /** O invólucro da cabeça no painel do mestre (sem cartão): reserva a folga em que o círculo sobe. */

@@ -1179,7 +1179,7 @@ describe("GameMasterPage", () => {
     expect(screen.getByRole("button", { name: "Capanga" })).toHaveAttribute("aria-pressed", "false");
   });
 
-  describe("o círculo do painel de ação", () => {
+  describe("the action panel circle", () => {
     const door = {
       id: "door-1", p1: [0, 0], p2: [1, 0], wallType: "door", material: "wood",
       move: true, sense: "full", direction: "both", open: false, locked: false,

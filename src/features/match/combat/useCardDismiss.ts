@@ -8,7 +8,8 @@ import type { ViewportStore } from "./viewportStore";
 /**
  * Toque no mapa fora da grade recolhe o cartão do jogador. Dentro da grade o toque já tem dono: a
  * casa vazia chega por `onEmptySlotClick`; peça e parede escolhem alvo. Ouve na `window`, que vem
- * depois do canvas, onde a parede marca o toque como dela.
+ * depois do canvas, onde a parede marca o toque como dela. Sem grade (nenhum mapa, ou esperando o
+ * tabuleiro) não há canvas: qualquer toque no palco recolhe.
  */
 export function useCardDismiss({
   ref,
@@ -17,7 +18,7 @@ export function useCardDismiss({
   viewport,
   onDismiss,
 }: {
-  /** O invólucro do canvas do mapa. */
+  /** O invólucro do mapa (o canvas, ou a mensagem no lugar dele). */
   ref: RefObject<HTMLElement | null>;
   enabled: boolean;
   grid: GridShape | undefined;
@@ -25,15 +26,20 @@ export function useCardDismiss({
   onDismiss: () => void;
 }): void {
   useEffect(() => {
-    if (!enabled || !grid) return;
+    if (!enabled) return;
     const tracker = createTapTracker();
     const onDown = (e: PointerEvent) => {
-      if (e.target instanceof HTMLCanvasElement && ref.current?.contains(e.target)) tracker.down(e);
+      const inside = e.target instanceof Node && !!ref.current?.contains(e.target);
+      if (inside && (!grid || e.target instanceof HTMLCanvasElement)) tracker.down(e);
       else tracker.cancel();
     };
     const onMove = (e: PointerEvent) => tracker.move(e);
     const onUp = (e: PointerEvent) => {
       if (!tracker.up(e) || isTapConsumed(e)) return;
+      if (!grid) {
+        onDismiss();
+        return;
+      }
       const t = viewport.getSnapshot();
       const rect = ref.current?.getBoundingClientRect();
       if (!t || !rect) return;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
 import type { AsideMode } from "./MatchStageTemplate.types";
 import ExpandButton from "../ions/ExpandButton";
@@ -119,12 +119,24 @@ export default function MatchStageTemplate({
   const sheetInColumn = !!sheet && sheetOpen;
   const asideOpen = asideMode !== "closed";
   const asideExpanded = asideMode === "expanded" || asideMode === "expandedOverDocked";
-  const [measuredCard, setMeasuredCard] = useState(0);
+  const [cardHeight, setCardHeight] = useState(0);
+  // Só acorda o template quando o cartão muda de altura; quem mede é o efeito abaixo.
+  const [, setObservedHeight] = useState(0);
+  const probeRef = useRef<HTMLDivElement>(null);
+  const reportedHeight = useRef<number | undefined>(undefined);
   const cardOpen = panelCard && panelOpen && !!panel;
-  const cardHeight = cardOpen ? measuredCard : 0;
-  useEffect(() => {
-    onPanelCardHeight?.(cardHeight);
-  }, [cardHeight, onPanelCardHeight]);
+  // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
+  // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
+  const measureCard = useCallback(() => {
+    const px = cardOpen ? (probeRef.current?.getBoundingClientRect().height ?? 0) : 0;
+    if (px === reportedHeight.current) return;
+    reportedHeight.current = px;
+    setCardHeight(px);
+    onPanelCardHeight?.(px);
+  }, [cardOpen, onPanelCardHeight]);
+  useLayoutEffect(() => {
+    measureCard();
+  });
   return (
     <Shell>
       <TopBarZone>{topbar}</TopBarZone>
@@ -152,7 +164,7 @@ export default function MatchStageTemplate({
             $sheetInColumn={sheetInColumn}
           >
             {panel}
-            {panelCard && <CardHeightProbe onHeight={setMeasuredCard} />}
+            {panelCard && <CardHeightProbe probeRef={probeRef} onHeight={setObservedHeight} />}
           </PanelZone>
         )}
         {queue && (
@@ -181,7 +193,7 @@ export default function MatchStageTemplate({
             $queue={!!queue}
             $columnWidth={columnWidth}
           >
-            <AsideSurface $expanded={asideExpanded}>{aside}</AsideSurface>
+            <AsideSurface $expanded={asideExpanded} $cardOpen={cardOpen}>{aside}</AsideSurface>
             {asideOpen && onToggleAsideWidth && (
               <AsideWidthButton
                 type="button"
@@ -224,9 +236,14 @@ const panelCardHeightVar = (px: number) => ({ "--panel-card-height": `${px}px` }
  * observador começa junto com o alvo) e não tem padding (o hook, no `resize` da janela, mede a
  * caixa inteira e contaria o que fica por trás da navegação).
  */
-function CardHeightProbe({ onHeight }: { onHeight: (px: number) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { height } = useResizeObserver(ref);
+function CardHeightProbe({
+  probeRef,
+  onHeight,
+}: {
+  probeRef: RefObject<HTMLDivElement | null>;
+  onHeight: (px: number) => void;
+}) {
+  const { height } = useResizeObserver(probeRef);
   useEffect(() => onHeight(height), [height, onHeight]);
-  return <PanelCardProbe ref={ref} aria-hidden />;
+  return <PanelCardProbe ref={probeRef} aria-hidden />;
 }

@@ -153,7 +153,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const card = layout.stacked && !!actorId;
   const cardOpen = card && panelOpen;
   const [cardHeight, setCardHeight] = useState(0);
-  const { sendHeld, markSent, reopenHeld } = useSendGuard(cardOpen);
+  const { sendHeld, markClosed, reopenHeld } = useSendGuard(cardOpen);
   const closePanel = useCallback(() => setPanelOpen(false), [setPanelOpen]);
 
   // Trocar de tamanho com a ficha aberta não a fecha: ela muda de lugar (painel <-> zona).
@@ -176,6 +176,14 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     }
   }, [sheetAsZone, sheetOpen, railActive, panelOpen, layout.stacked, setPanelOpen, setSheetOpen]);
 
+  // Do widescreen para o empilhado com a ficha e o painel abertos: a folha fica, o cartão não.
+  const wasStacked = useRef(layout.stacked);
+  useEffect(() => {
+    if (wasStacked.current === layout.stacked) return;
+    wasStacked.current = layout.stacked;
+    if (layout.stacked && sheetOpen && panelOpen) setPanelOpen(false);
+  }, [layout.stacked, sheetOpen, panelOpen, setPanelOpen]);
+
   // Abre a ficha do próprio personagem onde ela mora no tamanho atual.
   const openSheet = useCallback(() => {
     if (sheetAsZone) {
@@ -190,7 +198,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
 
   const handleRailSelect = useCallback(
     (id: string) => {
-      // O 2º toque de um toque duplo em "Enviar ação": o mapa fica à mostra.
+      // O 2º toque de um toque duplo em "Enviar ação" ou Mover: o mapa fica à mostra.
       if (id === "acao" && reopenHeld()) return;
       if (sheetAsZone) {
         if (id === "ficha") {
@@ -223,8 +231,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const composerClosed = composerUnavailable != null;
 
   // Todo toque no mapa que compõe a ação passa por aqui e abre o painel na aba Ação. Logo depois de
-  // um envio é ignorado: metade do botão redondo fica sobre o mapa, e o 2º toque de um toque duplo
-  // cai nele.
+  // um envio ou de Mover fechar o cartão é ignorado: o 2º toque de um toque duplo cai no mapa, que
+  // estava por baixo do controle.
   const composeFromMap = useCallback(
     (compose: () => void) => {
       if (!actorId || composerClosed || (card && reopenHeld())) return;
@@ -297,7 +305,10 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Ligar Mover sem destino recolhe o cartão: a casa se escolhe no mapa.
   const handleDraftChange = (next: ActionDraft) => {
     composer.updateDraft(next);
-    if (card && !awaiting && awaitsDestination(next)) setPanelOpen(false);
+    if (card && !awaiting && awaitsDestination(next)) {
+      markClosed();
+      setPanelOpen(false);
+    }
   };
 
   // O Esc é da escolha da casa só quando não é de outra coisa: um diálogo aberto ou um campo
@@ -330,10 +341,11 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const reactionWaiting = controls.targets.some((t) => t.status === "available");
   const showReactionHint = !!map && !picking && reactionWaiting && !(panelOpen && railActive === "acao");
   const showReactionSection = useCallback(() => {
+    if (card && reopenHeld()) return;
     setSheetOpen(false);
     setRailActive("acao");
     setPanelOpen(true);
-  }, [setPanelOpen, setSheetOpen]);
+  }, [card, reopenHeld, setPanelOpen, setSheetOpen]);
 
   // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
@@ -428,7 +440,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                     onSend: () => {
                       if (sendHeld()) return;
                       game.declare();
-                      markSent();
+                      markClosed();
                       setPanelOpen(false);
                     },
                   }

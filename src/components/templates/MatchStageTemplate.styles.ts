@@ -17,6 +17,8 @@ import type { AsideMode } from "./MatchStageTemplate.types";
 
 /** Altura do rodapé: o rail deita no empilhado (em pé até 1279 px); com colunas laterais (`media.side`) ele é coluna. */
 export const RAIL_BAR_HEIGHT = 56;
+/** Quanto o rodapé sobe acima dos 56 com o cartão aberto (o recorte do envio, `railNotch.ts`). */
+export const RAIL_RAISE = 10;
 /** Quanto a cabeça do painel de ação (o círculo do `ActionHead`, 58) sobe acima da linha do cartão, com folga. */
 export const HEAD_OVERHANG = 64;
 
@@ -584,7 +586,7 @@ export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue
 `;
 
 /* A superfície do Histórico: o que rola. Ampliada, tem 280, sombra da gaveta e vaza para a esquerda da célula. */
-export const AsideSurface = styled.div<{ $expanded: boolean }>`
+export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean }>`
   position: absolute;
   top: 0;
   bottom: 0;
@@ -596,6 +598,15 @@ export const AsideSurface = styled.div<{ $expanded: boolean }>`
   background: ${colors.surfaceSidebar};
   border-left: 1px solid ${colors.surfaceInput};
   box-shadow: ${({ $expanded }) => ($expanded ? `-8px 0 24px ${colors.shadowStrong}` : "none")};
+
+  /* Em coluna acima do rodapé: a barra levantada cobriria o fim do conteúdo. */
+  ${({ $cardOpen }) =>
+    $cardOpen &&
+    css`
+      ${media.tabletPortrait} {
+        padding-bottom: ${RAIL_RAISE}px;
+      }
+    `}
 `;
 
 /*

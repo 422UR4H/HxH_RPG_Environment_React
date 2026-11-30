@@ -29,13 +29,16 @@ ser só vista), "alvo" nos alvos, "agindo" desligada num NPC visto (tocar liga).
 Com colunas laterais o painel é sempre coluna e nada disto vale. Empilhado, o painel é um cartão por
 cima do mapa e:
 
-- **Recolhe:** tocar no mapa **fora da grade** (`useCardDismiss`, ouve na `window`, depois do canvas);
-  tocar numa casa vazia com o cartão aberto, a menos que a ação espere um destino; ligar Mover sem
+- **Recolhe:** tocar no mapa **fora da grade** (`useCardDismiss`, ouve na `window`, depois do canvas;
+  sem mapa na tela, qualquer toque no palco); abrir a Ficha; abrir o Histórico, só onde ele é gaveta; tocar numa casa vazia com o cartão aberto, a menos que a ação espere um destino; ligar Mover sem
   destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
 - **Não recolhe:** tocar em peça ou parede (escolhem alvo); a escolha da casa de queda/fuga (o toque é
   dela); ficha aberta. O rascunho da ação fica guardado ao recolher.
-- **Toque duplo** (`useSendGuard`): o botão redondo e o item "Ação" ocupam o mesmo lugar. Por 400 ms
-  depois de o cartão abrir o envio é ignorado; por 400 ms depois de um envio o "Ação" não reabre.
+- **Toque duplo** (`useSendGuard`): o botão redondo nasce no lugar do item "Ação", e o que fecha o
+  cartão (enviar, Mover) tem o mapa por baixo. Por 400 ms depois de o cartão abrir, o envio é
+  ignorado. Por 400 ms depois de **enviar** ou de **Mover** o fechar, são ignorados o item "Ação", os
+  toques no mapa que compõem a ação (casa, peça e parede, tocar e segurar: `composeFromMap`) e a dica
+  "Você é alvo". A escolha da casa da fuga e o item "Ficha" nunca são segurados.
 
 ## O recorte do rodapé
 
@@ -46,7 +49,11 @@ Números em `railNotch.ts`: botão de 48 (`ORB_SIZE`), raio do U 31 (24 + 7 de f
 volta), concordância de 12, e a barra aberta **sobe 10 px** (`NAV_RAISE`) acima dos 56. Sobe porque
 o centro do botão fica na linha de cima da barra e o U precisa de parede dos dois lados; sem essa
 altura extra o botão sairia do cartão pela barra plana. Por isso o `ActionPanelFrame` guarda 30 px
-de `padding-bottom` no miolo (10 da barra levantada + 24 do botão, com folga). Sem largura medida (1º
+de `padding-bottom` no miolo: 24 que o botão sobe acima da barra de 56 (já contam os 10 da barra
+levantada) + 6 de folga. O recorte é centrado na **tela** (o rodapé tem a largura toda) e o cartão, na
+**coluna do mapa**: no tablet em pé com o Histórico encaixado os dois centros não coincidem. Com o
+cartão aberto, a coluna do Histórico ganha 10 px de `padding-bottom` ali (`RAIL_RAISE`), para a barra
+levantada não cobrir o fim dela. Sem largura medida (1º
 quadro) a barra fica plana em vez de piscar. Com colunas, o "Enviar ação" é um botão grande no pé da
 coluna (`FootSendButton`), sem recorte.
 
@@ -56,7 +63,9 @@ O cartão mora na área do palco, por cima do mapa (z-index 45, atrás da navega
 deixa ver o cartão). O mapa não muda de tamanho nem se mexe ao abrir e fechar.
 O que muda é o que fica **visível**: `fitInsetBottom` (`ViewportInner`) diz quanto do pé do canvas
 está coberto (`cardHeight + HEAD_OVERHANG`, 64 para o círculo que vaza), e o enquadramento
-(abertura, "Enquadrar", novo foco) usa só a parte de cima. Dicas e botões de canto sobem
+(abertura, "Enquadrar", novo foco, girar a tela) usa só a parte de cima. O template mede o cartão na
+fase de layout de cada commit (`onPanelCardHeight`): ao girar, o enquadramento vem junto com o novo
+tamanho do canvas e não pode esperar o ResizeObserver do cartão. Dicas e botões de canto sobem
 `--stage-bottom-inset`.
 
 ## Limites conhecidos
@@ -66,8 +75,6 @@ está coberto (`cardHeight + HEAD_OVERHANG`, 64 para o círculo que vaza), e o e
   o personagem de jogador só é visto.
 - **Stamina não é ao vivo:** vem da ficha (ou do dado privado do participante), não do WS como a
   vida; a barra de SP pode ficar atrás até a ficha ser rebuscada.
-- **Sem mapa na tela** (o jogador sem grade) não há toque fora para recolher: o cartão fecha só
-  por Ficha/Histórico.
 - **Grade hexagonal:** uma peça de borda levantada/empilhada tocada fora da própria casa pode também
   recolher o cartão (o teste "fora da grade" é geométrico).
 - **Mestre inspecionando** um personagem enxerga pela névoa dele (comportamento anterior à F2):

@@ -21,11 +21,11 @@ describe("useSendGuard", () => {
     expect(result.current.sendHeld()).toBe(true);
   });
 
-  it("holds the reopening for a moment after a send, and only then", () => {
+  it("holds the reopening for a moment after a panel control closed the card, and only then", () => {
     const now = vi.spyOn(performance, "now").mockReturnValue(1000);
     const { result } = renderHook(() => useSendGuard(false));
     expect(result.current.reopenHeld()).toBe(false);
-    result.current.markSent();
+    result.current.markClosed();
     now.mockReturnValue(1000 + SEND_GUARD_MS - 1);
     expect(result.current.reopenHeld()).toBe(true);
     now.mockReturnValue(1000 + SEND_GUARD_MS);

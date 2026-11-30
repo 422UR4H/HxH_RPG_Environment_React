@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { useEffect } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import MatchStageTemplate from "../MatchStageTemplate";
-import { HEAD_OVERHANG, MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
+import { HEAD_OVERHANG, RAIL_RAISE, MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
 import { colors } from "../../../styles/tokens";
 import {
   asideNarrowQuery,
@@ -9,9 +10,6 @@ import {
   media,
   QUEUE_COLUMN_WIDTH,
 } from "../../../styles/breakpoints";
-
-// O jsdom mede tudo 0: a altura do cartão é dada por aqui.
-vi.mock("../../../hooks/useResizeObserver", () => ({ useResizeObserver: () => ({ width: 374, height: 300 }) }));
 
 const emittedCss = () => Array.from(document.querySelectorAll("style")).map((s) => s.textContent).join("\n");
 
@@ -540,6 +538,17 @@ describe("MatchStageTemplate", () => {
     };
     const stageZone = () => screen.getByTestId("stage-content").parentElement!;
 
+    // O jsdom mede tudo 0, e o ResizeObserver falso nunca dispara: a altura do cartão sai daqui,
+    // na medida síncrona do próprio commit.
+    let probeHeight = 300;
+    beforeEach(() => {
+      probeHeight = 300;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        () => ({ height: probeHeight }) as DOMRect,
+      );
+    });
+    afterEach(() => vi.restoreAllMocks());
+
     it("lays the player's panel as a card over the map when stacked", () => {
       render(<MatchStageTemplate {...base} panelCard />);
       const rules = declarationsOf(screen.getByTestId("match-panel"));
@@ -637,6 +646,50 @@ describe("MatchStageTemplate", () => {
         `calc(var(--panel-card-height, 0px) + ${HEAD_OVERHANG}px)`,
       );
       expect(lastValue(declarationsOf(stageZone(), media.side), "--stage-bottom-inset")).toBe("0px");
+    });
+
+    it("reports the height in the layout phase, before the passive effects of the map", () => {
+      const order: string[] = [];
+      function Stage() {
+        useEffect(() => {
+          order.push("map effect");
+        }, []);
+        return null;
+      }
+      render(
+        <MatchStageTemplate
+          {...base}
+          stage={<Stage />}
+          panelCard
+          onPanelCardHeight={(px) => order.push(`card ${px}`)}
+        />,
+      );
+      expect(order).toEqual(["card 300", "map effect"]);
+    });
+
+    it("reports a new height on the next commit, without calling back when it is the same", () => {
+      const onPanelCardHeight = vi.fn();
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
+      const before = onPanelCardHeight.mock.calls.length;
+      rerender(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
+      expect(onPanelCardHeight).toHaveBeenCalledTimes(before);
+      probeHeight = 220;
+      rerender(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
+      expect(onPanelCardHeight).toHaveBeenLastCalledWith(220);
+    });
+
+    it("lifts the docked Histórico above the raised nav only while the card is open", () => {
+      const surface = () => screen.getByTestId("aside-content").parentElement!;
+      const padding = (at?: string) => lastValue(declarationsOf(surface(), at), "padding-bottom");
+      const aside = <div data-testid="aside-content" />;
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard aside={aside} />);
+      expect(padding(media.tabletPortrait)).toBe(`${RAIL_RAISE}px`);
+      expect(padding()).toBeUndefined();
+      expect(padding(media.side)).toBeUndefined();
+      rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} aside={aside} />);
+      expect(padding(media.tabletPortrait)).toBeUndefined();
+      rerender(<MatchStageTemplate {...base} aside={aside} />);
+      expect(padding(media.tabletPortrait)).toBeUndefined();
     });
 
     it("reports zero card height while closed", () => {

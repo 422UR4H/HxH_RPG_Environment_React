@@ -1679,16 +1679,62 @@ describe("GamePlayerPage", () => {
       expect(panelIsOpen()).toBe(false);
       expect(mapHint()).toBeInTheDocument();
 
+      passSendGuard();
       tapEmpty();
       expect(panelIsOpen()).toBe(true);
       expect(storedDraft().to).toEqual([9, 9, 0]);
       expect(mapHint()).toBeUndefined();
     });
 
+    it("the second tap of a double tap on Mover picks no destination", async () => {
+      await openBoard();
+      act(() => railButton("Ação").click());
+      act(() => composerToggle(/Mover/).click());
+      tapEmpty();
+      expect(panelIsOpen()).toBe(false);
+      expect(storedDraft().to).toBeUndefined();
+      expect(mapHint()).toBeInTheDocument();
+
+      passSendGuard();
+      tapEmpty();
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft().to).toEqual([9, 9, 0]);
+    });
+
+    it("the reaction hint does not reopen the card right after a send", async () => {
+      const ws = await openBoard();
+      tapPiece("c2");
+      act(() =>
+        ws.emit("turn_opened", {
+          turnId: "t1", actorId: "c2", actionId: "a1", actionType: "",
+          action: { uuid: "a1", actorId: "c2", reactionKind: "", targetId: ["c1"], attack: {} },
+        }),
+      );
+      clickSend();
+      const hint = screen.getByRole("button", { name: "Você é alvo — reaja no painel." });
+      fireEvent.click(hint);
+      expect(panelIsOpen()).toBe(false);
+      passSendGuard();
+      fireEvent.click(hint);
+      expect(panelIsOpen()).toBe(true);
+    });
+
+    it("shrinking from widescreen with the sheet and the panel open keeps only the sheet", async () => {
+      const screenMock = mockScreen({ width: 1920, height: 1080 });
+      await openBoard();
+      act(() => railButton("Ficha").click());
+      expect(panelIsOpen()).toBe(true);
+      screenMock.resize({ width: 390, height: 844 });
+      expect(screen.getByTestId("match-sheet-zone")).toHaveAttribute("data-open", "true");
+      expect(panelIsOpen()).toBe(false);
+      expect(screen.queryByRole("button", { name: "Enviar ação" })).toBeNull();
+    });
+
     it("picks the awaited destination even with the card reopened", async () => {
       await openBoard();
       act(() => railButton("Ação").click());
       act(() => composerToggle(/Mover/).click());
+      passSendGuard();
       act(() => railButton("Ação").click());
       tapEmpty();
       expect(storedDraft().to).toEqual([9, 9, 0]);
@@ -1822,11 +1868,11 @@ describe("GamePlayerPage", () => {
 
     it("has no scrim behind the card and frames the map above it", async () => {
       await openBoard();
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ height: 300 } as DOMRect);
       expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", "0");
       act(() => railButton("Ação").click());
       expect(screen.queryByTestId("panel-scrim")).toBeNull();
-      // 600 = a medida falsa do useResizeObserver.
-      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", String(600 + HEAD_OVERHANG));
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", String(300 + HEAD_OVERHANG));
     });
   });
 

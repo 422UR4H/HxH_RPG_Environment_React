@@ -104,10 +104,19 @@ describe("useCardDismiss", () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
-  it("does nothing while disabled, without a grid or before the first viewport", () => {
+  it("without a grid, any tap inside the stage dismisses", () => {
+    const onDismiss = setup({ grid: undefined, viewport: createViewportStore() });
+    const message = document.createElement("p");
+    wrapper.append(message);
+    tap(130, 80, message);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    tap(130, 80, document.body);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing while disabled or before the first viewport", () => {
     const onDismiss = vi.fn();
     setup({ enabled: false, onDismiss });
-    setup({ grid: undefined, onDismiss });
     setup({ viewport: createViewportStore(), onDismiss });
     tap(210, 100);
     expect(onDismiss).not.toHaveBeenCalled();

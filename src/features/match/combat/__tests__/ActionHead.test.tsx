@@ -60,7 +60,11 @@ describe("ActionHead", () => {
     );
     expect(screen.getByRole("button", { name: "Ver A" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ver B" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Ver C" }));
+    // A faixa não engole o toque do mapa; só os avatares respondem.
+    const button = screen.getByRole("button", { name: "Ver C" });
+    expect(button.parentElement).toHaveStyle({ pointerEvents: "none" });
+    expect(button).toHaveStyle({ pointerEvents: "auto" });
+    fireEvent.click(button);
     expect(onFocus).toHaveBeenCalledWith("c");
   });
 

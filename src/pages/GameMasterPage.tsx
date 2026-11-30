@@ -460,8 +460,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
 
   // Sem ator: tocar num NPC da partida o escolhe; tocar em outro personagem o inspeciona
-  // (destaca a peça e rola até a linha dele em Personagens, se a aba estiver aberta). Com ator: tocar em alguém marca o alvo — inclusive o
-  // próprio ator, que é um alvo legítimo; soltar o ator é o × do painel.
+  // (destaca a peça, mostra-o no círculo do "Agir" e, com Personagens aberta, rola até a linha dele).
+  // Com ator: tocar em alguém marca o alvo — inclusive o próprio ator, que é um alvo legítimo;
+  // soltar o ator é desligar a etiqueta "agindo" ou tocar de novo nele em "Agir por".
   const handlePieceTap = useCallback(
     (pieceId: string) => {
       const charId = pieceCharacter(pieceId);

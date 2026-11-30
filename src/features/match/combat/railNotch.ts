@@ -1,7 +1,8 @@
 // Geometria do rodapé aberto (o recorte aprovado no mockup do painel de ação, em px).
+import { RAIL_RAISE } from "../../../components/templates/MatchStageTemplate.styles";
 
 /** Quanto o rodapé aberto sobe acima da barra de 56. */
-export const NAV_RAISE = 10;
+export const NAV_RAISE = RAIL_RAISE;
 /** Diâmetro do botão redondo "Enviar ação". */
 export const ORB_SIZE = 48;
 
