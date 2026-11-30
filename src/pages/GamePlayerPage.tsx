@@ -222,6 +222,19 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Com a sala fechada o mapa segue na tela, mas toque nele não pode editar o rascunho.
   const composerClosed = composerUnavailable != null;
 
+  // Todo toque no mapa que compõe a ação passa por aqui e abre o painel na aba Ação. Logo depois de
+  // um envio é ignorado: metade do botão redondo fica sobre o mapa, e o 2º toque de um toque duplo
+  // cai nele.
+  const composeFromMap = useCallback(
+    (compose: () => void) => {
+      if (!actorId || composerClosed || (card && reopenHeld())) return;
+      compose();
+      setRailActive("acao");
+      setPanelOpen(true);
+    },
+    [actorId, composerClosed, card, reopenHeld, setPanelOpen],
+  );
+
   const handlePieceTap = useCallback(
     (pieceId: string) => {
       if (sheetOpen) {
@@ -229,12 +242,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         return;
       }
       const charId = pieceCharacter(pieceId);
-      if (!charId || !actorId || composerClosed) return;
-      composer.onCharacterTap(charId);
-      setRailActive("acao");
-      setPanelOpen(true);
+      if (charId) composeFromMap(() => composer.onCharacterTap(charId));
     },
-    [sheetOpen, pieceCharacter, actorId, composerClosed, composer, setPanelOpen, setSheetOpen],
+    [sheetOpen, pieceCharacter, composeFromMap, composer, setSheetOpen],
   );
   const handlePieceHold = useCallback(
     (pieceId: string) => {
@@ -243,12 +253,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         return;
       }
       const charId = pieceCharacter(pieceId);
-      if (!charId || !actorId || composerClosed) return;
-      composer.onCharacterHold(charId);
-      setRailActive("acao");
-      setPanelOpen(true);
+      if (charId) composeFromMap(() => composer.onCharacterHold(charId));
     },
-    [sheetOpen, pieceCharacter, actorId, composerClosed, composer, setPanelOpen, setSheetOpen],
+    [sheetOpen, pieceCharacter, composeFromMap, composer, setSheetOpen],
   );
   // A parede é alvo como uma peça: o toque vai ao compositor (aproximação, verbo, arma).
   const handleWallTap = useCallback(
@@ -257,12 +264,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         setSheetOpen(false);
         return;
       }
-      if (!actorId || composerClosed) return;
-      composer.onWallTap(wall);
-      setRailActive("acao");
-      setPanelOpen(true);
+      composeFromMap(() => composer.onWallTap(wall));
     },
-    [sheetOpen, actorId, composerClosed, composer, setPanelOpen, setSheetOpen],
+    [sheetOpen, composeFromMap, composer, setSheetOpen],
   );
   // Segurar numa parede a junta aos alvos (com personagens e outras paredes: golpe em área).
   const handleWallHold = useCallback(
@@ -271,12 +275,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         setSheetOpen(false);
         return;
       }
-      if (!actorId || composerClosed) return;
-      composer.onWallHold(wall);
-      setRailActive("acao");
-      setPanelOpen(true);
+      composeFromMap(() => composer.onWallHold(wall));
     },
-    [sheetOpen, actorId, composerClosed, composer, setPanelOpen, setSheetOpen],
+    [sheetOpen, composeFromMap, composer, setSheetOpen],
   );
   const awaiting = awaitsDestination(composer.draft);
   const handleSlotTap = useCallback(
@@ -289,12 +290,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         setPanelOpen(false);
         return;
       }
-      if (!actorId || composerClosed) return;
-      composer.onSlotTap(slot);
-      setRailActive("acao");
-      setPanelOpen(true);
+      composeFromMap(() => composer.onSlotTap(slot));
     },
-    [onSlotForPick, cardOpen, awaiting, actorId, composerClosed, composer, setPanelOpen],
+    [onSlotForPick, cardOpen, awaiting, composerClosed, composeFromMap, composer, setPanelOpen],
   );
   // Ligar Mover sem destino recolhe o cartão: a casa se escolhe no mapa.
   const handleDraftChange = (next: ActionDraft) => {

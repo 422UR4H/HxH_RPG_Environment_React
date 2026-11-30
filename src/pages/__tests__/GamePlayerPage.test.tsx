@@ -500,6 +500,8 @@ describe("GamePlayerPage", () => {
     const declare = async (ws: FakeWS, pick: () => void, actionId: string) => {
       act(pick);
       clickSend();
+      // Os toques seguintes não são o 2º de um toque duplo.
+      passSendGuard();
       act(() => ws.emit("action_enqueued", { actionId }));
       await waitFor(() => expect(storedDraft()).toBeNull());
     };
@@ -979,6 +981,7 @@ describe("GamePlayerPage", () => {
     // trava de "envio pendente" solta; escolher um novo alvo já habilita Enviar ação de novo,
     // provando que não é mais o pendingSend que está travando.
     act(() => ws.emit("action_enqueued", { actionId: "action-1" }));
+    passSendGuard();
     act(() => targetButton.click());
     expect(sendButton()).toHaveAttribute("aria-disabled", "false");
   });
@@ -1540,6 +1543,47 @@ describe("GamePlayerPage", () => {
       passSendGuard();
       fireEvent.click(railButton("Ação"));
       expect(panelIsOpen()).toBe(true);
+    });
+
+    it("the second tap on the map right after a send neither opens the card nor edits the draft", async () => {
+      const ws = await openBoard();
+      tapPiece("c2");
+      clickSend();
+      act(() => ws.emit("action_enqueued", { actionId: "action-1" }));
+      // Metade do botão redondo fica sobre o mapa: sem ele, o 2º toque cai no tabuleiro.
+      tapEmpty();
+      tapPiece("c2");
+      fireEvent.contextMenu(screen.getByTestId("select-actor-c2"));
+      act(() => screen.getByTestId("wall-wall-1").click());
+      fireEvent.contextMenu(screen.getByTestId("wall-wall-1"));
+      expect(panelIsOpen()).toBe(false);
+      expect(storedDraft()).toBeNull();
+
+      passSendGuard();
+      tapEmpty();
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+    });
+
+    it("the escape-square pick is never held after a send", async () => {
+      const ws = await openBoard();
+      act(() =>
+        ws.emit("turn_opened", {
+          turnId: "t1", actorId: "c2", actionId: "a1", actionType: "",
+          action: { uuid: "a1", actorId: "c2", reactionKind: "", targetId: ["c1"], attack: {} },
+        }),
+      );
+      tapPiece("c2");
+      fireEvent.keyDown(
+        within(screen.getByRole("group", { name: "Reagir — Gon" })).getByRole("button", {
+          name: "Escapar — segure para configurar",
+        }),
+        { key: "Enter" },
+      );
+      clickSend();
+      expect(screen.getByText("Toque na casa para onde Gon escapa.")).toBeInTheDocument();
+      tapEmpty();
+      expect(screen.queryByText("Toque na casa para onde Gon escapa.")).not.toBeInTheDocument();
     });
 
     it("Ficha still opens right after a send", async () => {
