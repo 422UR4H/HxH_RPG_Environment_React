@@ -30,10 +30,10 @@ Com colunas laterais o painel é sempre coluna e nada disto vale. Empilhado, o p
 cima do mapa e:
 
 - **Recolhe:** tocar no mapa **fora da grade** (`useCardDismiss`, ouve na `window`, depois do canvas;
-  sem mapa na tela, qualquer toque no palco); abrir a Ficha; abrir o Histórico, só onde ele é gaveta; tocar numa casa vazia com o cartão aberto, a menos que a ação espere um destino; ligar Mover sem
-  destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
+  sem mapa na tela, qualquer toque no palco); abrir a Ficha; abrir o Histórico, só onde ele é gaveta; tocar
+  numa casa vazia com o cartão aberto, a menos que a ação espere um destino; ligar Mover sem destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
 - **Não recolhe:** tocar em peça ou parede (escolhem alvo); a escolha da casa de queda/fuga (o toque é
-  dela); ficha aberta. O rascunho da ação fica guardado ao recolher.
+  dela). Com a ficha já aberta, o toque no mapa só a fecha. O rascunho da ação fica guardado ao recolher.
 - **Toque duplo** (`useSendGuard`): o botão redondo nasce no lugar do item "Ação", e o que fecha o
   cartão (enviar, Mover) tem o mapa por baixo. Por 400 ms depois de o cartão abrir, o envio é
   ignorado. Por 400 ms depois de **enviar** ou de **Mover** o fechar, são ignorados o item "Ação", os
