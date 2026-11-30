@@ -74,9 +74,10 @@ type Props = {
  * decide O QUE vai dentro. Em pé até 1279 px é empilhado; deitado ou a partir de 1280 px há
  * colunas laterais (`media.side`):
  *
- * - Empilhado, celular em pé (< 600 px): mapa, painel e o rail deitado no rodapé. O painel
- *   EMPURRA o mapa (com `panelHalf`, divide a altura ao meio); com `panelCard` ele é um cartão por
- *   cima do mapa, que não muda de tamanho, e a navegação ganha o recorte do envio. A ficha é uma folha por trás do
+ * - Empilhado, celular em pé (< 600 px): mapa, painel e o rail deitado no rodapé. Sem
+ *   `panelCard` (mestre; jogador sem personagem) o painel EMPURRA o mapa (com `panelHalf`, divide a
+ *   altura ao meio); com `panelCard` (jogador com personagem) ele é um cartão por cima do mapa, que
+ *   não muda de tamanho, e a navegação ganha o recorte do envio. A ficha é uma folha por trás do
  *   rodapé e o Histórico, uma gaveta com véu.
  * - Empilhado, tablet em pé (`media.tabletPortrait`): o mesmo, com o Histórico em coluna
  *   encaixada de 280 (200 só sob `asideNarrow`, a regra do mapa, com a alternância

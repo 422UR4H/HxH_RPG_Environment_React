@@ -60,7 +60,7 @@ fica com 200; 1024×768, o Tab S9 em pé, o monitor em pé e o computador ficam 
 | Navegação | rodapé 56 | rodapé 56 | coluna 72 | coluna 72 | coluna 72 | coluna 72 |
 | Painel do mestre | metade da altura, fixo | idem | coluna 320 | coluna 320, metade de cima | coluna 320, metade de cima | coluna 320 |
 | Fila do mestre | aba do painel | aba do painel; a partir de 900, coluna 320 à esquerda do painel de baixo | metade de baixo (320) se dividir; senão coluna 240 em duas colunas se couber; senão aba | metade de baixo (320) | metade de baixo (320) | coluna 240, à esquerda do painel |
-| Painel do jogador | embaixo | embaixo | coluna 340 | coluna 340 | coluna 340 | coluna 340 |
+| Painel do jogador | cartão por cima do mapa | cartão por cima do mapa | coluna 340 | coluna 340 | coluna 340 | coluna 340 |
 | Ficha do mestre | folha | folha | no lugar da coluna, 340 | no lugar da coluna, 340 | caixa `clamp(340px, 100% − 300px, 420px)` | idem |
 | Ficha do jogador | folha | folha | no painel (340) | no painel (340) | no painel, 420 | caixa `clamp(…)` |
 | Histórico | gaveta `min(86%, 280px)` | coluna 280 na faixa do mapa | 280 ou 200 (pelo mapa) | 280 ou 200 (pelo mapa) | coluna 280 | coluna 280 |
@@ -103,7 +103,8 @@ tem X e rola por dentro.
 
 ## Pilha de camadas (z-index)
 
-Barra geral e botão de enquadrar do mapa 30 · pílula do relógio 40 · avisos do palco 50 · painel
+Barra geral e botão de enquadrar do mapa 30 · pílula do relógio 40 · cartão do painel do
+jogador 45 (por trás da navegação) · avisos do palco 50 · painel
 do relógio 52 · véu da ficha 53 · ficha (folha ou caixa) 54 · navegação e véus do painel/gaveta 55 ·
 gaveta do Histórico 60. A folha desce por TRÁS da navegação (o rodapé fica por cima; o conteúdo da
 folha tem `padding-bottom` de 56). Detalhe do comentário em `MatchStageTemplate.styles.ts`.
@@ -138,6 +139,15 @@ folha tem `padding-bottom` de 56). Detalhe do comentário em `MatchStageTemplate
   sem nenhum (espera uma peça).
 - Onde a ficha é folha ou caixa, "Ficha" abre/fecha a ficha e não troca o painel (no empilhado,
   abrir a folha fecha o painel de Ação do jogador).
+
+## Painel do jogador (cartão)
+
+Empilhado, o painel de ação do jogador é um **cartão por cima do mapa**, que mora na área do palco
+(o mapa não muda de tamanho). O rodapé tem três itens, **Ficha · Ação · Inventário** (o último
+desabilitado, "em breve"); com o cartão aberto, "Ação" vira o botão redondo "Enviar ação" num
+recorte em "U" da barra. Com colunas é o painel lateral de 340, com o "Enviar ação" no pé. Tudo
+sobre o cartão (círculo, o que o recolhe, recorte, limites) está em `painel-de-acao.md`.
+O mestre não muda: o painel dele continua empurrando o mapa (`panelHalf`).
 
 ## Navegação do mestre
 
@@ -189,8 +199,8 @@ cena" e "Encerrar partida" ficam na aba Partida. Código: `HeaderRound`, `TurnCo
 
 ## O mapa não se mexe
 
-Abrir ou fechar uma coluna lateral (o Histórico à direita, a ficha ou a coluna à esquerda) não mexe
-no mapa: cada ponto do tabuleiro fica no mesmo lugar da tela (pedido do dono, 2026-11-27). Quando o
+Abrir ou fechar uma coluna lateral (o Histórico à direita, a ficha ou a coluna à esquerda) ou o
+cartão do painel do jogador não mexe no mapa: cada ponto do tabuleiro fica no mesmo lugar da tela (pedido do dono, 2026-11-27). Quando o
 canvas muda **só de largura** (ou só de posição) **com a janela do mesmo tamanho**, o `ViewportInner`
 não reenquadra; mede a caixa do canvas na tela e soma a `vp.x`/`vp.y` o quanto a borda andou
 (`resizeShift`, em `src/features/tactical-map/stage/resizeAnchor.ts`; a caixa guarda também
@@ -200,7 +210,3 @@ aparelho) ou a **largura da janela** (encolher a janela, encaixá-la em meia tel
 ao lado): aí não foi uma coluna, e o mapa parado podia ficar fora da tela. O botão Enquadrar e a abertura da mesa enquadram sempre. Vale onde há
 enquadramento automático (`fitRequest`: mesa, editor e posicionador de mapa). A camada Pixi não tem
 teste; só a função `resizeShift` tem.
-
-## Fica para a F2
-
-Rodapé novo com o recorte do botão "Enviar ação" e o painel de ação novo. Nada disso existe na F1.
