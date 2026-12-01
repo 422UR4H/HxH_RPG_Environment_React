@@ -25,7 +25,7 @@ export function ghostStyle(size: number): CSSProperties {
 // avatar as a 70%-size circle centered on top (matching avatarRadius/tokenRadius
 // in PieceSprite). Single visual for the whole drag — no second icon.
 export default function PieceDragGhost({ avatarUrl }: { avatarUrl: string | null | undefined }) {
-  return <PieceIcon avatarUrl={avatarUrl} />;
+  return <PieceIcon avatarUrl={avatarUrl} shadow={false} />;
 }
 
 // Portal do ghost que segue o cursor. O posicionamento é imperativo (style.left/top

@@ -6,18 +6,21 @@ import { pieceReliefBackground } from "../../styles/pieceRelief";
 import { alpha, colors } from "../../styles/tokens";
 
 // A peça do tabuleiro como ícone: a sombra projetada, o aro de gungi, o avatar num círculo a 70% e o
-// relevo por cima dele (a mesma pilha das peças do Pixi, `PieceSprite`). Ocupa 100% do pai, que define o tamanho (quadrado).
-// Com `children` o conteúdo toma o lugar do avatar, sobre um disco escuro.
+// relevo por cima dele (a mesma pilha das peças do Pixi, `PieceSprite`). Ocupa 100% do pai, que define o
+// tamanho (quadrado). Com `children` o conteúdo toma o lugar do avatar, sobre um disco escuro.
 export default function PieceIcon({
   avatarUrl,
+  shadow = true,
   children,
 }: {
   avatarUrl?: string | null;
+  /** A sombra projetada no tabuleiro; a peça erguida já tem a dela. */
+  shadow?: boolean;
   children?: ReactNode;
 }) {
   return (
     <Root>
-      <Shadow />
+      {shadow && <Shadow data-testid="piece-shadow" />}
       <Frame src={gungiFrameUrl} alt="" />
       {children ? (
         <Disc>{children}</Disc>

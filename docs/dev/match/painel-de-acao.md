@@ -18,7 +18,7 @@ do painel; cada barra vai de 12 px da lateral até 26 px do centro, por trás do
 acima da linha; número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
 Com colunas a cabeça guarda a própria folga e o círculo cabe dentro
 do painel. A peça (`PieceIcon`) usa as camadas de relevo do tabuleiro (`styles/pieceRelief.ts`, fonte
-única do Pixi e do CSS) e a mesma sombra.
+única do Pixi e do CSS) e a mesma sombra (`shadow={false}` na peça erguida do arraste, que já tem a dela).
 
 **"Agir por"** (`ActorPills`): o mestre sempre; o jogador só com dois ou mais personagens na partida.
 Não há mais "Agindo como".
@@ -33,7 +33,8 @@ acesso (`allowed`).
 
 O painel do mestre é fixo (metade da altura, colado às laterais, sem cartão nem recorte) e envia de
 dentro dele. Em Agir usa o mesmo `ActionPanelFrame`: a cabeça vem primeiro; "Agir por", "Ação do
-Mestre" e o compositor vêm abaixo e rolam por dentro. No empilhado, com alguém no círculo
+Mestre" e o compositor vêm abaixo e rolam por dentro (`panelInnerScroll`, com ou sem cabeça: o que rola
+é sempre o mesmo e escolher uma pílula não perde a posição da lista). No empilhado, com alguém no círculo
 (`panelHead` no template), a cabeça fica fixa no topo e vaza sobre o mapa como a do jogador, mas o
 painel não sai da linha dele: o mapa não muda de tamanho e só a altura da cabeça (`headOverhang`)
 entra em `onPanelCover`. No tablet em pé o painel passa por baixo do Histórico, então o conteúdo da
@@ -56,21 +57,33 @@ tela não remontar o painel.
 
 - **Alturas** (`cardSheet.ts`, px acima do rodapé): inicial = `min(conteúdo, 46% da janela)`; abaixo de
   **96** o arraste recolhe o cartão; máxima = palco inteiro (ou mais, se o conteúdo for mais alto).
+- **O círculo some atrás do header:** o nick fica ao lado da metade de baixo do círculo, e só subir o
+  cartão não esconderia um sem esconder o outro. Do momento em que o círculo encosta no header até o
+  cartão chegar lá, ele sobe um pouco mais que o cartão (`headTuck` → `--head-tuck` na zona, por quadro):
+  na altura máxima não se vê nada dele e a linha do nick fica logo abaixo do header.
 - **Quem manda na altura:** cada abertura começa na inicial e, até a pessoa mexer, acompanha o conteúdo.
   Depois que ela mexeu, conteúdo novo (alvo, reação chegando) não muda a altura. Girar ou redimensionar
   só prende a altura no palco novo, sem fechar. "Mexeu" = rolagem que o código não pôs
   (`isUserMove`); a que o navegador faz ao prender a rolagem num palco menor não conta.
-- **Recolher arrastando** só com gesto da pessoa desde a abertura (`interacted`): nem a abertura nem o
-  elástico do iOS recolhem sozinhos. Arma a trava de 400 ms (`collapseCard`) e guarda o rascunho.
+- **Recolher arrastando** só com gesto da pessoa desde a abertura (`interacted`: ponteiro, roda, tecla, ou
+  uma rolagem que o código não pôs e que passou por uma altura válida, como a de um leitor de tela): nem a
+  abertura nem o elástico do iOS recolhem sozinhos. Arma a trava de 400 ms (`collapseCard`) e guarda o
+  rascunho. Se o foco estava dentro do cartão, vai para o item "Ação" (`onCardFocusLost`; vale para
+  qualquer jeito de fechar).
+- **Tab:** o navegador centraliza quem ganha o foco e o cartão saltaria até o header; o `useCardSheet`
+  rola só o mínimo para o controle aparecer (`nearestScroll`).
 - **Escolha da casa da fuga** (`cardCompact`): encolhe para `min(atual, 150, 25% do palco)`, nunca menos
   de 96, e volta à altura de antes quando a escolha termina, a menos que a pessoa mexa no meio. A
   linha "Escapar: …" com o "Cancelar" vem primeiro no miolo (`pickFirst`), para caber nos 150. Aberto já
   durante a escolha, nasce na inicial.
-- **De quem é o gesto:** o que começa no cartão (o círculo incluído, `--head-circle-events`) é dele até o
-  fim; o que começa no mapa é do mapa. Dois casos que o navegador não resolve sozinho e o `useCardSheet`
-  segura: a roda cujo ponteiro ficou sobre o mapa porque o cartão desceu (daria zoom) e o `click` de um
-  toque que encolheu o cartão no `pointerup` (cairia num botão de canto que passou para baixo do dedo).
-  Ao lado do cartão (20 px) e em volta das barras, o toque é do mapa.
+- **De quem é o gesto:** o que começa no cartão (o círculo e as barras incluídos, `--head-events`) é dele
+  até o fim; o que começa no mapa é do mapa. Dois casos que o navegador não resolve sozinho e o
+  `useCardSheet` segura: a **roda** cujo ponteiro ficou sobre o mapa porque o cartão desceu (daria zoom;
+  vale até 250 ms de pausa ou 800 ms depois da última volta no cartão, só sobre o palco, nunca sobre o
+  Histórico ou um diálogo) e o **`mousedown`/`click` de um toque** que mudou o cartão no `pointerup`, nos
+  dois sentidos: o que começou no cartão não vale no mapa (um botão de canto que passou para baixo do
+  dedo) e o que começou no mapa não vale no cartão (o que cresceu na volta da escolha da fuga, ou acabou
+  de abrir). Ao lado do cartão (20 px) e em volta das barras, o toque é do mapa.
 - **Custo:** nenhum render por quadro. A rolagem só escreve `--panel-cover` no palco; a página recebe
   `onPanelCover` 120 ms depois de a altura parar.
 
@@ -113,10 +126,11 @@ O cartão mora na área do palco, por cima do mapa (z-index 45, atrás da navega
 deixa ver o cartão). O mapa não muda de tamanho nem se mexe ao abrir e fechar.
 O que muda é o que fica **visível**: `fitInsetBottom` (`ViewportInner`) diz quanto do pé do canvas
 está coberto (o `onPanelCover` do template: no jogador, a altura **atual** do cartão, contada até 60% do palco, + `headOverhang(largura do cartão)`, o círculo que vaza e a folga), e o enquadramento
-(abertura, "Enquadrar", novo foco, girar a tela) usa só a parte de cima, nunca menos de 40% do canvas. O
+(abertura, "Enquadrar", novo foco, girar a tela) usa só a parte de cima, nunca menos de 40% do canvas:
+com o cartão perto dos 60%, o círculo pode cobrir o pé dessa parte (até ~90 px). O
 template mede o cartão na fase de layout de cada commit: ao girar, o enquadramento vem junto com o novo
 tamanho do canvas e não pode esperar o ResizeObserver do cartão. Dicas e botões de canto sobem
-`--stage-bottom-inset` junto com o cartão, até os mesmos 60%; acima disso ficam atrás dele.
+`--stage-bottom-inset` junto com o cartão, até 60% do palco + o círculo; acima disso ficam atrás dele.
 
 ## Limites conhecidos
 

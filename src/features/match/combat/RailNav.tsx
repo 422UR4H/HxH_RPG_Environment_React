@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
 import { IoSend } from "react-icons/io5";
 import styled, { css } from "styled-components";
 import { RAIL_BAR_HEIGHT } from "../../../components/templates/MatchStageTemplate.styles";
@@ -15,6 +15,7 @@ export type RailNavItem = {
   pressed?: boolean;
   /** Anunciado, ainda sem função: desabilitado, com "em breve". */
   comingSoon?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 };
 
 /** Um item do rodapé que, com o cartão aberto, vira o botão redondo de enviar, encaixado no recorte. */
@@ -82,6 +83,7 @@ export default function RailNav({
         return (
           <NavButton
             key={item.id}
+            ref={item.ref}
             type="button"
             aria-pressed={item.pressed ?? (item.id === active && panelOpen)}
             onClick={() => onSelect(item.id)}

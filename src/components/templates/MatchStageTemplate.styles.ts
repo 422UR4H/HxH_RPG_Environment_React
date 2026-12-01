@@ -290,29 +290,30 @@ export const RailZone = styled.nav<{ $card: boolean; $notched: boolean }>`
   }
 `;
 
-/* O painel acima do que flutua no mapa, com a cabeça vazando por cima: quem rola é o conteúdo, não a zona. */
-const raisedPanel = ({ $open }: { $open: boolean }) => css`
-  position: relative;
-  z-index: ${PANEL_CARD_Z_INDEX};
-  display: ${$open ? "flex" : "none"};
-  flex-direction: column;
-  overflow: visible;
-`;
-
-const raisedPanelOff = ({ $open }: { $open: boolean }) => css`
-  position: static;
-  z-index: auto;
-  display: ${$open ? "block" : "none"};
-  overflow-x: hidden;
-  overflow-y: auto;
-`;
-
 /*
- * O painel que empurra o mapa, com a cabeça à mostra (mestre): continua na linha dele, na largura
- * toda; só a cabeça passa por cima do mapa.
+ * O painel que empurra o mapa, com o conteúdo rolando por dentro (mestre): continua na linha dele, na
+ * largura toda; só a cabeça, quando há uma, passa por cima do mapa. Quem rola é o mesmo com ou sem ela:
+ * a lista não salta quando ela aparece.
  */
-const panelHead = (p: { $head: boolean; $open: boolean }) => p.$head && raisedPanel(p);
-const panelHeadOff = (p: { $head: boolean; $open: boolean }) => p.$head && raisedPanelOff(p);
+const innerScroll = ({ $inner, $head, $open }: { $inner: boolean; $head: boolean; $open: boolean }) =>
+  $inner &&
+  css`
+    position: relative;
+    z-index: ${$head ? PANEL_CARD_Z_INDEX : "auto"};
+    display: ${$open ? "flex" : "none"};
+    flex-direction: column;
+    overflow: visible;
+  `;
+
+const innerScrollOff = ({ $inner, $open }: { $inner: boolean; $open: boolean }) =>
+  $inner &&
+  css`
+    position: static;
+    z-index: auto;
+    display: ${$open ? "block" : "none"};
+    overflow-x: hidden;
+    overflow-y: auto;
+  `;
 
 /*
  * O painel como cartão por cima do mapa (empilhado). A zona é só a janela por onde ele rola: cobre o
@@ -390,12 +391,12 @@ export const CardSurface = styled.div<{ $card: boolean }>`
   background: ${colors.surfaceSidebar};
   border-radius: 22px 22px 0 0;
   box-shadow: 0 -6px 24px ${colors.shadowStrong};
-  /* O círculo faz parte do cartão: o gesto que começa nele não é do mapa. */
-  --head-circle-events: ${({ $card }) => ($card ? "auto" : "none")};
+  /* O círculo e as barras fazem parte do cartão: o gesto que começa neles não é do mapa. */
+  --head-events: ${({ $card }) => ($card ? "auto" : "none")};
 
   ${media.side} {
     display: contents;
-    --head-circle-events: none;
+    --head-events: none;
   }
 `;
 
@@ -412,6 +413,7 @@ export const PanelZone = styled.section<{
   $open: boolean;
   $card: boolean;
   $head: boolean;
+  $inner: boolean;
   $wide: boolean;
   $queue: boolean;
   $half: boolean;
@@ -430,12 +432,12 @@ export const PanelZone = styled.section<{
   /* A ficha (painel largo) é tela escura e fica com a barra dela. */
   ${({ $wide }) => !$wide && scopedScrollbar(scrollbarPalettes.earth)}
   ${panelCard}
-  ${panelHead}
+  ${innerScroll}
 
   ${media.side} {
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
     ${panelCardOff}
-    ${panelHeadOff}
+    ${innerScrollOff}
   }
   ${media.asideUp} {
     ${({ $queue, $wide }) =>
@@ -448,7 +450,7 @@ export const PanelZone = styled.section<{
   ${media.landscapePhone} {
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
     ${panelCardOff}
-    ${panelHeadOff}
+    ${innerScrollOff}
     ${hiddenBySheet}
   }
 `;

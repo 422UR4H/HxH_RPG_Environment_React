@@ -8,6 +8,8 @@ const CIRCLE_MAX = 148;
 const CIRCLE_CQI = 24;
 /** Quanto do círculo fica acima da linha do painel (58 de 104). */
 export const CIRCLE_RISE = 58 / 104;
+/** A sombra do `PieceIcon` abaixo do círculo, em fração do diâmetro. */
+export const CIRCLE_SHADOW = 0.12;
 /** Folga entre o topo do círculo e o que fica acima dele. */
 const CLEARANCE = 6;
 

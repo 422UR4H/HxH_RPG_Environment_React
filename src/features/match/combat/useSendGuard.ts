@@ -6,8 +6,8 @@ export const SEND_GUARD_MS = 400;
 /**
  * O botão redondo de enviar e o item "Ação" ocupam o mesmo lugar: o 2º toque de um toque duplo
  * cairia no outro. `sendHeld`: o cartão acabou de abrir, o envio é ignorado. `reopenHeld`: um
- * controle do painel (o envio, Mover) ou o arraste acabou de fechá-lo (`markClosed`) e o 2º toque, agora no item
- * "Ação" ou no mapa, não o reabre.
+ * controle do painel (o envio, Mover) ou o arraste acabou de fechá-lo (`markClosed`) e o 2º toque, agora
+ * no item "Ação" ou no mapa, não o reabre.
  */
 export function useSendGuard(cardOpen: boolean) {
   const openedAt = useRef(-Infinity);

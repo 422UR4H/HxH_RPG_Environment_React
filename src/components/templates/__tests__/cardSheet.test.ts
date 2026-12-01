@@ -4,12 +4,15 @@ import {
   CARD_MIN_VISIBLE,
   cardCover,
   compactVisible,
+  createWheelBurst,
+  headTuck,
   initialVisible,
   isUserMove,
+  nearestScroll,
   nextHeight,
   shouldCollapse,
 } from "../cardSheet";
-import { headOverhang } from "../matchHeadGeometry";
+import { CIRCLE_RISE, headCircleSize, headOverhang } from "../matchHeadGeometry";
 
 const measures = { content: 300, stage: 740, windowHeight: 844 };
 const untouched = { visible: 300, stage: 740, moved: false, beforePick: null };
@@ -109,5 +112,56 @@ describe("cardCover", () => {
   it("is the visible height plus the circle, up to 60% of the stage", () => {
     expect(cardCover(300, 740, 350)).toBe(300 + headOverhang(350));
     expect(cardCover(700, 740, 350)).toBe(444 + headOverhang(350));
+  });
+});
+
+describe("headTuck", () => {
+  const size = headCircleSize(350);
+  const rise = size * CIRCLE_RISE;
+
+  it("starts only when the circle reaches the header", () => {
+    expect(headTuck(740 - rise, 740, 350)).toBe(0);
+    expect(headTuck(740 - rise + 10, 740, 350)).toBeGreaterThan(0);
+  });
+
+  it("hides the whole circle, shadow included, with the card on the top of the stage", () => {
+    expect(headTuck(740, 740, 350)).toBeGreaterThanOrEqual(size - rise + size * 0.1);
+    expect(headTuck(900, 740, 350)).toBe(headTuck(740, 740, 350));
+  });
+});
+
+describe("nearestScroll", () => {
+  const view = { top: 388, height: 800, paddingBottom: 86 };
+
+  it("stays when the element is in sight", () => {
+    expect(nearestScroll(view, { top: 400, bottom: 440 })).toBe(388);
+  });
+
+  it("goes only as far as the element, above the footer", () => {
+    expect(nearestScroll(view, { top: 1200, bottom: 1240 })).toBe(1240 - 714);
+    expect(nearestScroll(view, { top: 300, bottom: 340 })).toBe(300);
+  });
+
+  it("shows the start of an element taller than what is in sight", () => {
+    expect(nearestScroll(view, { top: 900, bottom: 1900 })).toBe(900);
+  });
+});
+
+describe("createWheelBurst", () => {
+  it("belongs to the card while the turns are close together", () => {
+    const burst = createWheelBurst();
+    expect(burst.follows(0)).toBe(false);
+    burst.onCard(1000);
+    expect(burst.follows(1200)).toBe(true);
+    expect(burst.follows(1440)).toBe(true);
+    expect(burst.follows(1700)).toBe(false);
+  });
+
+  it("ends even without a pause", () => {
+    const burst = createWheelBurst();
+    burst.onCard(1000);
+    for (let t = 1100; t <= 1800; t += 100) expect(burst.follows(t)).toBe(true);
+    expect(burst.follows(1900)).toBe(false);
+    expect(burst.follows(1950)).toBe(false);
   });
 });

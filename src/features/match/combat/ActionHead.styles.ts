@@ -6,6 +6,9 @@ import { colors } from "../../../styles/tokens";
 /** Recuo lateral do conteúdo e das barras. */
 const SIDE = 12;
 
+/** Só no cartão que se arrasta o círculo e as barras são do painel; fora dele o toque passa para o mapa. */
+const headEvents = "var(--head-events, none)";
+
 // O contêiner mede o painel; o tamanho do círculo e o do número das barras saem da largura dele.
 export const Root = styled.div`
   container-type: inline-size;
@@ -117,19 +120,21 @@ export const Circle = styled.div`
   left: 50%;
   width: var(--head-circle);
   height: var(--head-circle);
-  transform: translateX(-50%);
+  /* --head-tuck: no cartão erguido até o header, o círculo acaba de passar para trás dele. */
+  transform: translate(-50%, calc(var(--head-tuck, 0px) * -1));
   z-index: 2;
   border-radius: 50%;
-  /* Só no cartão que se arrasta o círculo é do painel; fora dele o toque passa para o mapa. */
-  pointer-events: var(--head-circle-events, none);
+  pointer-events: ${headEvents};
 `;
 
 export const HpSlot = styled.div`
   grid-area: 2 / 1;
+  pointer-events: ${headEvents};
 `;
 
 export const SpSlot = styled.div`
   grid-area: 2 / 2;
+  pointer-events: ${headEvents};
 `;
 
 /** Só agrupa: as duas metades da fila são itens da grade do `Medal`. */

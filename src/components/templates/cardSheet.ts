@@ -3,13 +3,17 @@
  * conta mora aqui. O espaçador que vem antes do cartão tem a altura do palco, então a altura visível É o
  * `scrollTop` da zona.
  */
-import { headOverhang } from "./matchHeadGeometry";
+import { CIRCLE_RISE, CIRCLE_SHADOW, headCircleSize, headOverhang } from "./matchHeadGeometry";
 
 /** Abaixo disto o cartão arrastado recolhe. */
 export const CARD_MIN_VISIBLE = 96;
 const INITIAL_WINDOW_RATIO = 0.46;
 const COMPACT_MAX = 150;
 const COMPACT_STAGE_RATIO = 0.25;
+/** Duas voltas da roda (ou do trackpad) mais próximas que isto são o mesmo gesto. */
+const WHEEL_GAP_MS = 250;
+/** Quanto o gesto da roda continua do cartão depois de o ponteiro ficar fora dele, mesmo sem pausa. */
+export const WHEEL_BURST_MS = 800;
 /** Até onde do palco o cartão erguido empurra dicas, botões de canto e o enquadramento. */
 const COVER_STAGE_RATIO = 0.6;
 
@@ -37,7 +41,7 @@ export const initialVisible = ({ content, stage, windowHeight }: CardMeasures): 
 export const compactVisible = (current: number, stage: number): number =>
   Math.max(CARD_MIN_VISIBLE, Math.min(current, COMPACT_MAX, Math.round(stage * COMPACT_STAGE_RATIO)));
 
-/** Só o gesto da pessoa recolhe: a abertura, um resize ou o elástico do iOS passam por baixo do limite sozinhos. */
+/** Só a pessoa recolhe: a abertura, um resize ou o elástico do iOS passam por baixo do limite sozinhos. */
 export const shouldCollapse = ({ visible, interacted }: { visible: number; interacted: boolean }): boolean =>
   interacted && visible < CARD_MIN_VISIBLE;
 
@@ -45,20 +49,65 @@ export const shouldCollapse = ({ visible, interacted }: { visible: number; inter
 export const isUserMove = (h: CardHeight, { top, stage }: { top: number; stage: number }): boolean =>
   stage === h.stage && Math.abs(top - h.visible) > 1;
 
+/** Erguido além do palco, o conteúdo já rola por trás do header: continua onde está. */
+const fitStage = (visible: number, fromStage: number, stage: number): number =>
+  visible > fromStage ? visible : Math.min(visible, stage);
+
 /** A altura depois de o conteúdo ou o palco mudar. */
 export function nextHeight(h: CardHeight, m: CardMeasures): number {
   if (h.beforePick !== null) return compactVisible(h.visible, m.stage);
   if (!h.moved) return initialVisible(m);
-  // Erguido além do palco, o conteúdo já rola por trás do header: continua onde está.
-  return h.visible > h.stage ? h.visible : Math.min(h.visible, m.stage);
+  return fitStage(h.visible, h.stage, m.stage);
 }
+
+/** A altura a devolver depois da escolha, com o palco mudando no meio dela. */
+export const refitBeforePick = (h: CardHeight, stage: number): number | null =>
+  h.beforePick === null ? null : fitStage(h.beforePick, h.stage, stage);
 
 /** A altura quando a escolha no mapa termina. */
 export function afterPick(h: CardHeight, m: CardMeasures): number {
   if (h.beforePick === null) return h.visible;
-  return h.moved ? h.beforePick : initialVisible(m);
+  return h.moved ? fitStage(h.beforePick, h.stage, m.stage) : initialVisible(m);
 }
 
 /** Quanto do pé do mapa o cartão cobre, com o círculo que vaza. */
 export const cardCover = (visible: number, stage: number, cardWidth: number): number =>
   Math.min(visible, Math.round(stage * COVER_STAGE_RATIO)) + headOverhang(cardWidth);
+
+/**
+ * O nick fica ao lado da metade de baixo do círculo: para ele acabar logo abaixo do header com o círculo
+ * inteiro escondido, o círculo sobe isto a mais, do momento em que encosta no header até o cartão chegar lá.
+ */
+export function headTuck(visible: number, stage: number, cardWidth: number): number {
+  const size = headCircleSize(cardWidth);
+  const rise = size * CIRCLE_RISE;
+  const progress = Math.min(1, Math.max(0, (visible - (stage - rise)) / rise));
+  return progress * size * (1 - CIRCLE_RISE + CIRCLE_SHADOW);
+}
+
+/** O menor deslocamento da rolagem que põe à vista um elemento (posições no conteúdo rolado). */
+export function nearestScroll(
+  view: { top: number; height: number; paddingBottom: number },
+  element: { top: number; bottom: number },
+): number {
+  const seen = view.height - view.paddingBottom;
+  if (element.top < view.top || element.bottom - element.top > seen) return element.top;
+  return element.bottom > view.top + seen ? element.bottom - seen : view.top;
+}
+
+/** O gesto da roda que começou no cartão segue dele quando o cartão sai de baixo do ponteiro, por um tempo. */
+export function createWheelBurst() {
+  let lastOnCard = -Infinity;
+  let last = -Infinity;
+  return {
+    onCard(time: number) {
+      lastOnCard = last = time;
+    },
+    /** A volta fora do cartão é do mesmo gesto? */
+    follows(time: number): boolean {
+      if (time - last > WHEEL_GAP_MS || time - lastOnCard > WHEEL_BURST_MS) return false;
+      last = time;
+      return true;
+    },
+  };
+}

@@ -108,6 +108,16 @@ describe("ActionHead", () => {
       expect(cssOf(medal.parentElement!.parentElement!)).toMatch(/--progress-font-size:clamp\(13px, ?3\.8cqi, ?20px\)/);
     });
 
+    it("takes the touch on the bars and the circle only where the card says so", () => {
+      const { container } = render(
+        <ActionHead subject={gon} vitals={{ hp: { current: 1, max: 2 }, sp: { current: 1, max: 2 } }} targets={[]} onFocus={() => {}} />,
+      );
+      const circle = container.querySelector("[data-testid=piece-relief]")!.parentElement!.parentElement!;
+      for (const el of [screen.getByRole("group", { name: "Vida" }), screen.getByRole("group", { name: "Stamina" }), circle]) {
+        expect(cssOf(el)).toMatch(/pointer-events:var\(--head-events, ?none\)/);
+      }
+    });
+
     it("keeps no room for the circle inside the panel when stacked", () => {
       render(<ActionHead subject={gon} vitals={{}} targets={[]} onFocus={() => {}} />);
       expect(screen.getByTestId("head-room")).toHaveStyle({ display: "none" });

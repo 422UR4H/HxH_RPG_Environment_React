@@ -2,18 +2,24 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 import {
   afterPick,
   cardCover,
+  CARD_MIN_VISIBLE,
   compactVisible,
+  createWheelBurst,
+  headTuck,
   isUserMove,
+  nearestScroll,
   nextHeight,
+  refitBeforePick,
   shouldCollapse,
+  WHEEL_BURST_MS,
   type CardHeight,
   type CardMeasures,
 } from "./cardSheet";
 
 /** Sem rolagem por este tempo, a altura parou (o Safari só há pouco tem `scrollend`). */
 const SETTLE_MS = 120;
-/** Duas voltas da roda (ou do trackpad) mais próximas que isto são o mesmo gesto. */
-const WHEEL_GAP_MS = 250;
+/** Uma linha da roda, nos navegadores que contam em linhas. */
+const WHEEL_LINE_PX = 16;
 
 /**
  * O cartão do painel se arrasta pela rolagem nativa da zona (espaçador transparente + cartão). Aqui:
@@ -25,24 +31,30 @@ export function useCardSheet({
   open,
   compact,
   zoneRef,
+  stageRef,
   spacerRef,
   contentRef,
   onCollapse,
+  onFocusLost,
   onCover,
 }: {
   open: boolean;
   /** Algo se escolhe no mapa: o cartão encolhe e depois volta. */
   compact: boolean;
   zoneRef: RefObject<HTMLElement | null>;
+  /** O palco (o mapa e o que flutua nele). */
+  stageRef: RefObject<HTMLElement | null>;
   spacerRef: RefObject<HTMLElement | null>;
   /** O conteúdo, sem a altura mínima do cartão. */
   contentRef: RefObject<HTMLElement | null>;
   onCollapse?: () => void;
+  /** Fechou com o foco dentro. */
+  onFocusLost?: () => void;
   onCover: (px: number, settled: boolean) => void;
 }): void {
   const height = useRef<CardHeight | null>(null);
   const settleTimer = useRef<number | undefined>(undefined);
-  const latest = useRef({ onCollapse, onCover });
+  const latest = useRef({ onCollapse, onFocusLost, onCover });
 
   // Com colunas laterais o espaçador some: não há cartão a medir.
   const measure = useCallback((): (CardMeasures & { width: number }) | null => {
@@ -74,6 +86,14 @@ export function useCardSheet({
     return true;
   }, [zoneRef]);
 
+  const paint = useCallback(
+    (h: CardHeight, m: CardMeasures & { width: number }, settled: boolean) => {
+      zoneRef.current?.style.setProperty("--head-tuck", `${headTuck(h.visible, m.stage, m.width)}px`);
+      latest.current.onCover(cardCover(h.visible, m.stage, m.width), settled);
+    },
+    [zoneRef],
+  );
+
   // Na fase de layout de todo commit e quando o conteúdo ou o palco mudam de tamanho: ao girar, o mapa
   // se enquadra junto com o canvas e já precisa saber quanto está coberto.
   const sync = useCallback(() => {
@@ -81,30 +101,42 @@ export function useCardSheet({
     if (!h) return;
     const m = measure();
     if (!m) {
+      zoneRef.current?.style.removeProperty("--head-tuck");
       latest.current.onCover(0, true);
       return;
     }
     const resized = m.stage !== h.stage;
     noteUserMove(m);
+    if (resized) h.beforePick = refitBeforePick(h, m.stage);
     if (!h.moved || resized || h.beforePick !== null) place(nextHeight(h, m), m);
     const settled = resized || settleTimer.current === undefined;
-    latest.current.onCover(cardCover(h.visible, m.stage, m.width), settled);
-  }, [measure, noteUserMove, place]);
+    paint(h, m, settled);
+  }, [measure, noteUserMove, paint, place, zoneRef]);
 
   useLayoutEffect(() => {
-    latest.current = { onCollapse, onCover };
+    latest.current = { onCollapse, onFocusLost, onCover };
   });
 
+  const hadFocus = useRef(false);
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (hadFocus.current) latest.current.onFocusLost?.();
+      hadFocus.current = false;
+      return;
+    }
     const zone = zoneRef.current;
     height.current = { visible: 0, stage: 0, moved: false, beforePick: null };
     return () => {
+      // Ainda nesta fase: escondido o cartão, o navegador só solta o foco no quadro seguinte.
+      hadFocus.current = !!zone?.contains(document.activeElement);
       height.current = null;
       window.clearTimeout(settleTimer.current);
       settleTimer.current = undefined;
       // A coluna em que o painel pode virar começa do topo.
-      if (zone) zone.scrollTop = 0;
+      if (zone) {
+        zone.scrollTop = 0;
+        zone.style.removeProperty("--head-tuck");
+      }
     };
   }, [open, zoneRef]);
 
@@ -135,31 +167,61 @@ export function useCardSheet({
     if (!open || !zone) return;
     let frame = 0;
     let interacted = false;
-    let lastWheel = -Infinity;
     let pressedInside = false;
+    let tabbing = false;
+    const wheelBurst = createWheelBurst();
     const isInside = (e: Event) => e.target instanceof Node && zone.contains(e.target);
+    const isOnStage = (e: Event) => e.target instanceof Node && !!stageRef.current?.contains(e.target);
+    const interact = () => {
+      interacted = true;
+    };
     const onPointerDown = (e: Event) => {
+      tabbing = false;
       pressedInside = isInside(e);
       if (pressedInside) interact();
     };
-    // Um botão que responde ao pointerup pode encolher o cartão: o click do mesmo toque cairia no que
-    // ficou debaixo do dedo (um botão de canto do mapa). `detail` 0 é teclado ou leitor de tela.
-    const onClick = (e: MouseEvent) => {
-      if (e.detail > 0 && pressedInside && !isInside(e)) claim(e);
-    };
-    const interact = () => {
-      interacted = true;
+    // O cartão que encolhe ou cresce no pointerup muda o que está debaixo do dedo, e o mousedown e o click
+    // do mesmo toque cairiam ali: num botão de canto do mapa, ou num controle do cartão que acabou de
+    // aparecer. `detail` 0 é teclado ou leitor de tela.
+    const onGhostPress = (e: MouseEvent) => {
+      if (e.detail > 0 && pressedInside !== isInside(e)) claim(e);
     };
     // O cartão desce de baixo do ponteiro e o resto do gesto da roda cairia no canvas, dando zoom: o
     // gesto que começou no cartão segue sendo dele.
     const onWheel = (e: WheelEvent) => {
-      const inside = isInside(e);
-      if (!inside && e.timeStamp - lastWheel > WHEEL_GAP_MS) return;
-      lastWheel = e.timeStamp;
-      interact();
-      if (inside) return;
+      if (isInside(e)) {
+        wheelBurst.onCard(e.timeStamp);
+        interact();
+        return;
+      }
+      if (!isOnStage(e) || !wheelBurst.follows(e.timeStamp)) return;
       claim(e);
-      if (!e.ctrlKey) zone.scrollTop += e.deltaY;
+      if (!e.ctrlKey) zone.scrollTop += wheelPx(e, zone);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      tabbing = e.key === "Tab";
+      if (isInside(e)) interact();
+    };
+    // Tab: o navegador centraliza quem ganha o foco, e o cartão saltaria até o header.
+    const onFocusIn = (e: FocusEvent) => {
+      const h = height.current;
+      if (!tabbing || !h || !(e.target instanceof HTMLElement)) return;
+      tabbing = false;
+      const focused = e.target;
+      const before = h.visible;
+      requestAnimationFrame(() => {
+        if (height.current !== h || document.activeElement !== focused) return;
+        const offset = zone.scrollTop - zone.getBoundingClientRect().top;
+        const box = focused.getBoundingClientRect();
+        zone.scrollTop = nearestScroll(
+          {
+            top: before,
+            height: zone.clientHeight,
+            paddingBottom: parseFloat(getComputedStyle(zone).scrollPaddingBottom) || 0,
+          },
+          { top: box.top + offset, bottom: box.bottom + offset },
+        );
+      });
     };
     const onFrame = () => {
       frame = 0;
@@ -170,17 +232,20 @@ export function useCardSheet({
         sync();
         return;
       }
-      if (noteUserMove(m) && shouldCollapse({ visible: h.visible, interacted })) {
-        swallowWheelBurst(lastWheel);
+      const movedNow = noteUserMove(m);
+      // Um commit entre a rolagem e este quadro já pode tê-la anotado: vale o `moved`.
+      if (h.moved && h.beforePick === null && shouldCollapse({ visible: h.visible, interacted })) {
+        swallowWheelBurst(wheelBurst, isOnStage);
         latest.current.onCollapse?.();
         return;
       }
-      const px = cardCover(h.visible, m.stage, m.width);
-      latest.current.onCover(px, false);
+      // Tecnologia assistiva rola sem ponteiro, roda nem tecla.
+      if (movedNow && h.visible >= CARD_MIN_VISIBLE) interact();
+      paint(h, m, false);
       window.clearTimeout(settleTimer.current);
       settleTimer.current = window.setTimeout(() => {
         settleTimer.current = undefined;
-        latest.current.onCover(px, true);
+        sync();
       }, SETTLE_MS);
     };
     const onScroll = () => {
@@ -192,19 +257,23 @@ export function useCardSheet({
     const passive = { passive: true } as const;
     zone.addEventListener("scroll", onScroll, passive);
     window.addEventListener("wheel", onWheel, { capture: true, passive: false });
-    zone.addEventListener("keydown", interact, passive);
+    zone.addEventListener("focusin", onFocusIn);
+    window.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
-    window.addEventListener("click", onClick, true);
+    window.addEventListener("mousedown", onGhostPress, true);
+    window.addEventListener("click", onGhostPress, true);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       zone.removeEventListener("scroll", onScroll);
       window.removeEventListener("wheel", onWheel, true);
-      zone.removeEventListener("keydown", interact);
+      zone.removeEventListener("focusin", onFocusIn);
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("mousedown", onGhostPress, true);
+      window.removeEventListener("click", onGhostPress, true);
     };
-  }, [open, zoneRef, contentRef, measure, noteUserMove, sync]);
+  }, [open, zoneRef, stageRef, contentRef, measure, noteUserMove, paint, sync]);
 }
 
 const claim = (e: Event) => {
@@ -212,21 +281,17 @@ const claim = (e: Event) => {
   e.stopImmediatePropagation();
 };
 
+const wheelPx = (e: WheelEvent, zone: HTMLElement) => {
+  if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) return e.deltaY * WHEEL_LINE_PX;
+  if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) return e.deltaY * zone.clientHeight;
+  return e.deltaY;
+};
+
 /** Recolhido pela roda: o fim do gesto, já sem cartão, também não é do mapa. */
-function swallowWheelBurst(lastWheel: number) {
-  let last = lastWheel;
-  let timer = 0;
-  const stop = () => window.removeEventListener("wheel", swallow, true);
-  const restart = () => {
-    window.clearTimeout(timer);
-    timer = window.setTimeout(stop, WHEEL_GAP_MS);
-  };
+function swallowWheelBurst(burst: ReturnType<typeof createWheelBurst>, isOnStage: (e: Event) => boolean) {
   const swallow = (e: WheelEvent) => {
-    if (e.timeStamp - last > WHEEL_GAP_MS) return;
-    last = e.timeStamp;
-    claim(e);
-    restart();
+    if (isOnStage(e) && burst.follows(e.timeStamp)) claim(e);
   };
   window.addEventListener("wheel", swallow, { capture: true, passive: false });
-  restart();
+  window.setTimeout(() => window.removeEventListener("wheel", swallow, true), WHEEL_BURST_MS);
 }

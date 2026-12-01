@@ -157,11 +157,14 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const [mapCover, setMapCover] = useState(0);
   const { sendHeld, markClosed, reopenHeld } = useSendGuard(cardOpen);
   const closePanel = useCallback(() => setPanelOpen(false), [setPanelOpen]);
-  // O dedo que arrastou o cartão até o rodapé ainda está na tela: o que vier logo depois não é um toque novo.
+  // O dedo que fechou o cartão (o arraste até o rodapé, o toque em Mover) ainda está na tela: o que vier
+  // logo depois não é um toque novo.
   const collapseCard = useCallback(() => {
     markClosed();
     setPanelOpen(false);
   }, [markClosed, setPanelOpen]);
+  const actionItemRef = useRef<HTMLButtonElement>(null);
+  const focusActionItem = useCallback(() => actionItemRef.current?.focus({ preventScroll: true }), []);
 
   // Trocar de tamanho com a ficha aberta não a fecha: ela muda de lugar (painel <-> zona).
   const wasZone = useRef(sheetAsZone);
@@ -392,7 +395,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   });
 
   const blockedInput = { verdict: composer.verdict, canDeclare: game.canDeclare };
-  const actionItem: RailNavItem = { id: "acao", label: "Ação", icon: "⚔", pressed: sheetAsZone ? panelOpen : undefined };
+  const actionItem: RailNavItem = {
+    id: "acao", label: "Ação", icon: "⚔", pressed: sheetAsZone ? panelOpen : undefined, ref: actionItemRef,
+  };
   const sheetItem: RailNavItem = { id: "ficha", label: "Ficha", icon: "📜", pressed: sheetAsZone ? sheetOpen : undefined };
   // Três itens no rodapé do cartão: o do meio vira o botão redondo de enviar.
   const railItems: RailNavItem[] = card
@@ -418,6 +423,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         panelCard={card}
         cardCompact={picking}
         onCollapseCard={collapseCard}
+        onCardFocusLost={focusActionItem}
         onPanelCover={setMapCover}
         sheet={
           sheetAsZone ? (

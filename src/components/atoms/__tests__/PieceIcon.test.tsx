@@ -12,4 +12,12 @@ describe("PieceIcon", () => {
     rerender(<PieceIcon><span>x</span></PieceIcon>);
     expect(screen.getByTestId("piece-relief")).toBeInTheDocument();
   });
+
+  it("casts a shadow on the board, unless told not to", () => {
+    const { rerender } = render(<PieceIcon />);
+    expect(screen.getByTestId("piece-shadow")).toBeInTheDocument();
+    rerender(<PieceIcon shadow={false} />);
+    expect(screen.queryByTestId("piece-shadow")).toBeNull();
+    expect(screen.getByTestId("piece-relief")).toBeInTheDocument();
+  });
 });

@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
 import { headOverhang } from "./matchHeadGeometry";
 import { useCardSheet } from "./useCardSheet";
@@ -57,7 +67,11 @@ type Props = {
   cardCompact?: boolean;
   /** O cartão foi arrastado até o rodapé. */
   onCollapseCard?: () => void;
-  /** Sem `panelCard`, no empilhado: o conteúdo do painel tem uma cabeça que vaza por cima dele, sobre o mapa; só o miolo rola. */
+  /** O cartão fechou com o foco dentro dele. */
+  onCardFocusLost?: () => void;
+  /** Sem `panelCard`, no empilhado: o conteúdo do painel rola por dentro (`ActionPanelFrame`), não a zona. */
+  panelInnerScroll?: boolean;
+  /** Com `panelInnerScroll`: o conteúdo tem uma cabeça que vaza por cima do painel, sobre o mapa. */
   panelHead?: boolean;
   /**
    * Altura (px) do mapa coberta pelo cartão e/ou pela cabeça; 0 com o painel fechado, com colunas
@@ -90,9 +104,9 @@ type Props = {
  *
  * - Empilhado, celular em pé (< 600 px): mapa, painel e o rail deitado no rodapé. Sem
  *   `panelCard` (mestre; jogador sem personagem) o painel EMPURRA o mapa (com `panelHalf`, divide a
- *   altura ao meio; com `panelHead`, a cabeça dele vaza sobre o mapa); com `panelCard` (jogador com personagem) ele é um cartão por cima do mapa, que
- *   não muda de tamanho, e a navegação ganha o recorte do envio. A ficha é uma folha por trás do
- *   rodapé e o Histórico, uma gaveta com véu.
+ *   altura ao meio; com `panelHead`, a cabeça dele vaza sobre o mapa); com `panelCard` (jogador com
+ *   personagem) ele é um cartão por cima do mapa, que não muda de tamanho, e a navegação ganha o
+ *   recorte do envio. A ficha é uma folha por trás do rodapé e o Histórico, uma gaveta com véu.
  * - Empilhado, tablet em pé (`media.tabletPortrait`): o mesmo, com o Histórico em coluna
  *   encaixada de 280 (200 só sob `asideNarrow`, a regra do mapa, com a alternância
  *   200/280/escondido) só na faixa do mapa (painel e rodapé passam por baixo, na largura toda).
@@ -124,6 +138,8 @@ export default function MatchStageTemplate({
   panelCard = false,
   cardCompact = false,
   onCollapseCard,
+  onCardFocusLost,
+  panelInnerScroll = false,
   panelHead = false,
   onPanelCover,
   queue,
@@ -175,9 +191,12 @@ export default function MatchStageTemplate({
     open: cardOpen,
     compact: cardCompact,
     zoneRef,
+    stageRef,
     spacerRef,
     contentRef,
     onCollapse: onCollapseCard,
+    // Com o painel ainda aberto, o cartão só virou coluna: o foco continua à vista.
+    onFocusLost: panelOpen ? undefined : onCardFocusLost,
     onCover: coverByCard,
   });
   return (
@@ -202,6 +221,7 @@ export default function MatchStageTemplate({
             $open={panelOpen}
             $card={panelCard}
             $head={headOut}
+            $inner={!panelCard && (panelInnerScroll || panelHead)}
             $wide={panelWide}
             $queue={!!queue}
             $half={panelHalf}

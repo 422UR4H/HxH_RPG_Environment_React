@@ -667,13 +667,13 @@ describe("MatchStageTemplate", () => {
       expect(screen.getByTestId("field")).toBe(field);
     });
 
-    it("gives the circle to the card only where the card drags", () => {
+    it("gives the head (circle and bars) to the card only where the card drags", () => {
       const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
-      const circle = (at?: string) => lastValue(declarationsOf(surface(), at), "--head-circle-events");
-      expect(circle()).toBe("auto");
-      expect(circle(media.side)).toBe("none");
+      const head = (at?: string) => lastValue(declarationsOf(surface(), at), "--head-events");
+      expect(head()).toBe("auto");
+      expect(head(media.side)).toBe("none");
       rerender(<MatchStageTemplate {...base} />);
-      expect(circle()).toBe("none");
+      expect(head()).toBe("none");
     });
 
     it("still gives its column to the docked sheet", () => {
@@ -841,12 +841,103 @@ describe("MatchStageTemplate", () => {
       expect(onCollapseCard).toHaveBeenCalledTimes(1);
     });
 
+    it("collapses even when a commit reads the scroll before its frame", () => {
+      fakeTimers();
+      const onCollapseCard = vi.fn();
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+      fireEvent.pointerDown(surface());
+      zone().scrollTop = 40;
+      fireEvent.scroll(zone());
+      rerender(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+      expect(onCollapseCard).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(20));
+      expect(onCollapseCard).toHaveBeenCalledTimes(1);
+    });
+
     it("never collapses by itself", () => {
       fakeTimers();
       const onCollapseCard = vi.fn();
       render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
       scrollTo(0, false);
       expect(onCollapseCard).not.toHaveBeenCalled();
+    });
+
+    it("collapses by a scroll without pointer, wheel or key that the code did not set", () => {
+      fakeTimers();
+      const onCollapseCard = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+      scrollTo(200, false);
+      expect(onCollapseCard).not.toHaveBeenCalled();
+      scrollTo(60, false);
+      expect(onCollapseCard).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells who closed with the focus inside, and only then", () => {
+      const onCardFocusLost = vi.fn();
+      const panel = <button>react</button>;
+      const props = { ...base, panel, panelCard: true, onCardFocusLost };
+      const { rerender } = render(<MatchStageTemplate {...props} />);
+      rerender(<MatchStageTemplate {...props} panelOpen={false} />);
+      expect(onCardFocusLost).not.toHaveBeenCalled();
+      rerender(<MatchStageTemplate {...props} />);
+      screen.getByText("react").focus();
+      // Virou coluna: o foco continua à vista.
+      rerender(<MatchStageTemplate {...props} panelCard={false} />);
+      expect(onCardFocusLost).not.toHaveBeenCalled();
+      rerender(<MatchStageTemplate {...props} />);
+      rerender(<MatchStageTemplate {...props} panelOpen={false} />);
+      expect(onCardFocusLost).toHaveBeenCalledTimes(1);
+    });
+
+    it("scrolls only what the Tab key needs to show the focus", () => {
+      fakeTimers();
+      render(<MatchStageTemplate {...base} panel={<button>below</button>} panelCard />);
+      const button = screen.getByText("below");
+      vi.spyOn(zone(), "clientHeight", "get").mockReturnValue(656);
+      vi.spyOn(zone(), "getBoundingClientRect").mockReturnValue({ top: 44 } as DOMRect);
+      vi.spyOn(button, "getBoundingClientRect").mockImplementation(
+        () => ({ top: 44 + 1100 - zone().scrollTop, bottom: 44 + 1140 - zone().scrollTop }) as DOMRect,
+      );
+      const focusByBrowser = () => {
+        act(() => button.focus());
+        // O navegador centraliza quem ganha o foco.
+        zone().scrollTop = 800;
+        act(() => {
+          fireEvent.scroll(zone());
+          vi.advanceTimersByTime(20);
+        });
+      };
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      focusByBrowser();
+      expect(zone().scrollTop).toBe(1140 - (656 - 86));
+      // Sem Tab (toque, código) quem manda é o navegador.
+      act(() => button.blur());
+      focusByBrowser();
+      expect(zone().scrollTop).toBe(800);
+    });
+
+    it("slides the circle behind the header at the maximum, and puts it back", () => {
+      fakeTimers();
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+      const tuck = () => parseFloat(zone().style.getPropertyValue("--head-tuck") || "0");
+      expect(tuck()).toBe(0);
+      scrollTo(600);
+      expect(tuck()).toBeGreaterThanOrEqual(46);
+      scrollTo(400);
+      expect(tuck()).toBe(0);
+      scrollTo(600);
+      rerender(<MatchStageTemplate {...base} />);
+      expect(tuck()).toBe(0);
+    });
+
+    it("reports what is covered when the card stops, not what was when it last moved", () => {
+      fakeTimers();
+      const onPanelCover = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+      scrollTo(340);
+      width = 713;
+      settle();
+      expect(onPanelCover).toHaveBeenLastCalledWith(340 + headOverhang(713));
     });
 
     it("never collapses without a layout (jsdom, side columns)", () => {
@@ -902,23 +993,115 @@ describe("MatchStageTemplate", () => {
       expect(onStage).toHaveBeenCalledTimes(1);
     });
 
+    it("does not click on the card that grows under the finger that tapped the map", () => {
+      const onPanel = vi.fn();
+      const onMouseDown = vi.fn();
+      const props = {
+        ...base,
+        stage: <button>square</button>,
+        panel: <button onClick={onPanel} onMouseDown={onMouseDown}>react</button>,
+        panelCard: true,
+      };
+      const { rerender } = render(<MatchStageTemplate {...props} panelOpen={false} />);
+      // O toque na peça abre o cartão debaixo do dedo.
+      fireEvent.pointerDown(screen.getByText("square"));
+      rerender(<MatchStageTemplate {...props} />);
+      fireEvent.mouseDown(screen.getByText("react"), { detail: 1 });
+      fireEvent.click(screen.getByText("react"), { detail: 1 });
+      expect(onMouseDown).not.toHaveBeenCalled();
+      expect(onPanel).not.toHaveBeenCalled();
+      // Com ele já aberto (a escolha da fuga o devolve à altura).
+      fireEvent.pointerDown(screen.getByText("square"));
+      fireEvent.click(screen.getByText("react"), { detail: 1 });
+      expect(onPanel).not.toHaveBeenCalled();
+      fireEvent.pointerDown(screen.getByText("react"));
+      fireEvent.click(screen.getByText("react"), { detail: 1 });
+      expect(onPanel).toHaveBeenCalledTimes(1);
+      // Teclado e leitor de tela não têm ponteiro.
+      fireEvent.pointerDown(screen.getByText("square"));
+      fireEvent.click(screen.getByText("react"), { detail: 0 });
+      expect(onPanel).toHaveBeenCalledTimes(2);
+    });
+
+    const wheel = (el: Element, timeStamp: number, init: WheelEventInit = {}) => {
+      const e = new WheelEvent("wheel", { deltaY: -50, bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(e, "timeStamp", { value: timeStamp });
+      act(() => void el.dispatchEvent(e));
+      return e;
+    };
+
     it("keeps the wheel gesture that began on the card away from the map", () => {
       const onStage = vi.fn();
       const { container } = render(<MatchStageTemplate {...base} panelCard />);
       const stageEl = container.querySelector("main")!;
       stageEl.addEventListener("wheel", onStage);
-      const wheel = (el: Element, timeStamp: number) => {
-        const e = new WheelEvent("wheel", { deltaY: -50, bubbles: true, cancelable: true });
-        Object.defineProperty(e, "timeStamp", { value: timeStamp });
-        act(() => void el.dispatchEvent(e));
-        return e;
-      };
       wheel(surface(), 1000);
       expect(wheel(stageEl, 1100).defaultPrevented).toBe(true);
       expect(onStage).not.toHaveBeenCalled();
       expect(zone().scrollTop).toBe(250);
       wheel(stageEl, 2000);
       expect(onStage).toHaveBeenCalledTimes(1);
+    });
+
+    it("scrolls by lines or pages when the wheel counts in them", () => {
+      const { container } = render(<MatchStageTemplate {...base} panelCard />);
+      const stageEl = container.querySelector("main")!;
+      vi.spyOn(zone(), "clientHeight", "get").mockReturnValue(200);
+      wheel(surface(), 1000);
+      wheel(stageEl, 1050, { deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
+      expect(zone().scrollTop).toBe(348);
+      wheel(stageEl, 1100, { deltaY: -1, deltaMode: WheelEvent.DOM_DELTA_PAGE });
+      expect(zone().scrollTop).toBe(148);
+    });
+
+    it("never takes the wheel of the Histórico or of a dialog", () => {
+      render(<MatchStageTemplate {...base} aside={<div data-testid="history" />} panelCard />);
+      wheel(surface(), 1000);
+      expect(wheel(screen.getByTestId("history"), 1050).defaultPrevented).toBe(false);
+      expect(wheel(document.body, 1100).defaultPrevented).toBe(false);
+    });
+
+    it("gives the wheel back to the map when it keeps turning", () => {
+      const { container } = render(<MatchStageTemplate {...base} panelCard />);
+      const stageEl = container.querySelector("main")!;
+      wheel(surface(), 1000);
+      for (let t = 1100; t <= 1700; t += 100) expect(wheel(stageEl, t).defaultPrevented).toBe(true);
+      for (let t = 1900; t <= 2500; t += 100) expect(wheel(stageEl, t).defaultPrevented).toBe(false);
+    });
+
+    it("swallows the rest of the wheel gesture that collapsed the card, only over the map", () => {
+      fakeTimers();
+      const onCollapseCard = vi.fn();
+      const props = { ...base, aside: <div data-testid="history" />, panelCard: true, onCollapseCard };
+      const { container, rerender } = render(<MatchStageTemplate {...props} />);
+      const stageEl = container.querySelector("main")!;
+      wheel(surface(), 1000);
+      scrollTo(60, false);
+      expect(onCollapseCard).toHaveBeenCalledTimes(1);
+      rerender(<MatchStageTemplate {...props} panelOpen={false} />);
+      expect(wheel(stageEl, 1100).defaultPrevented).toBe(true);
+      expect(wheel(screen.getByTestId("history"), 1150).defaultPrevented).toBe(false);
+      expect(wheel(stageEl, 1500).defaultPrevented).toBe(false);
+      act(() => vi.advanceTimersByTime(2000));
+      expect(wheel(stageEl, 1550).defaultPrevented).toBe(false);
+    });
+
+    it("stays compact when the stage changes during the pick, and goes back to a height that fits", () => {
+      fakeTimers();
+      const onCollapseCard = vi.fn();
+      const props = { ...base, panelCard: true, onCollapseCard };
+      const { rerender } = render(<MatchStageTemplate {...props} />);
+      scrollTo(500);
+      settle();
+      rerender(<MatchStageTemplate {...props} cardCompact />);
+      stage = 400;
+      // O navegador prende a rolagem no palco novo: não é a pessoa.
+      zone().scrollTop = 120;
+      rerender(<MatchStageTemplate {...props} cardCompact />);
+      expect(zone().scrollTop).toBe(100);
+      rerender(<MatchStageTemplate {...props} />);
+      expect(zone().scrollTop).toBe(400);
+      expect(onCollapseCard).not.toHaveBeenCalled();
     });
 
     it("stays open in a valid height when the screen turns", () => {
@@ -965,6 +1148,20 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(rules, "margin")).toBeUndefined();
       expect(lastValue(rules, "border-radius")).toBeUndefined();
       expect(lastValue(rules, "box-shadow")).toBeUndefined();
+    });
+
+    it("scrolls inside with or without the head, which only raises the panel over the map", () => {
+      const { rerender } = render(<MatchStageTemplate {...base} panelInnerScroll />);
+      const rule = (p: string) => lastValue(declarationsOf(screen.getByTestId("match-panel")), p);
+      expect(rule("display")).toBe("flex");
+      expect(rule("overflow")).toBe("visible");
+      expect(rule("z-index")).toBe("auto");
+      expect(rule("grid-area")).toBe("panel");
+      rerender(<MatchStageTemplate {...base} panelInnerScroll panelHead />);
+      expect(rule("z-index")).toBe("45");
+      rerender(<MatchStageTemplate {...base} />);
+      expect(rule("display")).toBe("block");
+      expect(rule("overflow-y")).toBe("auto");
     });
 
     it("scrolls the whole column again with side columns", () => {

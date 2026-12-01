@@ -995,6 +995,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     </ActionPanelFrame>
   );
 
+  const inAgir = shownSection === "agir" && !arranging;
   const panelContent = arranging ? (
     <ArrangePanel
       placeable={placeable}
@@ -1043,7 +1044,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         // O painel do mestre é fixo: sempre aberto, na metade de baixo do empilhado, sem véu nem X.
         panelOpen
         panelHalf
-        panelHead={!!headSubject && shownSection === "agir" && !arranging}
+        panelInnerScroll={inAgir}
+        panelHead={inAgir && !!headSubject}
         onPanelCover={setMapCover}
         panelDismissible={false}
         columnWidth={MASTER_COLUMN_WIDTH}

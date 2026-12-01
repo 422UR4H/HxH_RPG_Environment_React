@@ -14,6 +14,7 @@ import { mockScreen } from "../../test/mockScreen";
 import type { FakeWS } from "../../test/fakeWebSocket";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import { SEND_GUARD_MS } from "../../features/match/combat/useSendGuard";
+import { freezeClock } from "../../test/frozenClock";
 
 const baseUrl = "http://localhost:5000";
 const user = userEvent.setup();
@@ -167,10 +168,9 @@ function railButton(name: string | RegExp) {
 }
 
 // O botão redondo nasce no lugar do item "Ação" e ignora o toque nos primeiros instantes
-// (useSendGuard, que lê performance.now). Os testes adiantam esse relógio, e só ele.
-const realNow = performance.now.bind(performance);
-let clockSkew = 0;
-const passSendGuard = () => { clockSkew += SEND_GUARD_MS; };
+// (useSendGuard, que lê performance.now). Nos testes esse relógio só anda quando eles mandam.
+let clock: ReturnType<typeof freezeClock>;
+const passSendGuard = () => clock.advance(SEND_GUARD_MS);
 
 const sendButton = () => screen.getByRole("button", { name: "Enviar ação" });
 function clickSend() {
@@ -190,8 +190,7 @@ function renderPlayerPage() {
 
 beforeEach(() => {
   installFakeWebSocket();
-  clockSkew = 0;
-  vi.spyOn(performance, "now").mockImplementation(() => realNow() + clockSkew);
+  clock = freezeClock();
 
   server.use(
     http.get(`${baseUrl}/matches/:id`, () => HttpResponse.json({ match: matchApiFixture })),
@@ -1921,8 +1920,6 @@ describe("GamePlayerPage", () => {
       tapPiece("c2");
       const draft = storedDraft();
       const zone = screen.getByTestId("match-panel");
-      // Relógio parado: a trava é de 400 ms de verdade e a máquina ocupada passaria dela.
-      vi.spyOn(performance, "now").mockReturnValue(performance.now());
       fireEvent.pointerDown(zone.children[1]);
       zone.scrollTop = 40;
       fireEvent.scroll(zone);
@@ -1931,6 +1928,22 @@ describe("GamePlayerPage", () => {
       act(() => railButton("Ação").click());
       expect(panelIsOpen()).toBe(false);
       expect(storedDraft()).toEqual(draft);
+      passSendGuard();
+      act(() => railButton("Ação").click());
+      expect(panelIsOpen()).toBe(true);
+    });
+
+    it("gives the focus to the Ação item when the card collapses with the focus inside", async () => {
+      await openBoard();
+      mockCardLayout();
+      act(() => railButton("Ação").click());
+      const zone = screen.getByTestId("match-panel");
+      composerToggle(/Atacar/).focus();
+      fireEvent.pointerDown(zone.children[1]);
+      zone.scrollTop = 40;
+      fireEvent.scroll(zone);
+      await waitFor(() => expect(panelIsOpen()).toBe(false));
+      expect(railButton("Ação")).toHaveFocus();
     });
   });
 
