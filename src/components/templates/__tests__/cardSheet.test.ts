@@ -7,6 +7,8 @@ import {
   createWheelBurst,
   headTuck,
   cardLimits,
+  coastFloor,
+  coastLands,
   isUserMove,
   nearestScroll,
   nextHeight,
@@ -53,6 +55,37 @@ describe("sheetInitial", () => {
       initial: 584,
       max: 2024,
     });
+  });
+});
+
+describe("coastFloor", () => {
+  it("holds at the opening height the inertia of a gesture that began above it", () => {
+    expect(coastFloor({ start: 2000, lifted: 1500, initial: 584 })).toBe(584);
+    expect(coastFloor({ start: 2000, lifted: Infinity, initial: 584 })).toBe(584);
+  });
+
+  it("holds it where the finger left, when the finger itself went lower", () => {
+    expect(coastFloor({ start: 2000, lifted: 300, initial: 584 })).toBe(300);
+    expect(coastFloor({ start: 2000, lifted: 40, initial: 584 })).toBe(CARD_MIN_VISIBLE);
+  });
+
+  it("holds nothing while the finger is on the glass, nor for a gesture that began at or below it", () => {
+    expect(coastFloor({ start: 2000, lifted: null, initial: 584 })).toBeNull();
+    expect(coastFloor({ start: 584.5, lifted: 580, initial: 584 })).toBeNull();
+    expect(coastFloor({ start: 300, lifted: 280, initial: 584 })).toBeNull();
+  });
+});
+
+describe("coastLands", () => {
+  it("lands when the next step would go past the floor, so the sheet never dips under it", () => {
+    expect(coastLands({ visible: 700, previous: 760, floor: 584 })).toBe(false);
+    expect(coastLands({ visible: 640, previous: 700, floor: 584 })).toBe(true);
+    expect(coastLands({ visible: 500, previous: 700, floor: 584 })).toBe(true);
+  });
+
+  it("never lands what is going up or standing at the floor", () => {
+    expect(coastLands({ visible: 700, previous: 600, floor: 584 })).toBe(false);
+    expect(coastLands({ visible: 584, previous: 584, floor: 584 })).toBe(false);
   });
 });
 

@@ -17,7 +17,7 @@ export const SHEET_INITIAL_RATIO = 0.8;
 const COMPACT_MAX = 150;
 const COMPACT_STAGE_RATIO = 0.25;
 /** Duas voltas da roda (ou do trackpad) mais próximas que isto são o mesmo gesto. */
-const WHEEL_GAP_MS = 250;
+export const WHEEL_GAP_MS = 250;
 /** Fora do cartão, o gesto ainda pode ganhar velocidade por este tempo e seguir dele. */
 const WHEEL_PUSH_MS = 800;
 /** Depois disso só a inércia, que nunca acelera, segue dele, e no máximo até aqui. */
@@ -86,6 +86,28 @@ export const isUserMove = (
 /** Erguido além do palco, o conteúdo já rola por trás do header: continua onde está. */
 const fitStage = (visible: number, fromStage: number, stage: number): number =>
   visible > fromStage ? visible : Math.min(visible, stage);
+
+/**
+ * Até onde a inércia (o dedo já solto, ou a roda) pode descer a ficha: a altura em que ela abre ou, se o próprio
+ * dedo a levou mais abaixo, onde ele a soltou. `null`: nada a segura (dedo na tela; gesto que não veio de cima).
+ */
+export function coastFloor({
+  start,
+  lifted,
+  initial,
+}: {
+  start: number;
+  /** Onde o dedo soltou; a roda não tem dedo (`Infinity`). */
+  lifted: number | null;
+  initial: number;
+}): number | null {
+  if (lifted === null || start <= initial + 1) return null;
+  return Math.max(CARD_MIN_VISIBLE, Math.min(initial, lifted));
+}
+
+/** O próximo passo da inércia passaria do limite: para nele já, sem afundar e voltar. */
+export const coastLands = ({ visible, previous, floor }: { visible: number; previous: number; floor: number }): boolean =>
+  visible + Math.min(0, visible - previous) < floor;
 
 /** A altura depois de o conteúdo ou o palco mudar. */
 export function nextHeight(h: CardHeight, { stage, initial, max }: CardLimits): number {

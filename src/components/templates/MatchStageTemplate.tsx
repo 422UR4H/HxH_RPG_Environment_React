@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
+import { swallowGhostPress } from "../../utils/ghostPress";
 import { headOverhang } from "./matchHeadGeometry";
 import { sheetInitial } from "./cardSheet";
 import { useCardSheet } from "./useCardSheet";
@@ -208,12 +209,17 @@ export default function MatchStageTemplate({
   useCardSheet({
     open: !!sheet && sheetOpen,
     initialHeight: sheetInitial,
+    holdsCoast: true,
     zoneRef: sheetZoneRef,
     stageRef,
     spacerRef: sheetSpacerRef,
     contentRef: sheetBodyRef,
     onCollapse: onDismissSheet,
   });
+  // O toque na peça abre a ficha no pointerup: o mousedown e o click dele cairiam no véu, que a fecha.
+  useLayoutEffect(() => {
+    if (sheetOpen) swallowGhostPress();
+  }, [sheetOpen]);
   return (
     <Shell>
       <TopBarZone>{topbar}</TopBarZone>

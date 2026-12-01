@@ -4,6 +4,8 @@ import {
   afterPick,
   cardCover,
   cardLimits,
+  coastFloor,
+  coastLands,
   CARD_MIN_VISIBLE,
   compactVisible,
   createWheelBurst,
@@ -14,6 +16,7 @@ import {
   refitBeforePick,
   shouldCollapse,
   WHEEL_BURST_MS,
+  WHEEL_GAP_MS,
   type CardHeight,
   type CardLimits,
   type InitialHeight,
@@ -21,6 +24,10 @@ import {
 
 /** Sem rolagem por este tempo, a altura parou (o Safari só há pouco tem `scrollend`). */
 const SETTLE_MS = 120;
+/** Sem rolagem por este tempo, a inércia acabou: folgado, para um quadro lento não a encerrar no meio. */
+const COAST_END_MS = 1000;
+/** A zona sem rolagem por este tempo: é o que faz o navegador largar uma inércia em curso. */
+const FREEZE_MS = 100;
 /** Uma linha da roda, nos navegadores que contam em linhas. */
 const WHEEL_LINE_PX = 16;
 
@@ -34,6 +41,7 @@ export function useCardSheet({
   open,
   compact = false,
   initialHeight,
+  holdsCoast = false,
   zoneRef,
   stageRef,
   spacerRef,
@@ -47,6 +55,8 @@ export function useCardSheet({
   compact?: boolean;
   /** Estável entre renders. */
   initialHeight?: InitialHeight;
+  /** A inércia de um gesto que começou acima da altura inicial para nela: só o dedo fecha. */
+  holdsCoast?: boolean;
   zoneRef: RefObject<HTMLElement | null>;
   /** O palco (o mapa e o que flutua nele). */
   stageRef: RefObject<HTMLElement | null>;
@@ -181,6 +191,10 @@ export function useCardSheet({
     let pressedInside = false;
     let tabbing = false;
     const wheelBurst = createWheelBurst();
+    let gesture: { start: number; lifted: number | null } | null = null;
+    let lastCoast = 0;
+    let wheelGesture = { start: 0, last: -Infinity };
+    let freezeTimer: number | undefined;
     const isPlaced = () => (height.current?.stage ?? 0) > 0;
     const isInside = (e: Event) => e.target instanceof Node && zone.contains(e.target);
     const isOnStage = (e: Event) => e.target instanceof Node && !!stageRef.current?.contains(e.target);
@@ -202,17 +216,47 @@ export function useCardSheet({
     // gesto que começou no cartão segue sendo dele.
     const onWheel = (e: WheelEvent) => {
       if (!isPlaced()) return;
+      const px = wheelPx(e, zone);
       if (isInside(e)) {
-        wheelBurst.onCard(e.timeStamp, wheelPx(e, zone));
+        const isNew = e.timeStamp - wheelGesture.last > WHEEL_GAP_MS;
+        wheelGesture = { start: isNew ? zone.scrollTop : wheelGesture.start, last: e.timeStamp };
+        gesture = { start: wheelGesture.start, lifted: Infinity };
+        lastCoast = performance.now();
+        wheelBurst.onCard(e.timeStamp, px);
         interact();
+        const floor = floorNow();
+        if (floor !== null && px < 0 && zone.scrollTop <= floor + 1) claimEvent(e);
         return;
       }
-      if (!isOnStage(e) || !wheelBurst.follows(e.timeStamp, wheelPx(e, zone))) return;
+      if (!isOnStage(e) || !wheelBurst.follows(e.timeStamp, px)) return;
       claimEvent(e);
-      if (!e.ctrlKey) zone.scrollTop += wheelPx(e, zone);
+      wheelGesture.last = e.timeStamp;
+      if (!e.ctrlKey) zone.scrollTop = Math.max(floorNow() ?? 0, zone.scrollTop + px);
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      if (isInside(e) && e.touches.length === 1) gesture = { start: zone.scrollTop, lifted: null };
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (gesture?.lifted !== null || e.touches.length > 0) return;
+      gesture.lifted = zone.scrollTop;
+      lastCoast = performance.now();
+    };
+    const floorNow = () => {
+      const m = holdsCoast && gesture ? measure() : null;
+      return m && gesture ? coastFloor({ ...gesture, initial: m.initial }) : null;
+    };
+    const stopCoast = () => {
+      zone.style.overflowY = "hidden";
+      window.clearTimeout(freezeTimer);
+      freezeTimer = window.setTimeout(unfreeze, FREEZE_MS);
+    };
+    const unfreeze = () => {
+      window.clearTimeout(freezeTimer);
+      zone.style.overflowY = "";
     };
     const onKeyDown = (e: KeyboardEvent) => {
       tabbing = e.key === "Tab";
+      gesture = null;
       if (isInside(e)) interact();
     };
     // Tab: o navegador centraliza quem ganha o foco, e o cartão saltaria até o header.
@@ -238,6 +282,10 @@ export function useCardSheet({
     };
     const onFrame = () => {
       frame = 0;
+      // O que rolar depois da inércia (leitor de tela) não é dela.
+      const now = performance.now();
+      if (gesture && gesture.lifted !== null && now - lastCoast > COAST_END_MS) gesture = null;
+      lastCoast = now;
       const m = measure();
       const h = height.current;
       if (!m || !h) return;
@@ -245,7 +293,13 @@ export function useCardSheet({
         sync();
         return;
       }
+      const previous = h.visible;
       const movedNow = noteUserMove(m);
+      const floor = floorNow();
+      if (floor !== null && coastLands({ visible: h.visible, previous, floor })) {
+        place(floor, m);
+        stopCoast();
+      }
       // Um commit entre a rolagem e este quadro já pode tê-la anotado: vale o `moved`.
       if (h.moved && h.beforePick === null && shouldCollapse({ visible: h.visible, interacted })) {
         swallowWheelBurst(wheelBurst, zone, isOnStage);
@@ -273,6 +327,9 @@ export function useCardSheet({
     zone.addEventListener("focusin", onFocusIn);
     window.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+    window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+    window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
     const stopListeningPress = listenPress(onGhostPress);
     return () => {
       cancelAnimationFrame(frame);
@@ -282,9 +339,13 @@ export function useCardSheet({
       zone.removeEventListener("focusin", onFocusIn);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchend", onTouchEnd, true);
+      window.removeEventListener("touchcancel", onTouchEnd, true);
+      unfreeze();
       stopListeningPress();
     };
-  }, [open, zoneRef, stageRef, contentRef, measure, noteUserMove, paint, sync]);
+  }, [open, holdsCoast, zoneRef, stageRef, contentRef, measure, noteUserMove, paint, place, sync]);
 }
 
 const unplaced = (): CardHeight => ({ visible: 0, stage: 0, moved: false, beforePick: null });

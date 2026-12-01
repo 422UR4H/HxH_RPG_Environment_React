@@ -878,6 +878,19 @@ describe("MatchStageTemplate", () => {
       expect(onCollapseCard).toHaveBeenCalledTimes(1);
     });
 
+    it("still collapses the card by inertia", () => {
+      fakeTimers();
+      content = 900;
+      const onCollapseCard = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+      scrollTo(900);
+      fireEvent.touchStart(surface(), { touches: [{ identifier: 0, target: surface() }] });
+      scrollTo(700);
+      fireEvent.touchEnd(surface(), { touches: [] });
+      scrollTo(60, false);
+      expect(onCollapseCard).toHaveBeenCalledTimes(1);
+    });
+
     it("tells who closed with the focus inside, and only then", () => {
       const onCardFocusLost = vi.fn();
       const panel = <button>react</button>;
@@ -1352,6 +1365,74 @@ describe("MatchStageTemplate", () => {
       scrollTo(96);
       expect(onDismissSheet).not.toHaveBeenCalled();
       scrollTo(90);
+      expect(onDismissSheet).toHaveBeenCalledTimes(1);
+    });
+
+    const touch = (type: "touchStart" | "touchEnd") =>
+      fireEvent[type](body(), { touches: type === "touchStart" ? [{ identifier: 0, target: body() }] : [] });
+
+    it("stops at the opening height when only the inertia is left of a gesture that began above it", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      scrollTo(2000);
+      touch("touchStart");
+      scrollTo(1500);
+      touch("touchEnd");
+      scrollTo(20, false);
+      expect(zone().scrollTop).toBe(584);
+      expect(onDismissSheet).not.toHaveBeenCalled();
+      // O gesto seguinte começa na altura inicial: fecha, com inércia e tudo.
+      touch("touchStart");
+      scrollTo(500);
+      touch("touchEnd");
+      scrollTo(20, false);
+      expect(onDismissSheet).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes with the finger on the glass wherever the gesture began", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      scrollTo(900);
+      touch("touchStart");
+      scrollTo(90);
+      expect(onDismissSheet).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops at the opening height a wheel burst that began above it", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      const turn = (timeStamp: number) => {
+        const e = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
+        Object.defineProperty(e, "timeStamp", { value: timeStamp });
+        act(() => void body().dispatchEvent(e));
+        return e.defaultPrevented;
+      };
+      scrollTo(900);
+      turn(1000);
+      scrollTo(60, false);
+      expect(zone().scrollTop).toBe(584);
+      expect(turn(1200)).toBe(true);
+      // Depois da pausa é outro gesto.
+      expect(turn(1500)).toBe(false);
+      scrollTo(60, false);
+      expect(onDismissSheet).toHaveBeenCalledTimes(1);
+    });
+
+    it("is not closed by the ghost click of the tap that opened it", () => {
+      const onDismissSheet = vi.fn();
+      const props = { ...base, stage: <button>piece</button>, onDismissSheet };
+      const { rerender } = render(<MatchStageTemplate {...props} sheetOpen={false} />);
+      fireEvent.pointerDown(screen.getByText("piece"));
+      rerender(<MatchStageTemplate {...props} />);
+      const scrim = screen.getByTestId("sheet-scrim");
+      fireEvent.mouseDown(scrim, { detail: 1 });
+      fireEvent.click(scrim, { detail: 1 });
+      expect(onDismissSheet).not.toHaveBeenCalled();
+      fireEvent.pointerDown(scrim);
+      fireEvent.click(scrim, { detail: 1 });
       expect(onDismissSheet).toHaveBeenCalledTimes(1);
     });
 

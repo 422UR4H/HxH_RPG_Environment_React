@@ -115,7 +115,10 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
   cima, por trás do rodapé. A folha **inteira se arrasta**, como o cartão do jogador (dono, 2026-12-01): nada
   rola por dentro e não há barra. Abre com o topo a 20% da altura abaixo do header (carregando ou não,
   `sheetInitial`), sobe por trás do header até o fim do conteúdo + 24 px, desce e, abaixo de 96 px, **fecha**
-  (`onDismissSheet`). Cada abertura volta à altura inicial. É o mesmo `useCardSheet` (ver "O cartão que se
+  (`onDismissSheet`). A inércia sozinha não a fecha (`holdsCoast`/`coastFloor`, só a ficha): solto o dedo, um
+  gesto que começou acima da altura inicial desce no máximo até ela (ou até onde o próprio dedo a levou); com o
+  dedo na tela ela desce e fecha, e um gesto que começa na inicial ou abaixo fecha com inércia e tudo. A roda
+  idem, por rajada (pausa de 250 ms = outra). Cada abertura volta à altura inicial. É o mesmo `useCardSheet` (ver "O cartão que se
   arrasta" em `painel-de-acao.md`): a `SheetZone` é a janela, do header ao fim da tela, sem toque; dentro dela,
   `CardSpacer` + `SheetSurface` (a folha). Uma seção que fecha com a folha no limite a faz descer até o limite
   novo. X vermelho de 36 px (`CloseButton` + `iconButtonFx(1.15)`), `top: -10px; right: -5px`, dentro da
@@ -133,7 +136,7 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
   mapa, **por cima do mapa sem deslocá-lo**, sem cantos arredondados, `border-right` e sombra à
   direita. Rola por dentro. Sem X.
 - **Fechar:** tocar de novo em "Ficha", tocar no mapa (fecha e NÃO seleciona nada; é o
-  `SheetScrim`, transparente) ou, na folha, o X e arrastá-la até o rodapé.
+  `SheetScrim`, transparente; o toque que a abriu não a fecha: `swallowGhostPress` a cada abertura) ou, na folha, o X e arrastá-la até o rodapé.
 - **De quem é:** jogador = sempre o próprio personagem. Mestre = o último personagem tocado no mapa,
   escolhido no "Agir por" ou aberto pelo card de Personagens.
 - **Espera (mestre sem personagem):** tocar em "Ficha" não abre nada; o item fica marcado e a dica
