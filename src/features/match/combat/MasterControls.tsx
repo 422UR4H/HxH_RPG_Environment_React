@@ -18,7 +18,9 @@ import { SmallButton } from "./MatchTopBar";
 import {
   Buttons, CancelButton, ConfirmButton, Dialog, DialogHint, DialogTitle, Overlay,
 } from "./dialogStyles";
+import ActorPills from "./ActorPills";
 import { PanelHint, PanelTitle } from "./panelStyles";
+import { Picker, PickerList, Pill } from "./pickerStyles";
 import { MASTER_WALL_LABELS, masterWallVerbs, wallLifeText, wallName } from "./wallVerbs";
 import type { MasterWallKind } from "./wallVerbs";
 
@@ -154,30 +156,12 @@ export function NpcPicker({
   onChoose: (id: string | undefined) => void;
 }) {
   return (
-    <Picker aria-label="Agir por">
-      <PanelTitle>Agir por</PanelTitle>
-      {npcs.length === 0 ? (
-        <PanelHint>
-          Nenhum NPC nesta partida. Ponha um NPC no mapa ou em Personagens → Adicionar à partida.
-        </PanelHint>
-      ) : (
-        <PickerList>
-          {npcs.map((p) => {
-            const id = p.characterSheet.uuid;
-            return (
-              <NpcChip
-                key={id}
-                type="button"
-                aria-pressed={actorId === id}
-                onClick={() => onChoose(actorId === id ? undefined : id)}
-              >
-                {p.characterSheet.nickName}
-              </NpcChip>
-            );
-          })}
-        </PickerList>
-      )}
-    </Picker>
+    <ActorPills
+      actors={npcs.map((p) => ({ id: p.characterSheet.uuid, name: p.characterSheet.nickName }))}
+      actorId={actorId}
+      onChoose={(id) => onChoose(actorId === id ? undefined : id)}
+      emptyHint="Nenhum NPC nesta partida. Ponha um NPC no mapa ou em Personagens → Adicionar à partida."
+    />
   );
 }
 
@@ -254,14 +238,14 @@ export function ArrangePanel({
       ) : (
         <PickerList role="group" aria-labelledby="arrange-place-title">
           {placeable.map((c) => (
-            <NpcChip
+            <Pill
               key={c.id}
               type="button"
               aria-pressed={placingId === c.id}
               onClick={() => onChoosePlace(placingId === c.id ? undefined : c.id)}
             >
               {c.name}
-            </NpcChip>
+            </Pill>
           ))}
         </PickerList>
       )}
@@ -555,41 +539,5 @@ const DestructiveButton = styled(SmallButton)`
     color: ${colors.textDisabledOnDark};
     filter: none;
     cursor: not-allowed;
-  }
-`;
-
-const Picker = styled.section`
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 12px 0;
-
-  /* Último bloco do painel: o mesmo 12px que os blocos usam em cima, para as pílulas não
-     encostarem na barra de abas de baixo (celular) nem no fim do painel. Com outro bloco
-     depois, é o padding de cima dele que separa — sem dobrar. */
-  &:last-child {
-    padding-bottom: 12px;
-  }
-`;
-
-const PickerList = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-`;
-
-const NpcChip = styled.button`
-  font-size: 13px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid ${colors.borderInput};
-  background: ${colors.surfaceInput};
-  color: ${colors.textMuted};
-  cursor: pointer;
-
-  &[aria-pressed="true"] {
-    border-color: ${colors.mapSelectionRing};
-    color: ${colors.textPrimary};
-    font-weight: 600;
   }
 `;

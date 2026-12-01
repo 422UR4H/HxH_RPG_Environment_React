@@ -1,5 +1,5 @@
 import { ImageSource, Texture } from "pixi.js";
-import { colors } from "../../../styles/tokens";
+import { PIECE_RELIEF_LAYERS } from "../../../styles/pieceRelief";
 
 // Module-level CORS-safe avatar cache: R2 URL → Promise<same-origin blob URL>.
 // Blob URLs are same-origin so they're safe for WebGL textures.
@@ -48,16 +48,9 @@ export function getAvatarInsetShadowTexture(radius: number): Texture {
   // Shifting the gradient center DOWN (positive offset) makes the ring thicker at
   // the top — exactly how CSS inset shadow with positive Y offset looks on a circle.
   // Shifting UP (negative) thickens the ring at the bottom for the highlight layers.
-  // layers: [color, offsetY (fraction of r), blur (fraction of r)]
-  // CSS origin: inset 0 4cqi 5cqi → offsetY=0.08r blur=0.10r; cqi = 2r/100
+  // The layers (shared with PieceIcon's CSS) live in styles/pieceRelief.ts.
   const cx = radius, cy = radius, r = radius + 1;
-  const layers: [string, number, number][] = [
-    [colors.overlayDark,        0.1, 0.1],
-    [colors.overlaySoft,        0.1, 0.14],
-    [colors.overlayHighlight, -0.1, 0.1],
-    [colors.overlayHighlightFaint, -0.1, 0.2],
-  ];
-  for (const [color, offsetFrac, blurFrac] of layers) {
+  for (const { color, offsetY: offsetFrac, blur: blurFrac } of PIECE_RELIEF_LAYERS) {
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);

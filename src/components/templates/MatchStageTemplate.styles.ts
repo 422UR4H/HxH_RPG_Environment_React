@@ -11,7 +11,7 @@ import {
 } from "../../styles/breakpoints";
 import { colors } from "../../styles/tokens";
 import { iconButtonFx } from "../../styles/iconButtonFx";
-import { scrollbarTrackInset } from "../../styles/scrollbar";
+import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
 import type { AsideMode } from "./MatchStageTemplate.types";
 
@@ -19,8 +19,8 @@ import type { AsideMode } from "./MatchStageTemplate.types";
 export const RAIL_BAR_HEIGHT = 56;
 /** Quanto o rodapé sobe acima dos 56 com o cartão aberto (o recorte do envio, `railNotch.ts`). */
 export const RAIL_RAISE = 10;
-/** Quanto a cabeça do painel de ação (o círculo do `ActionHead`, 58) sobe acima da linha do cartão, com folga. */
-export const HEAD_OVERHANG = 64;
+/** A folga do cartão do painel até cada lado do palco. */
+export const PANEL_CARD_MARGIN = 20;
 
 // BF4: a gaveta (aside) é posicionada sobre o palco no celular em pé e precisa ficar
 // acima de QUALQUER coisa que flutue sobre o mapa. Pilha de baixo para cima:
@@ -230,8 +230,8 @@ export const StageZone = styled.main<{ $cardOpen: boolean }>`
   min-height: 0;
   overflow: hidden;
   /* O pé do mapa coberto pelo cartão e pela cabeça dele: dicas e botões de canto sobem isto. */
-  --stage-bottom-inset: ${({ $cardOpen }) =>
-    $cardOpen ? `calc(var(--panel-card-height, 0px) + ${HEAD_OVERHANG}px)` : "0px"};
+  --stage-bottom-inset: ${({ $cardOpen }) => ($cardOpen ? "var(--panel-cover, 0px)" : "0px")};
+  ${scopedScrollbar(scrollbarPalettes.earth)}
 
   ${media.side} {
     --stage-bottom-inset: 0px;
@@ -305,7 +305,7 @@ const panelCard = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
     z-index: ${PANEL_CARD_Z_INDEX};
     display: ${$open ? "flex" : "none"};
     flex-direction: column;
-    margin: 0 8px -${RAIL_BAR_HEIGHT}px;
+    margin: 0 ${PANEL_CARD_MARGIN}px -${RAIL_BAR_HEIGHT}px;
     padding-bottom: ${RAIL_BAR_HEIGHT}px;
     max-height: calc(46dvh + ${RAIL_BAR_HEIGHT}px);
     overflow: visible;
@@ -349,6 +349,8 @@ export const PanelZone = styled.section<{
   overscroll-behavior: contain;
   background: ${colors.surfaceSidebar};
   border-top: 1px solid ${colors.surfaceInput};
+  /* A ficha (painel largo) é tela escura e fica com a barra dela. */
+  ${({ $wide }) => !$wide && scopedScrollbar(scrollbarPalettes.earth)}
   ${panelCard}
 
   ${media.side} {
@@ -371,7 +373,7 @@ export const PanelZone = styled.section<{
 `;
 
 /*
- * Mede a parte visível do cartão (a zona menos o que desce por trás da navegação). Some com as
+ * Mede a parte visível do cartão e a largura dele (a zona menos o que desce por trás da navegação). Some com as
  * colunas laterais, onde não há cartão: a medida vira 0.
  */
 export const PanelCardProbe = styled.div`
@@ -393,6 +395,7 @@ export const QueueZone = styled.section<{ $columnWidth: number; $sheetInColumn: 
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  ${scopedScrollbar(scrollbarPalettes.earth)}
   background: ${colors.surfaceRecessed};
   border-top: 1px solid ${colors.surfaceInput};
   border-right: 1px solid ${colors.surfaceInput};
@@ -595,6 +598,7 @@ export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean 
   overflow-y: auto;
   /* Coluna lateral nunca rola na horizontal; o conteúdo é que cabe. */
   overflow-x: hidden;
+  ${scopedScrollbar(scrollbarPalettes.earth)}
   background: ${colors.surfaceSidebar};
   border-left: 1px solid ${colors.surfaceInput};
   box-shadow: ${({ $expanded }) => ($expanded ? `-8px 0 24px ${colors.shadowStrong}` : "none")};

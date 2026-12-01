@@ -89,4 +89,30 @@ describe("ActionHead", () => {
     fireEvent.click(tag);
     expect(onToggle).toHaveBeenCalled();
   });
+
+  describe("geometry", () => {
+    const cssOf = (el: Element) => {
+      const css = Array.from(document.querySelectorAll("style")).map((st) => st.textContent ?? "").join("");
+      return Array.from(el.classList)
+        .flatMap((cls) => Array.from(css.matchAll(new RegExp(`\\.${cls}\\{([^}]*)\\}`, "g")), (m) => m[1]))
+        .join(";");
+    };
+
+    it("runs each bar from the side of the card to behind the circle, 3 px above the line", () => {
+      render(<ActionHead subject={gon} vitals={{ hp: { current: 1, max: 2 }, sp: { current: 1, max: 2 } }} targets={[]} onFocus={() => {}} />);
+      const medal = screen.getByRole("group", { name: "Vida" }).parentElement!;
+      expect(cssOf(medal)).toMatch(/left:12px/);
+      expect(cssOf(medal)).toMatch(/right:12px/);
+      expect(cssOf(medal)).toMatch(/column-gap:52px/);
+      expect(cssOf(medal)).toMatch(/bottom:calc\(100% \+ 3px\)/);
+      expect(cssOf(medal.parentElement!.parentElement!)).toMatch(/--progress-font-size:clamp\(13px, ?3\.8cqi, ?20px\)/);
+    });
+
+    it("keeps the room for the circle inside only when contained", () => {
+      const { rerender } = render(<ActionHead subject={gon} vitals={{}} targets={[]} onFocus={() => {}} />);
+      expect(screen.getByTestId("head-room")).toHaveStyle({ display: "none" });
+      rerender(<ActionHead subject={gon} vitals={{}} targets={[]} onFocus={() => {}} contained />);
+      expect(screen.getByTestId("head-room")).toHaveStyle({ display: "block" });
+    });
+  });
 });

@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useEffect } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import MatchStageTemplate from "../MatchStageTemplate";
-import { HEAD_OVERHANG, RAIL_RAISE, MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
+import { headOverhang } from "../matchHeadGeometry";
+import { scrollbarPalettes } from "../../../styles/scrollbar";
+import { PANEL_CARD_MARGIN, RAIL_RAISE, MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
 import { colors } from "../../../styles/tokens";
 import {
   asideNarrowQuery,
@@ -528,6 +530,27 @@ describe("MatchStageTemplate", () => {
     });
   });
 
+  describe("scrollbars", () => {
+    const base = { topbar: <div />, rail: <div />, stage: <div />, columnWidth: MASTER_COLUMN_WIDTH };
+    const earthThumb = (el: Element, scope = "") =>
+      Array.from(el.classList).some((cls) =>
+        new RegExp(`\\.${cls}${scope}::-webkit-scrollbar-thumb[^{]*\\{background:${scrollbarPalettes.earth.thumb}`).test(emittedCss()),
+      );
+
+    it("uses the earth palette in the panel, the queue and the Histórico", () => {
+      render(<MatchStageTemplate {...base} panel={<div />} queue={<div />} aside={<div data-testid="aside-content" />} />);
+      expect(earthThumb(screen.getByTestId("match-panel"))).toBe(true);
+      expect(earthThumb(screen.getByTestId("match-queue"))).toBe(true);
+      expect(earthThumb(screen.getByTestId("aside-content").parentElement!)).toBe(true);
+    });
+
+    it("leaves the sheet (box or column) with the dark palette", () => {
+      render(<MatchStageTemplate {...base} panel={<div />} panelWide sheet={<div />} sheetOpen />);
+      expect(earthThumb(screen.getByTestId("match-panel"))).toBe(false);
+      expect(earthThumb(screen.getByTestId("match-sheet-zone"))).toBe(false);
+    });
+  });
+
   describe("the panel as a card over the map", () => {
     const base = {
       topbar: <div />,
@@ -544,7 +567,7 @@ describe("MatchStageTemplate", () => {
     beforeEach(() => {
       probeHeight = 300;
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-        () => ({ height: probeHeight }) as DOMRect,
+        () => ({ height: probeHeight, width: 350 }) as DOMRect,
       );
     });
     afterEach(() => vi.restoreAllMocks());
@@ -556,7 +579,7 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(rules, "align-self")).toBe("end");
       expect(lastValue(rules, "position")).toBe("relative");
       expect(lastValue(rules, "z-index")).toBe("45");
-      expect(lastValue(rules, "margin")).toBe("0 8px -56px");
+      expect(lastValue(rules, "margin")).toBe(`0 ${PANEL_CARD_MARGIN}px -56px`);
       expect(lastValue(rules, "padding-bottom")).toBe("56px");
       expect(lastValue(rules, "max-height")).toBe("calc(46dvh + 56px)");
       expect(lastValue(rules, "overflow")).toBe("visible");
@@ -565,6 +588,20 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(rules, "border-top")).toBe("none");
       expect(lastValue(rules, "border-radius")).toBe("22px 22px 0 0");
       expect(lastValue(rules, "box-shadow")).toBe(`0 -6px 24px ${colors.shadowStrong}`);
+    });
+
+    it("keeps the card 20 px away from each side", () => {
+      expect(PANEL_CARD_MARGIN).toBe(20);
+    });
+
+    it("counts a bigger circle on a wide card", () => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        () => ({ height: 300, width: 713 }) as DOMRect,
+      );
+      const onPanelCover = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+      expect(onPanelCover).toHaveBeenLastCalledWith(300 + headOverhang(713));
+      expect(headOverhang(713)).toBeGreaterThan(headOverhang(350));
     });
 
     it("hides the closed card everywhere", () => {
@@ -615,7 +652,7 @@ describe("MatchStageTemplate", () => {
       const nav = declarationsOf(container.querySelector("nav")!);
       expect(lastValue(nav, "background")).toBe(colors.surfaceSidebar);
       expect(lastValue(nav, "border-top")).toBe(`1px solid ${colors.surfaceInput}`);
-      expect(stageZone().style.getPropertyValue("--panel-card-height")).toBe("");
+      expect(stageZone().style.getPropertyValue("--panel-cover")).toBe("");
     });
 
     it("paints the notched nav transparent only while the card is open", () => {
@@ -638,13 +675,11 @@ describe("MatchStageTemplate", () => {
     });
 
     it("reports the visible card height and lifts what sits at the bottom of the map", () => {
-      const onPanelCardHeight = vi.fn();
-      render(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
-      expect(onPanelCardHeight).toHaveBeenLastCalledWith(300);
-      expect(stageZone().style.getPropertyValue("--panel-card-height")).toBe("300px");
-      expect(lastValue(declarationsOf(stageZone()), "--stage-bottom-inset")).toBe(
-        `calc(var(--panel-card-height, 0px) + ${HEAD_OVERHANG}px)`,
-      );
+      const onPanelCover = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+      expect(onPanelCover).toHaveBeenLastCalledWith(300 + headOverhang(350));
+      expect(stageZone().style.getPropertyValue("--panel-cover")).toBe(`${300 + headOverhang(350)}px`);
+      expect(lastValue(declarationsOf(stageZone()), "--stage-bottom-inset")).toBe("var(--panel-cover, 0px)");
       expect(lastValue(declarationsOf(stageZone(), media.side), "--stage-bottom-inset")).toBe("0px");
     });
 
@@ -661,21 +696,21 @@ describe("MatchStageTemplate", () => {
           {...base}
           stage={<Stage />}
           panelCard
-          onPanelCardHeight={(px) => order.push(`card ${px}`)}
+          onPanelCover={(px) => order.push(`card ${px}`)}
         />,
       );
-      expect(order).toEqual(["card 300", "map effect"]);
+      expect(order).toEqual([`card ${300 + headOverhang(350)}`, "map effect"]);
     });
 
     it("reports a new height on the next commit, without calling back when it is the same", () => {
-      const onPanelCardHeight = vi.fn();
-      const { rerender } = render(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
-      const before = onPanelCardHeight.mock.calls.length;
-      rerender(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
-      expect(onPanelCardHeight).toHaveBeenCalledTimes(before);
+      const onPanelCover = vi.fn();
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+      const before = onPanelCover.mock.calls.length;
+      rerender(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+      expect(onPanelCover).toHaveBeenCalledTimes(before);
       probeHeight = 220;
-      rerender(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
-      expect(onPanelCardHeight).toHaveBeenLastCalledWith(220);
+      rerender(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+      expect(onPanelCover).toHaveBeenLastCalledWith(220 + headOverhang(350));
     });
 
     it("lifts the docked Histórico above the raised nav only while the card is open", () => {
@@ -693,16 +728,16 @@ describe("MatchStageTemplate", () => {
     });
 
     it("reports zero card height while closed", () => {
-      const onPanelCardHeight = vi.fn();
+      const onPanelCover = vi.fn();
       const { rerender } = render(
-        <MatchStageTemplate {...base} panelCard panelOpen={false} onPanelCardHeight={onPanelCardHeight} />,
+        <MatchStageTemplate {...base} panelCard panelOpen={false} onPanelCover={onPanelCover} />,
       );
-      expect(onPanelCardHeight).toHaveBeenLastCalledWith(0);
+      expect(onPanelCover).toHaveBeenLastCalledWith(0);
       expect(lastValue(declarationsOf(stageZone()), "--stage-bottom-inset")).toBe("0px");
-      rerender(<MatchStageTemplate {...base} panelCard onPanelCardHeight={onPanelCardHeight} />);
-      expect(onPanelCardHeight).toHaveBeenLastCalledWith(300);
-      rerender(<MatchStageTemplate {...base} onPanelCardHeight={onPanelCardHeight} />);
-      expect(onPanelCardHeight).toHaveBeenLastCalledWith(0);
+      rerender(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+      expect(onPanelCover).toHaveBeenLastCalledWith(300 + headOverhang(350));
+      rerender(<MatchStageTemplate {...base} onPanelCover={onPanelCover} />);
+      expect(onPanelCover).toHaveBeenLastCalledWith(0);
     });
   });
 });

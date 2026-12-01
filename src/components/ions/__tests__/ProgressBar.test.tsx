@@ -76,4 +76,11 @@ describe("ProgressBar", () => {
     render(<ProgressBar current={25} max={100} color="red" />);
     expect(getComputedStyle(screen.getByTestId("progress-fill")).clipPath).toBe("inset(0 75% 0 0)");
   });
+
+  it("takes its font size from --progress-font-size, 3.8cqi by default", () => {
+    render(<ProgressBar current={7} max={20} color="red" />);
+    const css = Array.from(document.querySelectorAll("style")).map((st) => st.textContent ?? "").join("");
+    expect(css).toContain("--fs:var(--progress-font-size, 3.8cqi)");
+    expect(css).not.toMatch(/font-size:3\.8cqi/);
+  });
 });

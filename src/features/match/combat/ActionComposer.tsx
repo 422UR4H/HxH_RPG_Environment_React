@@ -44,10 +44,6 @@ const NOT_READY_HINTS: Record<Exclude<DraftVerdict, { ready: true }>["reason"], 
  * Nenhum `isMaster` aqui: a página decide quem pode compor e para qual ator.
  */
 export default function ActionComposer({
-  actors,
-  actorId,
-  onActorChange,
-  onClearActor,
   draft,
   resolved,
   verdict,
@@ -63,11 +59,6 @@ export default function ActionComposer({
   showDeclare = true,
   collapsible = false,
 }: {
-  /** Mais de um personagem para agir (o jogador com duas fichas na partida): vira seletor. */
-  actors?: Array<{ id: string; name: string }>;
-  actorId?: string;
-  onActorChange?: (id: string) => void;
-  onClearActor?: () => void;
   draft: ActionDraft;
   resolved: ResolvedDraft;
   verdict: DraftVerdict;
@@ -106,25 +97,6 @@ export default function ActionComposer({
 
   return (
     <S.Sheet aria-label="Compor ação">
-      {actors && actors.length > 1 && onActorChange && (
-        <S.Header>
-          <S.ActorLabel as="label">
-            Agindo como{" "}
-            <S.ActorSelect aria-label="Personagem" value={actorId} onChange={(e) => onActorChange(e.target.value)}>
-              {actors.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </S.ActorSelect>
-          </S.ActorLabel>
-          {onClearActor && (
-            <S.IconButton type="button" aria-label="Soltar ator" title="Soltar ator" onClick={onClearActor}>
-              ×
-            </S.IconButton>
-          )}
-        </S.Header>
-      )}
       {balances}
 
       <S.Toggles role="group" aria-label="O que fazer">

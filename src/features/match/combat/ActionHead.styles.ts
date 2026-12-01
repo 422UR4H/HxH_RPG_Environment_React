@@ -1,22 +1,46 @@
 import styled, { css } from "styled-components";
+import { CIRCLE_RISE, headCircleCss } from "../../../components/templates/matchHeadGeometry";
+import { media } from "../../../styles/breakpoints";
 import { colors } from "../../../styles/tokens";
 
+/** Recuo lateral do conteúdo e das barras. */
+const SIDE = 12;
+
+// O contêiner mede o painel; o tamanho do círculo e o do número das barras saem da largura dele.
 export const Root = styled.div`
-  position: relative;
-  padding: 12px 12px 0;
+  container-type: inline-size;
   color: ${colors.textPrimary};
+  --head-circle: ${headCircleCss};
+  --progress-font-size: clamp(13px, 3.8cqi, 20px);
 `;
 
-// A linha do nick: o topo do cartão (y = 0) é a referência de toda a geometria do medalhão.
+// A folga em que o círculo sobe, para ele caber dentro do painel: no cartão não existe (o círculo
+// vaza por cima); com colunas laterais, ou com `contained`, sim.
+export const HeadRoom = styled.div<{ $contained: boolean }>`
+  display: ${({ $contained }) => ($contained ? "block" : "none")};
+  height: calc(var(--head-circle) * ${CIRCLE_RISE} + 8px);
+
+  ${media.side} {
+    display: block;
+  }
+`;
+
+// O topo do `Body` é a linha do painel, a referência (y = 0) de toda a geometria.
+export const Body = styled.div`
+  position: relative;
+  padding: ${SIDE}px ${SIDE}px 0;
+`;
+
+// Com os 12 de recuo de cada lado, o que vem depois da cabeça começa onde o círculo acaba.
 export const NickRow = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: 22px;
+  min-height: calc(var(--head-circle) * ${1 - CIRCLE_RISE} - 24px);
 `;
 
 export const Nick = styled.span`
-  max-width: calc(50% - 58px);
+  max-width: calc(50% - var(--head-circle) / 2 - 6px);
   font-size: 15px;
   font-weight: 700;
   /* Até 2 linhas: o nome de uma parede não cabe ao lado do círculo no celular. */
@@ -73,55 +97,50 @@ export const TagButton = styled.button<{ $tone: "self" | "target"; $pressed: boo
   }
 `;
 
-// O palco das barras e do círculo: sai para cima da linha do nick. Os filhos tocáveis religam.
+// As barras e, acima delas, a fila de alvos, por cima da linha do painel (a base a 3 px dela): de 12 px
+// da lateral até 26 px do centro, por trás do círculo. Os filhos tocáveis religam o toque.
 export const Medal = styled.div`
   position: absolute;
-  top: -58px;
-  left: 50%;
-  width: 300px;
-  height: 104px;
-  transform: translateX(-50%);
-  container-type: inline-size;
+  left: ${SIDE}px;
+  right: ${SIDE}px;
+  bottom: calc(100% + 3px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 52px;
+  row-gap: 6px;
   pointer-events: none;
 `;
 
 export const Circle = styled.div`
   position: absolute;
-  top: 0;
+  top: calc(var(--head-circle) * -${CIRCLE_RISE});
   left: 50%;
-  width: 104px;
-  height: 104px;
+  width: var(--head-circle);
+  height: var(--head-circle);
   transform: translateX(-50%);
   z-index: 2;
+  pointer-events: none;
 `;
 
-// As barras passam por trás do círculo.
 export const HpSlot = styled.div`
-  position: absolute;
-  z-index: 1;
-  top: 34px;
-  width: 118px;
-  right: calc(50% + 26px);
+  grid-area: 2 / 1;
 `;
 
 export const SpSlot = styled.div`
-  position: absolute;
-  z-index: 1;
-  top: 34px;
-  width: 118px;
-  left: calc(50% + 26px);
+  grid-area: 2 / 2;
 `;
 
-// A fila de alvos: a base fica 28 px acima da linha com barras, 6 px sem elas.
-export const QueueSide = styled.div<{ $side: "left" | "right"; $withBars: boolean }>`
-  position: absolute;
-  top: ${({ $withBars }) => ($withBars ? -28 : -6)}px;
-  transform: translateY(-100%);
+/** Só agrupa: as duas metades da fila são itens da grade do `Medal`. */
+export const Queue = styled.div`
+  display: contents;
+`;
+
+export const QueueSide = styled.div<{ $side: "left" | "right" }>`
   ${({ $side }) =>
     $side === "left"
       ? css`
-          left: 12px;
-          right: calc(50% + 58px);
+          grid-area: 1 / 1;
+          margin-right: calc(var(--head-circle) / 2 - 20px);
           justify-content: flex-end;
           /* flex-end corta o início de uma lista que rola; a margem automática não. */
           & > :first-child {
@@ -129,8 +148,8 @@ export const QueueSide = styled.div<{ $side: "left" | "right"; $withBars: boolea
           }
         `
       : css`
-          left: calc(50% + 58px);
-          right: 12px;
+          grid-area: 1 / 2;
+          margin-left: calc(var(--head-circle) / 2 - 20px);
         `}
   display: flex;
   gap: 6px;
@@ -152,9 +171,4 @@ export const QueueButton = styled.button`
   background: none;
   cursor: pointer;
   pointer-events: auto;
-`;
-
-/** O invólucro da cabeça no painel do mestre (sem cartão): reserva a folga em que o círculo sobe. */
-export const MasterHead = styled.div`
-  padding-top: 66px;
 `;

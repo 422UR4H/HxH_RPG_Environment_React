@@ -11,6 +11,17 @@ O círculo (`ActionHead`) mostra **um** personagem ou parede: o alvo em foco; se
 (`useFocusedTarget`: o alvo recém-marcado vira o foco; com vários, a fila de avatares no topo troca
 o foco). Trocar o foco muda só o que está acima do cartão, não a ação nem o alvo da ação.
 
+Geometria (`matchHeadGeometry.ts` + `ActionHead.styles`): tudo é relativo à **largura do painel** (o
+`Root` da cabeça é um contêiner). Círculo `clamp(104px, 24cqi, 148px)`, com 58/104 dele acima da linha
+do painel; cada barra vai de 12 px da lateral até 26 px do centro, por trás do círculo, com a base 3 px
+acima da linha; número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
+Com colunas (ou com `contained`, hoje no mestre) a cabeça guarda a própria folga e o círculo cabe dentro
+do painel. A peça (`PieceIcon`) usa as camadas de relevo do tabuleiro (`styles/pieceRelief.ts`, fonte
+única do Pixi e do CSS) e a mesma sombra.
+
+**"Agir por"** (`ActorPills`): o mestre sempre; o jogador só com dois ou mais personagens na partida.
+Não há mais "Agindo como".
+
 As barras (`useFocusVitals`) só aparecem para quem pode vê-las, porque o dado nem chega ao
 navegador de quem não pode: o jogador vê as dele; o mestre vê as de todos; **parede** mostra a vida
 dela para todos (indestrutível, `maxHp` 0, fica sem barra). Quem não pode ver não ganha barra
@@ -62,9 +73,9 @@ coluna (`FootSendButton`), sem recorte.
 O cartão mora na área do palco, por cima do mapa (z-index 45, atrás da navegação; o recorte da barra
 deixa ver o cartão). O mapa não muda de tamanho nem se mexe ao abrir e fechar.
 O que muda é o que fica **visível**: `fitInsetBottom` (`ViewportInner`) diz quanto do pé do canvas
-está coberto (`cardHeight + HEAD_OVERHANG`, 64 para o círculo que vaza), e o enquadramento
+está coberto (o `onPanelCover` do template: a altura do cartão + `headOverhang(largura do cartão)`, o círculo que vaza e a folga), e o enquadramento
 (abertura, "Enquadrar", novo foco, girar a tela) usa só a parte de cima. O template mede o cartão na
-fase de layout de cada commit (`onPanelCardHeight`): ao girar, o enquadramento vem junto com o novo
+fase de layout de cada commit: ao girar, o enquadramento vem junto com o novo
 tamanho do canvas e não pode esperar o ResizeObserver do cartão. Dicas e botões de canto sobem
 `--stage-bottom-inset`.
 

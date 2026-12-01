@@ -50,12 +50,10 @@ function Harness({
   blockedReason,
   unavailableReason,
   spy,
-  actors,
   balances,
   showDeclare,
   collapsible,
 }: {
-  actors?: Array<{ id: string; name: string }>;
   balances?: ReactNode;
   showDeclare?: boolean;
   collapsible?: boolean;
@@ -70,10 +68,6 @@ function Harness({
   const resolved = resolveDraft(draft, ctx, "Dash");
   return (
     <ActionComposer
-      actors={actors}
-      actorId="gon"
-      onActorChange={() => {}}
-      onClearActor={() => {}}
       balances={balances}
       showDeclare={showDeclare}
       collapsible={collapsible}
@@ -247,19 +241,11 @@ describe("ActionComposer", () => {
 });
 
 describe("ActionComposer — leaner panel", () => {
-  const two = [{ id: "gon", name: "Gon" }, { id: "killua", name: "Killua" }];
-
-  it("hides Agindo como with a single actor", () => {
-    render(<Harness actors={[two[0]]} />);
+  it("never shows an actor selector or a release button", () => {
+    render(<Harness />);
     expect(screen.queryByText(/Agindo como/)).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Soltar ator" })).toBeNull();
-  });
-
-  it("shows the selector and the release button with two actors", () => {
-    render(<Harness actors={two} />);
-    expect(screen.getByText(/Agindo como/)).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Personagem" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Soltar ator" })).toBeInTheDocument();
   });
 
   it("never prints the destination", () => {

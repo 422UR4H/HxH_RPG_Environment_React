@@ -46,6 +46,9 @@ export default function ProgressBar({
   );
 }
 
+// Proporcional ao contêiner; quem hospeda a barra pode trocar (o `ActionHead` dá piso e teto).
+const FONT_SIZE = "var(--progress-font-size, 3.8cqi)";
+
 const ProgressBarContainer = styled.div`
   width: 100%;
   border: min(0.6cqi, 3px) solid ${colors.textOnLight};
@@ -75,7 +78,7 @@ const BarFill = styled.div<{
   inset: 0;
   width: 100%;
   height: 100%;
-  font-size: 3.8cqi;
+  font-size: ${FONT_SIZE};
   background: ${({ $color, $deepColor, $mirrored }) =>
     $deepColor
       ? `linear-gradient(to ${$mirrored ? "left" : "right"}, ${$color} calc(100% - 8em), ${$deepColor} calc(100% - 4em))`
@@ -97,7 +100,7 @@ const Label = styled.span<{ $mirrored: boolean }>`
   font-family: ${fonts.display};
   /* Sem piso: a etiqueta define a altura da barra, e um piso a deixaria mais alta que o card
      comporta. A legibilidade vem do branco com sombra suave sobre o tom mais escuro. */
-  font-size: 3.8cqi;
+  font-size: ${FONT_SIZE};
   font-weight: 600;
   color: ${colors.textPrimary};
   text-shadow: 0 0 2px ${colors.shadowText};
@@ -113,7 +116,7 @@ const Label = styled.span<{ $mirrored: boolean }>`
        margem e barra em pixel inteiro, para a sobra ser par e o número ficar no meio
        (0,745 = altura do algarismo de hoje; 0,711 = cap da Roboto). */
     @container (max-width: 315px) {
-      --fs: 3.8cqi;
+      --fs: ${FONT_SIZE};
       --cap: max(4px, round(calc(var(--fs) * 0.745), 1px));
       --pad: max(1px, round(calc((var(--fs) + 1px - var(--cap)) / 2), 1px));
       font-family: ${fonts.sans};

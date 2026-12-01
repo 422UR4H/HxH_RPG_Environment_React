@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
+import { headOverhang } from "./matchHeadGeometry";
 import type { AsideMode } from "./MatchStageTemplate.types";
 import ExpandButton from "../ions/ExpandButton";
 import {
@@ -48,8 +49,8 @@ type Props = {
   onDismissExpandedAside?: () => void;
   /** No empilhado o painel é um cartão por cima do mapa, com a navegação recortada à frente dele. */
   panelCard?: boolean;
-  /** Altura (px) do mapa coberta pelo cartão; 0 com ele fechado, com colunas laterais ou sem `panelCard`. */
-  onPanelCardHeight?: (px: number) => void;
+  /** Altura (px) do mapa coberta pelo cartão e pela cabeça dele; 0 com ele fechado, com colunas laterais ou sem `panelCard`. */
+  onPanelCover?: (px: number) => void;
   /** A fila fixa do mestre (só com colunas laterais): a coluna da esquerda divide em painel e fila. */
   queue?: ReactNode;
   /** No empilhado, painel e palco dividem a altura meio a meio. */
@@ -108,7 +109,7 @@ export default function MatchStageTemplate({
   onToggleAsideWidth,
   onDismissExpandedAside,
   panelCard = false,
-  onPanelCardHeight,
+  onPanelCover,
   queue,
   panelHalf = false,
   sheet,
@@ -119,21 +120,22 @@ export default function MatchStageTemplate({
   const sheetInColumn = !!sheet && sheetOpen;
   const asideOpen = asideMode !== "closed";
   const asideExpanded = asideMode === "expanded" || asideMode === "expandedOverDocked";
-  const [cardHeight, setCardHeight] = useState(0);
-  // Só acorda o template quando o cartão muda de altura; quem mede é o efeito abaixo.
-  const [, setObservedHeight] = useState(0);
+  const [cover, setCover] = useState(0);
+  // Só acorda o template quando o cartão muda de tamanho; quem mede é o efeito abaixo.
+  const [, setObservedSize] = useState("");
   const probeRef = useRef<HTMLDivElement>(null);
-  const reportedHeight = useRef<number | undefined>(undefined);
+  const reportedCover = useRef<number | undefined>(undefined);
   const cardOpen = panelCard && panelOpen && !!panel;
   // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
   // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
   const measureCard = useCallback(() => {
-    const px = cardOpen ? (probeRef.current?.getBoundingClientRect().height ?? 0) : 0;
-    if (px === reportedHeight.current) return;
-    reportedHeight.current = px;
-    setCardHeight(px);
-    onPanelCardHeight?.(px);
-  }, [cardOpen, onPanelCardHeight]);
+    const box = cardOpen ? probeRef.current?.getBoundingClientRect() : undefined;
+    const px = box && box.height > 0 ? box.height + headOverhang(box.width) : 0;
+    if (px === reportedCover.current) return;
+    reportedCover.current = px;
+    setCover(px);
+    onPanelCover?.(px);
+  }, [cardOpen, onPanelCover]);
   useLayoutEffect(() => {
     measureCard();
   });
@@ -141,7 +143,7 @@ export default function MatchStageTemplate({
     <Shell>
       <TopBarZone>{topbar}</TopBarZone>
       <Middle $queue={!!queue} $half={panelHalf}>
-        <StageZone $cardOpen={cardOpen} style={cardOpen ? panelCardHeightVar(cardHeight) : undefined}>
+        <StageZone $cardOpen={cardOpen} style={cardOpen ? panelCoverVar(cover) : undefined}>
           {stage}
           {panel && panelOpen && panelDismissible && (
             <PanelScrim data-testid="panel-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissPanel} />
@@ -164,7 +166,7 @@ export default function MatchStageTemplate({
             $sheetInColumn={sheetInColumn}
           >
             {panel}
-            {panelCard && <CardHeightProbe probeRef={probeRef} onHeight={setObservedHeight} />}
+            {panelCard && <CardProbe probeRef={probeRef} onSize={setObservedSize} />}
           </PanelZone>
         )}
         {queue && (
@@ -229,21 +231,21 @@ export default function MatchStageTemplate({
 // no canvas recém-descoberto. Por isso o pointerdown morre aqui.
 const stopPointerDown = (e: PointerEvent<HTMLElement>) => e.stopPropagation();
 
-const panelCardHeightVar = (px: number) => ({ "--panel-card-height": `${px}px` }) as CSSProperties;
+const panelCoverVar = (px: number) => ({ "--panel-cover": `${px}px` }) as CSSProperties;
 
 /**
  * Mede o cartão por um filho absoluto, não pela própria zona: ele só existe com `panelCard` (o
  * observador começa junto com o alvo) e não tem padding (o hook, no `resize` da janela, mede a
  * caixa inteira e contaria o que fica por trás da navegação).
  */
-function CardHeightProbe({
+function CardProbe({
   probeRef,
-  onHeight,
+  onSize,
 }: {
   probeRef: RefObject<HTMLDivElement | null>;
-  onHeight: (px: number) => void;
+  onSize: (size: string) => void;
 }) {
-  const { height } = useResizeObserver(probeRef);
-  useEffect(() => onHeight(height), [height, onHeight]);
+  const { width, height } = useResizeObserver(probeRef);
+  useEffect(() => onSize(`${width}x${height}`), [width, height, onSize]);
   return <PanelCardProbe ref={probeRef} aria-hidden />;
 }

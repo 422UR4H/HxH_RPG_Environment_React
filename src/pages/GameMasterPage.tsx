@@ -40,7 +40,6 @@ import { useStoryClock } from "../features/match/clock/useStoryClock";
 import ActionBalances from "../features/match/combat/ActionBalances";
 import ActionHead from "../features/match/combat/ActionHead";
 import type { HeadTag } from "../features/match/combat/ActionHead";
-import { MasterHead } from "../features/match/combat/ActionHead.styles";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
 import { useFocusVitals } from "../features/match/combat/useFocusVitals";
 import EventStream from "../features/match/combat/EventStream";
@@ -955,22 +954,17 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onDismiss={() => setMasterWallIds([])}
       />
       {headSubject && (
-        <MasterHead>
-          <ActionHead
-            subject={headSubject}
-            tag={headTag}
-            vitals={headVitals}
-            targets={actorId ? actTargets.map(game.subjectOf) : []}
-            onFocus={focusTarget}
-          />
-        </MasterHead>
+        <ActionHead
+          subject={headSubject}
+          tag={headTag}
+          vitals={headVitals}
+          targets={actorId ? actTargets.map(game.subjectOf) : []}
+          onFocus={focusTarget}
+          contained
+        />
       )}
       {actorId && (
         <ActionComposer
-          actors={npcs.map((p) => ({ id: p.characterSheet.uuid, name: p.characterSheet.nickName }))}
-          actorId={actorId}
-          onActorChange={chooseActor}
-          onClearActor={() => chooseActor(undefined)}
           balances={<ActionBalances bars={state.bars} characterId={actorId} />}
           draft={composer.draft}
           resolved={composer.resolved}

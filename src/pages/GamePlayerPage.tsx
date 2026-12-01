@@ -14,7 +14,7 @@ import { useReactionControls } from "../features/match/combat/useReactionControl
 import { useMatchLayout } from "../features/match/combat/useMatchLayout";
 import { playerPanelDismissible, useStageOverlays } from "../features/match/combat/useStageOverlays";
 import MatchStageTemplate from "../components/templates/MatchStageTemplate";
-import { HEAD_OVERHANG, PLAYER_COLUMN_WIDTH } from "../components/templates/MatchStageTemplate.styles";
+import { PLAYER_COLUMN_WIDTH } from "../components/templates/MatchStageTemplate.styles";
 import MatchTopBar from "../features/match/combat/MatchTopBar";
 import RailNav from "../features/match/combat/RailNav";
 import type { RailNavItem } from "../features/match/combat/RailNav";
@@ -36,6 +36,7 @@ import { useSendGuard } from "../features/match/combat/useSendGuard";
 import EventStream from "../features/match/combat/EventStream";
 import { historyRows } from "../features/match/combat/historyRows";
 import { composerUnavailableReason } from "../features/match/combat/composerAvailability";
+import ActorPills from "../features/match/combat/ActorPills";
 import ActionComposer from "../features/match/combat/ActionComposer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
@@ -152,7 +153,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Empilhado, o painel de ação é um cartão por cima do mapa; com colunas, o painel lateral de sempre.
   const card = layout.stacked && !!actorId;
   const cardOpen = card && panelOpen;
-  const [cardHeight, setCardHeight] = useState(0);
+  const [mapCover, setMapCover] = useState(0);
   const { sendHeld, markClosed, reopenHeld } = useSendGuard(cardOpen);
   const closePanel = useCallback(() => setPanelOpen(false), [setPanelOpen]);
 
@@ -404,7 +405,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         panelDismissible={!card && playerPanelDismissible({ railActive, hasActor: !!actorId, picking })}
         onDismissPanel={closePanel}
         panelCard={card}
-        onPanelCardHeight={setCardHeight}
+        onPanelCover={setMapCover}
         sheet={
           sheetAsZone ? (
             <MatchSheetPanel token={token} sheetUuid={actorId} liveHp={actorId ? state.hp[actorId] : undefined} />
@@ -486,10 +487,10 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 pick={controls.pick}
                 onCancelPick={cancelPick}
               />
+              {actorChoices.length > 1 && (
+                <ActorPills actors={actorChoices} actorId={actorId} onChoose={setChosenActor} />
+              )}
               <ActionComposer
-                actors={actorChoices}
-                actorId={actorId}
-                onActorChange={setChosenActor}
                 draft={composer.draft}
                 resolved={composer.resolved}
                 verdict={composer.verdict}
@@ -545,7 +546,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                   highlightHoverSlot={!!actorId}
                   fitRequest={game.fitRequest}
                   fitFocusSlots={myPieceSlots}
-                  fitInsetBottom={cardHeight > 0 ? cardHeight + HEAD_OVERHANG : 0}
+                  fitInsetBottom={mapCover}
                   onEmptySlotClick={sheetOpen ? undefined : handleSlotTap}
                   onViewportTransform={game.setViewport}
                 />

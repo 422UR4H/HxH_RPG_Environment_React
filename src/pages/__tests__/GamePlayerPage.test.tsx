@@ -12,7 +12,7 @@ import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
 import { mockScreen } from "../../test/mockScreen";
 import type { FakeWS } from "../../test/fakeWebSocket";
-import { HEAD_OVERHANG } from "../../components/templates/MatchStageTemplate.styles";
+import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import { SEND_GUARD_MS } from "../../features/match/combat/useSendGuard";
 
 const baseUrl = "http://localhost:5000";
@@ -1835,6 +1835,37 @@ describe("GamePlayerPage", () => {
       expect(screen.getByText("você")).toBeInTheDocument();
     });
 
+    it("has no Agir por with a single character", async () => {
+      await openBoard();
+      act(() => railButton("Ação").click());
+      expect(headNick("Gon")).toBeInTheDocument();
+      expect(screen.queryByText("Agir por")).toBeNull();
+    });
+
+    it("switches the actor from the Agir por pills with two characters", async () => {
+      server.use(
+        http.get(`${baseUrl}/matches/:id/participants`, () =>
+          HttpResponse.json({
+            participants: [
+              ...participantsFixture,
+              { ...participantsFixture[0], uuid: "participant-2", characterSheet: { ...participantsFixture[0].characterSheet, uuid: "c9", nickName: "Leorio" } },
+            ],
+          }),
+        ),
+      );
+      await openBoard();
+      act(() => railButton("Ação").click());
+      const pills = within(await screen.findByRole("region", { name: "Agir por" }));
+      expect(pills.getByRole("button", { name: "Gon" })).toHaveAttribute("aria-pressed", "true");
+      act(() => pills.getByRole("button", { name: "Leorio" }).click());
+      expect(pills.getByRole("button", { name: "Leorio" })).toHaveAttribute("aria-pressed", "true");
+      expect(headNick("Leorio")).toBeInTheDocument();
+      // Um dos seus sempre age: tocar no escolhido não o solta.
+      act(() => pills.getByRole("button", { name: "Leorio" }).click());
+      expect(headNick("Leorio")).toBeInTheDocument();
+      expect(screen.queryByRole("combobox", { name: "Personagem" })).toBeNull();
+    });
+
     it("has Ficha, Ação and Inventário in the footer, Inventário disabled", async () => {
       await openBoard();
       const labels = () =>
@@ -1868,11 +1899,11 @@ describe("GamePlayerPage", () => {
 
     it("has no scrim behind the card and frames the map above it", async () => {
       await openBoard();
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ height: 300 } as DOMRect);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ height: 300, width: 350 } as DOMRect);
       expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", "0");
       act(() => railButton("Ação").click());
       expect(screen.queryByTestId("panel-scrim")).toBeNull();
-      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", String(300 + HEAD_OVERHANG));
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", String(300 + headOverhang(350)));
     });
   });
 

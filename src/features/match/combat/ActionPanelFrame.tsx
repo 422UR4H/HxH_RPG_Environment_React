@@ -39,11 +39,6 @@ const Frame = styled.div`
 
 const Head = styled.div`
   flex: 0 0 auto;
-
-  /* Sem cartão não há o que vazar: o círculo inteiro fica dentro do painel. */
-  ${media.side} {
-    padding-top: 66px;
-  }
 `;
 
 const Scroll = styled.div`
