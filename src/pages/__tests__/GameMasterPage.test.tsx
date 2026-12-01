@@ -2351,7 +2351,7 @@ describe("GameMasterPage", () => {
       expect(mapStub()).toHaveAttribute("data-has-empty-slot-click", "false");
     });
 
-    // No celular os botões não vão ao mapa: com a Fila fora da tela, a dica é o único aviso.
+    // Sem a peça à vista (aqui o mapa é um stub, sem enquadramento) e com a Fila fora da tela, a dica é o único aviso.
     it("NPC alvo com a Fila fora da tela: a dica no mapa avisa e abre a Fila", async () => {
       renderMasterPage();
       const ws = await waitForSocket();

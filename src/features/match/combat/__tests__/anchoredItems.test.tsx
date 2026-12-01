@@ -63,7 +63,7 @@ describe("useCombatAnchoredItems", () => {
   afterEach(() => { window.matchMedia = original; });
   const mockViewport = (phone: boolean) => {
     window.matchMedia = ((query: string) => ({
-      matches: phone && query === `(max-width: ${breakpoints.tabletUp - 1}px)`,
+      matches: phone && query.includes(`(max-width: ${breakpoints.tabletUp - 1}px)`),
       media: query, onchange: null,
       addListener: () => {}, removeListener: () => {},
       addEventListener: () => {}, removeEventListener: () => {},
@@ -71,17 +71,22 @@ describe("useCombatAnchoredItems", () => {
     })) as typeof window.matchMedia;
   };
   const balloons = [{ characterId: "a", text: "−3", tone: "failure" as const }];
-  const run = () => renderHook(() =>
-    useCombatAnchoredItems(controls([{ actorId: "a", status: "available" }]), nameOf, balloons),
+  const run = (pick: { actorId: string; kind: "escape"; losesStacked: boolean } | null = null) => renderHook(() =>
+    useCombatAnchoredItems({ ...controls([{ actorId: "a", status: "available" }]), pick }, nameOf, balloons),
   ).result.current;
 
-  it("no celular, sem botões de reação no mapa; os balões ficam", () => {
-    mockViewport(true);
-    expect(run().map((i) => i.key)).toEqual(["balloon-a"]);
+  it.each([true, false])("shows the reaction buttons and the balloons on every screen size (small: %s)", (small) => {
+    mockViewport(small);
+    expect(run().map((i) => i.key)).toEqual(["reaction-a", "balloon-a"]);
   });
 
-  it("de tablet para cima, botões de reação e balões", () => {
+  it("on a small screen the buttons leave the squares free while the escape square is picked", () => {
+    mockViewport(true);
+    expect(run({ actorId: "a", kind: "escape", losesStacked: false }).map((i) => i.key)).toEqual(["balloon-a"]);
+  });
+
+  it("on a large screen the armed button stays next to the piece during the pick", () => {
     mockViewport(false);
-    expect(run().map((i) => i.key)).toEqual(["reaction-a", "balloon-a"]);
+    expect(run({ actorId: "a", kind: "escape", losesStacked: false }).map((i) => i.key)).toEqual(["reaction-a", "balloon-a"]);
   });
 });

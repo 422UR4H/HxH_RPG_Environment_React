@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clampToLayer, stackAbove } from "../overlayLayout";
+import { clampToLayer, flipBelow, stackAbove } from "../overlayLayout";
 
 const box = (key: string, x: number, y: number, w = 40, h = 20) => ({ key, x, y, w, h });
 
@@ -23,7 +23,7 @@ describe("stackAbove", () => {
   });
 
   it("o vão é configurável", () => {
-    expect(stackAbove([box("a", 0, 100), box("b", 0, 100)], 0)).toEqual({ a: 0, b: -20 });
+    expect(stackAbove([box("a", 0, 100), box("b", 0, 100)], [], 0)).toEqual({ a: 0, b: -20 });
   });
 
   it("três na mesma âncora viram uma coluna", () => {
@@ -85,5 +85,25 @@ describe("clampToLayer", () => {
 
   it("aligns an item wider than the layer to the left margin", () => {
     expect(clampToLayer(50, 500, 400).left).toBe(4);
+  });
+});
+
+describe("flipBelow", () => {
+  it("stays below the piece when it fits", () => {
+    expect(flipBelow(100, 20, 80, 600)).toBe(0);
+  });
+
+  it("goes above the piece when it would leave the bottom of the layer", () => {
+    // Abaixo: 570..650 sai de 600. Acima: 450..530, terminando na borda de cima da peça (530).
+    expect(flipBelow(550, 20, 80, 600)).toBe(-120);
+  });
+
+  it("fits neither below nor above: held inside the layer", () => {
+    // Abaixo começaria em 70 e terminaria em 150; a camada tem 120: o topo vai para 36.
+    expect(flipBelow(50, 20, 80, 120)).toBe(36 - 70);
+  });
+
+  it("taller than the layer: held at the top", () => {
+    expect(flipBelow(50, 20, 200, 120)).toBe(4 - 70);
   });
 });

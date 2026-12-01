@@ -68,6 +68,7 @@ import ReactionPanel from "../features/match/combat/ReactionPanel";
 import ReactionDialogHost from "../features/match/combat/ReactionDialogHost";
 import { useCombatAnchoredItems } from "../features/match/combat/anchoredItems";
 import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
+import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
 import MatchCharactersSidebar from "../features/match/MatchCharactersSidebar";
 import { BoardWaitNotice } from "../features/match/combat/BoardWaitNotice";
@@ -840,14 +841,22 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
 
   const canCloseTurn = state.openTurn != null;
-  // Um NPC pode reagir e a seção "Reagir pelo NPC" (topo da Fila) não está na tela: no celular
-  // os botões não vão ao mapa, e sem isto o mestre não saberia que há o que reagir. A dica leva
+  // Um NPC pode reagir e nem os botões junto à peça (ela está fora da vista) nem a seção "Reagir
+  // pelo NPC" (topo da Fila) estão na tela: sem isto o mestre não saberia que há o que reagir. A dica leva
   // à Fila. Fica abaixo das dicas dos modos (casa da fuga, onde cai, Arrumar) — o toque, ali,
   // é do modo, e sair dele devolve a dica.
-  const reactionWaiting = controls.targets.some((t) => t.status === "available");
+  const waitingIds = controls.targets.filter((t) => t.status === "available").map((t) => t.actorId);
+  const reactionPiecesOnScreen = usePiecesOnScreen({
+    viewport: game.viewport,
+    grid: map?.grid,
+    pieces: game.pieceByCharacter,
+    characterIds: waitingIds,
+    width,
+    height,
+  });
   // Com a fila fixa ela está sempre na tela; sem ela, só na seção Fila.
   const reactionSectionShown = split || (!arranging && section === "fila");
-  const showReactionHint = !!map && reactionWaiting && !reactionSectionShown;
+  const showReactionHint = !!map && waitingIds.length > 0 && !reactionPiecesOnScreen && !reactionSectionShown;
   const showReactionSection = useCallback(() => {
     if (!split) setSection("fila");
   }, [split]);

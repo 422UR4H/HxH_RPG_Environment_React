@@ -50,6 +50,7 @@ import ReactionPanel from "../features/match/combat/ReactionPanel";
 import ReactionDialogHost from "../features/match/combat/ReactionDialogHost";
 import { useCombatAnchoredItems } from "../features/match/combat/anchoredItems";
 import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
+import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
 import MatchCharactersSidebar from "../features/match/MatchCharactersSidebar";
 import { BoardWaitNotice } from "../features/match/combat/BoardWaitNotice";
@@ -338,11 +339,19 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [picking, otherDialogOpen, cancelPick]);
 
-  // Um personagem meu pode reagir e a seção "Você é alvo" (aba Ação) não está na tela: no
-  // celular os botões não vão ao mapa, e sem isto o jogador não saberia que é alvo. A dica leva
+  // Um personagem meu pode reagir e nem os botões junto à peça (ela está fora da vista) nem a seção
+  // "Você é alvo" (aba Ação) estão na tela: sem isto o jogador não saberia que é alvo. A dica leva
   // à aba. A da escolha da casa vence: o toque, ali, é da fuga.
-  const reactionWaiting = controls.targets.some((t) => t.status === "available");
-  const showReactionHint = !!map && !picking && reactionWaiting && !(panelOpen && railActive === "acao");
+  const waitingIds = controls.targets.filter((t) => t.status === "available").map((t) => t.actorId);
+  const reactionPiecesOnScreen = usePiecesOnScreen({
+    viewport: game.viewport,
+    grid: map?.grid,
+    pieces: game.pieceByCharacter,
+    characterIds: waitingIds,
+    width,
+    height,
+  });
+  const showReactionHint = !!map && !picking && waitingIds.length > 0 && !reactionPiecesOnScreen && !(panelOpen && railActive === "acao");
   const showReactionSection = useCallback(() => {
     if (card && reopenHeld()) return;
     setSheetOpen(false);

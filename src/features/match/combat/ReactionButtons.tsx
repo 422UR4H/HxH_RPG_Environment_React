@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
+import { media } from "../../../styles/breakpoints";
 import usePointerVerb from "../../../hooks/usePointerVerb";
 import { colors, alpha } from "../../../styles/tokens";
 import { createHoldTracker } from "../../tactical-map/hooks/useHoldGesture";
@@ -175,6 +176,15 @@ const Box = styled.div<{ $compact: boolean }>`
   background: ${colors.surfaceSidebar};
   color: ${colors.textPrimary};
   font-size: ${({ $compact }) => ($compact ? "11px" : "12px")};
+
+  /* No mapa do celular: duas linhas (3 + 2) no lugar de uma faixa de ponta a ponta. */
+  ${({ $compact }) =>
+    $compact &&
+    css`
+      ${media.phone} {
+        max-width: 248px;
+      }
+    `}
 `;
 
 const GroupLabel = styled.span`
@@ -204,6 +214,11 @@ const Button = styled.button<{ $compact: boolean }>`
   user-select: none;
   -webkit-touch-callout: none;
   touch-action: manipulation;
+
+  /* Dedo: alvo maior, no painel e no mapa. */
+  @media (pointer: coarse) {
+    min-height: 36px;
+  }
 
   /* Diferente do anel global de propósito: botões compactos lado a lado, o afastamento de 3 px
      invadiria o vizinho; e o verde do painel de combate identifica a reação. */

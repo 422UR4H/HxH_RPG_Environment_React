@@ -1,7 +1,7 @@
 // O que as duas telas põem ao lado das peças — um lugar só, para não divergirem: os botões de
 // reação (abaixo da peça) e os balões (acima).
 import useMediaQuery from "../../../hooks/useMediaQuery";
-import { breakpoints } from "../../../styles/breakpoints";
+import { LANDSCAPE_PHONE_QUERY, breakpoints } from "../../../styles/breakpoints";
 import type { PieceAnchoredItem } from "./PieceAnchoredLayer";
 import ReactionButtons from "./ReactionButtons";
 import { STACKED_ESCAPE_WARNING, buttonOfKind } from "./reactionModel";
@@ -61,19 +61,18 @@ export function balloonAnchoredItems(balloons: TableBalloon[]): PieceAnchoredIte
 }
 
 /**
- * Tudo que as duas telas põem ao lado das peças, num lugar só. No celular (abaixo do
- * `tabletUp`) os botões de reação não vão para o mapa: o painel ("Você é alvo" / "Reagir pelo
- * NPC") já os mostra logo abaixo do mapa, e na tela estreita eles quebram em várias linhas e
- * cobrem o mapa. Os balões ficam — são só leitura e curtos.
+ * Tudo que as duas telas põem ao lado das peças, num lugar só, em todo tamanho de tela.
+ * Na tela pequena (celular em pé ou deitado) os botões cobrem boa parte das casas: durante a escolha da casa da fuga
+ * eles saem (a dica e o "× Cancelar" do mapa ficam), senão essas casas não teriam como ser tocadas.
  */
 export function useCombatAnchoredItems(
   controls: Controls,
   nameOf: (id: string) => string,
   balloons: TableBalloon[],
 ): PieceAnchoredItem[] {
-  const isPhone = useMediaQuery(`(max-width: ${breakpoints.tabletUp - 1}px)`);
+  const smallScreen = useMediaQuery(`(max-width: ${breakpoints.tabletUp - 1}px), ${LANDSCAPE_PHONE_QUERY}`);
   return [
-    ...(isPhone ? [] : reactionAnchoredItems(controls, nameOf)),
+    ...(smallScreen && controls.pick ? [] : reactionAnchoredItems(controls, nameOf)),
     ...balloonAnchoredItems(balloons),
   ];
 }

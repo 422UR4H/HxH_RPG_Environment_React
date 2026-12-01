@@ -1414,7 +1414,7 @@ describe("GamePlayerPage", () => {
       );
     }
 
-    // No celular os botões não vão ao mapa: com a seção fora da tela, a dica é o único aviso.
+    // Sem a peça à vista (aqui o mapa é um stub, sem enquadramento) e com a seção fora da tela, a dica é o único aviso.
     it("com a seção fora da tela, a dica no mapa avisa e abre a aba Ação", async () => {
       renderPlayerPage();
       const ws = await waitForSocket();

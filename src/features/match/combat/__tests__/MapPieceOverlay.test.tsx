@@ -118,4 +118,22 @@ describe("MapPieceOverlay", () => {
     expect(shiftOf("balão A").style.transform).toBe("");
     expect(shiftOf("botões").style.transform).toBe("");
   });
+
+  it("buttons that do not fit below the piece go above it, and its balloon stays on top of them", () => {
+    // Peça em y 580 com raio 10: os botões (60 de altura) sairiam de 600.
+    mockRects({ r: { x: 60, y: 590, w: 80, h: 60 }, a: { x: 80, y: 550, w: 40, h: 20 } });
+    render(
+      <MapPieceOverlay
+        width={800}
+        height={600}
+        anchors={[
+          anchor({ key: "r", y: 580, placement: "below", node: <span>botões</span> }),
+          anchor({ key: "a", y: 580, placement: "above", node: <span>balão</span> }),
+        ]}
+      />,
+    );
+    expect(shiftOf("botões").style.transform).toBe("translateY(-80px)");
+    // O balão (550..570) bateria nos botões (510..570): sobe para 486, 4 px acima deles.
+    expect(shiftOf("balão").style.transform).toBe("translateY(-64px)");
+  });
 });

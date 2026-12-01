@@ -12,10 +12,11 @@ function overlaps(a: OverlayBox, b: OverlayBox): boolean {
  * cada um sobe (≤ 0, em px). O mais baixo fica no lugar — é o que está mais perto da própria
  * peça — e cada um dos outros sobe até não sobrepor nenhum já posto, com `gap` de folga.
  * Ordem estável: y decrescente, depois x crescente (empate total mantém a ordem de entrada).
+ * `fixed` são caixas que não andam e que os balões também evitam.
  */
-export function stackAbove(boxes: OverlayBox[], gap = 4): Record<string, number> {
+export function stackAbove(boxes: OverlayBox[], fixed: OverlayBox[] = [], gap = 4): Record<string, number> {
   const order = [...boxes].sort((a, b) => b.y - a.y || a.x - b.x);
-  const placed: OverlayBox[] = [];
+  const placed: OverlayBox[] = [...fixed];
   const offsets: Record<string, number> = {};
   for (const box of order) {
     const cur = { ...box };
@@ -27,6 +28,20 @@ export function stackAbove(boxes: OverlayBox[], gap = 4): Record<string, number>
     offsets[box.key] = cur.y - box.y;
   }
   return offsets;
+}
+
+/**
+ * Quanto um item de baixo (os botões de reação) anda na vertical para não sair da camada: 0 se
+ * cabe abaixo da peça; senão vai para cima dela, inteiro. Sem lugar em nenhum dos dois lados
+ * (camada muito baixa), fica preso dentro da camada.
+ */
+export function flipBelow(anchorY: number, radius: number, height: number, layerHeight: number, margin = 4): number {
+  const top = anchorY + radius;
+  const maxTop = layerHeight - margin - height;
+  if (top <= maxTop) return 0;
+  const above = anchorY - radius - height;
+  if (above >= margin) return above - top;
+  return Math.max(margin, maxTop) - top;
 }
 
 /**
@@ -45,4 +60,9 @@ export function clampToLayer(
   const wanted = centerX - width / 2;
   const left = max < margin ? margin : Math.min(Math.max(wanted, margin), max);
   return { left, tipOffset: centerX - (left + width / 2) };
+}
+
+/** Âncora fora da caixa da camada não é desenhada. */
+export function anchorInView(a: { x: number; y: number }, width: number, height: number): boolean {
+  return a.x >= 0 && a.x <= width && a.y >= 0 && a.y <= height;
 }

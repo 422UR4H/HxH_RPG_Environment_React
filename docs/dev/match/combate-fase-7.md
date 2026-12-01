@@ -12,8 +12,8 @@ discordam, vale este.
 | Peça | O que o usuário vê |
 |---|---|
 | Painel "Você é alvo" | Para cada personagem seu que é alvo da ação aberta, os cinco botões (Não fazer nada, Esquivar, Escapar, Escape defensivo, Repelir) e, depois do envio, o andamento: "Enviando a reação…", "Reação enviada — aguardando o mestre", "O mestre deu a palavra — narre sua reação". O mestre vê o mesmo painel como "Reagir pelo NPC". |
-| Botões no mapa | Os mesmos cinco botões **abaixo** da peça, só enquanto o alvo ainda pode reagir (`available`). Em largura de celular (`media.phone`, < `tabletUp`) não são desenhados no mapa: ficam só no painel, que no celular fica logo abaixo do mapa. |
-| Dica "você é alvo" | Enquanto um alvo seu pode reagir e a seção de reação não está na tela (outra aba, ou o painel fechado), o mapa mostra "Você é alvo — reaja no painel." (mestre: "Um NPC seu é alvo — reaja no painel."); o toque nela abre a aba (Ação / Fila) e o painel. As dicas da escolha da casa, de onde cai e do Arrumar vencem. |
+| Botões no mapa | Os mesmos cinco botões **abaixo** da peça, **em todo tamanho de tela** (jogador e mestre), só enquanto o alvo ainda pode reagir (`available`). Sem lugar embaixo vão para cima da peça (`flipBelow`); na tela estreita quebram em linhas dentro da largura do mapa; com dedo (`pointer: coarse`) têm 36 px de altura. Abaixo de `tabletUp` e no celular deitado saem durante a escolha da casa da fuga, para não cobrir as casas. O cartão do jogador passa por cima deles. |
+| Dica "você é alvo" | Enquanto um alvo seu pode reagir, a peça dele (e os botões com ela) está fora da vista do mapa e a seção de reação não está na tela (outra aba, ou o painel fechado), o mapa mostra "Você é alvo — reaja no painel." (mestre: "Um NPC seu é alvo — reaja no painel."); o toque nela abre a aba (Ação / Fila) e o painel. As dicas da escolha da casa, de onde cai e do Arrumar vencem. |
 | Clicar / segurar | Clicar envia. Segurar (450 ms) ou botão direito abre o diálogo de configuração (tipo, Evasão, arma do Repelir, custo). |
 | Escolha da casa | Escapar e Escape defensivo (e Escapar com Evasão) armam a escolha: dica "Toque na casa para onde X escapa." e "× Cancelar". O toque na casa envia. |
 | Mestre: Dar a palavra | Cada reação esperando no card "em andamento" tem "Dar a palavra" (`open_reaction`), com a nota de que a ordem de abertura muda o resultado. Depois do clique o botão daquela linha trava até a reação sair de `pendingReactions` (ou o turno mudar): um segundo clique não manda outro `open_reaction`. Cada alvo com reação aberta mostra "aberta em 1º/2º/3º". |
@@ -64,7 +64,7 @@ quando algum dos três muda (pega o pan dos handlers próprios, o zoom e o enqua
 - **Balões: um por personagem.** O ator que se alveja tem resultado de ator e de alvo; as duas
   frases vão no mesmo balão, cada uma no seu tom. Balões de peças vizinhas que se sobrepõem são
   **empilhados** para cima (`stackAbove`, em `overlayLayout.ts`, pura e testada), com medição
-  em `useLayoutEffect`. Os botões de baixo não empilham.
+  em `useLayoutEffect`. Os botões de baixo não empilham; os que foram para cima da peça empurram o balão.
 - **"Ficou a salvo".** Alvo com `attackStopped` (um aparo anterior na corrente já tinha parado o
   golpe) é rotulado "ficou a salvo" (`avoidedVerb`) no balão, no card ("… (o golpe já tinha
   parado)") e no histórico — nunca "esquivou", mesmo com reação `nothing`.
@@ -108,7 +108,7 @@ conta como "rodou" o id que aparece em `consumedActionIds` de uma reação do hi
 | # | Decisão |
 |---|---|
 | D1 | Botões e balões numa camada HTML ancorada à peça, não dentro do Pixi. |
-| D2 | Os botões aparecem também no painel (lugar fixo do status; cobre alvo sem peça visível e celular). |
+| D2 | Os botões aparecem também no painel (lugar fixo do status; cobre alvo sem peça visível). |
 | D3 | A escolha da casa é um modo (`pick`) com dica e Cancelar, como o `fallPick`. |
 | D4 | O diálogo, ao enviar uma fuga, arma a escolha da casa em vez de ter seletor próprio. |
 | D5 | Fantasma de espera só para a reação **aberta**, não para a anexada (`ownReactions` não traz o destino). |
@@ -136,7 +136,7 @@ painel já o mostra); os rótulos do diálogo usam fonte e cor dos tokens.
   não há uma terceira origem.
 - **Aba de fundo não renderiza o canvas Pixi** (o ticker para), e a extensão do Chrome só tira
   captura da aba ativa. Traga a aba para a frente antes de olhar o mapa.
-- Celular: iframe de 390×844; os botões somem do mapa e ficam no painel.
+- Celular: 390×844; os botões quebram em linhas junto à peça e continuam no painel.
 
 ## O que não tem teste / limitações conhecidas
 
