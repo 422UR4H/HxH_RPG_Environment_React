@@ -96,6 +96,12 @@ escondidos e o toque na peça não marca alvo.
 **O diálogo de configuração fecha** quando o turno muda, no `match_full_state` ou quando o alvo
 deixa de estar `available` (mesma regra do `pick`).
 
+**O realce da casa sob o ponteiro** (`PiecesLayer`, contorno claro) tem de dizer o mesmo que o
+toque: o toque vale a casa do `pointerdown`, então o realce fica nela enquanto o ponteiro não sai da
+tolerância do toque (6 px, `createPressPin`), inclusive depois de soltar. Um clique rápido com
+tremor perto da borda realçava a casa vizinha com a certa já enviada. Sobre qualquer coisa que
+não seja o canvas (botões da peça, cartão) não há realce: ali o toque não escolhe casa.
+
 ## Consumo e reconciliação
 
 `reaction_attached.consumedActionIds` tira a ação da lista de declaradas e da fila **sem** aviso

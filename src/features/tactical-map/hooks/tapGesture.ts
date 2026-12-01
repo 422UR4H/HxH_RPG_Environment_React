@@ -49,6 +49,29 @@ export function createTapTracker(tolerance: number = TAP_TOLERANCE_PX) {
   };
 }
 
+/**
+ * O que foi apertado, enquanto o ponteiro não sai da tolerância do toque — antes e depois de
+ * soltar. O toque vale a casa do `pointerdown`; um tremor de poucos px que cruze a borda da casa
+ * não pode fazer o realce apontar para a vizinha.
+ */
+export function createPressPin<T>(tolerance: number = TAP_TOLERANCE_PX) {
+  let pin: { value: T; x: number; y: number } | null = null;
+
+  return {
+    press(value: T, x: number, y: number) {
+      pin = { value, x, y };
+    },
+    /** O valor apertado se o ponteiro ainda está nele; saiu da tolerância, solta de vez. */
+    at(x: number, y: number): T | null {
+      if (pin && Math.hypot(x - pin.x, y - pin.y) > tolerance) pin = null;
+      return pin?.value ?? null;
+    },
+    clear() {
+      pin = null;
+    },
+  };
+}
+
 // ─── Um toque, um dono ───────────────────────────────────────────────────────
 //
 // O mesmo `pointerup` chega a mais de um ouvinte: a parede ouve no canvas, o slot vazio na
