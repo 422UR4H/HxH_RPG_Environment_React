@@ -3,6 +3,7 @@ import { claimEvent, listenPress } from "../../utils/ghostPress";
 import {
   afterPick,
   cardCover,
+  cardLimits,
   CARD_MIN_VISIBLE,
   compactVisible,
   createWheelBurst,
@@ -14,7 +15,7 @@ import {
   shouldCollapse,
   WHEEL_BURST_MS,
   type CardHeight,
-  type CardMeasures,
+  type CardLimits,
 } from "./cardSheet";
 
 /** Sem rolagem por este tempo, a altura parou (o Safari só há pouco tem `scrollend`). */
@@ -58,15 +59,21 @@ export function useCardSheet({
   const latest = useRef({ onCollapse, onFocusLost, onCover });
 
   // Com colunas laterais o espaçador some: não há cartão a medir.
-  const measure = useCallback((): (CardMeasures & { width: number }) | null => {
+  const measure = useCallback((): (CardLimits & { width: number }) | null => {
     const stage = spacerRef.current?.offsetHeight ?? 0;
     const content = contentRef.current;
     if (stage <= 0 || !content || content.offsetHeight <= 0) return null;
-    return { stage, content: content.offsetHeight, width: content.offsetWidth, windowHeight: window.innerHeight };
+    const limits = cardLimits({
+      stage,
+      content: content.offsetHeight,
+      fold: foldOf(content),
+      windowHeight: window.innerHeight,
+    });
+    return { ...limits, width: content.offsetWidth };
   }, [spacerRef, contentRef]);
 
   const place = useCallback(
-    (visible: number, m: CardMeasures) => {
+    (visible: number, m: CardLimits) => {
       const zone = zoneRef.current;
       const h = height.current;
       if (!zone || !h) return;
@@ -77,19 +84,19 @@ export function useCardSheet({
     [zoneRef],
   );
 
-  const noteUserMove = useCallback((m: CardMeasures): boolean => {
+  const noteUserMove = useCallback((m: CardLimits): boolean => {
     const top = zoneRef.current?.scrollTop ?? 0;
     const h = height.current;
-    if (!h || !isUserMove(h, { top, stage: m.stage })) return false;
-    h.visible = top;
+    if (!h || !isUserMove(h, { top, ...m })) return false;
+    h.visible = Math.min(top, m.max);
     h.moved = true;
     h.beforePick = null;
     return true;
   }, [zoneRef]);
 
   const paint = useCallback(
-    (h: CardHeight, m: CardMeasures & { width: number }, settled: boolean) => {
-      setHeadTuck(contentRef.current, headTuck(h.visible, m.stage, m.width));
+    (h: CardHeight, m: CardLimits & { width: number }, settled: boolean) => {
+      setHeadTuck(contentRef.current, headTuck(h.visible, m, m.width));
       latest.current.onCover(cardCover(h.visible, m.stage, m.width), settled);
     },
     [contentRef],
@@ -109,7 +116,7 @@ export function useCardSheet({
     const resized = m.stage !== h.stage;
     noteUserMove(m);
     if (resized) h.beforePick = refitBeforePick(h, m.stage);
-    if (!h.moved || resized || h.beforePick !== null) place(nextHeight(h, m), m);
+    place(nextHeight(h, m), m);
     const settled = resized || settleTimer.current === undefined;
     paint(h, m, settled);
   }, [measure, noteUserMove, paint, place, contentRef]);
@@ -272,6 +279,13 @@ export function useCardSheet({
       stopListeningPress();
     };
   }, [open, zoneRef, stageRef, contentRef, measure, noteUserMove, paint, sync]);
+}
+
+/** Até onde vai o que o cartão mostra ao abrir. */
+function foldOf(content: HTMLElement): number {
+  const below = content.querySelector("[data-panel-below]");
+  if (!below) return content.offsetHeight;
+  return Math.round(below.getBoundingClientRect().top - content.getBoundingClientRect().top);
 }
 
 /** Na cabeça, e não na zona: trocar a variável recalcula o estilo de tudo que está abaixo dela. */

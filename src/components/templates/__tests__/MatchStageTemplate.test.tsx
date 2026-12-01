@@ -570,8 +570,11 @@ describe("MatchStageTemplate", () => {
     let content = 300;
     let stage = 600;
     let width = 350;
+    /** Onde começa o que fica abaixo da dobra, em px do topo do conteúdo. */
+    let fold = 0;
     beforeEach(() => {
       content = 300;
+      fold = 0;
       stage = 600;
       width = 350;
       vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
@@ -607,10 +610,11 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(declarationsOf(spacer()), "flex")).toBe("0 0 calc(100% - 56px)");
       const card = declarationsOf(surface());
       expect(lastValue(card, "display")).toBe("block");
-      expect(lastValue(card, "min-height")).toBe("100%");
+      // Nunca abaixo da mínima (96) e nunca além do fim do conteúdo + 24.
+      expect(lastValue(card, "min-height")).toBe("152px");
       expect(lastValue(card, "pointer-events")).toBe("auto");
       expect(lastValue(card, "margin")).toBe(`0 ${PANEL_CARD_MARGIN}px`);
-      expect(lastValue(card, "padding-bottom")).toBe("56px");
+      expect(lastValue(card, "padding-bottom")).toBe("80px");
       expect(lastValue(card, "background")).toBe(colors.surfaceSidebar);
       expect(lastValue(card, "border-radius")).toBe("22px 22px 0 0");
       expect(lastValue(card, "box-shadow")).toBe(`0 -6px 24px ${colors.shadowStrong}`);
@@ -806,9 +810,10 @@ describe("MatchStageTemplate", () => {
       expect(zone().scrollTop).toBe(Math.round(window.innerHeight * 0.46));
       scrollTo(500);
       settle();
-      content = 200;
+      content = 1100;
       rerender(<MatchStageTemplate {...base} panelCard />);
       expect(zone().scrollTop).toBe(500);
+      content = 200;
       // Cada abertura começa na inicial.
       rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
       rerender(<MatchStageTemplate {...base} panelCard />);
@@ -817,6 +822,7 @@ describe("MatchStageTemplate", () => {
 
     it("moves the corner of the map at every frame and tells the page only when the card stops", () => {
       fakeTimers();
+      content = 900;
       const onPanelCover = vi.fn();
       render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
       onPanelCover.mockClear();
@@ -916,8 +922,96 @@ describe("MatchStageTemplate", () => {
       expect(zone().scrollTop).toBe(800);
     });
 
+    it("leaves the circle alone when the content ends before the header", () => {
+      fakeTimers();
+      content = 570;
+      render(<MatchStageTemplate {...base} panel={<div data-panel-head="" data-testid="head" />} panelCard />);
+      scrollTo(594);
+      settle();
+      expect(zone().scrollTop).toBe(594);
+      expect(screen.getByTestId("head").style.getPropertyValue("--head-tuck")).toBe("");
+    });
+
+    it("goes down with a content that shrinks, and stays put when it grows", () => {
+      fakeTimers();
+      content = 500;
+      const onPanelCover = vi.fn();
+      const props = { ...base, panelCard: true, onPanelCover };
+      const { rerender } = render(<MatchStageTemplate {...props} />);
+      scrollTo(524);
+      settle();
+      content = 300;
+      rerender(<MatchStageTemplate {...props} />);
+      expect(zone().scrollTop).toBe(324);
+      expect(onPanelCover).toHaveBeenLastCalledWith(324 + headOverhang(350));
+      content = 900;
+      rerender(<MatchStageTemplate {...props} />);
+      expect(zone().scrollTop).toBe(324);
+    });
+
+    it("keeps following the content of an untouched card that the browser clamped", () => {
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+      content = 120;
+      // O navegador prende a rolagem no conteúdo novo: não é a pessoa.
+      zone().scrollTop = 144;
+      rerender(<MatchStageTemplate {...base} panelCard />);
+      expect(zone().scrollTop).toBe(120);
+      content = 250;
+      rerender(<MatchStageTemplate {...base} panelCard />);
+      expect(zone().scrollTop).toBe(250);
+    });
+
+    it("goes down with a content that shrinks without a commit", () => {
+      fakeTimers();
+      const notify: (() => void)[] = [];
+      const observed: Element[] = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: () => void) {
+            notify.push(callback);
+          }
+          observe(el: Element) {
+            observed.push(el);
+          }
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      content = 500;
+      render(<MatchStageTemplate {...base} panelCard />);
+      expect(observed).toContain(surface().children[0]);
+      scrollTo(524);
+      settle();
+      content = 300;
+      act(() => notify.forEach((callback) => callback()));
+      expect(zone().scrollTop).toBe(324);
+      vi.unstubAllGlobals();
+    });
+
+    it("opens without what is below the fold and reaches it by dragging", () => {
+      fakeTimers();
+      content = 700;
+      fold = 280;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        return { top: this.hasAttribute("data-panel-below") ? 1000 + fold : 1000 } as DOMRect;
+      });
+      const panel = <div data-panel-below="" />;
+      const { rerender } = render(<MatchStageTemplate {...base} panel={panel} panelCard />);
+      expect(zone().scrollTop).toBe(280);
+      // Enquanto ninguém mexe, a altura segue só o que está acima da dobra.
+      content = 900;
+      fold = 240;
+      rerender(<MatchStageTemplate {...base} panel={panel} panelCard />);
+      expect(zone().scrollTop).toBe(240);
+      scrollTo(924);
+      settle();
+      expect(zone().scrollTop).toBe(924);
+    });
+
     it("slides the circle behind the header at the maximum, and puts it back", () => {
       fakeTimers();
+      content = 900;
       const props = { ...base, panel: <div data-panel-head="" data-testid="head" /> };
       const { rerender } = render(<MatchStageTemplate {...props} panelCard />);
       const head = screen.getByTestId("head");
@@ -935,6 +1029,7 @@ describe("MatchStageTemplate", () => {
 
     it("writes the circle's slide only when it changes", () => {
       fakeTimers();
+      content = 900;
       render(<MatchStageTemplate {...base} panel={<div data-panel-head="" data-testid="head" />} panelCard />);
       const write = vi.spyOn(screen.getByTestId("head").style, "setProperty");
       scrollTo(300);
@@ -949,6 +1044,7 @@ describe("MatchStageTemplate", () => {
 
     it("reports what is covered when the card stops, not what was when it last moved", () => {
       fakeTimers();
+      content = 900;
       const onPanelCover = vi.fn();
       render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
       scrollTo(340);
@@ -970,6 +1066,7 @@ describe("MatchStageTemplate", () => {
 
     it("shrinks during the pick on the map and goes back to the height of before", () => {
       fakeTimers();
+      content = 600;
       const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
       scrollTo(500);
       settle();
@@ -1108,6 +1205,7 @@ describe("MatchStageTemplate", () => {
     it("stays compact when the stage changes during the pick, and goes back to a height that fits", () => {
       fakeTimers();
       const onCollapseCard = vi.fn();
+      content = 600;
       const props = { ...base, panelCard: true, onCollapseCard };
       const { rerender } = render(<MatchStageTemplate {...props} />);
       scrollTo(500);
@@ -1125,6 +1223,7 @@ describe("MatchStageTemplate", () => {
 
     it("stays open in a valid height when the screen turns", () => {
       fakeTimers();
+      content = 600;
       const onCollapseCard = vi.fn();
       const { rerender } = render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
       scrollTo(580);

@@ -13,6 +13,7 @@ import { colors } from "../../styles/tokens";
 import { iconButtonFx } from "../../styles/iconButtonFx";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
+import { CARD_MIN_VISIBLE, SHEET_TAIL } from "./cardSheet";
 import type { AsideMode } from "./MatchStageTemplate.types";
 
 /** Altura do rodapé: o rail deita no empilhado (em pé até 1279 px); com colunas laterais (`media.side`) ele é coluna. */
@@ -379,14 +380,14 @@ export const CardSpacer = styled.div<{ $card: boolean }>`
   }
 `;
 
-/* O cartão. Pelo menos da altura da zona, para poder cobrir o palco; o resto do tempo, como se não existisse. */
+/* O cartão: o conteúdo, a folga e a faixa atrás da navegação. Só isto limita até onde ele sobe. */
 export const CardSurface = styled.div<{ $card: boolean }>`
   display: ${({ $card }) => ($card ? "block" : "contents")};
   box-sizing: border-box;
   flex: 0 0 auto;
-  min-height: 100%;
+  min-height: ${CARD_MIN_VISIBLE + RAIL_BAR_HEIGHT}px;
   margin: 0 ${PANEL_CARD_MARGIN}px;
-  padding-bottom: ${RAIL_BAR_HEIGHT}px;
+  padding-bottom: ${RAIL_BAR_HEIGHT + SHEET_TAIL}px;
   pointer-events: auto;
   background: ${colors.surfaceSidebar};
   border-radius: 22px 22px 0 0;
@@ -400,7 +401,7 @@ export const CardSurface = styled.div<{ $card: boolean }>`
   }
 `;
 
-/* A altura natural do conteúdo, medida. */
+/* O conteúdo, sem a folga nem a altura mínima: é dele que sai a altura medida. */
 export const CardContent = styled.div<{ $card: boolean }>`
   display: ${({ $card }) => ($card ? "flow-root" : "contents")};
 

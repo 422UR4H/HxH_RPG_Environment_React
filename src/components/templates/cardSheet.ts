@@ -7,6 +7,8 @@ import { CIRCLE_RISE, CIRCLE_SHADOW, headCircleSize, headOverhang } from "./matc
 
 /** Abaixo disto o cartão arrastado recolhe. */
 export const CARD_MIN_VISIBLE = 96;
+/** Quanto o cartão sobe além do fim do conteúdo. */
+export const SHEET_TAIL = 24;
 const INITIAL_WINDOW_RATIO = 0.46;
 const COMPACT_MAX = 150;
 const COMPACT_STAGE_RATIO = 0.25;
@@ -22,8 +24,17 @@ const COVER_STAGE_RATIO = 0.6;
 export type CardMeasures = {
   /** Altura natural do conteúdo. */
   content: number;
+  /** A parte dele que conta na altura inicial (`data-panel-below` é o que vem depois); sem dobra, tudo. */
+  fold: number;
   stage: number;
   windowHeight: number;
+};
+
+export type CardLimits = {
+  stage: number;
+  initial: number;
+  /** O fim do conteúdo + a folga. O CSS do cartão já para ali; aqui, para saber quando o navegador o prendeu. */
+  max: number;
 };
 
 export type CardHeight = {
@@ -37,8 +48,11 @@ export type CardHeight = {
   beforePick: number | null;
 };
 
-export const initialVisible = ({ content, stage, windowHeight }: CardMeasures): number =>
-  Math.min(stage, Math.max(CARD_MIN_VISIBLE, Math.min(content, Math.round(windowHeight * INITIAL_WINDOW_RATIO))));
+export function cardLimits({ content, fold, stage, windowHeight }: CardMeasures): CardLimits {
+  const wanted = Math.min(fold, Math.round(windowHeight * INITIAL_WINDOW_RATIO));
+  const initial = Math.min(stage, Math.max(CARD_MIN_VISIBLE, wanted));
+  return { stage, initial, max: Math.max(initial, content + SHEET_TAIL) };
+}
 
 export const compactVisible = (current: number, stage: number): number =>
   Math.max(CARD_MIN_VISIBLE, Math.min(current, COMPACT_MAX, Math.round(stage * COMPACT_STAGE_RATIO)));
@@ -47,19 +61,24 @@ export const compactVisible = (current: number, stage: number): number =>
 export const shouldCollapse = ({ visible, interacted }: { visible: number; interacted: boolean }): boolean =>
   interacted && visible < CARD_MIN_VISIBLE;
 
-/** Rolagem que o código não pôs. Com o palco mudado, quem mexeu foi o navegador, prendendo a rolagem. */
-export const isUserMove = (h: CardHeight, { top, stage }: { top: number; stage: number }): boolean =>
-  stage === h.stage && Math.abs(top - h.visible) > 1;
+/**
+ * Rolagem que o código não pôs. Com o palco mudado ou o conteúdo encolhido, o navegador prende a rolagem; além
+ * do limite só o elástico do iOS chega.
+ */
+export const isUserMove = (
+  h: CardHeight,
+  { top, stage, max }: { top: number; stage: number; max: number },
+): boolean => stage === h.stage && Math.abs(Math.min(top, max) - Math.min(h.visible, max)) > 1;
 
 /** Erguido além do palco, o conteúdo já rola por trás do header: continua onde está. */
 const fitStage = (visible: number, fromStage: number, stage: number): number =>
   visible > fromStage ? visible : Math.min(visible, stage);
 
 /** A altura depois de o conteúdo ou o palco mudar. */
-export function nextHeight(h: CardHeight, m: CardMeasures): number {
-  if (h.beforePick !== null) return compactVisible(h.visible, m.stage);
-  if (!h.moved) return initialVisible(m);
-  return fitStage(h.visible, h.stage, m.stage);
+export function nextHeight(h: CardHeight, { stage, initial, max }: CardLimits): number {
+  if (h.beforePick !== null) return Math.min(max, compactVisible(h.visible, stage));
+  if (!h.moved) return initial;
+  return Math.min(max, fitStage(h.visible, h.stage, stage));
 }
 
 /** A altura a devolver depois da escolha, com o palco mudando no meio dela. */
@@ -67,9 +86,9 @@ export const refitBeforePick = (h: CardHeight, stage: number): number | null =>
   h.beforePick === null ? null : fitStage(h.beforePick, h.stage, stage);
 
 /** A altura quando a escolha no mapa termina. */
-export function afterPick(h: CardHeight, m: CardMeasures): number {
+export function afterPick(h: CardHeight, { stage, initial, max }: CardLimits): number {
   if (h.beforePick === null) return h.visible;
-  return h.moved ? fitStage(h.beforePick, h.stage, m.stage) : initialVisible(m);
+  return h.moved ? Math.min(max, fitStage(h.beforePick, h.stage, stage)) : initial;
 }
 
 /** Quanto do pé do mapa o cartão cobre, com o círculo que vaza. */
@@ -79,8 +98,10 @@ export const cardCover = (visible: number, stage: number, cardWidth: number): nu
 /**
  * O nick fica ao lado da metade de baixo do círculo: para ele acabar logo abaixo do header com o círculo
  * inteiro escondido, o círculo sobe isto a mais, do momento em que encosta no header até o cartão chegar lá.
+ * Um cartão que acaba antes do header nunca o esconde inteiro: o círculo fica como está.
  */
-export function headTuck(visible: number, stage: number, cardWidth: number): number {
+export function headTuck(visible: number, { stage, max }: { stage: number; max: number }, cardWidth: number): number {
+  if (max < stage) return 0;
   const size = headCircleSize(cardWidth);
   const rise = size * CIRCLE_RISE;
   const progress = Math.min(1, Math.max(0, (visible - (stage - rise)) / rise));

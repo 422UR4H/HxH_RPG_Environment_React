@@ -3,6 +3,10 @@ import styled from "styled-components";
 import BlockableButton from "../../../components/molecules/BlockableButton";
 import { media } from "../../../styles/breakpoints";
 import { colors } from "../../../styles/tokens";
+import { NOTCH_RADIUS } from "./railNotch";
+
+/** Quanto do fim do miolo fica atrás da navegação: a barra levantada cobre 10 px; o botão redondo, 24. */
+const NOTCH_CLEARANCE = 30;
 
 /**
  * O painel de ação: cabeça | miolo | pé. No empilhado a cabeça vaza por cima do painel; no mestre só o
@@ -12,11 +16,14 @@ import { colors } from "../../../styles/tokens";
 export default function ActionPanelFrame({
   head,
   foot,
+  below,
   notched = false,
   children,
 }: {
   head: ReactNode;
   foot?: ReactNode;
+  /** Depois do miolo, fora da altura em que o cartão abre (`data-panel-below`): só se vê arrastando. */
+  below?: ReactNode;
   /** O cartão do jogador: o fim do miolo fica atrás da navegação recortada. */
   notched?: boolean;
   children: ReactNode;
@@ -24,7 +31,14 @@ export default function ActionPanelFrame({
   return (
     <Frame>
       {head && <Head>{head}</Head>}
-      <Scroll data-testid="action-panel-scroll" $notched={notched}>{children}</Scroll>
+      <Scroll data-testid="action-panel-scroll" $notched={notched}>
+        {children}
+        {below && (
+          <Below data-panel-below="" $notched={notched}>
+            {below}
+          </Below>
+        )}
+      </Scroll>
       {foot && <Foot>{foot}</Foot>}
     </Frame>
   );
@@ -50,13 +64,23 @@ const Scroll = styled.div<{ $notched: boolean }>`
   min-height: 0;
   overflow: ${({ $notched }) => ($notched ? "visible" : "hidden auto")};
   overscroll-behavior: contain;
-  /* A barra levantada cobre os últimos 10 px do cartão; o botão redondo, 24. */
-  padding-bottom: ${({ $notched }) => ($notched ? 30 : 0)}px;
+  padding-bottom: ${({ $notched }) => ($notched ? NOTCH_CLEARANCE : 0)}px;
 
   ${media.side} {
     flex: 0 0 auto;
     overflow: visible;
     padding-bottom: 0;
+  }
+`;
+
+/* A dobra é a borda de cima; o vazio antes do conteúdo vai até o fundo do recorte da navegação, que mostra o cartão. */
+const Below = styled.div<{ $notched: boolean }>`
+  margin-top: ${({ $notched }) => ($notched ? NOTCH_CLEARANCE : 0)}px;
+  padding-top: ${({ $notched }) => ($notched ? NOTCH_RADIUS : 0)}px;
+
+  ${media.side} {
+    margin-top: 0;
+    padding-top: 0;
   }
 `;
 

@@ -49,15 +49,25 @@ ser só vista), "alvo" nos alvos, "agindo" desligada num NPC visto (tocar liga).
 Nada rola por dentro do cartão: arrastá-lo (dedo, roda, trackpad, teclado) **é a rolagem nativa da
 `PanelZone`**, com a inércia do sistema. A zona cobre o palco e mais os 56 do rodapé, com a barra
 escondida e `pointer-events: none`; dentro dela vêm um espaçador transparente da altura do palco
-(`CardSpacer`) e o cartão (`CardSurface`, `pointer-events: auto`, altura mínima da zona). Por isso a
+(`CardSpacer`) e o cartão (`CardSurface`, `pointer-events: auto`; o conteúdo, a folga e a faixa atrás da
+navegação, e é só isso que limita até onde ele sobe). Por isso a
 **altura visível do cartão é o `scrollTop`**. Rolar leva a cabeça junto; passando do palco, ela some por
 trás do header (a zona é recortada ali) e o resto do conteúdo continua subindo. `CardSpacer`,
 `CardSurface` e `CardContent` existem sempre (fora do cartão, `display: none`/`contents`), para girar a
 tela não remontar o painel.
 
-- **Alturas** (`cardSheet.ts`, px acima do rodapé): inicial = `min(conteúdo, 46% da janela)`; abaixo de
-  **96** o arraste recolhe o cartão; máxima = palco inteiro (ou mais, se o conteúdo for mais alto).
-- **O círculo some atrás do header:** o nick fica ao lado da metade de baixo do círculo, e só subir o
+- **Alturas** (`cardSheet.ts`, px acima do rodapé): inicial = `min(conteúdo até a dobra, 46% da janela)`;
+  abaixo de **96** o arraste recolhe o cartão; máxima = **conteúdo + 24** (`SHEET_TAIL`), nunca mais e nunca
+  menos que a inicial (dono, 2026-12-01: "um pouquinho depois do último elemento"). Conteúdo menor que o
+  palco: o cartão para quando mostra tudo + a folga. Maior: sobe por trás do header até o fim do conteúdo + a
+  folga ficar acima do rodapé (os 30 px que o botão redondo e a barra levantada cobrem já estão no conteúdo).
+  O conteúdo mudou (um `ResizeObserver` nele): se o cartão passou do limite novo, desce até ele (o navegador
+  prende a rolagem, e isso não conta como a pessoa ter mexido); se não, não se mexe.
+- **A dobra:** o slot `below` do `ActionPanelFrame` (`data-panel-below`) vem depois do miolo e não conta na
+  altura inicial, só na máxima: só se vê arrastando. Na altura inicial o miolo acaba com os 30 px de sempre, e
+  o slot começa com a folga vazia, para nada dele aparecer no recorte da navegação. Ninguém o usa ainda (é
+  onde entram as perícias).
+- **O círculo some atrás do header** (só quando o cartão chega ao header: conteúdo + folga ≥ palco): o nick fica ao lado da metade de baixo do círculo, e só subir o
   cartão não esconderia um sem esconder o outro. Do momento em que o círculo encosta no header até o
   cartão chegar lá, ele sobe um pouco mais que o cartão (`headTuck` → `--head-tuck` na cabeça, `data-panel-head`):
   na altura máxima não se vê nada dele e a linha do nick fica logo abaixo do header.

@@ -6,29 +6,39 @@ import {
   compactVisible,
   createWheelBurst,
   headTuck,
-  initialVisible,
+  cardLimits,
   isUserMove,
   nearestScroll,
   nextHeight,
+  SHEET_TAIL,
   shouldCollapse,
 } from "../cardSheet";
 import { CIRCLE_RISE, headCircleSize, headOverhang } from "../matchHeadGeometry";
 
-const measures = { content: 300, stage: 740, windowHeight: 844 };
+const measures = { content: 300, fold: 300, stage: 740, windowHeight: 844 };
+const limits = { stage: 740, initial: 300, max: 1200 };
 const untouched = { visible: 300, stage: 740, moved: false, beforePick: null };
 
-describe("initialVisible", () => {
-  it("follows a short content", () => {
-    expect(initialVisible(measures)).toBe(300);
+describe("cardLimits", () => {
+  it("opens at the height of a short content and stops a little past its end", () => {
+    expect(SHEET_TAIL).toBe(24);
+    expect(cardLimits(measures)).toEqual({ stage: 740, initial: 300, max: 324 });
   });
 
-  it("stops at 46% of the window", () => {
-    expect(initialVisible({ ...measures, content: 900 })).toBe(388);
+  it("opens at most at 46% of the window and still reaches the end of a taller content", () => {
+    expect(cardLimits({ ...measures, content: 900, fold: 900 })).toEqual({ stage: 740, initial: 388, max: 924 });
   });
 
-  it("never opens under the collapse height nor over the stage", () => {
-    expect(initialVisible({ ...measures, content: 40 })).toBe(CARD_MIN_VISIBLE);
-    expect(initialVisible({ content: 900, stage: 200, windowHeight: 844 })).toBe(200);
+  it("opens without what is below the fold, which only counts for the end", () => {
+    expect(cardLimits({ ...measures, content: 700, fold: 300 })).toEqual({ stage: 740, initial: 300, max: 724 });
+  });
+
+  it("never opens under the collapse height nor over the stage, and never ends under the opening", () => {
+    expect(cardLimits({ ...measures, content: 40, fold: 40 })).toMatchObject({
+      initial: CARD_MIN_VISIBLE,
+      max: CARD_MIN_VISIBLE,
+    });
+    expect(cardLimits({ content: 900, fold: 900, stage: 200, windowHeight: 844 }).initial).toBe(200);
   });
 });
 
@@ -53,58 +63,79 @@ describe("shouldCollapse", () => {
 });
 
 describe("isUserMove", () => {
+  const at = { stage: 740, max: 1200 };
+
   it("ignores the height the code itself set, rounding included", () => {
-    expect(isUserMove(untouched, { top: 300, stage: 740 })).toBe(false);
-    expect(isUserMove(untouched, { top: 300.6, stage: 740 })).toBe(false);
+    expect(isUserMove(untouched, { ...at, top: 300 })).toBe(false);
+    expect(isUserMove(untouched, { ...at, top: 300.6 })).toBe(false);
   });
 
   it("sees a scroll", () => {
-    expect(isUserMove(untouched, { top: 330, stage: 740 })).toBe(true);
+    expect(isUserMove(untouched, { ...at, top: 330 })).toBe(true);
   });
 
   it("does not mistake the clamp of a resize for a scroll", () => {
-    expect(isUserMove(untouched, { top: 200, stage: 200 })).toBe(false);
+    expect(isUserMove(untouched, { ...at, top: 200, stage: 200 })).toBe(false);
+  });
+
+  it("does not mistake the clamp of a content that shrank for a scroll", () => {
+    expect(isUserMove(untouched, { ...at, top: 224, max: 224 })).toBe(false);
+    expect(isUserMove(untouched, { ...at, top: 180, max: 224 })).toBe(true);
+    expect(isUserMove({ ...untouched, visible: 224 }, { ...at, top: 250, max: 224 })).toBe(false);
   });
 });
 
 describe("nextHeight", () => {
   it("keeps following the content while untouched", () => {
-    expect(nextHeight(untouched, { ...measures, content: 360 })).toBe(360);
-    expect(nextHeight(untouched, { ...measures, content: 250 })).toBe(250);
+    expect(nextHeight(untouched, { ...limits, initial: 360 })).toBe(360);
+    expect(nextHeight(untouched, { ...limits, initial: 250 })).toBe(250);
   });
 
   it("does not jump with new content once the person moved it", () => {
     const moved = { ...untouched, visible: 600, moved: true };
-    expect(nextHeight(moved, { ...measures, content: 900 })).toBe(600);
+    expect(nextHeight(moved, { ...limits, initial: 388 })).toBe(600);
+  });
+
+  it("goes down to the end of a content that shrank, and only then", () => {
+    const moved = { ...untouched, visible: 600, moved: true };
+    expect(nextHeight(moved, { ...limits, max: 324 })).toBe(324);
+    expect(nextHeight(moved, { ...limits, max: 601 })).toBe(600);
   });
 
   it("fits a raised card in a smaller stage, keeping the height otherwise", () => {
     const moved = { ...untouched, visible: 600, moved: true };
-    expect(nextHeight(moved, { ...measures, stage: 400 })).toBe(400);
-    expect(nextHeight(moved, { ...measures, stage: 1000 })).toBe(600);
+    expect(nextHeight(moved, { ...limits, stage: 400 })).toBe(400);
+    expect(nextHeight(moved, { ...limits, stage: 1000 })).toBe(600);
   });
 
-  it("leaves alone a card scrolled past the top of the stage", () => {
+  it("leaves alone a card scrolled past the top of the stage, up to the end of the content", () => {
     const past = { ...untouched, visible: 900, moved: true };
-    expect(nextHeight(past, { ...measures, content: 1200 })).toBe(900);
+    expect(nextHeight(past, limits)).toBe(900);
+    expect(nextHeight(past, { ...limits, max: 824 })).toBe(824);
   });
 
   it("stays compact during the pick, whatever the content", () => {
     const picking = { ...untouched, visible: 150, beforePick: 388 };
-    expect(nextHeight(picking, { ...measures, content: 900 })).toBe(150);
-    expect(nextHeight(picking, { ...measures, stage: 500 })).toBe(125);
+    expect(nextHeight(picking, limits)).toBe(150);
+    expect(nextHeight(picking, { ...limits, stage: 500 })).toBe(125);
+    expect(nextHeight(picking, { ...limits, max: 110 })).toBe(110);
   });
 });
 
 describe("afterPick", () => {
+  const picking = { ...untouched, visible: 150, beforePick: 600 };
+
   it("goes back to the person's height, or to the initial one", () => {
-    const picking = { ...untouched, visible: 150, beforePick: 600 };
-    expect(afterPick({ ...picking, moved: true }, measures)).toBe(600);
-    expect(afterPick(picking, { ...measures, content: 360 })).toBe(360);
+    expect(afterPick({ ...picking, moved: true }, limits)).toBe(600);
+    expect(afterPick(picking, { ...limits, initial: 360 })).toBe(360);
+  });
+
+  it("goes back no further than the end of the content", () => {
+    expect(afterPick({ ...picking, moved: true }, { ...limits, max: 324 })).toBe(324);
   });
 
   it("keeps the height of who moved the card during the pick", () => {
-    expect(afterPick({ ...untouched, visible: 200, moved: true, beforePick: null }, measures)).toBe(200);
+    expect(afterPick({ ...untouched, visible: 200, moved: true, beforePick: null }, limits)).toBe(200);
   });
 });
 
@@ -120,13 +151,17 @@ describe("headTuck", () => {
   const rise = size * CIRCLE_RISE;
 
   it("starts only when the circle reaches the header", () => {
-    expect(headTuck(740 - rise, 740, 350)).toBe(0);
-    expect(headTuck(740 - rise + 10, 740, 350)).toBeGreaterThan(0);
+    expect(headTuck(740 - rise, limits, 350)).toBe(0);
+    expect(headTuck(740 - rise + 10, limits, 350)).toBeGreaterThan(0);
   });
 
   it("hides the whole circle, shadow included, with the card on the top of the stage", () => {
-    expect(headTuck(740, 740, 350)).toBeGreaterThanOrEqual(size - rise + size * 0.1);
-    expect(headTuck(900, 740, 350)).toBe(headTuck(740, 740, 350));
+    expect(headTuck(740, limits, 350)).toBeGreaterThanOrEqual(size - rise + size * 0.1);
+    expect(headTuck(900, limits, 350)).toBe(headTuck(740, limits, 350));
+  });
+
+  it("leaves the circle alone when the card ends before the header", () => {
+    expect(headTuck(720, { ...limits, max: 720 }, 350)).toBe(0);
   });
 });
 
