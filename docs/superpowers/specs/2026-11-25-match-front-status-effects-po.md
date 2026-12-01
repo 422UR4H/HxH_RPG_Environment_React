@@ -229,11 +229,13 @@ da F3: espaço vazio que parece faltar algo é pior que o espaço surgir depois.
   **NPC** entra com a etiqueta **"agindo"** ligada; o mestre pode **desligá-la** para só olhar. Com
   "agindo" ligado, a peça seguinte entra como alvo; desligado, a peça seguinte é que entra no
   círculo (e, se for NPC, "agindo"). **Personagem de jogador** entra com "agindo" desligado.
-  *Espera o back:* o mestre ligar "agindo" num personagem de jogador (e, na 2ª vez que agir por ele
-  na mesma partida, isso virar o padrão dele). Hoje o servidor recusa (`match-combat-ws.md` §2,
-  "Ficha de jogador continua negada ao mestre"); até lá o personagem de jogador só é visto. Regras a
-  fechar junto: o jogador vê a ação que o mestre declarou por ele? quem cancela? o que conta como
-  "agir uma vez"?
+  *Outra fase* [dono, 2026-11-30]: o mestre habilita "agir por" cada personagem de jogador nas
+  Configurações da mesa (aba Partida), por partida; o jogador vê a ação; só o mestre cancela a que ele
+  enviou; o registro de que foi o mestre fica gravado. Hoje o servidor recusa. Prompt:
+  `2026-11-30-master-acts-for-player-prompt.md`.
+- **Mestre, círculo e barras no topo do painel**, como no jogador; a caixa "Agindo como" **sai de vez**
+  (as pílulas "Agir por" bastam; o jogador com dois ou mais personagens ganha as mesmas pílulas)
+  [dono, 2026-11-30].
 
 ### 8.3 O círculo e as barras
 
@@ -263,8 +265,7 @@ da F3: espaço vazio que parece faltar algo é pior que o espaço surgir depois.
 - **Dash/Shift** logo abaixo do botão Mover quando ele está ligado; a linha cresce depois para
   Deslizar, Rolar e Saltar [dono].
 - **Saldo** (as barras de ação e de movimento de quem age) fica na parte de ação [Claude-PD].
-- **"Agindo como X"** (com seletor) só para quem pode agir com **mais de um** personagem — mesma
-  regra para jogador e mestre; mestre com 1 NPC não vê [dono].
+- ~~"Agindo como X" (com seletor)~~ — removido [dono, 2026-11-30]: pílulas "Agir por" no lugar.
 
 ### 8.5 Enviar ação
 
@@ -286,6 +287,12 @@ da F3: espaço vazio que parece faltar algo é pior que o espaço surgir depois.
   e o cartão reabre [dono, 2026-11-29]. Detalhes da implementação: só recolhe quando falta o destino
   (a aproximação de um alvo longe já tem um); enquanto a ação espera um destino, a casa tocada é
   sempre ele; com o cartão fechado, tocar numa casa vazia começa um movimento, como hoje.
+
+- **O cartão se arrasta inteiro** [dono, 2026-11-30]: nada rola por dentro; arrastar sobe o cartão até
+  ele sumir atrás do header, ou o desce até colapsar no rodapé, com o rascunho guardado. Na escolha da
+  casa da fuga ele encolhe para não atrapalhar o toque.
+- **As reações voltam junto à peça do alvo em todo tamanho de tela** [dono, 2026-11-30], além da seção
+  no cartão.
 
 ### 8.6 Como provar
 
