@@ -59,7 +59,7 @@ tela não remontar o painel.
   **96** o arraste recolhe o cartão; máxima = palco inteiro (ou mais, se o conteúdo for mais alto).
 - **O círculo some atrás do header:** o nick fica ao lado da metade de baixo do círculo, e só subir o
   cartão não esconderia um sem esconder o outro. Do momento em que o círculo encosta no header até o
-  cartão chegar lá, ele sobe um pouco mais que o cartão (`headTuck` → `--head-tuck` na zona, por quadro):
+  cartão chegar lá, ele sobe um pouco mais que o cartão (`headTuck` → `--head-tuck` na cabeça, `data-panel-head`):
   na altura máxima não se vê nada dele e a linha do nick fica logo abaixo do header.
 - **Quem manda na altura:** cada abertura começa na inicial e, até a pessoa mexer, acompanha o conteúdo.
   Depois que ela mexeu, conteúdo novo (alvo, reação chegando) não muda a altura. Girar ou redimensionar
@@ -79,13 +79,15 @@ tela não remontar o painel.
 - **De quem é o gesto:** o que começa no cartão (o círculo e as barras incluídos, `--head-events`) é dele
   até o fim; o que começa no mapa é do mapa. Dois casos que o navegador não resolve sozinho e o
   `useCardSheet` segura: a **roda** cujo ponteiro ficou sobre o mapa porque o cartão desceu (daria zoom;
-  vale até 250 ms de pausa ou 800 ms depois da última volta no cartão, só sobre o palco, nunca sobre o
-  Histórico ou um diálogo) e o **`mousedown`/`click` de um toque** que mudou o cartão no `pointerup`, nos
+  vale até 250 ms de pausa; passados 800 ms da última volta no cartão, só enquanto a roda não acelera (a
+  inércia do trackpad) e até 2 s; só sobre o palco, nunca sobre o Histórico ou um diálogo) e o **`mousedown`/`click` de um toque** que mudou o cartão no `pointerup`, nos
   dois sentidos: o que começou no cartão não vale no mapa (um botão de canto que passou para baixo do
   dedo) e o que começou no mapa não vale no cartão (o que cresceu na volta da escolha da fuga, ou acabou
-  de abrir). Ao lado do cartão (20 px) e em volta das barras, o toque é do mapa.
-- **Custo:** nenhum render por quadro. A rolagem só escreve `--panel-cover` no palco; a página recebe
-  `onPanelCover` 120 ms depois de a altura parar.
+  de abrir). Os botões de reação (no mapa ou no painel, jogador ou mestre) agem no `pointerup` e engolem o
+  `mousedown`/`click` do próprio toque (`swallowGhostPress`): sem isso ele fecharia a caixa do Repelir ou
+  cancelaria a fuga. Ao lado do cartão (20 px) e em volta das barras, o toque é do mapa.
+- **Custo:** nenhum render por quadro. A rolagem escreve `--panel-cover` no palco e, só perto do header (e só
+  quando muda), `--head-tuck` na cabeça; a página recebe `onPanelCover` 120 ms depois de a altura parar.
 
 ## O que recolhe o cartão (jogador, empilhado)
 

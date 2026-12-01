@@ -4,6 +4,7 @@ import styled, { css } from "styled-components";
 import { media } from "../../../styles/breakpoints";
 import usePointerVerb from "../../../hooks/usePointerVerb";
 import { colors, alpha } from "../../../styles/tokens";
+import { swallowGhostPress } from "../../../utils/ghostPress";
 import { createHoldTracker } from "../../tactical-map/hooks/useHoldGesture";
 import { REACTION_BUTTONS, REACTION_BUTTON_LABELS } from "./reactionModel";
 import type { ReactionButton, ReactionStatus } from "./reactionModel";
@@ -84,8 +85,11 @@ export default function ReactionButtons({
   };
   const handlePointerUp = (b: ReactionButton) => (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
+    const outcome = tracker.end();
+    // O Repelir abre uma caixa e a fuga some com os botões: o click deste toque cairia no que ficou no lugar.
+    if (outcome !== "none" && e.pointerType !== "mouse") swallowGhostPress();
     // "hold" já chamou onConfigure no timer; só o "click" envia.
-    if (tracker.end() === "click") onQuick(b);
+    if (outcome === "click") onQuick(b);
   };
   const handleContextMenu = (b: ReactionButton) => (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();

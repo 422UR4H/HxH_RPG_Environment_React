@@ -349,15 +349,19 @@ export default function PiecesLayer({
       pressPin.clear();
       update(null);
     };
+    // Na captura, antes do canvas: apertar uma peça solta a casa de antes; a casa vazia prende a nova depois.
+    const onDown = () => pressPin.clear();
     const onLeave = () => update(null);
     // O zoom troca a casa sob o ponteiro parado.
     const onWheel = () => pressPin.clear();
+    window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     window.addEventListener("wheel", onWheel, { passive: true });
     document.addEventListener("pointerleave", onLeave);
     return () => {
+      window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);

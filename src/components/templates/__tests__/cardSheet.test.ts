@@ -150,18 +150,37 @@ describe("nearestScroll", () => {
 describe("createWheelBurst", () => {
   it("belongs to the card while the turns are close together", () => {
     const burst = createWheelBurst();
-    expect(burst.follows(0)).toBe(false);
-    burst.onCard(1000);
-    expect(burst.follows(1200)).toBe(true);
-    expect(burst.follows(1440)).toBe(true);
-    expect(burst.follows(1700)).toBe(false);
+    expect(burst.follows(0, 50)).toBe(false);
+    burst.onCard(1000, 50);
+    expect(burst.follows(1200, 50)).toBe(true);
+    expect(burst.follows(1440, 50)).toBe(true);
+    expect(burst.follows(1700, 50)).toBe(false);
   });
 
-  it("ends even without a pause", () => {
+  it("follows the inertia of a trackpad while it slows down", () => {
     const burst = createWheelBurst();
-    burst.onCard(1000);
-    for (let t = 1100; t <= 1800; t += 100) expect(burst.follows(t)).toBe(true);
-    expect(burst.follows(1900)).toBe(false);
-    expect(burst.follows(1950)).toBe(false);
+    burst.onCard(1000, -60);
+    let delta = -60;
+    for (let t = 1100; t <= 2400; t += 100) {
+      expect(burst.follows(t, delta)).toBe(true);
+      delta += 4;
+    }
+  });
+
+  it("ends when the wheel speeds up again after the first moments: it is a new gesture", () => {
+    const burst = createWheelBurst();
+    burst.onCard(1000, -20);
+    expect(burst.follows(1100, -40)).toBe(true);
+    for (let t = 1200; t <= 1900; t += 100) expect(burst.follows(t, -10)).toBe(true);
+    expect(burst.follows(2000, 30)).toBe(false);
+    expect(burst.follows(2050, 5)).toBe(false);
+  });
+
+  it("ends after 2 s even without a pause", () => {
+    const burst = createWheelBurst();
+    burst.onCard(1000, 50);
+    for (let t = 1100; t <= 3000; t += 100) expect(burst.follows(t, 50)).toBe(true);
+    expect(burst.follows(3100, 50)).toBe(false);
+    expect(burst.follows(3150, 50)).toBe(false);
   });
 });

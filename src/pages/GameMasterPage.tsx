@@ -844,7 +844,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // Um NPC pode reagir e nem os botões junto à peça (ela está fora da vista) nem a seção "Reagir
   // pelo NPC" (topo da Fila) estão na tela: sem isto o mestre não saberia que há o que reagir. A dica leva
   // à Fila. Fica abaixo das dicas dos modos (casa da fuga, onde cai, Arrumar) — o toque, ali,
-  // é do modo, e sair dele devolve a dica.
+  // é do modo, e sair dele devolve a dica. No empilhado o Histórico, a ficha ou a cabeça do painel
+  // cobrem peças que estão no canvas: basta a seção não estar na tela.
   const waitingIds = controls.targets.filter((t) => t.status === "available").map((t) => t.actorId);
   const reactionPiecesOnScreen = usePiecesOnScreen({
     viewport: game.viewport,
@@ -856,7 +857,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   });
   // Com a fila fixa ela está sempre na tela; sem ela, só na seção Fila.
   const reactionSectionShown = split || (!arranging && section === "fila");
-  const showReactionHint = !!map && waitingIds.length > 0 && !reactionPiecesOnScreen && !reactionSectionShown;
+  const showReactionHint =
+    !!map && waitingIds.length > 0 && !reactionSectionShown && (layout.stacked || !reactionPiecesOnScreen);
   const showReactionSection = useCallback(() => {
     if (!split) setSection("fila");
   }, [split]);

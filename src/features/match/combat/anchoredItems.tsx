@@ -62,8 +62,9 @@ export function balloonAnchoredItems(balloons: TableBalloon[]): PieceAnchoredIte
 
 /**
  * Tudo que as duas telas põem ao lado das peças, num lugar só, em todo tamanho de tela.
- * Na tela pequena (celular em pé ou deitado) os botões cobrem boa parte das casas: durante a escolha da casa da fuga
- * eles saem (a dica e o "× Cancelar" do mapa ficam), senão essas casas não teriam como ser tocadas.
+ * Na tela pequena (celular em pé ou deitado) os botões cobrem boa parte das casas: durante a escolha
+ * da casa da fuga eles saem (a dica e o "× Cancelar" do mapa ficam), senão essas casas não teriam como
+ * ser tocadas.
  */
 export function useCombatAnchoredItems(
   controls: Controls,

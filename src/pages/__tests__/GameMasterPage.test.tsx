@@ -18,6 +18,13 @@ import type { FakeWS } from "../../test/fakeWebSocket";
 const baseUrl = "http://localhost:5000";
 const user = userEvent.setup();
 
+// O primeiro teste da página (3 s sozinho) passou de 12 s com a suíte inteira disputando CPU.
+vi.setConfig({ testTimeout: 20_000 });
+
+// O canvas mede 0 no jsdom: se os botões de reação estão à vista, dizem os testes.
+const { piecesOnScreen } = vi.hoisted(() => ({ piecesOnScreen: { current: false } }));
+vi.mock("../../features/match/combat/usePiecesOnScreen", () => ({ default: () => piecesOnScreen.current }));
+
 // Pixi não é coberto por teste (src/test/setup.ts mocka @pixi/react); o stub expõe um
 // botão por peça e um botão de slot vazio (R13, mesmo padrão de GamePlayerPage.test.tsx).
 vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
@@ -278,6 +285,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.matchMedia = originalMatchMedia;
+  piecesOnScreen.current = false;
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -2375,6 +2383,20 @@ describe("GameMasterPage", () => {
       quick("Esquivar");
       act(() => screen.getByRole("button", { name: "Agir" }).click());
       expect(hint()).not.toBeInTheDocument();
+    });
+
+    // No empilhado o Histórico, a ficha ou a cabeça podem cobrir a peça: a dica não depende dela.
+    it.each([
+      ["stacked", { width: 390, height: 844 }, true],
+      ["side columns", { width: 667, height: 360 }, false],
+    ])("with the piece on the canvas and the queue away, %s", async (_, size, shown) => {
+      mockScreen(size);
+      piecesOnScreen.current = true;
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openAttackOnNpc(ws);
+      act(() => screen.getByRole("button", { name: "Agir" }).click());
+      expect(!!screen.queryByRole("button", { name: "Um NPC seu é alvo — reaja no painel." })).toBe(shown);
     });
 
     it("Dar a palavra manda o open_reaction da reação esperando", async () => {

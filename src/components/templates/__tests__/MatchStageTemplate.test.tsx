@@ -918,16 +918,33 @@ describe("MatchStageTemplate", () => {
 
     it("slides the circle behind the header at the maximum, and puts it back", () => {
       fakeTimers();
-      const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
-      const tuck = () => parseFloat(zone().style.getPropertyValue("--head-tuck") || "0");
+      const props = { ...base, panel: <div data-panel-head="" data-testid="head" /> };
+      const { rerender } = render(<MatchStageTemplate {...props} panelCard />);
+      const head = screen.getByTestId("head");
+      const tuck = () => parseFloat(head.style.getPropertyValue("--head-tuck") || "0");
       expect(tuck()).toBe(0);
       scrollTo(600);
       expect(tuck()).toBeGreaterThanOrEqual(46);
+      expect(zone().style.getPropertyValue("--head-tuck")).toBe("");
       scrollTo(400);
       expect(tuck()).toBe(0);
       scrollTo(600);
-      rerender(<MatchStageTemplate {...base} />);
+      rerender(<MatchStageTemplate {...props} />);
       expect(tuck()).toBe(0);
+    });
+
+    it("writes the circle's slide only when it changes", () => {
+      fakeTimers();
+      render(<MatchStageTemplate {...base} panel={<div data-panel-head="" data-testid="head" />} panelCard />);
+      const write = vi.spyOn(screen.getByTestId("head").style, "setProperty");
+      scrollTo(300);
+      scrollTo(400);
+      expect(write).not.toHaveBeenCalled();
+      scrollTo(600);
+      expect(write).toHaveBeenCalledTimes(1);
+      scrollTo(601);
+      scrollTo(602);
+      expect(write).toHaveBeenCalledTimes(1);
     });
 
     it("reports what is covered when the card stops, not what was when it last moved", () => {
@@ -1066,7 +1083,7 @@ describe("MatchStageTemplate", () => {
       const stageEl = container.querySelector("main")!;
       wheel(surface(), 1000);
       for (let t = 1100; t <= 1700; t += 100) expect(wheel(stageEl, t).defaultPrevented).toBe(true);
-      for (let t = 1900; t <= 2500; t += 100) expect(wheel(stageEl, t).defaultPrevented).toBe(false);
+      for (let t = 1900; t <= 2500; t += 100) expect(wheel(stageEl, t, { deltaY: -80 }).defaultPrevented).toBe(false);
     });
 
     it("swallows the rest of the wheel gesture that collapsed the card, only over the map", () => {
@@ -1081,6 +1098,8 @@ describe("MatchStageTemplate", () => {
       rerender(<MatchStageTemplate {...props} panelOpen={false} />);
       expect(wheel(stageEl, 1100).defaultPrevented).toBe(true);
       expect(wheel(screen.getByTestId("history"), 1150).defaultPrevented).toBe(false);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(wheel(stageEl, 1200).defaultPrevented).toBe(true);
       expect(wheel(stageEl, 1500).defaultPrevented).toBe(false);
       act(() => vi.advanceTimersByTime(2000));
       expect(wheel(stageEl, 1550).defaultPrevented).toBe(false);

@@ -9,9 +9,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     // Os testes de página com vários round-trips de submit passam folgados sozinhos, mas
-    // os 5s padrão ficam apertados com a suíte inteira disputando CPU: o primeiro teste da página
-    // da partida (3 s sozinho) passou de 12 s com a máquina ocupada.
-    testTimeout: 20000,
+    // os 5s padrão ficam apertados com a suíte inteira disputando CPU. As páginas da partida pedem
+    // mais (`vi.setConfig` nos testes delas).
+    testTimeout: 10000,
     exclude: [
       "**/node_modules/**",
       "**/.worktrees/**",

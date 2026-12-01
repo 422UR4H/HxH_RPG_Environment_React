@@ -344,7 +344,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
 
   // Um personagem meu pode reagir e nem os botões junto à peça (ela está fora da vista) nem a seção
   // "Você é alvo" (aba Ação) estão na tela: sem isto o jogador não saberia que é alvo. A dica leva
-  // à aba. A da escolha da casa vence: o toque, ali, é da fuga.
+  // à aba. A da escolha da casa vence: o toque, ali, é da fuga. No empilhado o Histórico, a ficha ou o
+  // cartão cobrem peças que estão no canvas: basta a seção não estar na tela.
   const waitingIds = controls.targets.filter((t) => t.status === "available").map((t) => t.actorId);
   const reactionPiecesOnScreen = usePiecesOnScreen({
     viewport: game.viewport,
@@ -354,7 +355,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     width,
     height,
   });
-  const showReactionHint = !!map && !picking && waitingIds.length > 0 && !reactionPiecesOnScreen && !(panelOpen && railActive === "acao");
+  const reactionSectionShown = panelOpen && railActive === "acao";
+  const showReactionHint =
+    !!map && !picking && waitingIds.length > 0 && !reactionSectionShown && (layout.stacked || !reactionPiecesOnScreen);
   const showReactionSection = useCallback(() => {
     if (card && reopenHeld()) return;
     setSheetOpen(false);

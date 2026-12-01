@@ -12,8 +12,10 @@ const COMPACT_MAX = 150;
 const COMPACT_STAGE_RATIO = 0.25;
 /** Duas voltas da roda (ou do trackpad) mais próximas que isto são o mesmo gesto. */
 const WHEEL_GAP_MS = 250;
-/** Quanto o gesto da roda continua do cartão depois de o ponteiro ficar fora dele, mesmo sem pausa. */
-export const WHEEL_BURST_MS = 800;
+/** Fora do cartão, o gesto ainda pode ganhar velocidade por este tempo e seguir dele. */
+const WHEEL_PUSH_MS = 800;
+/** Depois disso só a inércia, que nunca acelera, segue dele, e no máximo até aqui. */
+export const WHEEL_BURST_MS = 2000;
 /** Até onde do palco o cartão erguido empurra dicas, botões de canto e o enquadramento. */
 const COVER_STAGE_RATIO = 0.6;
 
@@ -99,14 +101,22 @@ export function nearestScroll(
 export function createWheelBurst() {
   let lastOnCard = -Infinity;
   let last = -Infinity;
+  let speed = 0;
   return {
-    onCard(time: number) {
+    onCard(time: number, delta: number) {
       lastOnCard = last = time;
+      speed = Math.abs(delta);
     },
-    /** A volta fora do cartão é do mesmo gesto? */
-    follows(time: number): boolean {
-      if (time - last > WHEEL_GAP_MS || time - lastOnCard > WHEEL_BURST_MS) return false;
+    /** A volta fora do cartão é do mesmo gesto? Uma que não é o encerra. */
+    follows(time: number, delta: number): boolean {
+      const age = time - lastOnCard;
+      const sped = age > WHEEL_PUSH_MS && Math.abs(delta) > speed;
+      if (time - last > WHEEL_GAP_MS || age > WHEEL_BURST_MS || sped) {
+        last = -Infinity;
+        return false;
+      }
       last = time;
+      speed = Math.abs(delta);
       return true;
     },
   };

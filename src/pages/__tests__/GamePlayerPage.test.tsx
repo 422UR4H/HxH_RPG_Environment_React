@@ -19,6 +19,13 @@ import { freezeClock } from "../../test/frozenClock";
 const baseUrl = "http://localhost:5000";
 const user = userEvent.setup();
 
+// O primeiro teste da página (3 s sozinho) passou de 12 s com a suíte inteira disputando CPU.
+vi.setConfig({ testTimeout: 20_000 });
+
+// O canvas mede 0 no jsdom: se os botões de reação estão à vista, dizem os testes.
+const { piecesOnScreen } = vi.hoisted(() => ({ piecesOnScreen: { current: false } }));
+vi.mock("../../features/match/combat/usePiecesOnScreen", () => ({ default: () => piecesOnScreen.current }));
+
 // Pixi não é coberto por teste (src/test/setup.ts mocka @pixi/react); o único jeito de
 // disparar cliques de peça/slot em vitest é substituir o componente inteiro por um stub
 // (R13) que expõe um botão por peça e um botão de slot vazio.
@@ -214,6 +221,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.matchMedia = originalMatchMedia;
+  piecesOnScreen.current = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -1444,6 +1452,22 @@ describe("GamePlayerPage", () => {
       act(() => emptySlot().click());
       expect(panelIsOpen()).toBe(false);
       expect(hint()).not.toBeInTheDocument();
+    });
+
+    // No empilhado o Histórico, a ficha ou o cartão podem cobrir a peça: a dica não depende dela.
+    it.each([
+      ["stacked", { width: 390, height: 844 }, true],
+      ["side columns", { width: 1400, height: 900 }, false],
+    ])("with the piece on the canvas and the section away, %s", async (_, size, shown) => {
+      mockScreen(size);
+      piecesOnScreen.current = true;
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      boardWithBoth(ws);
+      openAttackOnMe(ws);
+      await user.click(railButton(/Ficha/));
+      await screen.findByTestId("match-sheet");
+      expect(!!hint()).toBe(shown);
     });
 
     it("na escolha da casa da fuga o compositor some do mapa e o toque na peça não marca alvo", async () => {

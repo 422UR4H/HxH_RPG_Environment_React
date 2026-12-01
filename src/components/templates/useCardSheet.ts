@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { claimEvent, listenPress } from "../../utils/ghostPress";
 import {
   afterPick,
   cardCover,
@@ -88,10 +89,10 @@ export function useCardSheet({
 
   const paint = useCallback(
     (h: CardHeight, m: CardMeasures & { width: number }, settled: boolean) => {
-      zoneRef.current?.style.setProperty("--head-tuck", `${headTuck(h.visible, m.stage, m.width)}px`);
+      setHeadTuck(contentRef.current, headTuck(h.visible, m.stage, m.width));
       latest.current.onCover(cardCover(h.visible, m.stage, m.width), settled);
     },
-    [zoneRef],
+    [contentRef],
   );
 
   // Na fase de layout de todo commit e quando o conteúdo ou o palco mudam de tamanho: ao girar, o mapa
@@ -101,7 +102,7 @@ export function useCardSheet({
     if (!h) return;
     const m = measure();
     if (!m) {
-      zoneRef.current?.style.removeProperty("--head-tuck");
+      setHeadTuck(contentRef.current, 0);
       latest.current.onCover(0, true);
       return;
     }
@@ -111,7 +112,7 @@ export function useCardSheet({
     if (!h.moved || resized || h.beforePick !== null) place(nextHeight(h, m), m);
     const settled = resized || settleTimer.current === undefined;
     paint(h, m, settled);
-  }, [measure, noteUserMove, paint, place, zoneRef]);
+  }, [measure, noteUserMove, paint, place, contentRef]);
 
   useLayoutEffect(() => {
     latest.current = { onCollapse, onFocusLost, onCover };
@@ -125,6 +126,7 @@ export function useCardSheet({
       return;
     }
     const zone = zoneRef.current;
+    const content = contentRef.current;
     height.current = { visible: 0, stage: 0, moved: false, beforePick: null };
     return () => {
       // Ainda nesta fase: escondido o cartão, o navegador só solta o foco no quadro seguinte.
@@ -133,12 +135,10 @@ export function useCardSheet({
       window.clearTimeout(settleTimer.current);
       settleTimer.current = undefined;
       // A coluna em que o painel pode virar começa do topo.
-      if (zone) {
-        zone.scrollTop = 0;
-        zone.style.removeProperty("--head-tuck");
-      }
+      if (zone) zone.scrollTop = 0;
+      setHeadTuck(content, 0);
     };
-  }, [open, zoneRef]);
+  }, [open, zoneRef, contentRef]);
 
   const wasCompact = useRef(compact);
   useLayoutEffect(() => {
@@ -182,20 +182,20 @@ export function useCardSheet({
     };
     // O cartão que encolhe ou cresce no pointerup muda o que está debaixo do dedo, e o mousedown e o click
     // do mesmo toque cairiam ali: num botão de canto do mapa, ou num controle do cartão que acabou de
-    // aparecer. `detail` 0 é teclado ou leitor de tela.
+    // aparecer.
     const onGhostPress = (e: MouseEvent) => {
-      if (e.detail > 0 && pressedInside !== isInside(e)) claim(e);
+      if (pressedInside !== isInside(e)) claimEvent(e);
     };
     // O cartão desce de baixo do ponteiro e o resto do gesto da roda cairia no canvas, dando zoom: o
     // gesto que começou no cartão segue sendo dele.
     const onWheel = (e: WheelEvent) => {
       if (isInside(e)) {
-        wheelBurst.onCard(e.timeStamp);
+        wheelBurst.onCard(e.timeStamp, wheelPx(e, zone));
         interact();
         return;
       }
-      if (!isOnStage(e) || !wheelBurst.follows(e.timeStamp)) return;
-      claim(e);
+      if (!isOnStage(e) || !wheelBurst.follows(e.timeStamp, wheelPx(e, zone))) return;
+      claimEvent(e);
       if (!e.ctrlKey) zone.scrollTop += wheelPx(e, zone);
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -235,7 +235,7 @@ export function useCardSheet({
       const movedNow = noteUserMove(m);
       // Um commit entre a rolagem e este quadro já pode tê-la anotado: vale o `moved`.
       if (h.moved && h.beforePick === null && shouldCollapse({ visible: h.visible, interacted })) {
-        swallowWheelBurst(wheelBurst, isOnStage);
+        swallowWheelBurst(wheelBurst, zone, isOnStage);
         latest.current.onCollapse?.();
         return;
       }
@@ -260,8 +260,7 @@ export function useCardSheet({
     zone.addEventListener("focusin", onFocusIn);
     window.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
-    window.addEventListener("mousedown", onGhostPress, true);
-    window.addEventListener("click", onGhostPress, true);
+    const stopListeningPress = listenPress(onGhostPress);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
@@ -270,16 +269,19 @@ export function useCardSheet({
       zone.removeEventListener("focusin", onFocusIn);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("mousedown", onGhostPress, true);
-      window.removeEventListener("click", onGhostPress, true);
+      stopListeningPress();
     };
   }, [open, zoneRef, stageRef, contentRef, measure, noteUserMove, paint, sync]);
 }
 
-const claim = (e: Event) => {
-  e.preventDefault();
-  e.stopImmediatePropagation();
-};
+/** Na cabeça, e não na zona: trocar a variável recalcula o estilo de tudo que está abaixo dela. */
+function setHeadTuck(content: HTMLElement | null, px: number) {
+  const head = content?.querySelector<HTMLElement>("[data-panel-head]");
+  const value = px > 0 ? `${px}px` : "";
+  if (!head || head.style.getPropertyValue("--head-tuck") === value) return;
+  if (value) head.style.setProperty("--head-tuck", value);
+  else head.style.removeProperty("--head-tuck");
+}
 
 const wheelPx = (e: WheelEvent, zone: HTMLElement) => {
   if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) return e.deltaY * WHEEL_LINE_PX;
@@ -288,9 +290,13 @@ const wheelPx = (e: WheelEvent, zone: HTMLElement) => {
 };
 
 /** Recolhido pela roda: o fim do gesto, já sem cartão, também não é do mapa. */
-function swallowWheelBurst(burst: ReturnType<typeof createWheelBurst>, isOnStage: (e: Event) => boolean) {
+function swallowWheelBurst(
+  burst: ReturnType<typeof createWheelBurst>,
+  zone: HTMLElement,
+  isOnStage: (e: Event) => boolean,
+) {
   const swallow = (e: WheelEvent) => {
-    if (isOnStage(e) && burst.follows(e.timeStamp)) claim(e);
+    if (isOnStage(e) && burst.follows(e.timeStamp, wheelPx(e, zone))) claimEvent(e);
   };
   window.addEventListener("wheel", swallow, { capture: true, passive: false });
   window.setTimeout(() => window.removeEventListener("wheel", swallow, true), WHEEL_BURST_MS);

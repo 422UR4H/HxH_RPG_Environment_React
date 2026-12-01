@@ -65,7 +65,8 @@ export default function ActionHead({
   );
 
   return (
-    <Root>
+    // `data-panel-head`: onde o `useCardSheet` escreve o `--head-tuck`.
+    <Root data-panel-head="">
       <HeadRoom data-testid="head-room" />
       <Body>
         <NickRow>
