@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
 import { headOverhang } from "./matchHeadGeometry";
+import { sheetInitial } from "./cardSheet";
 import { useCardSheet } from "./useCardSheet";
 import type { AsideMode } from "./MatchStageTemplate.types";
 import ExpandButton from "../ions/ExpandButton";
@@ -34,6 +35,7 @@ import {
   SheetCloseIcon,
   SheetCloseX,
   SheetScrim,
+  SheetSurface,
   SheetZone,
   Shell,
   StageZone,
@@ -83,12 +85,13 @@ type Props = {
   /** No empilhado, painel e palco dividem a altura meio a meio. */
   panelHalf?: boolean;
   /**
-   * A ficha: folha no empilhado; aberta, toma o lugar da coluna da esquerda (painel e fila
+   * A ficha: folha que se arrasta inteira no empilhado; aberta, toma o lugar da coluna da esquerda (painel e fila
    * somem) com colunas laterais abaixo de `asideUp` e no celular deitado; caixa sobre o mapa a
    * partir de `asideUp`.
    */
   sheet?: ReactNode;
   sheetOpen?: boolean;
+  /** Tocaram fora da ficha, no X, ou a folha foi arrastada até o rodapé. */
   onDismissSheet?: () => void;
   /**
    * Largura (px) da coluna da esquerda com colunas laterais: painel (deitado) e fila. A partir de
@@ -160,6 +163,9 @@ export default function MatchStageTemplate({
   const zoneRef = useRef<HTMLElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const sheetZoneRef = useRef<HTMLElement>(null);
+  const sheetSpacerRef = useRef<HTMLDivElement>(null);
+  const sheetBodyRef = useRef<HTMLDivElement>(null);
   const reportedCover = useRef<number | undefined>(undefined);
   const cardOpen = panelCard && panelOpen && !!panel;
   const headOut = !panelCard && panelHead && panelOpen && !!panel;
@@ -198,6 +204,15 @@ export default function MatchStageTemplate({
     // Com o painel ainda aberto, o cartão só virou coluna: o foco continua à vista.
     onFocusLost: panelOpen ? undefined : onCardFocusLost,
     onCover: coverByCard,
+  });
+  useCardSheet({
+    open: !!sheet && sheetOpen,
+    initialHeight: sheetInitial,
+    zoneRef: sheetZoneRef,
+    stageRef,
+    spacerRef: sheetSpacerRef,
+    contentRef: sheetBodyRef,
+    onCollapse: onDismissSheet,
   });
   return (
     <Shell>
@@ -244,13 +259,22 @@ export default function MatchStageTemplate({
           </QueueZone>
         )}
         {sheet && (
-          <SheetZone data-testid="match-sheet-zone" data-open={sheetOpen} $open={sheetOpen} $queue={!!queue}>
-            {onDismissSheet && (
-              <SheetCloseX type="button" aria-label="Fechar a ficha" onClick={onDismissSheet}>
-                <SheetCloseIcon />
-              </SheetCloseX>
-            )}
-            <SheetBody>{sheet}</SheetBody>
+          <SheetZone
+            ref={sheetZoneRef}
+            data-testid="match-sheet-zone"
+            data-open={sheetOpen}
+            $open={sheetOpen}
+            $queue={!!queue}
+          >
+            <CardSpacer ref={sheetSpacerRef} $card aria-hidden />
+            <SheetSurface>
+              {onDismissSheet && (
+                <SheetCloseX type="button" aria-label="Fechar a ficha" onClick={onDismissSheet}>
+                  <SheetCloseIcon />
+                </SheetCloseX>
+              )}
+              <SheetBody ref={sheetBodyRef}>{sheet}</SheetBody>
+            </SheetSurface>
           </SheetZone>
         )}
         <RailZone $card={panelCard} $notched={cardOpen}>{rail}</RailZone>

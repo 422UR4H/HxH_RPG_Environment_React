@@ -1,15 +1,19 @@
 /*
- * As alturas do cartão que se arrasta, em px visíveis acima do rodapé. O `useCardSheet` mede e rola; a
- * conta mora aqui. O espaçador que vem antes do cartão tem a altura do palco, então a altura visível É o
- * `scrollTop` da zona.
+ * As alturas do que se arrasta por cima do mapa (o cartão da ação e a ficha), em px visíveis acima do rodapé.
+ * O `useCardSheet` mede e rola; a conta mora aqui. O espaçador que vem antes do cartão tem a altura do palco
+ * (na ficha, a de tudo que há entre o header e o rodapé), então a altura visível É o `scrollTop` da zona.
  */
 import { CIRCLE_RISE, CIRCLE_SHADOW, headCircleSize, headOverhang } from "./matchHeadGeometry";
 
+/** Altura do rodapé: o rail deita no empilhado (em pé até 1279 px); com colunas laterais (`media.side`) ele é coluna. */
+export const RAIL_BAR_HEIGHT = 56;
 /** Abaixo disto o cartão arrastado recolhe. */
 export const CARD_MIN_VISIBLE = 96;
 /** Quanto o cartão sobe além do fim do conteúdo. */
 export const SHEET_TAIL = 24;
 const INITIAL_WINDOW_RATIO = 0.46;
+/** A ficha abre com o topo a 20% da altura entre o header e o fim da tela. */
+export const SHEET_INITIAL_RATIO = 0.8;
 const COMPACT_MAX = 150;
 const COMPACT_STAGE_RATIO = 0.25;
 /** Duas voltas da roda (ou do trackpad) mais próximas que isto são o mesmo gesto. */
@@ -48,10 +52,19 @@ export type CardHeight = {
   beforePick: number | null;
 };
 
-export function cardLimits({ content, fold, stage, windowHeight }: CardMeasures): CardLimits {
-  const wanted = Math.min(fold, Math.round(windowHeight * INITIAL_WINDOW_RATIO));
-  const initial = Math.min(stage, Math.max(CARD_MIN_VISIBLE, wanted));
-  return { stage, initial, max: Math.max(initial, content + SHEET_TAIL) };
+/** A altura em que algo abre, antes de presa entre a mínima e o palco. */
+export type InitialHeight = (m: CardMeasures) => number;
+
+export const cardInitial: InitialHeight = ({ fold, windowHeight }) =>
+  Math.min(fold, Math.round(windowHeight * INITIAL_WINDOW_RATIO));
+
+/** Carregando ou não, a mesma. */
+export const sheetInitial: InitialHeight = ({ stage }) =>
+  Math.round((stage + RAIL_BAR_HEIGHT) * SHEET_INITIAL_RATIO) - RAIL_BAR_HEIGHT;
+
+export function cardLimits(m: CardMeasures, initialHeight: InitialHeight = cardInitial): CardLimits {
+  const initial = Math.min(m.stage, Math.max(CARD_MIN_VISIBLE, initialHeight(m)));
+  return { stage: m.stage, initial, max: Math.max(initial, m.content + SHEET_TAIL) };
 }
 
 export const compactVisible = (current: number, stage: number): number =>

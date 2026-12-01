@@ -10,6 +10,7 @@ import {
   isUserMove,
   nearestScroll,
   nextHeight,
+  sheetInitial,
   SHEET_TAIL,
   shouldCollapse,
 } from "../cardSheet";
@@ -39,6 +40,19 @@ describe("cardLimits", () => {
       max: CARD_MIN_VISIBLE,
     });
     expect(cardLimits({ content: 900, fold: 900, stage: 200, windowHeight: 844 }).initial).toBe(200);
+  });
+});
+
+describe("sheetInitial", () => {
+  const sheet = { content: 300, fold: 300, stage: 744, windowHeight: 844 };
+
+  it("opens with the top at 20% of what is between the header and the bottom, whatever the content", () => {
+    expect(cardLimits(sheet, sheetInitial)).toEqual({ stage: 744, initial: 584, max: 584 });
+    expect(cardLimits({ ...sheet, content: 2000, fold: 2000 }, sheetInitial)).toEqual({
+      stage: 744,
+      initial: 584,
+      max: 2024,
+    });
   });
 });
 

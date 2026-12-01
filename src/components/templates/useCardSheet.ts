@@ -16,6 +16,7 @@ import {
   WHEEL_BURST_MS,
   type CardHeight,
   type CardLimits,
+  type InitialHeight,
 } from "./cardSheet";
 
 /** Sem rolagem por este tempo, a altura parou (o Safari só há pouco tem `scrollend`). */
@@ -24,14 +25,15 @@ const SETTLE_MS = 120;
 const WHEEL_LINE_PX = 16;
 
 /**
- * O cartão do painel se arrasta pela rolagem nativa da zona (espaçador transparente + cartão). Aqui:
+ * O cartão do painel e a ficha se arrastam pela rolagem nativa da zona (espaçador transparente + cartão). Aqui:
  * a altura de cada abertura, quem manda nela (o conteúdo, até a pessoa mexer), o recolher e quanto do
- * mapa está coberto. Nada re-renderiza por quadro: a cobertura vai para o CSS pelo `onCover(px, false)`
+ * mapa está coberto (só o cartão). Nada re-renderiza por quadro: a cobertura vai para o CSS pelo `onCover(px, false)`
  * e só chega à página com a altura parada (`settled`). Em jsdom tudo mede 0 e nada acontece.
  */
 export function useCardSheet({
   open,
-  compact,
+  compact = false,
+  initialHeight,
   zoneRef,
   stageRef,
   spacerRef,
@@ -42,35 +44,35 @@ export function useCardSheet({
 }: {
   open: boolean;
   /** Algo se escolhe no mapa: o cartão encolhe e depois volta. */
-  compact: boolean;
+  compact?: boolean;
+  /** Estável entre renders. */
+  initialHeight?: InitialHeight;
   zoneRef: RefObject<HTMLElement | null>;
   /** O palco (o mapa e o que flutua nele). */
   stageRef: RefObject<HTMLElement | null>;
   spacerRef: RefObject<HTMLElement | null>;
-  /** O conteúdo, sem a altura mínima do cartão. */
+  /** O conteúdo, sem a folga nem a altura mínima. */
   contentRef: RefObject<HTMLElement | null>;
   onCollapse?: () => void;
   /** Fechou com o foco dentro. */
   onFocusLost?: () => void;
-  onCover: (px: number, settled: boolean) => void;
+  onCover?: (px: number, settled: boolean) => void;
 }): void {
   const height = useRef<CardHeight | null>(null);
   const settleTimer = useRef<number | undefined>(undefined);
   const latest = useRef({ onCollapse, onFocusLost, onCover });
 
-  // Com colunas laterais o espaçador some: não há cartão a medir.
+  // Com colunas laterais o espaçador some: não há o que arrastar.
   const measure = useCallback((): (CardLimits & { width: number }) | null => {
     const stage = spacerRef.current?.offsetHeight ?? 0;
     const content = contentRef.current;
     if (stage <= 0 || !content || content.offsetHeight <= 0) return null;
-    const limits = cardLimits({
-      stage,
-      content: content.offsetHeight,
-      fold: foldOf(content),
-      windowHeight: window.innerHeight,
-    });
+    const limits = cardLimits(
+      { stage, content: content.offsetHeight, fold: foldOf(content), windowHeight: window.innerHeight },
+      initialHeight,
+    );
     return { ...limits, width: content.offsetWidth };
-  }, [spacerRef, contentRef]);
+  }, [spacerRef, contentRef, initialHeight]);
 
   const place = useCallback(
     (visible: number, m: CardLimits) => {
@@ -97,7 +99,7 @@ export function useCardSheet({
   const paint = useCallback(
     (h: CardHeight, m: CardLimits & { width: number }, settled: boolean) => {
       setHeadTuck(contentRef.current, headTuck(h.visible, m, m.width));
-      latest.current.onCover(cardCover(h.visible, m.stage, m.width), settled);
+      latest.current.onCover?.(cardCover(h.visible, m.stage, m.width), settled);
     },
     [contentRef],
   );
@@ -109,8 +111,10 @@ export function useCardSheet({
     if (!h) return;
     const m = measure();
     if (!m) {
+      // A ficha vira coluna sem fechar: de volta, é como se abrisse de novo.
+      Object.assign(h, unplaced());
       setHeadTuck(contentRef.current, 0);
-      latest.current.onCover(0, true);
+      latest.current.onCover?.(0, true);
       return;
     }
     const resized = m.stage !== h.stage;
@@ -134,7 +138,7 @@ export function useCardSheet({
     }
     const zone = zoneRef.current;
     const content = contentRef.current;
-    height.current = { visible: 0, stage: 0, moved: false, beforePick: null };
+    height.current = unplaced();
     return () => {
       // Ainda nesta fase: escondido o cartão, o navegador só solta o foco no quadro seguinte.
       hadFocus.current = !!zone?.contains(document.activeElement);
@@ -177,6 +181,7 @@ export function useCardSheet({
     let pressedInside = false;
     let tabbing = false;
     const wheelBurst = createWheelBurst();
+    const isPlaced = () => (height.current?.stage ?? 0) > 0;
     const isInside = (e: Event) => e.target instanceof Node && zone.contains(e.target);
     const isOnStage = (e: Event) => e.target instanceof Node && !!stageRef.current?.contains(e.target);
     const interact = () => {
@@ -191,11 +196,12 @@ export function useCardSheet({
     // do mesmo toque cairiam ali: num botão de canto do mapa, ou num controle do cartão que acabou de
     // aparecer.
     const onGhostPress = (e: MouseEvent) => {
-      if (pressedInside !== isInside(e)) claimEvent(e);
+      if (isPlaced() && pressedInside !== isInside(e)) claimEvent(e);
     };
     // O cartão desce de baixo do ponteiro e o resto do gesto da roda cairia no canvas, dando zoom: o
     // gesto que começou no cartão segue sendo dele.
     const onWheel = (e: WheelEvent) => {
+      if (!isPlaced()) return;
       if (isInside(e)) {
         wheelBurst.onCard(e.timeStamp, wheelPx(e, zone));
         interact();
@@ -212,7 +218,7 @@ export function useCardSheet({
     // Tab: o navegador centraliza quem ganha o foco, e o cartão saltaria até o header.
     const onFocusIn = (e: FocusEvent) => {
       const h = height.current;
-      if (!tabbing || !h || !(e.target instanceof HTMLElement)) return;
+      if (!tabbing || !h || !isPlaced() || !(e.target instanceof HTMLElement)) return;
       tabbing = false;
       const focused = e.target;
       const before = h.visible;
@@ -280,6 +286,8 @@ export function useCardSheet({
     };
   }, [open, zoneRef, stageRef, contentRef, measure, noteUserMove, paint, sync]);
 }
+
+const unplaced = (): CardHeight => ({ visible: 0, stage: 0, moved: false, beforePick: null });
 
 /** Até onde vai o que o cartão mostra ao abrir. */
 function foldOf(content: HTMLElement): number {

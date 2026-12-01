@@ -3,7 +3,7 @@
 O painel onde se monta e se envia a ação, para mestre e jogador. Vem depois de `layout-da-mesa.md`
 (onde ele fica em cada tamanho). Código: `src/features/match/combat/` (`ActionHead`, `panelFocus`,
 `useFocusVitals`, `ActionPanelFrame`, `ActionComposer`, `RailNav`, `railNotch`, `useCardDismiss`,
-`useSendGuard`), `MatchStageTemplate(.styles)`, `cardSheet`/`useCardSheet` (o cartão que se arrasta) e as
+`useSendGuard`), `MatchStageTemplate(.styles)`, `cardSheet`/`useCardSheet` (o cartão que se arrasta, e a ficha) e as
 duas páginas.
 
 ## Quem está no círculo, quem vê barras
@@ -65,7 +65,7 @@ tela não remontar o painel.
   prende a rolagem, e isso não conta como a pessoa ter mexido); se não, não se mexe.
 - **A dobra:** o slot `below` do `ActionPanelFrame` (`data-panel-below`) vem depois do miolo e não conta na
   altura inicial, só na máxima: só se vê arrastando. Na altura inicial o miolo acaba com os 30 px de sempre, e
-  o slot começa com a folga vazia, para nada dele aparecer no recorte da navegação. Ninguém o usa ainda (é
+  o slot começa com 31 px vazios, para nada dele aparecer no recorte da navegação. Ninguém o usa ainda (é
   onde entram as perícias).
 - **O círculo some atrás do header** (só quando o cartão chega ao header: conteúdo + folga ≥ palco): o nick fica ao lado da metade de baixo do círculo, e só subir o
   cartão não esconderia um sem esconder o outro. Do momento em que o círculo encosta no header até o
@@ -96,6 +96,9 @@ tela não remontar o painel.
   de abrir). Os botões de reação (no mapa ou no painel, jogador ou mestre) agem no `pointerup` e engolem o
   `mousedown`/`click` do próprio toque (`swallowGhostPress`): sem isso ele fecharia a caixa do Repelir ou
   cancelaria a fuga. Ao lado do cartão (20 px) e em volta das barras, o toque é do mapa.
+- **A ficha (folha)** usa o mesmo hook, com a altura inicial dela (`sheetInitial`) e sem `onCover` nem
+  `compact`: ver "Ficha" em `layout-da-mesa.md`. Ela fica aberta ao virar coluna ou caixa; sem espaçador
+  medido o hook não toca em clique nem em roda, e de volta ao empilhado a altura recomeça da inicial.
 - **Custo:** nenhum render por quadro. A rolagem escreve `--panel-cover` no palco e, só perto do header (e só
   quando muda), `--head-tuck` na cabeça; a página recebe `onPanelCover` 120 ms depois de a altura parar.
 

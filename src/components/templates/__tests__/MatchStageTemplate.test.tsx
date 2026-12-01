@@ -1235,6 +1235,174 @@ describe("MatchStageTemplate", () => {
     });
   });
 
+  describe("the sheet that drags as a whole", () => {
+    const base = {
+      topbar: <div />,
+      rail: <div />,
+      stage: <div />,
+      panel: <div />,
+      sheet: <button>section</button>,
+      sheetOpen: true,
+      columnWidth: MASTER_COLUMN_WIDTH,
+    };
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const spacer = () => zone().children[0];
+    const surface = () => zone().children[1];
+    const body = () => screen.getByText("section").parentElement!;
+
+    let content = 300;
+    let stage = 744;
+    beforeEach(() => {
+      content = 300;
+      stage = 744;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this === spacer() ? stage : this === body() ? content : 0;
+      });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    const scrollTo = (top: number, touch = true) => {
+      if (touch) fireEvent.pointerDown(body());
+      zone().scrollTop = top;
+      act(() => {
+        fireEvent.scroll(zone());
+        vi.advanceTimersByTime(400);
+      });
+    };
+
+    it("is a window over the map and the nav when stacked, and the sheet inside it takes the touch", () => {
+      render(<MatchStageTemplate {...base} onDismissSheet={() => {}} />);
+      const rules = declarationsOf(zone());
+      expect(lastValue(rules, "position")).toBe("absolute");
+      expect(lastValue(rules, "inset")).toBe("0");
+      expect(lastValue(rules, "z-index")).toBe("54");
+      expect(lastValue(rules, "display")).toBe("flex");
+      expect(lastValue(rules, "overflow")).toBe("hidden auto");
+      expect(lastValue(rules, "overscroll-behavior")).toBe("contain");
+      expect(lastValue(rules, "pointer-events")).toBe("none");
+      expect(lastValue(rules, "background")).toBe("transparent");
+      expect(lastValue(declarationsOf(spacer()), "flex")).toBe("0 0 calc(100% - 56px)");
+
+      const card = declarationsOf(surface());
+      expect(lastValue(card, "position")).toBe("relative");
+      expect(lastValue(card, "margin")).toBe("0 16px");
+      expect(lastValue(card, "min-height")).toBe("80%");
+      expect(lastValue(card, "padding-bottom")).toBe("80px");
+      expect(lastValue(card, "pointer-events")).toBe("auto");
+      expect(lastValue(card, "background")).toBe(colors.surfaceSidebar);
+      expect(lastValue(card, "border-radius")).toBe("22px 22px 0 0");
+      expect(lastValue(declarationsOf(body()), "overflow")).toBe("hidden");
+      expect(lastValue(declarationsOf(body()), "height")).toBeUndefined();
+      // O X vai junto com a folha.
+      expect(surface()).toContainElement(screen.getByRole("button", { name: "Fechar a ficha" }));
+    });
+
+    it("stays a column or a box that scrolls inside with side columns", () => {
+      render(<MatchStageTemplate {...base} />);
+      const rules = declarationsOf(zone(), media.side);
+      expect(lastValue(rules, "display")).toBe("block");
+      expect(lastValue(rules, "overflow")).toBe("visible");
+      expect(lastValue(rules, "pointer-events")).toBe("auto");
+      expect(lastValue(rules, "background")).toBe(colors.surfaceSidebar);
+      expect(lastValue(declarationsOf(spacer(), media.side), "display")).toBe("none");
+      expect(lastValue(declarationsOf(surface(), media.side), "display")).toBe("contents");
+      const inner = declarationsOf(body(), media.side);
+      expect(lastValue(inner, "height")).toBe("100%");
+      expect(lastValue(inner, "overflow")).toBe("hidden auto");
+      expect(lastValue(inner, "overscroll-behavior")).toBe("contain");
+      expect(lastValue(inner, "border-radius")).toBe("0");
+    });
+
+    it("hides the closed sheet everywhere", () => {
+      render(<MatchStageTemplate {...base} sheetOpen={false} />);
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+      expect(lastValue(declarationsOf(zone(), media.side), "display")).toBe("none");
+    });
+
+    it("opens with the top at 20%, loading or not, and goes up to the end of the content", () => {
+      const { rerender } = render(<MatchStageTemplate {...base} />);
+      expect(zone().scrollTop).toBe(584);
+      content = 2000;
+      rerender(<MatchStageTemplate {...base} />);
+      expect(zone().scrollTop).toBe(584);
+      scrollTo(2024);
+      expect(zone().scrollTop).toBe(2024);
+      // Uma seção que fecha com a ficha no limite.
+      content = 1500;
+      rerender(<MatchStageTemplate {...base} />);
+      expect(zone().scrollTop).toBe(1524);
+      content = 2000;
+      rerender(<MatchStageTemplate {...base} />);
+      expect(zone().scrollTop).toBe(1524);
+      // Cada abertura começa na inicial.
+      rerender(<MatchStageTemplate {...base} sheetOpen={false} />);
+      rerender(<MatchStageTemplate {...base} />);
+      expect(zone().scrollTop).toBe(584);
+    });
+
+    it("closes when dragged under 96 px, and never by itself", () => {
+      const onDismissSheet = vi.fn();
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      scrollTo(0, false);
+      expect(onDismissSheet).not.toHaveBeenCalled();
+      scrollTo(96);
+      expect(onDismissSheet).not.toHaveBeenCalled();
+      scrollTo(90);
+      expect(onDismissSheet).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves what the map shows alone", () => {
+      const onPanelCover = vi.fn();
+      const { container } = render(<MatchStageTemplate {...base} onPanelCover={onPanelCover} />);
+      scrollTo(400);
+      expect(onPanelCover.mock.calls.every(([px]) => px === 0)).toBe(true);
+      expect(container.querySelector("main")!.style.getPropertyValue("--panel-cover")).toBe("");
+    });
+
+    it("opens again at its height when it turns from a column back into a sheet", () => {
+      const onDismissSheet = vi.fn();
+      const props = { ...base, onDismissSheet };
+      const { rerender } = render(<MatchStageTemplate {...props} />);
+      scrollTo(700);
+      stage = 0;
+      zone().scrollTop = 0;
+      rerender(<MatchStageTemplate {...props} />);
+      stage = 744;
+      act(() => void fireEvent.scroll(zone()));
+      rerender(<MatchStageTemplate {...props} />);
+      act(() => vi.advanceTimersByTime(400));
+      expect(zone().scrollTop).toBe(584);
+      expect(onDismissSheet).not.toHaveBeenCalled();
+    });
+
+    it("never takes clicks nor the wheel as a column or a box", () => {
+      stage = 0;
+      const onSection = vi.fn();
+      const { container } = render(<MatchStageTemplate {...base} sheet={<button onClick={onSection}>section</button>} />);
+      fireEvent.pointerDown(container.querySelector("main")!);
+      fireEvent.click(screen.getByText("section"), { detail: 1 });
+      expect(onSection).toHaveBeenCalledTimes(1);
+      const wheel = (el: Element) => {
+        const e = new WheelEvent("wheel", { deltaY: -50, bubbles: true, cancelable: true });
+        act(() => void el.dispatchEvent(e));
+        return e.defaultPrevented;
+      };
+      wheel(screen.getByText("section"));
+      expect(wheel(container.querySelector("main")!)).toBe(false);
+    });
+
+    it("never remounts the sheet when it opens or closes", () => {
+      const { rerender } = render(<MatchStageTemplate {...base} sheetOpen={false} />);
+      const section = screen.getByText("section");
+      rerender(<MatchStageTemplate {...base} />);
+      expect(screen.getByText("section")).toBe(section);
+    });
+  });
+
   describe("the head on top of the pushed panel", () => {
     const base = {
       topbar: <div />,

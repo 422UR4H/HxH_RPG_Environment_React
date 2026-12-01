@@ -106,17 +106,24 @@ tem X e rola por dentro.
 Barra geral e botão de enquadrar do mapa 30 · pílula do relógio 40 · cartão do painel do
 jogador 45 (por trás da navegação) · avisos do palco 50 · painel
 do relógio 52 · véu da ficha 53 · ficha (folha ou caixa) 54 · navegação e véus do painel/gaveta 55 ·
-gaveta do Histórico 60. A folha desce por TRÁS da navegação (o rodapé fica por cima; o conteúdo da
-folha tem `padding-bottom` de 56). Detalhe do comentário em `MatchStageTemplate.styles.ts`.
+gaveta do Histórico 60. A folha desce por TRÁS da navegação (o rodapé fica por cima; a
+folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `MatchStageTemplate.styles.ts`.
 
 ## Ficha
 
-- **Folha (empilhado: celular e tablet em pé, mestre e jogador):** 16 px das laterais (dono,
-  2026-11-28: com 8, a barra de rolagem dela encostava na do Histórico), o trilho da barra começa
-  22 px abaixo do topo (`scrollbarTrackInset`, para não entrar no canto arredondado), topo a 20% da altura abaixo do
-  header, cantos de 22 px em cima. X vermelho de 36 px (`CloseButton` + `iconButtonFx(1.15)`),
-  `top: -10px; right: -5px`.
-- **No lugar da coluna (mestre, deitado abaixo de 1280 px e no celular deitado):** aberta, a ficha ocupa
+- **Folha (empilhado: celular e tablet em pé, mestre e jogador):** 16 px das laterais, cantos de 22 px em
+  cima, por trás do rodapé. A folha **inteira se arrasta**, como o cartão do jogador (dono, 2026-12-01): nada
+  rola por dentro e não há barra. Abre com o topo a 20% da altura abaixo do header (carregando ou não,
+  `sheetInitial`), sobe por trás do header até o fim do conteúdo + 24 px, desce e, abaixo de 96 px, **fecha**
+  (`onDismissSheet`). Cada abertura volta à altura inicial. É o mesmo `useCardSheet` (ver "O cartão que se
+  arrasta" em `painel-de-acao.md`): a `SheetZone` é a janela, do header ao fim da tela, sem toque; dentro dela,
+  `CardSpacer` + `SheetSurface` (a folha). Uma seção que fecha com a folha no limite a faz descer até o limite
+  novo. X vermelho de 36 px (`CloseButton` + `iconButtonFx(1.15)`), `top: -10px; right: -5px`, dentro da
+  folha: vai junto com ela (na altura inicial está à vista; erguida além do header, fecha-se arrastando, por "Ficha" ou tocando no mapa).
+  Com a folha baixa, o mapa descoberto continua com o véu (o toque fecha e não seleciona nada); o painel do
+  mestre descoberto responde ao toque. Girar a tela para colunas a encaixa na coluna; de volta, abre na inicial.
+- **No lugar da coluna (mestre, deitado abaixo de 1280 px e no celular deitado):** rola por dentro
+  (`SheetBody`, o trilho da barra 22 px abaixo do topo). Aberta, a ficha ocupa
   a coluna da esquerda e o painel e a fila somem enquanto ela está aberta. 340 px, a altura toda,
   encaixada: sem sombra, sem canto arredondado, `border-right`. Sem X. O mapa ao lado é o mesmo
   palco de sempre (o Histórico de 280 continua à direita, nada sobreposto). A regra é do CSS
@@ -124,9 +131,9 @@ folha tem `padding-bottom` de 56). Detalhe do comentário em `MatchStageTemplate
   empilhado e no widescreen, então na prática só o mestre cai nela.
 - **Caixa (a partir de 1280 px, fora do celular deitado):** altura do palco, colada à esquerda do
   mapa, **por cima do mapa sem deslocá-lo**, sem cantos arredondados, `border-right` e sombra à
-  direita. Sem X.
+  direita. Rola por dentro. Sem X.
 - **Fechar:** tocar de novo em "Ficha", tocar no mapa (fecha e NÃO seleciona nada; é o
-  `SheetScrim`, transparente) ou, na folha, o X.
+  `SheetScrim`, transparente) ou, na folha, o X e arrastá-la até o rodapé.
 - **De quem é:** jogador = sempre o próprio personagem. Mestre = o último personagem tocado no mapa,
   escolhido no "Agir por" ou aberto pelo card de Personagens.
 - **Espera (mestre sem personagem):** tocar em "Ficha" não abre nada; o item fica marcado e a dica
