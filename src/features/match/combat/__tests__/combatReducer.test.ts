@@ -528,6 +528,47 @@ describe("combatReducer — reações (Fase 7)", () => {
     expect(s.lastError).toEqual(error);
   });
 
+  describe("the escape square", () => {
+    const escapeSent: CombatAction = {
+      type: "REACTION_SENT", payload: { actorId: "c2", turnId: "t1", kind: "escape", to: [3, 3, 0] },
+    };
+    const toOf = (s: CombatState) => s.ownReactions.map((r) => r.to);
+
+    it("is kept from the send through the attach, and goes with a refused send", () => {
+      expect(toOf(run([escapeSent]))).toEqual([[3, 3, 0]]);
+      expect(toOf(run([escapeSent, attached()]))).toEqual([[3, 3, 0]]);
+      const error = { code: "game_error", message: "x", sentType: "attach_reaction", at: 1 };
+      expect(run([escapeSent, { type: "WS_ERROR", payload: error }]).ownReactions).toEqual([]);
+    });
+
+    it("survives a reconnection only for the same reaction", () => {
+      const own = (extra: Partial<OwnReactionPayload>) =>
+        full({ openTurn: { turnId: "t1", actorId: "c1", actionId: "a1" }, ownReactions: [ownReaction(extra)] });
+      expect(toOf(run([escapeSent, attached(), own({})]))).toEqual([[3, 3, 0]]);
+      expect(toOf(run([escapeSent, attached(), own({ reactionId: "r2" })]))).toEqual([undefined]);
+      expect(toOf(run([own({})]))).toEqual([undefined]);
+    });
+
+    it("is dropped when the same character attaches another reaction from elsewhere", () => {
+      const other: CombatAction = {
+        type: "reaction_attached", payload: { turnId: "t1", reactionId: "r2", actorId: "c2", consumedActionIds: [] },
+      };
+      expect(toOf(run([escapeSent, attached(), other]))).toEqual([undefined]);
+    });
+
+    it("is dropped when the master's calculation no longer has that reaction pending", () => {
+      const pending = (reactionId: string): CombatAction => ({
+        type: "resolution_updated",
+        payload: { ...unsettled("t1"), pendingReactions: [{ reactionId, actorId: "c2", kind: "escape" }] },
+      });
+      const base = [opened("t1", "a1"), escapeSent, attached()];
+      expect(toOf(run([...base, pending("r1")]))).toEqual([[3, 3, 0]]);
+      expect(toOf(run([...base, pending("seated")]))).toEqual([undefined]);
+      // Ainda sem id: o cálculo não fala dela.
+      expect(toOf(run([opened("t1", "a1"), escapeSent, pending("seated")]))).toEqual([[3, 3, 0]]);
+    });
+  });
+
   it("turn_opened de outro turno zera as reações e o último liquidado", () => {
     const s = run([
       opened("t1", "a1"), reactionSent(), reactionOpened("r1"), closed("t1"),

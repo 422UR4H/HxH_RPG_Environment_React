@@ -57,6 +57,8 @@ export type OwnReaction = {
   kind: ReactionKind;
   status: "sending" | "attached" | "opened";
   consumedActionIds: string[];
+  /** A casa da fuga que ESTA página enviou. O servidor não a devolve: recarregar a perde. */
+  to?: SlotTriple;
 };
 
 export type TableEvent =
@@ -153,7 +155,7 @@ export type CombatAction =
   | ({ type: "close_turn_refused"; payload: CloseTurnRefusedPayload } & Stamp)
   | ({ type: "reaction_attached"; payload: ReactionAttachedPayload } & Stamp)
   | ({ type: "reaction_opened"; payload: ReactionOpenedPayload } & Stamp)
-  | { type: "REACTION_SENT"; payload: { actorId: string; turnId: string; kind: ReactionKind } }
+  | { type: "REACTION_SENT"; payload: { actorId: string; turnId: string; kind: ReactionKind; to?: SlotTriple } }
   | { type: "ACTION_SENT"; payload: DeclaredAction }
   | { type: "DECLARED_DISMISSED"; payload: { ids: string[] } }
   | { type: "LOST_CANDIDATES_RESOLVED"; payload: { ran: string[]; lost: string[]; restored: string[] } }
@@ -256,6 +258,8 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
           kind: r.reactionKind,
           status: r.opened ? ("opened" as const) : ("attached" as const),
           consumedActionIds: r.consumedActionIds,
+          // `ownReactions` não traz a casa: numa reconexão sem recarregar vale a que já estava aqui.
+          to: state.ownReactions.find((o) => o.reactionId === r.reactionId)?.to,
         })),
         lastSettled: null,
         closedTurn: null,
@@ -403,9 +407,17 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         // BF3: no servidor, resolution_updated(isSettled=false) chega ANTES do turn_opened
         // correspondente — quando ainda não há turno aberto, guarda do mesmo jeito; o
         // turn_opened descarta se o turnId não bater com o turno que está abrindo.
-        return state.openTurn == null || state.openTurn.turnId === action.payload.turnId
-          ? { ...state, openResolution: action.payload }
-          : state;
+        if (state.openTurn != null && state.openTurn.turnId !== action.payload.turnId) return state;
+        // Só o mestre recebe: a reação do NPC que saiu das pendentes sem abrir foi trocada (um
+        // efeito de status), e a casa dela não vale mais.
+        const pending = new Set((action.payload.pendingReactions ?? []).map((r) => r.reactionId));
+        return {
+          ...state,
+          openResolution: action.payload,
+          ownReactions: withoutEscapeSquare(
+            state.ownReactions, (r) => r.status === "attached" && !!r.reactionId && !pending.has(r.reactionId),
+          ),
+        };
       }
       const turnId = action.payload.turnId;
       const closedTurn = state.closedTurn?.turnId === turnId ? state.closedTurn : undefined;
@@ -499,7 +511,10 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
             );
       return {
         ...state,
-        ownReactions,
+        // Outra reação do mesmo personagem (mandada de outra aba) tomou o lugar: a casa antiga cai.
+        ownReactions: withoutEscapeSquare(
+          ownReactions, (r) => r.actorId === p.actorId && !!r.reactionId && r.reactionId !== p.reactionId,
+        ),
         // Consumida não é perdida (contrato): sai calada, sem aviso e sem devolver rascunho.
         declared: state.declared.filter((d) => !consumed.has(d.id)),
         queue: state.queue.filter((q) => !consumed.has(q.actionId)),
@@ -598,6 +613,12 @@ export function pendingMoves(declared: DeclaredAction[]): Array<DeclaredAction &
     (d): d is DeclaredAction & { move: NonNullable<DeclaredAction["move"]> } =>
       !!d.move && d.status !== "open",
   );
+}
+
+/** As mesmas reações, sem a casa da fuga nas que `drop` escolhe (a mesma lista se nenhuma a tem). */
+function withoutEscapeSquare(own: OwnReaction[], drop: (r: OwnReaction) => boolean): OwnReaction[] {
+  if (!own.some((r) => r.to && drop(r))) return own;
+  return own.map((r) => (r.to && drop(r) ? { ...r, to: undefined } : r));
 }
 
 function isStaleClock(state: CombatState, incoming: ClockState): boolean {

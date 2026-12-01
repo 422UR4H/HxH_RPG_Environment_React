@@ -43,6 +43,7 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
     onEmptySlotClick?: (slot: { kind: "square"; col: number; row: number }, x: number, y: number) => void;
     targetPieceIds?: Set<string>;
     intentPreview?: unknown;
+    intentGhosts?: unknown[];
     fitInsetBottom?: number;
     onViewportTransform?: (t: { x: number; y: number; scale: number }) => void;
   }) => (
@@ -55,6 +56,7 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
       // e o toque na peça não marca alvo — como no mestre.
       data-target-piece-ids={props.targetPieceIds ? JSON.stringify([...props.targetPieceIds]) : ""}
       data-intent-preview={props.intentPreview ? JSON.stringify(props.intentPreview) : ""}
+      data-ghosts={JSON.stringify(props.intentGhosts ?? [])}
       data-has-piece-select={String(!!props.onPieceSelect)}
       data-has-long-press={String(!!props.onPieceLongPress)}
       data-fit-inset-bottom={String(props.fitInsetBottom)}
@@ -1491,6 +1493,23 @@ describe("GamePlayerPage", () => {
       act(() => screen.getByRole("button", { name: "Cancelar a escolha da casa da fuga" }).click());
       expect(mapStub()).toHaveAttribute("data-target-piece-ids", JSON.stringify(["piece-c2"]));
       expect(mapStub()).toHaveAttribute("data-has-piece-select", "true");
+    });
+
+    it("the sent escape square stays marked next to the draft, until the turn closes", async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      boardWithBoth(ws);
+      act(() => screen.getByTestId("select-actor-c2").click());
+      const draft = mapStub().getAttribute("data-intent-preview");
+      openAttackOnMe(ws);
+
+      quick("Escapar");
+      expect(mapStub()).toHaveAttribute("data-ghosts", "[]");
+      act(() => screen.getByTestId("empty-slot").click());
+      expect(mapStub()).toHaveAttribute("data-ghosts", JSON.stringify([{ from: [1, 1, 0], to: [9, 9, 0] }]));
+      expect(mapStub()).toHaveAttribute("data-intent-preview", draft);
+      act(() => ws.emit("turn_closed", { turnId: "t1" }));
+      expect(mapStub()).toHaveAttribute("data-ghosts", "[]");
     });
   });
   describe("the action panel", () => {

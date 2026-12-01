@@ -109,3 +109,104 @@ describe("useGameTable — stacked moves", () => {
     ]);
   });
 });
+
+describe("useGameTable — own escape square", () => {
+  const grid = { kind: "square", cols: 8, rows: 8, cellSize: 40, skewRatio: 1, rotation: 0, color: "#000", opacity: 0.5, lineStyle: "solid" };
+  let game: ReturnType<typeof useGameTable> | undefined;
+  function GameProbe() {
+    game = useGameTable({ token: "fake-jwt-token", matchId: "match-1", declaredSource: "ownQueue", actorId: "c1" });
+    return null;
+  }
+  async function mountOpenTurn() {
+    renderWithProviders(<GameProbe />);
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    act(() => ws.emit("map_full_state", {
+      pieces: [{ pieceId: "p1", characterId: "c1", slot: { kind: "square", col: 1, row: 1 } }],
+      walls: [], visiblePolygons: [], fogMode: "live", grid, bg: null,
+    }));
+    act(() => ws.emit("turn_opened", {
+      turnId: "t1", actorId: "npc1", actionId: "a1", actionType: "",
+      action: { uuid: "a1", actorId: "npc1", reactionKind: "", targetId: ["c1"], attack: {} },
+    }));
+    return ws;
+  }
+  const escape = (reactionKind: "escape" | "escapeGuard" | "closedEscape" = "escape", position: [number, number, number] = [3, 1, 0]) =>
+    act(() => {
+      game!.combat.send.attachReaction({
+        actorId: "c1", reactToId: "a1", reactionKind, dodge: {},
+        move: { category: reactionKind === "closedEscape" ? "Shift" : "Dash", position },
+      }, "t1");
+    });
+  const attachedAck = { turnId: "t1", reactionId: "r1", actorId: "c1", consumedActionIds: [] };
+  const declaredGhost = [{ from: [1, 1, 0], to: [3, 1, 0] }];
+
+  it.each(["escape", "escapeGuard", "closedEscape"] as const)("%s is marked from the piece as soon as it is sent", async (kind) => {
+    const ws = await mountOpenTurn();
+    escape(kind);
+    expect(game!.ghosts).toEqual(declaredGhost);
+    act(() => ws.emit("reaction_attached", attachedAck));
+    expect(game!.ghosts).toEqual(declaredGhost);
+  });
+
+  it("the opened reaction takes over with its own square, a single ghost, until the turn closes", async () => {
+    const ws = await mountOpenTurn();
+    escape();
+    act(() => ws.emit("reaction_attached", attachedAck));
+    act(() => ws.emit("reaction_opened", {
+      turnId: "t1", reactionId: "r1",
+      reaction: { uuid: "r1", actorId: "c1", reactionKind: "escape", move: { category: "Dash", position: [5, 5, 0] } },
+    }));
+    expect(game!.ghosts).toEqual([{ from: [1, 1, 0], to: [5, 5, 0] }]);
+    act(() => ws.emit("turn_closed", { turnId: "t1" }));
+    expect(game!.ghosts).toEqual([]);
+  });
+
+  it("goes when the turn closes unopened", async () => {
+    const ws = await mountOpenTurn();
+    escape();
+    act(() => ws.emit("turn_closed", { turnId: "t1" }));
+    expect(game!.ghosts).toEqual([]);
+  });
+
+  it("goes when the server refuses the send", async () => {
+    const ws = await mountOpenTurn();
+    escape();
+    act(() => ws.emit("error", { code: "game_error", message: "x", sentType: "attach_reaction" }));
+    expect(game!.ghosts).toEqual([]);
+  });
+
+  it("follows a newer reaction: another square replaces it, no square removes it", async () => {
+    await mountOpenTurn();
+    escape();
+    escape("escape", [4, 4, 0]);
+    expect(game!.ghosts).toEqual([{ from: [1, 1, 0], to: [4, 4, 0] }]);
+    act(() => {
+      game!.combat.send.attachReaction({ actorId: "c1", reactToId: "a1", reactionKind: "dodge", dodge: {} }, "t1");
+    });
+    expect(game!.ghosts).toEqual([]);
+  });
+
+  it("goes when the piece leaves this player's board", async () => {
+    const ws = await mountOpenTurn();
+    escape();
+    act(() => ws.emit("piece_removed", { pieceId: "p1", characterId: "c1" }));
+    expect(game!.ghosts).toEqual([]);
+  });
+
+  it("gives way to where the master put a failing escape", async () => {
+    const ws = await mountOpenTurn();
+    escape();
+    act(() => ws.emit("reaction_attached", attachedAck));
+    act(() => ws.emit("resolution_updated", {
+      turnId: "t1", isSettled: false, actorId: "npc1",
+      pendingReactions: [{ reactionId: "r1", actorId: "c1", kind: "escape" }],
+      targets: [{
+        targetId: "c1", avoided: false, defended: false, dodgeTotal: 0, defenseTotal: 0, rawDamage: 0,
+        defenseApplied: 0, projectedDamage: 0,
+        escape: { escaped: false, movePassed: false, dodgePassed: false, awaitsMaster: false, landing: [2, 2, 0] },
+      }],
+    }));
+    expect(game!.ghosts).toEqual([]);
+  });
+});

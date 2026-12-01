@@ -17,7 +17,7 @@ discordam, vale este.
 | Clicar / segurar | Clicar envia. Segurar (450 ms) ou botão direito abre o diálogo de configuração (tipo, Evasão, arma do Repelir, custo). |
 | Escolha da casa | Escapar e Escape defensivo (e Escapar com Evasão) armam a escolha: dica "Toque na casa para onde X escapa." e "× Cancelar". O toque na casa envia. |
 | Mestre: Dar a palavra | Cada reação esperando no card "em andamento" tem "Dar a palavra" (`open_reaction`), com a nota de que a ordem de abertura muda o resultado. Depois do clique o botão daquela linha trava até a reação sair de `pendingReactions` (ou o turno mudar): um segundo clique não manda outro `open_reaction`. Cada alvo com reação aberta mostra "aberta em 1º/2º/3º". |
-| Fantasma da fuga | A reação de fuga **aberta** aparece no mapa como fantasma (origem → destino), para toda a mesa que recebeu a posição. |
+| Fantasma da fuga | Quem **enviou** a fuga (o jogador; o mestre pelo NPC) vê a casa marcada na hora, saindo de onde a peça está. A reação **aberta** toma o lugar dessa marca e aparece para toda a mesa que recebeu a posição. Nunca há dois fantasmas da mesma fuga. |
 | Balões | Acima da peça: a mecânica ao abrir (ação e reações, cinza) e o resultado ao fechar (verde/vermelho). Um balão por personagem. |
 | "Entrar na partida" | Botão no `BottomActions` da `MatchPage` com a partida em andamento, para o mestre e para quem tem personagem nela. |
 | F14 | "Escolher onde cai" agora é alcançável pela UI: o escape que falha nasce de um `open_reaction` que o mestre dá pelo card. |
@@ -42,6 +42,27 @@ que o mestre abriu, já cortadas para quem recebe), `ownReactions` (as minhas, c
   `ownReactions`.
 - `match_full_state` reconstrói tudo do servidor (`openTurn.reactions`, `ownReactions`); as
   entradas locais `sending` são descartadas.
+
+### A casa da fuga marcada no envio
+
+`OwnReaction.to` guarda a casa que **esta página** enviou (`REACTION_SENT`), e `useGameTable` a
+desenha como fantasma: mesmo desenho do movimento declarado, só com o turno dela aberto e com a
+peça no tabuleiro deste cliente. Vale a última reação de cada personagem.
+
+| Acontece | A marca |
+|---|---|
+| O mestre abre a reação | Sai; vale o fantasma de `openReactions` (a posição é a do servidor). |
+| O turno fecha, outro abre, a cena ou a rodada muda | Sai. |
+| O servidor recusa o envio | Sai (a entrada `sending` cai). |
+| Outra reação do mesmo personagem | A casa nova substitui; sem casa, some. |
+| A peça sai do tabuleiro deste jogador | Sai. |
+| Reconexão sem recarregar | Fica, se `ownReactions` traz o **mesmo** `reactionId`; a `sending` cai. |
+| Mestre escolheu onde a fuga que falha cai (`escapeLanding`) | No mapa do mestre, a queda toma o lugar da fuga (aberta ou não). O jogador só a vê no fechamento. |
+| Mestre: a reação do NPC saiu das pendentes sem abrir (troca por efeito) | Sai no `resolution_updated`. |
+
+Limites, por falta do dado no contrato: **recarregar a página perde a marca** até a reação abrir
+(`ownReactions` não traz a casa); e uma reação de **jogador** trocada por um efeito de status não é
+anunciada a ele, então a marca (como o "Reação enviada") fica até o turno fechar.
 
 ## A âncora: Pixi e `MapPieceOverlay`
 
@@ -117,7 +138,7 @@ conta como "rodou" o id que aparece em `consumedActionIds` de uma reação do hi
 | D2 | Os botões aparecem também no painel (lugar fixo do status; cobre alvo sem peça visível). |
 | D3 | A escolha da casa é um modo (`pick`) com dica e Cancelar, como o `fallPick`. |
 | D4 | O diálogo, ao enviar uma fuga, arma a escolha da casa em vez de ter seletor próprio. |
-| D5 | Fantasma de espera só para a reação **aberta**, não para a anexada (`ownReactions` não traz o destino). |
+| D5 | ~~Fantasma só para a reação aberta.~~ Revista pelo dono (2026-12-01): a anexada também marca a casa para quem a enviou, com a casa guardada pelo próprio cliente. |
 | D6 | Balões de resultado: verde = o personagem se saiu bem; vermelho = não; ficam até o próximo turno. |
 | D7 | `consumedActionIds` tira a ação da lista sem aviso. |
 | D8 | O mestre vê os mesmos balões da mesa. |

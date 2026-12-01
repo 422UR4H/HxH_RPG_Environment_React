@@ -141,7 +141,10 @@ export function useMatchCombat({
     (payload: AttachReactionPayload, turnId: string): boolean => {
       // Como no enqueue: só nasce a `sending` quando o envio saiu de verdade.
       if (!ws.sendAttachReaction(payload)) return false;
-      dispatch({ type: "REACTION_SENT", payload: { actorId: payload.actorId, turnId, kind: payload.reactionKind } });
+      dispatch({
+        type: "REACTION_SENT",
+        payload: { actorId: payload.actorId, turnId, kind: payload.reactionKind, to: payload.move?.position },
+      });
       return true;
     },
     [ws],

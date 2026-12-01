@@ -2320,6 +2320,10 @@ describe("GameMasterPage", () => {
       expect(cancelPickButton()).not.toBeInTheDocument();
       expect(screen.queryByText(/escapa\./)).not.toBeInTheDocument();
       expect(mapStub()).toHaveAttribute("data-has-piece-select", "true");
+      // A casa fica marcada, saindo da peça do NPC, até o turno fechar.
+      expect(JSON.parse(mapStub().getAttribute("data-ghosts") ?? "[]")).toEqual([{ from: [4, 4, 0], to: [9, 9, 0] }]);
+      act(() => ws.emit("turn_closed", { turnId: "t1" }));
+      expect(mapStub()).toHaveAttribute("data-ghosts", "[]");
       expect(mapStub()).toHaveAttribute("data-has-empty-slot-click", "false");
     });
 
