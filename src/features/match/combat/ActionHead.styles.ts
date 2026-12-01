@@ -119,7 +119,9 @@ export const Circle = styled.div`
   height: var(--head-circle);
   transform: translateX(-50%);
   z-index: 2;
-  pointer-events: none;
+  border-radius: 50%;
+  /* Só no cartão que se arrasta o círculo é do painel; fora dele o toque passa para o mapa. */
+  pointer-events: var(--head-circle-events, none);
 `;
 
 export const HpSlot = styled.div`

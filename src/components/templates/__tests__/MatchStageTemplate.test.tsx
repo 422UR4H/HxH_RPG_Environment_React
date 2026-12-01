@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useEffect } from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import MatchStageTemplate from "../MatchStageTemplate";
 import { headOverhang } from "../matchHeadGeometry";
 import { scrollbarPalettes } from "../../../styles/scrollbar";
@@ -561,33 +561,59 @@ describe("MatchStageTemplate", () => {
     };
     const stageZone = () => screen.getByTestId("stage-content").parentElement!;
 
-    // O jsdom mede tudo 0, e o ResizeObserver falso nunca dispara: a altura do cartão sai daqui,
-    // na medida síncrona do próprio commit.
-    let probeHeight = 300;
-    beforeEach(() => {
-      probeHeight = 300;
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-        () => ({ height: probeHeight, width: 350 }) as DOMRect,
-      );
-    });
-    afterEach(() => vi.restoreAllMocks());
+    const zone = () => screen.getByTestId("match-panel");
+    const spacer = () => zone().children[0];
+    const surface = () => zone().children[1];
 
-    it("lays the player's panel as a card over the map when stacked", () => {
+    // O jsdom mede tudo 0, e o ResizeObserver falso nunca dispara: as medidas saem daqui, na
+    // fase de layout do próprio commit.
+    let content = 300;
+    let stage = 600;
+    let width = 350;
+    beforeEach(() => {
+      content = 300;
+      stage = 600;
+      width = 350;
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this === spacer() ? stage : content;
+      });
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => width);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("scrolls the player's panel as a card over the map when stacked", () => {
       render(<MatchStageTemplate {...base} panelCard />);
-      const rules = declarationsOf(screen.getByTestId("match-panel"));
+      const rules = declarationsOf(zone());
       expect(lastValue(rules, "grid-area")).toBe("stage");
-      expect(lastValue(rules, "align-self")).toBe("end");
+      expect(lastValue(rules, "align-self")).toBe("start");
       expect(lastValue(rules, "position")).toBe("relative");
       expect(lastValue(rules, "z-index")).toBe("45");
-      expect(lastValue(rules, "margin")).toBe(`0 ${PANEL_CARD_MARGIN}px -56px`);
-      expect(lastValue(rules, "padding-bottom")).toBe("56px");
-      expect(lastValue(rules, "max-height")).toBe("calc(46dvh + 56px)");
-      expect(lastValue(rules, "overflow")).toBe("visible");
+      expect(lastValue(rules, "height")).toBe("calc(100% + 56px)");
+      expect(lastValue(rules, "margin-bottom")).toBe("-56px");
+      expect(lastValue(rules, "max-height")).toBe("none");
+      expect(lastValue(rules, "overflow-y")).toBe("auto");
+      expect(lastValue(rules, "overflow-x")).toBe("hidden");
+      expect(lastValue(rules, "overscroll-behavior")).toBe("contain");
       expect(lastValue(rules, "display")).toBe("flex");
       expect(lastValue(rules, "flex-direction")).toBe("column");
+      // A janela da rolagem é transparente e o mapa por baixo dela continua do mapa; o cartão, não.
+      expect(lastValue(rules, "pointer-events")).toBe("none");
+      expect(lastValue(rules, "background")).toBe("transparent");
       expect(lastValue(rules, "border-top")).toBe("none");
-      expect(lastValue(rules, "border-radius")).toBe("22px 22px 0 0");
-      expect(lastValue(rules, "box-shadow")).toBe(`0 -6px 24px ${colors.shadowStrong}`);
+
+      expect(lastValue(declarationsOf(spacer()), "flex")).toBe("0 0 calc(100% - 56px)");
+      const card = declarationsOf(surface());
+      expect(lastValue(card, "display")).toBe("block");
+      expect(lastValue(card, "min-height")).toBe("100%");
+      expect(lastValue(card, "pointer-events")).toBe("auto");
+      expect(lastValue(card, "margin")).toBe(`0 ${PANEL_CARD_MARGIN}px`);
+      expect(lastValue(card, "padding-bottom")).toBe("56px");
+      expect(lastValue(card, "background")).toBe(colors.surfaceSidebar);
+      expect(lastValue(card, "border-radius")).toBe("22px 22px 0 0");
+      expect(lastValue(card, "box-shadow")).toBe(`0 -6px 24px ${colors.shadowStrong}`);
     });
 
     it("keeps the card 20 px away from each side", () => {
@@ -595,9 +621,7 @@ describe("MatchStageTemplate", () => {
     });
 
     it("counts a bigger circle on a wide card", () => {
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-        () => ({ height: 300, width: 713 }) as DOMRect,
-      );
+      width = 713;
       const onPanelCover = vi.fn();
       render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
       expect(onPanelCover).toHaveBeenLastCalledWith(300 + headOverhang(713));
@@ -621,17 +645,35 @@ describe("MatchStageTemplate", () => {
         expect(lastValue(rules, "align-self")).toBe("auto");
         expect(lastValue(rules, "position")).toBe("static");
         expect(lastValue(rules, "z-index")).toBe("auto");
-        expect(lastValue(rules, "margin")).toBe("0");
-        expect(lastValue(rules, "padding-bottom")).toBe("0");
+        expect(lastValue(rules, "height")).toBe("auto");
+        expect(lastValue(rules, "margin-bottom")).toBe("0");
         expect(lastValue(rules, "max-height")).toBe("none");
-        expect(lastValue(rules, "overflow-x")).toBe("hidden");
-        expect(lastValue(rules, "overflow-y")).toBe("auto");
+        expect(lastValue(rules, "pointer-events")).toBe("auto");
+        expect(lastValue(rules, "background")).toBe(colors.surfaceSidebar);
         expect(lastValue(rules, "display")).toBe("block");
-        expect(lastValue(rules, "border-radius")).toBe("0");
-        expect(lastValue(rules, "box-shadow")).toBe("none");
         expect(lastValue(rules, "border-right")).toBe(`1px solid ${colors.surfaceInput}`);
         expect(lastValue(rules, "width")).toBe("340px");
       }
+      // O cartão some da árvore de caixas: a coluna rola como sempre.
+      expect(lastValue(declarationsOf(spacer(), media.side), "display")).toBe("none");
+      expect(lastValue(declarationsOf(surface(), media.side), "display")).toBe("contents");
+      expect(lastValue(declarationsOf(surface().children[0], media.side), "display")).toBe("contents");
+    });
+
+    it("never remounts the panel when the card becomes a column", () => {
+      const { rerender } = render(<MatchStageTemplate {...base} panel={<input data-testid="field" />} panelCard />);
+      const field = screen.getByTestId("field");
+      rerender(<MatchStageTemplate {...base} panel={<input data-testid="field" />} />);
+      expect(screen.getByTestId("field")).toBe(field);
+    });
+
+    it("gives the circle to the card only where the card drags", () => {
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+      const circle = (at?: string) => lastValue(declarationsOf(surface(), at), "--head-circle-events");
+      expect(circle()).toBe("auto");
+      expect(circle(media.side)).toBe("none");
+      rerender(<MatchStageTemplate {...base} />);
+      expect(circle()).toBe("none");
     });
 
     it("still gives its column to the docked sheet", () => {
@@ -646,8 +688,11 @@ describe("MatchStageTemplate", () => {
       const rules = declarationsOf(screen.getByTestId("match-panel"));
       expect(lastValue(rules, "grid-area")).toBe("panel");
       expect(lastValue(rules, "display")).toBe("block");
-      expect(lastValue(rules, "margin")).toBeUndefined();
-      expect(lastValue(rules, "border-radius")).toBeUndefined();
+      expect(lastValue(rules, "height")).toBeUndefined();
+      expect(lastValue(rules, "pointer-events")).toBeUndefined();
+      expect(lastValue(declarationsOf(spacer()), "display")).toBe("none");
+      expect(lastValue(declarationsOf(surface()), "display")).toBe("contents");
+      expect(lastValue(declarationsOf(surface().children[0]), "display")).toBe("contents");
       expect(lastValue(declarationsOf(screen.getByTestId("match-panel"), media.side), "grid-area")).toBeUndefined();
       const nav = declarationsOf(container.querySelector("nav")!);
       expect(lastValue(nav, "background")).toBe(colors.surfaceSidebar);
@@ -708,14 +753,14 @@ describe("MatchStageTemplate", () => {
       const before = onPanelCover.mock.calls.length;
       rerender(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
       expect(onPanelCover).toHaveBeenCalledTimes(before);
-      probeHeight = 220;
+      content = 220;
       rerender(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
       expect(onPanelCover).toHaveBeenLastCalledWith(220 + headOverhang(350));
     });
 
     it("lifts the docked Histórico above the raised nav only while the card is open", () => {
-      const surface = () => screen.getByTestId("aside-content").parentElement!;
-      const padding = (at?: string) => lastValue(declarationsOf(surface(), at), "padding-bottom");
+      const history = () => screen.getByTestId("aside-content").parentElement!;
+      const padding = (at?: string) => lastValue(declarationsOf(history(), at), "padding-bottom");
       const aside = <div data-testid="aside-content" />;
       const { rerender } = render(<MatchStageTemplate {...base} panelCard aside={aside} />);
       expect(padding(media.tabletPortrait)).toBe(`${RAIL_RAISE}px`);
@@ -738,6 +783,154 @@ describe("MatchStageTemplate", () => {
       expect(onPanelCover).toHaveBeenLastCalledWith(300 + headOverhang(350));
       rerender(<MatchStageTemplate {...base} onPanelCover={onPanelCover} />);
       expect(onPanelCover).toHaveBeenLastCalledWith(0);
+    });
+
+    /** Um quadro de rolagem feito pela pessoa (ou pelo navegador, sem `touch`). */
+    const scrollTo = (top: number, touch = true) => {
+      if (touch) fireEvent.pointerDown(surface());
+      zone().scrollTop = top;
+      act(() => {
+        fireEvent.scroll(zone());
+        vi.advanceTimersByTime(20);
+      });
+    };
+    const settle = () => act(() => vi.advanceTimersByTime(200));
+    const fakeTimers = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+
+    it("opens at the content height, up to 46% of the window, and follows it until the person moves it", () => {
+      fakeTimers();
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+      expect(zone().scrollTop).toBe(300);
+      content = 900;
+      rerender(<MatchStageTemplate {...base} panelCard />);
+      expect(zone().scrollTop).toBe(Math.round(window.innerHeight * 0.46));
+      scrollTo(500);
+      settle();
+      content = 200;
+      rerender(<MatchStageTemplate {...base} panelCard />);
+      expect(zone().scrollTop).toBe(500);
+      // Cada abertura começa na inicial.
+      rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+      rerender(<MatchStageTemplate {...base} panelCard />);
+      expect(zone().scrollTop).toBe(200);
+    });
+
+    it("moves the corner of the map at every frame and tells the page only when the card stops", () => {
+      fakeTimers();
+      const onPanelCover = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+      onPanelCover.mockClear();
+      scrollTo(320);
+      scrollTo(340);
+      expect(stageZone().style.getPropertyValue("--panel-cover")).toBe(`${340 + headOverhang(350)}px`);
+      expect(onPanelCover).not.toHaveBeenCalled();
+      settle();
+      expect(onPanelCover.mock.calls).toEqual([[340 + headOverhang(350)]]);
+      // Acima de 60% do palco as dicas ficam atrás do cartão.
+      scrollTo(600);
+      expect(stageZone().style.getPropertyValue("--panel-cover")).toBe(`${360 + headOverhang(350)}px`);
+    });
+
+    it("collapses when dragged under 96 px", () => {
+      fakeTimers();
+      const onCollapseCard = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+      scrollTo(96);
+      expect(onCollapseCard).not.toHaveBeenCalled();
+      scrollTo(90);
+      expect(onCollapseCard).toHaveBeenCalledTimes(1);
+    });
+
+    it("never collapses by itself", () => {
+      fakeTimers();
+      const onCollapseCard = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+      scrollTo(0, false);
+      expect(onCollapseCard).not.toHaveBeenCalled();
+    });
+
+    it("never collapses without a layout (jsdom, side columns)", () => {
+      fakeTimers();
+      stage = 0;
+      const onCollapseCard = vi.fn();
+      const onPanelCover = vi.fn();
+      render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} onPanelCover={onPanelCover} />);
+      scrollTo(0);
+      expect(onCollapseCard).not.toHaveBeenCalled();
+      expect(onPanelCover.mock.calls).toEqual([[0]]);
+    });
+
+    it("shrinks during the pick on the map and goes back to the height of before", () => {
+      fakeTimers();
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+      scrollTo(500);
+      settle();
+      rerender(<MatchStageTemplate {...base} panelCard cardCompact />);
+      expect(zone().scrollTop).toBe(150);
+      content = 700;
+      rerender(<MatchStageTemplate {...base} panelCard cardCompact />);
+      expect(zone().scrollTop).toBe(150);
+      rerender(<MatchStageTemplate {...base} panelCard />);
+      expect(zone().scrollTop).toBe(500);
+    });
+
+    it("keeps the height of who moves the card during the pick", () => {
+      fakeTimers();
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+      rerender(<MatchStageTemplate {...base} panelCard cardCompact />);
+      scrollTo(220);
+      settle();
+      rerender(<MatchStageTemplate {...base} panelCard />);
+      expect(zone().scrollTop).toBe(220);
+    });
+
+    it("does not click on what slides under the finger when the card shrinks", () => {
+      const onStage = vi.fn();
+      render(
+        <MatchStageTemplate
+          {...base}
+          stage={<button onClick={onStage}>corner</button>}
+          panel={<button>react</button>}
+          panelCard
+        />,
+      );
+      fireEvent.pointerDown(screen.getByText("react"));
+      fireEvent.click(screen.getByText("corner"), { detail: 1 });
+      expect(onStage).not.toHaveBeenCalled();
+      fireEvent.pointerDown(screen.getByText("corner"));
+      fireEvent.click(screen.getByText("corner"), { detail: 1 });
+      expect(onStage).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the wheel gesture that began on the card away from the map", () => {
+      const onStage = vi.fn();
+      const { container } = render(<MatchStageTemplate {...base} panelCard />);
+      const stageEl = container.querySelector("main")!;
+      stageEl.addEventListener("wheel", onStage);
+      const wheel = (el: Element, timeStamp: number) => {
+        const e = new WheelEvent("wheel", { deltaY: -50, bubbles: true, cancelable: true });
+        Object.defineProperty(e, "timeStamp", { value: timeStamp });
+        act(() => void el.dispatchEvent(e));
+        return e;
+      };
+      wheel(surface(), 1000);
+      expect(wheel(stageEl, 1100).defaultPrevented).toBe(true);
+      expect(onStage).not.toHaveBeenCalled();
+      expect(zone().scrollTop).toBe(250);
+      wheel(stageEl, 2000);
+      expect(onStage).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays open in a valid height when the screen turns", () => {
+      fakeTimers();
+      const onCollapseCard = vi.fn();
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+      scrollTo(580);
+      settle();
+      stage = 400;
+      rerender(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+      expect(zone().scrollTop).toBe(400);
+      expect(onCollapseCard).not.toHaveBeenCalled();
     });
   });
 

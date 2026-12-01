@@ -156,6 +156,11 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const [mapCover, setMapCover] = useState(0);
   const { sendHeld, markClosed, reopenHeld } = useSendGuard(cardOpen);
   const closePanel = useCallback(() => setPanelOpen(false), [setPanelOpen]);
+  // O dedo que arrastou o cartão até o rodapé ainda está na tela: o que vier logo depois não é um toque novo.
+  const collapseCard = useCallback(() => {
+    markClosed();
+    setPanelOpen(false);
+  }, [markClosed, setPanelOpen]);
 
   // Trocar de tamanho com a ficha aberta não a fecha: ela muda de lugar (painel <-> zona).
   const wasZone = useRef(sheetAsZone);
@@ -306,10 +311,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Ligar Mover sem destino recolhe o cartão: a casa se escolhe no mapa.
   const handleDraftChange = (next: ActionDraft) => {
     composer.updateDraft(next);
-    if (card && !awaiting && awaitsDestination(next)) {
-      markClosed();
-      setPanelOpen(false);
-    }
+    if (card && !awaiting && awaitsDestination(next)) collapseCard();
   };
 
   // O Esc é da escolha da casa só quando não é de outra coisa: um diálogo aberto ou um campo
@@ -405,6 +407,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         panelDismissible={!card && playerPanelDismissible({ railActive, hasActor: !!actorId, picking })}
         onDismissPanel={closePanel}
         panelCard={card}
+        cardCompact={picking}
+        onCollapseCard={collapseCard}
         onPanelCover={setMapCover}
         sheet={
           sheetAsZone ? (
@@ -486,6 +490,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 onQuick={controls.quick}
                 onConfigure={controls.configure}
                 pick={controls.pick}
+                pickFirst={card}
                 onCancelPick={cancelPick}
               />
               {actorChoices.length > 1 && (

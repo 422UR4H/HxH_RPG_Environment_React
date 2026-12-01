@@ -40,6 +40,27 @@ describe("ReactionPanel", () => {
     expect(onConfigure).toHaveBeenCalledWith("c2", "repel");
   });
 
+  it("puts the line of the armed escape first with pickFirst, once", () => {
+    const onCancelPick = vi.fn();
+    const props = {
+      targets: [{ actorId: "c2", status: "available" as const }],
+      nameOf,
+      onQuick: vi.fn(),
+      onConfigure: vi.fn(),
+      pick: { actorId: "c2", kind: "escape" as const, losesStacked: true },
+      onCancelPick,
+    };
+    const line = () => screen.getByRole("status");
+    const { rerender } = render(<ReactionPanel {...props} pickFirst />);
+    expect(line()).toHaveTextContent(/^Escapar: .*a casa para onde fugir\./);
+    expect(line().compareDocumentPosition(screen.getByText("Você é alvo"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByRole("button", { name: /^Escapar/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancelPick).toHaveBeenCalledTimes(1);
+    rerender(<ReactionPanel {...props} />);
+    expect(line().compareDocumentPosition(screen.getByText("Você é alvo"))).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  });
+
   it("sem alvos não desenha nada", () => {
     const { container } = render(
       <ReactionPanel targets={[]} nameOf={nameOf} onQuick={vi.fn()} onConfigure={vi.fn()} />,

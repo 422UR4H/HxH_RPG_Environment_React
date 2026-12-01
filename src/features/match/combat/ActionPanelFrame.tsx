@@ -5,8 +5,9 @@ import { media } from "../../../styles/breakpoints";
 import { colors } from "../../../styles/tokens";
 
 /**
- * O painel de ação: cabeça | miolo | pé. No empilhado, com a cabeça à mostra, só o miolo rola e ela
- * vaza por cima do painel. Com colunas quem rola é a zona, e o pé fica preso embaixo da coluna.
+ * O painel de ação: cabeça | miolo | pé. No empilhado a cabeça vaza por cima do painel; no mestre só o
+ * miolo rola, no cartão do jogador nada rola por dentro: o cartão se move inteiro. Com colunas quem rola
+ * é a zona, e o pé fica preso embaixo da coluna.
  */
 export default function ActionPanelFrame({
   head,
@@ -16,7 +17,7 @@ export default function ActionPanelFrame({
 }: {
   head: ReactNode;
   foot?: ReactNode;
-  /** O fim do miolo fica atrás da navegação recortada (o cartão do jogador). */
+  /** O cartão do jogador: o fim do miolo fica atrás da navegação recortada. */
   notched?: boolean;
   children: ReactNode;
 }) {
@@ -47,8 +48,7 @@ const Head = styled.div`
 const Scroll = styled.div<{ $notched: boolean }>`
   flex: 1 1 auto;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: ${({ $notched }) => ($notched ? "visible" : "hidden auto")};
   overscroll-behavior: contain;
   /* A barra levantada cobre os últimos 10 px do cartão; o botão redondo, 24. */
   padding-bottom: ${({ $notched }) => ($notched ? 30 : 0)}px;

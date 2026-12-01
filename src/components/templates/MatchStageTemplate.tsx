@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
 import { headOverhang } from "./matchHeadGeometry";
+import { useCardSheet } from "./useCardSheet";
 import type { AsideMode } from "./MatchStageTemplate.types";
 import ExpandButton from "../ions/ExpandButton";
 import {
@@ -10,6 +11,9 @@ import {
   AsideWidthButton,
   AsideWidthIcon,
   AsideZone,
+  CardContent,
+  CardSpacer,
+  CardSurface,
   Middle,
   PanelProbeBox,
   PanelScrim,
@@ -47,11 +51,18 @@ type Props = {
   onToggleAsideWidth?: () => void;
   /** O véu transparente do Histórico ampliado: o toque fora o dispensa. */
   onDismissExpandedAside?: () => void;
-  /** No empilhado o painel é um cartão por cima do mapa, com a navegação recortada à frente dele. */
+  /** No empilhado o painel é um cartão que se arrasta por cima do mapa, com a navegação recortada à frente dele. */
   panelCard?: boolean;
+  /** Algo se escolhe no mapa: o cartão encolhe enquanto durar. */
+  cardCompact?: boolean;
+  /** O cartão foi arrastado até o rodapé. */
+  onCollapseCard?: () => void;
   /** Sem `panelCard`, no empilhado: o conteúdo do painel tem uma cabeça que vaza por cima dele, sobre o mapa; só o miolo rola. */
   panelHead?: boolean;
-  /** Altura (px) do mapa coberta pelo cartão e/ou pela cabeça; 0 com o painel fechado, com colunas laterais ou sem nada por cima. */
+  /**
+   * Altura (px) do mapa coberta pelo cartão e/ou pela cabeça; 0 com o painel fechado, com colunas
+   * laterais ou sem nada por cima. Arrastando o cartão, só avisa com a altura parada.
+   */
   onPanelCover?: (px: number) => void;
   /** A fila fixa do mestre (só com colunas laterais): a coluna da esquerda divide em painel e fila. */
   queue?: ReactNode;
@@ -111,6 +122,8 @@ export default function MatchStageTemplate({
   onToggleAsideWidth,
   onDismissExpandedAside,
   panelCard = false,
+  cardCompact = false,
+  onCollapseCard,
   panelHead = false,
   onPanelCover,
   queue,
@@ -127,28 +140,51 @@ export default function MatchStageTemplate({
   // Só acorda o template quando o painel muda de tamanho; quem mede é o efeito abaixo.
   const [, setObservedSize] = useState("");
   const probeRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const zoneRef = useRef<HTMLElement>(null);
+  const spacerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const reportedCover = useRef<number | undefined>(undefined);
   const cardOpen = panelCard && panelOpen && !!panel;
   const headOut = !panelCard && panelHead && panelOpen && !!panel;
-  const covering = cardOpen || headOut;
   // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
   // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
-  const measureCover = useCallback(() => {
-    const box = covering ? probeRef.current?.getBoundingClientRect() : undefined;
-    const px = box && box.height > 0 ? (cardOpen ? box.height : 0) + headOverhang(box.width) : 0;
+  const measureHead = useCallback(() => {
+    if (cardOpen) return;
+    const box = headOut ? probeRef.current?.getBoundingClientRect() : undefined;
+    const px = box && box.height > 0 ? headOverhang(box.width) : 0;
     if (px === reportedCover.current) return;
     reportedCover.current = px;
     setCover(px);
     onPanelCover?.(px);
-  }, [cardOpen, covering, onPanelCover]);
+  }, [cardOpen, headOut, onPanelCover]);
   useLayoutEffect(() => {
-    measureCover();
+    measureHead();
+  });
+  // O cartão muda de altura a cada quadro da rolagem: direto no CSS, sem passar pelo React.
+  const coverByCard = useCallback(
+    (px: number, settled: boolean) => {
+      stageRef.current?.style.setProperty("--panel-cover", `${px}px`);
+      if (!settled || px === reportedCover.current) return;
+      reportedCover.current = px;
+      onPanelCover?.(px);
+    },
+    [onPanelCover],
+  );
+  useCardSheet({
+    open: cardOpen,
+    compact: cardCompact,
+    zoneRef,
+    spacerRef,
+    contentRef,
+    onCollapse: onCollapseCard,
+    onCover: coverByCard,
   });
   return (
     <Shell>
       <TopBarZone>{topbar}</TopBarZone>
       <Middle $queue={!!queue} $half={panelHalf}>
-        <StageZone $covered={covering} style={covering ? panelCoverVar(cover) : undefined}>
+        <StageZone ref={stageRef} $covered={cardOpen || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
           {stage}
           {panel && panelOpen && panelDismissible && (
             <PanelScrim data-testid="panel-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissPanel} />
@@ -159,6 +195,7 @@ export default function MatchStageTemplate({
         </StageZone>
         {panel && (
           <PanelZone
+            ref={zoneRef}
             data-testid="match-panel"
             data-open={panelOpen}
             data-wide={!!panelWide}
@@ -171,8 +208,14 @@ export default function MatchStageTemplate({
             $columnWidth={columnWidth}
             $sheetInColumn={sheetInColumn}
           >
-            {panel}
-            {(panelCard || headOut) && <PanelProbe probeRef={probeRef} onSize={setObservedSize} />}
+            {/* Os mesmos elementos em todo tamanho: girar a tela não pode remontar o painel. */}
+            <CardSpacer ref={spacerRef} $card={panelCard} aria-hidden />
+            <CardSurface $card={panelCard}>
+              <CardContent ref={contentRef} $card={panelCard}>
+                {panel}
+              </CardContent>
+            </CardSurface>
+            {headOut && <PanelProbe probeRef={probeRef} onSize={setObservedSize} />}
           </PanelZone>
         )}
         {queue && (
@@ -246,11 +289,7 @@ const stopPointerDown = (e: PointerEvent<HTMLElement>) => e.stopPropagation();
 
 const panelCoverVar = (px: number) => ({ "--panel-cover": `${px}px` }) as CSSProperties;
 
-/**
- * Mede o painel por um filho absoluto, não pela própria zona: ele só existe com `panelCard` ou com
- * a cabeça à mostra (o observador começa junto com o alvo) e não tem padding (o hook, no `resize` da janela, mede a
- * caixa inteira e contaria o que fica por trás da navegação).
- */
+/** Mede o painel por um filho absoluto, que só existe com a cabeça à mostra: o observador começa junto com o alvo. */
 function PanelProbe({
   probeRef,
   onSize,

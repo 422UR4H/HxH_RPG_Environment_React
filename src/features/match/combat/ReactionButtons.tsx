@@ -26,6 +26,7 @@ export default function ReactionButtons({
   onQuick,
   onConfigure,
   armed,
+  showArmedLine = true,
   armedNote,
   onCancelArmed,
 }: {
@@ -39,6 +40,8 @@ export default function ReactionButtons({
   onConfigure: (b: ReactionButton) => void;
   /** A fuga escolhida, esperando a casa no mapa: o botão fica aceso e a instrução aparece. */
   armed?: ReactionButton;
+  /** `false`: quem usa mostra a instrução noutro lugar (`ArmedLine`). */
+  showArmedLine?: boolean;
   /** Um aviso a mais sob a instrução da fuga armada (os movimentos empilhados que ela pode cancelar). */
   armedNote?: string;
   onCancelArmed?: () => void;
@@ -48,7 +51,6 @@ export default function ReactionButtons({
   useEffect(() => { onConfigureRef.current = onConfigure; }, [onConfigure]);
   // Este press já abriu a configuração? O toque longo do Android dispara `contextmenu`
   // logo depois do nosso timer — sem isto a configuração abriria duas vezes.
-  const verb = usePointerVerb().toLowerCase();
   const configuredRef = useRef(false);
   const [tracker] = useState(() =>
     createHoldTracker({
@@ -133,20 +135,34 @@ export default function ReactionButtons({
           </Button>
         ))}
       </Row>
-      {armed && (
-        <Armed role="status">
-          <span>
-            {REACTION_BUTTON_LABELS[armed]}: {verb} no mapa a casa para onde fugir.
-            {armedNote && <> {armedNote}</>}
-          </span>
-          {onCancelArmed && (
-            <CancelArmed type="button" onClick={onCancelArmed}>
-              Cancelar
-            </CancelArmed>
-          )}
-        </Armed>
-      )}
+      {armed && showArmedLine && <ArmedLine button={armed} note={armedNote} onCancel={onCancelArmed} />}
     </Box>
+  );
+}
+
+/** A instrução da fuga armada, com o "Cancelar". */
+export function ArmedLine({
+  button,
+  note,
+  onCancel,
+}: {
+  button: ReactionButton;
+  note?: string;
+  onCancel?: () => void;
+}) {
+  const verb = usePointerVerb().toLowerCase();
+  return (
+    <Armed role="status">
+      <span>
+        {REACTION_BUTTON_LABELS[button]}: {verb} no mapa a casa para onde fugir.
+        {note && <> {note}</>}
+      </span>
+      {onCancel && (
+        <CancelArmed type="button" onClick={onCancel}>
+          Cancelar
+        </CancelArmed>
+      )}
+    </Armed>
   );
 }
 

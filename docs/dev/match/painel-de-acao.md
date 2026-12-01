@@ -3,7 +3,8 @@
 O painel onde se monta e se envia a ação, para mestre e jogador. Vem depois de `layout-da-mesa.md`
 (onde ele fica em cada tamanho). Código: `src/features/match/combat/` (`ActionHead`, `panelFocus`,
 `useFocusVitals`, `ActionPanelFrame`, `ActionComposer`, `RailNav`, `railNotch`, `useCardDismiss`,
-`useSendGuard`), `MatchStageTemplate(.styles)` e as duas páginas.
+`useSendGuard`), `MatchStageTemplate(.styles)`, `cardSheet`/`useCardSheet` (o cartão que se arrasta) e as
+duas páginas.
 
 ## Quem está no círculo, quem vê barras
 
@@ -42,19 +43,50 @@ círculo (`headTag` em `GameMasterPage`): "agindo" ligada em quem age (tocar des
 ser só vista), "alvo" nos alvos, "agindo" desligada num NPC visto (tocar liga). Personagem de jogador
 **nunca** recebe a etiqueta de ligar: o mestre só o vê.
 
+## O cartão que se arrasta (jogador, empilhado)
+
+Nada rola por dentro do cartão: arrastá-lo (dedo, roda, trackpad, teclado) **é a rolagem nativa da
+`PanelZone`**, com a inércia do sistema. A zona cobre o palco e mais os 56 do rodapé, com a barra
+escondida e `pointer-events: none`; dentro dela vêm um espaçador transparente da altura do palco
+(`CardSpacer`) e o cartão (`CardSurface`, `pointer-events: auto`, altura mínima da zona). Por isso a
+**altura visível do cartão é o `scrollTop`**. Rolar leva a cabeça junto; passando do palco, ela some por
+trás do header (a zona é recortada ali) e o resto do conteúdo continua subindo. `CardSpacer`,
+`CardSurface` e `CardContent` existem sempre (fora do cartão, `display: none`/`contents`), para girar a
+tela não remontar o painel.
+
+- **Alturas** (`cardSheet.ts`, px acima do rodapé): inicial = `min(conteúdo, 46% da janela)`; abaixo de
+  **96** o arraste recolhe o cartão; máxima = palco inteiro (ou mais, se o conteúdo for mais alto).
+- **Quem manda na altura:** cada abertura começa na inicial e, até a pessoa mexer, acompanha o conteúdo.
+  Depois que ela mexeu, conteúdo novo (alvo, reação chegando) não muda a altura. Girar ou redimensionar
+  só prende a altura no palco novo, sem fechar. "Mexeu" = rolagem que o código não pôs
+  (`isUserMove`); a que o navegador faz ao prender a rolagem num palco menor não conta.
+- **Recolher arrastando** só com gesto da pessoa desde a abertura (`interacted`): nem a abertura nem o
+  elástico do iOS recolhem sozinhos. Arma a trava de 400 ms (`collapseCard`) e guarda o rascunho.
+- **Escolha da casa da fuga** (`cardCompact`): encolhe para `min(atual, 150, 25% do palco)`, nunca menos
+  de 96, e volta à altura de antes quando a escolha termina, a menos que a pessoa mexa no meio. A
+  linha "Escapar: …" com o "Cancelar" vem primeiro no miolo (`pickFirst`), para caber nos 150. Aberto já
+  durante a escolha, nasce na inicial.
+- **De quem é o gesto:** o que começa no cartão (o círculo incluído, `--head-circle-events`) é dele até o
+  fim; o que começa no mapa é do mapa. Dois casos que o navegador não resolve sozinho e o `useCardSheet`
+  segura: a roda cujo ponteiro ficou sobre o mapa porque o cartão desceu (daria zoom) e o `click` de um
+  toque que encolheu o cartão no `pointerup` (cairia num botão de canto que passou para baixo do dedo).
+  Ao lado do cartão (20 px) e em volta das barras, o toque é do mapa.
+- **Custo:** nenhum render por quadro. A rolagem só escreve `--panel-cover` no palco; a página recebe
+  `onPanelCover` 120 ms depois de a altura parar.
+
 ## O que recolhe o cartão (jogador, empilhado)
 
 Com colunas laterais o painel é sempre coluna e nada disto vale. Empilhado, o painel é um cartão por
 cima do mapa e:
 
-- **Recolhe:** tocar no mapa **fora da grade** (`useCardDismiss`, ouve na `window`, depois do canvas;
+- **Recolhe:** arrastá-lo até o rodapé (acima); tocar no mapa **fora da grade** (`useCardDismiss`, ouve na `window`, depois do canvas;
   sem mapa na tela, qualquer toque no palco); abrir a Ficha; abrir o Histórico, só onde ele é gaveta; tocar
   numa casa vazia com o cartão aberto, a menos que a ação espere um destino; ligar Mover sem destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
 - **Não recolhe:** tocar em peça ou parede (escolhem alvo); a escolha da casa de queda/fuga (o toque é
   dela). Com a ficha já aberta, o toque no mapa só a fecha. O rascunho da ação fica guardado ao recolher.
 - **Toque duplo** (`useSendGuard`): o botão redondo nasce no lugar do item "Ação", e o que fecha o
   cartão (enviar, Mover) tem o mapa por baixo. Por 400 ms depois de o cartão abrir, o envio é
-  ignorado. Por 400 ms depois de **enviar** ou de **Mover** o fechar, são ignorados o item "Ação", os
+  ignorado. Por 400 ms depois de **enviar**, de **Mover** o fechar ou de **arrastá-lo até o rodapé**, são ignorados o item "Ação", os
   toques no mapa que compõem a ação (casa, peça e parede, tocar e segurar: `composeFromMap`) e a dica
   "Você é alvo". A escolha da casa da fuga e o item "Ficha" nunca são segurados.
 
@@ -80,11 +112,11 @@ coluna (`FootSendButton`), sem recorte.
 O cartão mora na área do palco, por cima do mapa (z-index 45, atrás da navegação; o recorte da barra
 deixa ver o cartão). O mapa não muda de tamanho nem se mexe ao abrir e fechar.
 O que muda é o que fica **visível**: `fitInsetBottom` (`ViewportInner`) diz quanto do pé do canvas
-está coberto (o `onPanelCover` do template: no jogador, a altura do cartão + `headOverhang(largura do cartão)`, o círculo que vaza e a folga), e o enquadramento
-(abertura, "Enquadrar", novo foco, girar a tela) usa só a parte de cima. O template mede o cartão na
-fase de layout de cada commit: ao girar, o enquadramento vem junto com o novo
+está coberto (o `onPanelCover` do template: no jogador, a altura **atual** do cartão, contada até 60% do palco, + `headOverhang(largura do cartão)`, o círculo que vaza e a folga), e o enquadramento
+(abertura, "Enquadrar", novo foco, girar a tela) usa só a parte de cima, nunca menos de 40% do canvas. O
+template mede o cartão na fase de layout de cada commit: ao girar, o enquadramento vem junto com o novo
 tamanho do canvas e não pode esperar o ResizeObserver do cartão. Dicas e botões de canto sobem
-`--stage-bottom-inset`.
+`--stage-bottom-inset` junto com o cartão, até os mesmos 60%; acima disso ficam atrás dele.
 
 ## Limites conhecidos
 
@@ -100,7 +132,7 @@ tamanho do canvas e não pode esperar o ResizeObserver do cartão. Dicas e botõ
 
 ## Onde a F3 e a F5 entram
 
-- **F3 (etiquetas de status):** no topo do conteúdo que rola em `ActionPanelFrame` (primeiro filho do
+- **F3 (etiquetas de status):** no topo do miolo do `ActionPanelFrame` (primeiro filho do
   `Scroll`, acima dos saldos), para o alvo e para si mesmo. Não há espaço reservado hoje de
   propósito: espaço vazio parece faltar algo.
 - **F5 (aviso de bloqueio, cadeado):** no `ActionComposer` e no botão de enviar. Hoje o bloqueio é o

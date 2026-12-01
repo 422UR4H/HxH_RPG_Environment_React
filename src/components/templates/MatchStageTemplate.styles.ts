@@ -315,22 +315,34 @@ const panelHead = (p: { $head: boolean; $open: boolean }) => p.$head && raisedPa
 const panelHeadOff = (p: { $head: boolean; $open: boolean }) => p.$head && raisedPanelOff(p);
 
 /*
- * O painel como cartão por cima do mapa (empilhado). Mora na área do palco, não na linha do painel
- * (que fica vazia): o mapa não muda de altura e, no tablet em pé, o cartão não passa sobre o
- * Histórico. A margem de baixo negativa o faz descer por trás da navegação, onde o recorte o mostra.
+ * O painel como cartão por cima do mapa (empilhado). A zona é só a janela por onde ele rola: cobre o
+ * palco (não a linha do painel, que fica vazia: o mapa não muda de altura e, no tablet em pé, o cartão
+ * não passa sobre o Histórico) mais a faixa atrás da navegação, onde o recorte mostra o cartão. Não
+ * recebe toque: o mapa descoberto continua do mapa. Quem rola é o gesto que começa no cartão.
  */
 const panelCard = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
   $card &&
   css`
     grid-area: stage;
-    align-self: end;
-    ${raisedPanel({ $open })}
-    margin: 0 ${PANEL_CARD_MARGIN}px -${RAIL_BAR_HEIGHT}px;
-    padding-bottom: ${RAIL_BAR_HEIGHT}px;
-    max-height: calc(46dvh + ${RAIL_BAR_HEIGHT}px);
+    align-self: start;
+    position: relative;
+    z-index: ${PANEL_CARD_Z_INDEX};
+    display: ${$open ? "flex" : "none"};
+    flex-direction: column;
+    height: calc(100% + ${RAIL_BAR_HEIGHT}px);
+    max-height: none;
+    margin-bottom: -${RAIL_BAR_HEIGHT}px;
+    /* Conteúdo novo acima do que se vê não pode mexer na rolagem, que aqui é a altura do cartão. */
+    overflow-anchor: none;
+    /* O foco do teclado não para atrás do rodapé levantado nem do botão redondo. */
+    scroll-padding-bottom: ${RAIL_BAR_HEIGHT + 30}px;
+    pointer-events: none;
+    background: transparent;
     border-top: none;
-    border-radius: 22px 22px 0 0;
-    box-shadow: 0 -6px 24px ${colors.shadowStrong};
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
   `;
 
 /* Desfaz o `panelCard`, propriedade por propriedade (altura e bordas são do `sideColumn`). */
@@ -339,12 +351,62 @@ const panelCardOff = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
   css`
     grid-area: panel;
     align-self: auto;
-    ${raisedPanelOff({ $open })}
-    margin: 0;
-    padding-bottom: 0;
-    border-radius: 0;
-    box-shadow: none;
+    position: static;
+    z-index: auto;
+    display: ${$open ? "block" : "none"};
+    height: auto;
+    margin-bottom: 0;
+    scroll-padding-bottom: auto;
+    pointer-events: auto;
+    background: ${colors.surfaceSidebar};
+    scrollbar-width: auto;
+    &::-webkit-scrollbar {
+      display: block;
+    }
   `;
+
+/*
+ * Do tamanho do palco, transparente: rolado até o fim dele, o cartão cobre o palco. Assim a altura
+ * visível do cartão é o próprio scrollTop da zona (`useCardSheet`).
+ */
+export const CardSpacer = styled.div<{ $card: boolean }>`
+  display: ${({ $card }) => ($card ? "block" : "none")};
+  flex: 0 0 calc(100% - ${RAIL_BAR_HEIGHT}px);
+
+  ${media.side} {
+    display: none;
+  }
+`;
+
+/* O cartão. Pelo menos da altura da zona, para poder cobrir o palco; o resto do tempo, como se não existisse. */
+export const CardSurface = styled.div<{ $card: boolean }>`
+  display: ${({ $card }) => ($card ? "block" : "contents")};
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  min-height: 100%;
+  margin: 0 ${PANEL_CARD_MARGIN}px;
+  padding-bottom: ${RAIL_BAR_HEIGHT}px;
+  pointer-events: auto;
+  background: ${colors.surfaceSidebar};
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -6px 24px ${colors.shadowStrong};
+  /* O círculo faz parte do cartão: o gesto que começa nele não é do mapa. */
+  --head-circle-events: ${({ $card }) => ($card ? "auto" : "none")};
+
+  ${media.side} {
+    display: contents;
+    --head-circle-events: none;
+  }
+`;
+
+/* A altura natural do conteúdo, medida. */
+export const CardContent = styled.div<{ $card: boolean }>`
+  display: ${({ $card }) => ($card ? "flow-root" : "contents")};
+
+  ${media.side} {
+    display: contents;
+  }
+`;
 
 export const PanelZone = styled.section<{
   $open: boolean;
@@ -391,13 +453,10 @@ export const PanelZone = styled.section<{
   }
 `;
 
-/*
- * Mede a parte visível do cartão (a zona menos o que desce por trás da navegação) e a largura dele, ou
- * só a largura do painel fixo. Some com as colunas laterais, onde nada cobre o mapa: a medida vira 0.
- */
+/* Mede a largura do painel fixo. Some com as colunas laterais, onde nada cobre o mapa: a medida vira 0. */
 export const PanelProbeBox = styled.div`
   position: absolute;
-  inset: 0 0 ${RAIL_BAR_HEIGHT}px;
+  inset: 0;
   visibility: hidden;
   pointer-events: none;
 

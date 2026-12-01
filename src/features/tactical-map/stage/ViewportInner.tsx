@@ -263,7 +263,7 @@ export default function ViewportInner({
     const h = wb.maxY - wb.minY;
     if (w <= 0 || h <= 0) return;
     // Com o pé do canvas coberto, enquadra na parte visível: ela é mais baixa e o centro dela sobe.
-    const inset = Math.min(fitInsetBottomRef.current, height / 2);
+    const inset = Math.min(fitInsetBottomRef.current, height * 0.6);
     const view = { width, height: height - inset };
     const whole = wholeMapScale(view, w, h);
     const focusSlots = focusSlotsRef.current;

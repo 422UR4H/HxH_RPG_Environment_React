@@ -1,5 +1,5 @@
 import styled from "styled-components";
-import ReactionButtons from "./ReactionButtons";
+import ReactionButtons, { ArmedLine } from "./ReactionButtons";
 import { STACKED_ESCAPE_WARNING, buttonOfKind } from "./reactionModel";
 import type { ReactionButton, ReactionStatus } from "./reactionModel";
 import type { ReactionKind } from "./combatMessages";
@@ -18,6 +18,7 @@ export default function ReactionPanel({
   onConfigure,
   title = "Você é alvo",
   pick,
+  pickFirst = false,
   onCancelPick,
 }: {
   targets: Array<{ actorId: string; status: ReactionStatus }>;
@@ -27,11 +28,20 @@ export default function ReactionPanel({
   title?: string;
   /** A fuga armada (escolhendo a casa no mapa). */
   pick?: { actorId: string; kind: ReactionKind; losesStacked?: boolean } | null;
+  /** A linha da fuga armada vem antes de tudo: é o que sobra à vista no cartão encolhido. */
+  pickFirst?: boolean;
   onCancelPick?: () => void;
 }) {
   if (targets.length === 0) return null;
+  const pickButton = pick ? buttonOfKind(pick.kind) : undefined;
+  const pickNote = pick?.losesStacked ? STACKED_ESCAPE_WARNING : undefined;
   return (
     <Section aria-label={title}>
+      {pickFirst && pickButton && (
+        <PickLine>
+          <ArmedLine button={pickButton} note={pickNote} onCancel={onCancelPick} />
+        </PickLine>
+      )}
       <PanelTitle>{title}</PanelTitle>
       {targets.map((t) => (
         <ReactionButtons
@@ -41,8 +51,9 @@ export default function ReactionPanel({
           showName
           onQuick={(b) => onQuick(t.actorId, b)}
           onConfigure={(b) => onConfigure(t.actorId, b)}
-          armed={pick?.actorId === t.actorId ? buttonOfKind(pick.kind) : undefined}
-          armedNote={pick?.actorId === t.actorId && pick.losesStacked ? STACKED_ESCAPE_WARNING : undefined}
+          armed={pick?.actorId === t.actorId ? pickButton : undefined}
+          showArmedLine={!pickFirst}
+          armedNote={pickNote}
           onCancelArmed={onCancelPick}
         />
       ))}
@@ -55,4 +66,8 @@ const Section = styled.section`
   flex-direction: column;
   gap: 8px;
   padding: 12px 12px 0;
+`;
+
+const PickLine = styled.div`
+  font-size: 12px;
 `;

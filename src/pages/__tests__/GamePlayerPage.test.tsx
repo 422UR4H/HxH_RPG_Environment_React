@@ -1495,6 +1495,14 @@ describe("GamePlayerPage", () => {
       await screen.findByLabelText("Compor ação");
       return ws;
     }
+    /** jsdom mede tudo 0: palco de 600 px e conteúdo de 300 no cartão. */
+    const mockCardLayout = () => {
+      const spacer = screen.getByTestId("match-panel").children[0];
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this === spacer ? 600 : 300;
+      });
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(350);
+    };
     const tapPiece = (id: string) => act(() => screen.getByTestId(`select-actor-${id}`).click());
     const tapEmpty = () => act(() => emptySlot().click());
     const tapOutsideGrid = () => {
@@ -1899,11 +1907,30 @@ describe("GamePlayerPage", () => {
 
     it("has no scrim behind the card and frames the map above it", async () => {
       await openBoard();
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ height: 300, width: 350 } as DOMRect);
+      mockCardLayout();
       expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", "0");
       act(() => railButton("Ação").click());
       expect(screen.queryByTestId("panel-scrim")).toBeNull();
       expect(screen.getByTestId("map-stub")).toHaveAttribute("data-fit-inset-bottom", String(300 + headOverhang(350)));
+    });
+
+    it("dragging the card down to the footer closes it, keeps the draft and holds the next tap", async () => {
+      await openBoard();
+      mockCardLayout();
+      act(() => railButton("Ação").click());
+      tapPiece("c2");
+      const draft = storedDraft();
+      const zone = screen.getByTestId("match-panel");
+      // Relógio parado: a trava é de 400 ms de verdade e a máquina ocupada passaria dela.
+      vi.spyOn(performance, "now").mockReturnValue(performance.now());
+      fireEvent.pointerDown(zone.children[1]);
+      zone.scrollTop = 40;
+      fireEvent.scroll(zone);
+      await waitFor(() => expect(panelIsOpen()).toBe(false));
+      // O dedo que arrastou ainda está na tela: por 400 ms nada reabre.
+      act(() => railButton("Ação").click());
+      expect(panelIsOpen()).toBe(false);
+      expect(storedDraft()).toEqual(draft);
     });
   });
 

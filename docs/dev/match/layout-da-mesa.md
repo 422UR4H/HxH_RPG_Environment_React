@@ -143,7 +143,7 @@ folha tem `padding-bottom` de 56). Detalhe do comentário em `MatchStageTemplate
 ## Painel do jogador (cartão)
 
 Empilhado, o painel de ação do jogador é um **cartão por cima do mapa**, que mora na área do palco
-(o mapa não muda de tamanho). O rodapé tem três itens, **Ficha · Ação · Inventário** (o último
+(o mapa não muda de tamanho) e se arrasta inteiro, do rodapé até por trás do header. O rodapé tem três itens, **Ficha · Ação · Inventário** (o último
 desabilitado, "em breve"); com o cartão aberto, "Ação" vira o botão redondo "Enviar ação" num
 recorte em "U" da barra. Com colunas é o painel lateral de 340, com o "Enviar ação" no pé. Tudo
 sobre o cartão (círculo, o que o recolhe, recorte, limites) está em `painel-de-acao.md`.
