@@ -118,7 +118,9 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
   (`onDismissSheet`). A inércia sozinha não a fecha (`holdsCoast`/`coastFloor`, só a ficha): solto o dedo, um
   gesto que começou acima da altura inicial desce no máximo até ela (ou até onde o próprio dedo a levou); com o
   dedo na tela ela desce e fecha, e um gesto que começa na inicial ou abaixo fecha com inércia e tudo. A roda
-  idem, por rajada (pausa de 250 ms = outra). Cada abertura volta à altura inicial. É o mesmo `useCardSheet` (ver "O cartão que se
+  idem, por rajada (pausa de 250 ms = outra). O teclado (Home, PageUp, seta para cima, Shift+Espaço) também para na
+  altura inicial, ou onde ela já estava se mais baixa. Fechada com o foco dentro, ele vai para o item "Ficha"
+  (`onSheetFocusLost`). A roda que começou nela segue dela sobre tudo o que está debaixo da janela (o `Middle`: no mestre, o painel também). Cada abertura volta à altura inicial. É o mesmo `useCardSheet` (ver "O cartão que se
   arrasta" em `painel-de-acao.md`): a `SheetZone` é a janela, do header ao fim da tela, sem toque; dentro dela,
   `CardSpacer` + `SheetSurface` (a folha). Uma seção que fecha com a folha no limite a faz descer até o limite
   novo. X vermelho de 36 px (`CloseButton` + `iconButtonFx(1.15)`), `top: -10px; right: -5px`, dentro da

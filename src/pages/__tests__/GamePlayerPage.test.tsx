@@ -1138,6 +1138,7 @@ describe("GamePlayerPage", () => {
       await user.click(railButton("Ficha"));
       await user.click(screen.getByRole("button", { name: "Fechar a ficha" }));
       expect(zone()).toHaveAttribute("data-open", "false");
+      expect(railButton("Ficha")).toHaveFocus();
 
       await user.click(railButton("Ficha"));
       await user.click(screen.getByTestId("sheet-scrim"));

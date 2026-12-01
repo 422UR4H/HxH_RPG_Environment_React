@@ -41,6 +41,26 @@ function lastValue(declarations: string, property: string): string | undefined {
   return found[found.length - 1]?.[1];
 }
 
+/** Um ResizeObserver que dispara quando o teste manda. */
+function stubResizeObserver() {
+  const callbacks: (() => void)[] = [];
+  const observed: Element[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        callbacks.push(callback);
+      }
+      observe(el: Element) {
+        observed.push(el);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  return { notify: () => callbacks.forEach((callback) => callback()), observed };
+}
+
 // jsdom não avalia media query contra layout: a disposição por largura só se verifica no
 // browser. Aqui fica o contrato das zonas.
 describe("MatchStageTemplate", () => {
@@ -585,6 +605,7 @@ describe("MatchStageTemplate", () => {
     afterEach(() => {
       vi.useRealTimers();
       vi.restoreAllMocks();
+      vi.unstubAllGlobals();
     });
 
     it("scrolls the player's panel as a card over the map when stacked", () => {
@@ -976,30 +997,15 @@ describe("MatchStageTemplate", () => {
 
     it("goes down with a content that shrinks without a commit", () => {
       fakeTimers();
-      const notify: (() => void)[] = [];
-      const observed: Element[] = [];
-      vi.stubGlobal(
-        "ResizeObserver",
-        class {
-          constructor(callback: () => void) {
-            notify.push(callback);
-          }
-          observe(el: Element) {
-            observed.push(el);
-          }
-          unobserve() {}
-          disconnect() {}
-        },
-      );
+      const { notify, observed } = stubResizeObserver();
       content = 500;
       render(<MatchStageTemplate {...base} panelCard />);
       expect(observed).toContain(surface().children[0]);
       scrollTo(524);
       settle();
       content = 300;
-      act(() => notify.forEach((callback) => callback()));
+      act(notify);
       expect(zone().scrollTop).toBe(324);
-      vi.unstubAllGlobals();
     });
 
     it("opens without what is below the fold and reaches it by dragging", () => {
@@ -1009,7 +1015,7 @@ describe("MatchStageTemplate", () => {
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
         return { top: this.hasAttribute("data-panel-below") ? 1000 + fold : 1000 } as DOMRect;
       });
-      const panel = <div data-panel-below="" />;
+      const panel = <div data-panel-below="">skills</div>;
       const { rerender } = render(<MatchStageTemplate {...base} panel={panel} panelCard />);
       expect(zone().scrollTop).toBe(280);
       // Enquanto ninguém mexe, a altura segue só o que está acima da dobra.
@@ -1020,6 +1026,15 @@ describe("MatchStageTemplate", () => {
       scrollTo(924);
       settle();
       expect(zone().scrollTop).toBe(924);
+    });
+
+    it("ignores the fold of a slot that renders nothing", () => {
+      fold = 280;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        return { top: this.hasAttribute("data-panel-below") ? 1000 + fold : 1000 } as DOMRect;
+      });
+      render(<MatchStageTemplate {...base} panel={<div data-panel-below="" />} panelCard />);
+      expect(zone().scrollTop).toBe(300);
     });
 
     it("slides the circle behind the header at the maximum, and puts it back", () => {
@@ -1276,6 +1291,7 @@ describe("MatchStageTemplate", () => {
     afterEach(() => {
       vi.useRealTimers();
       vi.restoreAllMocks();
+      vi.unstubAllGlobals();
     });
 
     const scrollTo = (top: number, touch = true) => {
@@ -1368,8 +1384,22 @@ describe("MatchStageTemplate", () => {
       expect(onDismissSheet).toHaveBeenCalledTimes(1);
     });
 
-    const touch = (type: "touchStart" | "touchEnd") =>
-      fireEvent[type](body(), { touches: type === "touchStart" ? [{ identifier: 0, target: body() }] : [] });
+    it("goes down with a section that changes without a commit", () => {
+      const { notify, observed } = stubResizeObserver();
+      content = 2000;
+      render(<MatchStageTemplate {...base} />);
+      expect(observed).toContain(body());
+      scrollTo(2024);
+      content = 1500;
+      act(notify);
+      expect(zone().scrollTop).toBe(1524);
+      content = 2000;
+      act(notify);
+      expect(zone().scrollTop).toBe(1524);
+    });
+
+    const touch = (type: "touchStart" | "touchEnd" | "touchCancel", el: Element = body()) =>
+      fireEvent[type](el, { touches: type === "touchStart" ? [{ identifier: 0, target: el }] : [] });
 
     it("stops at the opening height when only the inertia is left of a gesture that began above it", () => {
       const onDismissSheet = vi.fn();
@@ -1388,6 +1418,113 @@ describe("MatchStageTemplate", () => {
       touch("touchEnd");
       scrollTo(20, false);
       expect(onDismissSheet).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops the inertia of a gesture that the browser cancels", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      scrollTo(2000);
+      touch("touchStart");
+      touch("touchCancel");
+      scrollTo(20, false);
+      expect(zone().scrollTop).toBe(584);
+      expect(onDismissSheet).not.toHaveBeenCalled();
+    });
+
+    it("stops the inertia of a gesture whose touched node is gone", () => {
+      const onDismissSheet = vi.fn();
+      const props = { ...base, onDismissSheet };
+      content = 2000;
+      const sheet = (row: boolean) => (
+        <>
+          <button>section</button>
+          {row && <p>row</p>}
+        </>
+      );
+      const { rerender } = render(<MatchStageTemplate {...props} sheet={sheet(true)} />);
+      scrollTo(2000);
+      const row = screen.getByText("row");
+      touch("touchStart", row);
+      rerender(<MatchStageTemplate {...props} sheet={sheet(false)} />);
+      touch("touchEnd", row);
+      scrollTo(20, false);
+      expect(zone().scrollTop).toBe(584);
+      expect(onDismissSheet).not.toHaveBeenCalled();
+    });
+
+    it("forgets the gesture when a key is pressed", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      scrollTo(2000);
+      touch("touchStart");
+      touch("touchEnd");
+      fireEvent.keyDown(document.body, { key: "Enter" });
+      scrollTo(20, false);
+      expect(onDismissSheet).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets go of the stop as soon as a finger touches it again", () => {
+      content = 2000;
+      render(<MatchStageTemplate {...base} />);
+      scrollTo(2000);
+      touch("touchStart");
+      touch("touchEnd");
+      zone().scrollTop = 20;
+      act(() => {
+        fireEvent.scroll(zone());
+        vi.advanceTimersByTime(20);
+      });
+      expect(zone().style.overflowY).toBe("hidden");
+      touch("touchStart");
+      expect(zone().style.overflowY).toBe("");
+    });
+
+    it("never goes below the opening height by the keyboard", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      const keys = [{ key: "Home" }, { key: "PageUp" }, { key: "ArrowUp" }, { key: " ", shiftKey: true }];
+      for (const from of [2000, 584]) {
+        for (const key of keys) {
+          scrollTo(from);
+          fireEvent.keyDown(body(), key);
+          scrollTo(0, false);
+          expect(zone().scrollTop).toBe(584);
+        }
+      }
+      // Arrastada mais abaixo, fica onde está.
+      touch("touchStart");
+      scrollTo(300);
+      // O foco no body: o navegador rola a janela mesmo assim.
+      fireEvent.keyDown(document.body, { key: "Home" });
+      scrollTo(0, false);
+      expect(zone().scrollTop).toBe(300);
+      expect(onDismissSheet).not.toHaveBeenCalled();
+    });
+
+    it("holds the height before a key scrolls from it, so that nothing flickers", () => {
+      content = 2000;
+      render(<MatchStageTemplate {...base} />);
+      fireEvent.keyDown(body(), { key: "PageDown" });
+      expect(zone().style.overflowY).toBe("");
+      fireEvent.keyDown(body(), { key: "Home" });
+      expect(zone().style.overflowY).toBe("hidden");
+      act(() => vi.advanceTimersByTime(150));
+      expect(zone().style.overflowY).toBe("");
+    });
+
+    it("tells who closed with the focus inside, and only then", () => {
+      const onSheetFocusLost = vi.fn();
+      const props = { ...base, onSheetFocusLost };
+      const { rerender } = render(<MatchStageTemplate {...props} />);
+      rerender(<MatchStageTemplate {...props} sheetOpen={false} />);
+      expect(onSheetFocusLost).not.toHaveBeenCalled();
+      rerender(<MatchStageTemplate {...props} />);
+      screen.getByText("section").focus();
+      rerender(<MatchStageTemplate {...props} sheetOpen={false} />);
+      expect(onSheetFocusLost).toHaveBeenCalledTimes(1);
     });
 
     it("closes with the finger on the glass wherever the gesture began", () => {
@@ -1419,6 +1556,46 @@ describe("MatchStageTemplate", () => {
       expect(turn(1500)).toBe(false);
       scrollTo(60, false);
       expect(onDismissSheet).toHaveBeenCalledTimes(1);
+    });
+
+    const wheel = (el: Element, timeStamp: number, init: WheelEventInit = {}) => {
+      const e = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(e, "timeStamp", { value: timeStamp });
+      act(() => void el.dispatchEvent(e));
+      return e.defaultPrevented;
+    };
+
+    it("stays held while a burst that cannot be canceled keeps coming", () => {
+      content = 2000;
+      render(<MatchStageTemplate {...base} />);
+      scrollTo(900);
+      wheel(body(), 1000, { cancelable: false });
+      zone().scrollTop = 60;
+      act(() => {
+        fireEvent.scroll(zone());
+        vi.advanceTimersByTime(20);
+      });
+      for (let t = 1200; t <= 2000; t += 200) {
+        act(() => vi.advanceTimersByTime(200));
+        expect(zone().style.overflowY).toBe("hidden");
+        wheel(body(), t, { cancelable: false });
+      }
+      expect(zone().scrollTop).toBe(584);
+      // Virou para cima no meio da rajada: sobe na hora.
+      wheel(body(), 2100, { deltaY: 100, cancelable: false });
+      expect(zone().style.overflowY).toBe("");
+      wheel(body(), 2200, { cancelable: false });
+      expect(zone().style.overflowY).toBe("hidden");
+      act(() => vi.advanceTimersByTime(260));
+      expect(zone().style.overflowY).toBe("");
+    });
+
+    it("keeps the wheel gesture that began on it away from the master's panel", () => {
+      const onPanelWheel = vi.fn();
+      render(<MatchStageTemplate {...base} panel={<p onWheel={onPanelWheel}>queue</p>} />);
+      wheel(body(), 1000);
+      expect(wheel(screen.getByText("queue"), 1100)).toBe(true);
+      expect(onPanelWheel).not.toHaveBeenCalled();
     });
 
     it("is not closed by the ghost click of the tap that opened it", () => {

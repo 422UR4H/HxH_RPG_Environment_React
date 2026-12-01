@@ -34,9 +34,11 @@ export default function ActionPanelFrame({
       <Scroll data-testid="action-panel-scroll" $notched={notched}>
         {children}
         {below && (
-          <Below data-panel-below="" $notched={notched}>
-            {below}
-          </Below>
+          <BelowGap $notched={notched}>
+            <Below data-panel-below="" $notched={notched}>
+              {below}
+            </Below>
+          </BelowGap>
         )}
       </Scroll>
       {foot && <Foot>{foot}</Foot>}
@@ -73,13 +75,28 @@ const Scroll = styled.div<{ $notched: boolean }>`
   }
 `;
 
-/* A dobra é a borda de cima; o vazio antes do conteúdo vai até o fundo do recorte da navegação, que mostra o cartão. */
-const Below = styled.div<{ $notched: boolean }>`
-  margin-top: ${({ $notched }) => ($notched ? NOTCH_CLEARANCE : 0)}px;
-  padding-top: ${({ $notched }) => ($notched ? NOTCH_RADIUS : 0)}px;
+/* Padding, e não margem, que a do último elemento do miolo engoliria. */
+const BelowGap = styled.div<{ $notched: boolean }>`
+  padding-top: ${({ $notched }) => ($notched ? NOTCH_CLEARANCE : 0)}px;
+
+  &:has(> :empty) {
+    padding-top: 0;
+  }
 
   ${media.side} {
-    margin-top: 0;
+    padding-top: 0;
+  }
+`;
+
+/* A dobra é a borda de cima; o vazio antes do conteúdo vai até o fundo do recorte da navegação, que mostra o cartão. */
+const Below = styled.div<{ $notched: boolean }>`
+  padding-top: ${({ $notched }) => ($notched ? NOTCH_RADIUS : 0)}px;
+
+  &:empty {
+    padding-top: 0;
+  }
+
+  ${media.side} {
     padding-top: 0;
   }
 `;

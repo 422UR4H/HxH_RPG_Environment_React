@@ -165,6 +165,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   }, [markClosed, setPanelOpen]);
   const actionItemRef = useRef<HTMLButtonElement>(null);
   const focusActionItem = useCallback(() => actionItemRef.current?.focus({ preventScroll: true }), []);
+  const sheetItemRef = useRef<HTMLButtonElement>(null);
+  const focusSheetItem = useCallback(() => sheetItemRef.current?.focus({ preventScroll: true }), []);
 
   // Trocar de tamanho com a ficha aberta não a fecha: ela muda de lugar (painel <-> zona).
   const wasZone = useRef(sheetAsZone);
@@ -401,7 +403,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const actionItem: RailNavItem = {
     id: "acao", label: "Ação", icon: "⚔", pressed: sheetAsZone ? panelOpen : undefined, ref: actionItemRef,
   };
-  const sheetItem: RailNavItem = { id: "ficha", label: "Ficha", icon: "📜", pressed: sheetAsZone ? sheetOpen : undefined };
+  const sheetItem: RailNavItem = {
+    id: "ficha", label: "Ficha", icon: "📜", pressed: sheetAsZone ? sheetOpen : undefined, ref: sheetItemRef,
+  };
   // Três itens no rodapé do cartão: o do meio vira o botão redondo de enviar.
   const railItems: RailNavItem[] = card
     ? [sheetItem, actionItem, { id: "inventario", label: "Inventário", icon: <GiKnapsack />, comingSoon: true }]
@@ -435,6 +439,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         }
         sheetOpen={sheetOpen}
         onDismissSheet={() => setSheetOpen(false)}
+        onSheetFocusLost={focusSheetItem}
         onDismissAside={() => setAsideOpen(false)}
         onToggleAsideWidth={layout.asideNarrow ? toggleAsideWidth : undefined}
         onDismissExpandedAside={dismissExpandedAside}

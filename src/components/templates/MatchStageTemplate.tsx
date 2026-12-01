@@ -94,6 +94,8 @@ type Props = {
   sheetOpen?: boolean;
   /** Tocaram fora da ficha, no X, ou a folha foi arrastada até o rodapé. */
   onDismissSheet?: () => void;
+  /** A ficha fechou com o foco dentro dela. */
+  onSheetFocusLost?: () => void;
   /**
    * Largura (px) da coluna da esquerda com colunas laterais: painel (deitado) e fila. A partir de
    * `asideUp` a coluna segue as medidas do computador.
@@ -151,6 +153,7 @@ export default function MatchStageTemplate({
   sheet,
   sheetOpen = false,
   onDismissSheet,
+  onSheetFocusLost,
   columnWidth,
 }: Props) {
   const sheetInColumn = !!sheet && sheetOpen;
@@ -160,6 +163,7 @@ export default function MatchStageTemplate({
   // Só acorda o template quando o painel muda de tamanho; quem mede é o efeito abaixo.
   const [, setObservedSize] = useState("");
   const probeRef = useRef<HTMLDivElement>(null);
+  const middleRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLElement>(null);
   const zoneRef = useRef<HTMLElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
@@ -198,7 +202,7 @@ export default function MatchStageTemplate({
     open: cardOpen,
     compact: cardCompact,
     zoneRef,
-    stageRef,
+    underRef: stageRef,
     spacerRef,
     contentRef,
     onCollapse: onCollapseCard,
@@ -211,10 +215,11 @@ export default function MatchStageTemplate({
     initialHeight: sheetInitial,
     holdsCoast: true,
     zoneRef: sheetZoneRef,
-    stageRef,
+    underRef: middleRef,
     spacerRef: sheetSpacerRef,
     contentRef: sheetBodyRef,
     onCollapse: onDismissSheet,
+    onFocusLost: onSheetFocusLost,
   });
   // O toque na peça abre a ficha no pointerup: o mousedown e o click dele cairiam no véu, que a fecha.
   useLayoutEffect(() => {
@@ -223,7 +228,7 @@ export default function MatchStageTemplate({
   return (
     <Shell>
       <TopBarZone>{topbar}</TopBarZone>
-      <Middle $queue={!!queue} $half={panelHalf}>
+      <Middle ref={middleRef} $queue={!!queue} $half={panelHalf}>
         <StageZone ref={stageRef} $covered={cardOpen || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
           {stage}
           {panel && panelOpen && panelDismissible && (

@@ -25,7 +25,10 @@ export function listenPress(onPress: (e: MouseEvent) => void): () => void {
   };
 }
 
-/** Chamado no `pointerup` de um toque que já agiu: o `mousedown` e o `click` dele não valem em lugar nenhum. */
+/**
+ * Para um toque que já agiu: chamado no `pointerup` dele, ou logo que o que ele abriu aparece debaixo do dedo (a
+ * ficha). O `mousedown` e o `click` dele não valem em lugar nenhum.
+ */
 export function swallowGhostPress(): void {
   const stopListening = listenPress((e) => {
     claimEvent(e);

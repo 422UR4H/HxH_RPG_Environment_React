@@ -43,7 +43,7 @@ export function useCardSheet({
   initialHeight,
   holdsCoast = false,
   zoneRef,
-  stageRef,
+  underRef,
   spacerRef,
   contentRef,
   onCollapse,
@@ -55,11 +55,11 @@ export function useCardSheet({
   compact?: boolean;
   /** Estável entre renders. */
   initialHeight?: InitialHeight;
-  /** A inércia de um gesto que começou acima da altura inicial para nela: só o dedo fecha. */
+  /** A inércia de um gesto que começou acima da altura inicial, ou o teclado, para nela: só o dedo fecha. */
   holdsCoast?: boolean;
   zoneRef: RefObject<HTMLElement | null>;
-  /** O palco (o mapa e o que flutua nele). */
-  stageRef: RefObject<HTMLElement | null>;
+  /** O que fica debaixo da janela: no cartão, o palco (o mapa e o que flutua nele); na ficha, tudo entre o header e o fim da tela. */
+  underRef: RefObject<HTMLElement | null>;
   spacerRef: RefObject<HTMLElement | null>;
   /** O conteúdo, sem a folga nem a altura mínima. */
   contentRef: RefObject<HTMLElement | null>;
@@ -78,7 +78,15 @@ export function useCardSheet({
     const content = contentRef.current;
     if (stage <= 0 || !content || content.offsetHeight <= 0) return null;
     const limits = cardLimits(
-      { stage, content: content.offsetHeight, fold: foldOf(content), windowHeight: window.innerHeight },
+      {
+        stage,
+        content: content.offsetHeight,
+        // Só quem conta com a dobra paga a medida dela.
+        get fold() {
+          return foldOf(content);
+        },
+        windowHeight: window.innerHeight,
+      },
       initialHeight,
     );
     return { ...limits, width: content.offsetWidth };
@@ -186,6 +194,7 @@ export function useCardSheet({
   useEffect(() => {
     const zone = zoneRef.current;
     if (!open || !zone) return;
+    const passive = { passive: true } as const;
     let frame = 0;
     let interacted = false;
     let pressedInside = false;
@@ -197,7 +206,7 @@ export function useCardSheet({
     let freezeTimer: number | undefined;
     const isPlaced = () => (height.current?.stage ?? 0) > 0;
     const isInside = (e: Event) => e.target instanceof Node && zone.contains(e.target);
-    const isOnStage = (e: Event) => e.target instanceof Node && !!stageRef.current?.contains(e.target);
+    const isUnder = (e: Event) => e.target instanceof Node && !!underRef.current?.contains(e.target);
     const interact = () => {
       interacted = true;
     };
@@ -219,36 +228,63 @@ export function useCardSheet({
       const px = wheelPx(e, zone);
       if (isInside(e)) {
         const isNew = e.timeStamp - wheelGesture.last > WHEEL_GAP_MS;
+        if (isNew) unfreeze();
         wheelGesture = { start: isNew ? zone.scrollTop : wheelGesture.start, last: e.timeStamp };
         gesture = { start: wheelGesture.start, lifted: Infinity };
         lastCoast = performance.now();
         wheelBurst.onCard(e.timeStamp, px);
         interact();
-        const floor = floorNow();
-        if (floor !== null && px < 0 && zone.scrollTop <= floor + 1) claimEvent(e);
+        if (holdWheel(px, floorNow())) claimEvent(e);
         return;
       }
-      if (!isOnStage(e) || !wheelBurst.follows(e.timeStamp, px)) return;
+      if (!isUnder(e) || !wheelBurst.follows(e.timeStamp, px)) return;
       claimEvent(e);
       wheelGesture.last = e.timeStamp;
-      if (!e.ctrlKey) zone.scrollTop = Math.max(floorNow() ?? 0, zone.scrollTop + px);
+      const floor = floorNow();
+      if (!e.ctrlKey) zone.scrollTop = Math.max(floor ?? 0, zone.scrollTop + px);
+      holdWheel(px, floor);
     };
+    // No limite, a zona fica presa até a rajada acabar: depois de uma volta que ninguém cancelou, o Chrome manda
+    // as seguintes sem deixar cancelar, e a ficha afundaria e voltaria a cada uma.
+    const holdWheel = (px: number, floor: number | null): boolean => {
+      if (floor === null) return false;
+      if (px > 0) unfreeze();
+      if (px > 0 || zone.scrollTop > floor + 1) return false;
+      freeze(WHEEL_GAP_MS);
+      return px < 0;
+    };
+    // O nó tocado pode sair da página no meio do gesto, e aí o fim do toque só chega nele.
+    let stopListeningTouched = () => {};
     const onTouchStart = (e: TouchEvent) => {
-      if (isInside(e) && e.touches.length === 1) gesture = { start: zone.scrollTop, lifted: null };
+      if (!isInside(e)) return;
+      unfreeze();
+      if (e.touches.length !== 1) return;
+      gesture = { start: zone.scrollTop, lifted: null };
+      stopListeningTouched();
+      const touched = e.target as Node;
+      touched.addEventListener("touchend", onTouchEnd, passive);
+      touched.addEventListener("touchcancel", onTouchEnd, passive);
+      stopListeningTouched = () => {
+        touched.removeEventListener("touchend", onTouchEnd);
+        touched.removeEventListener("touchcancel", onTouchEnd);
+      };
     };
-    const onTouchEnd = (e: TouchEvent) => {
-      if (gesture?.lifted !== null || e.touches.length > 0) return;
+    const onTouchEnd = (e: Event) => {
+      if ((e as TouchEvent).touches.length > 0) return;
+      stopListeningTouched();
+      if (gesture?.lifted !== null) return;
       gesture.lifted = zone.scrollTop;
       lastCoast = performance.now();
     };
-    const floorNow = () => {
-      const m = holdsCoast && gesture ? measure() : null;
-      return m && gesture ? coastFloor({ ...gesture, initial: m.initial }) : null;
+    const floorNow = (m?: CardLimits | null) => {
+      if (!holdsCoast || !gesture) return null;
+      const limits = m ?? measure();
+      return limits ? coastFloor({ ...gesture, initial: limits.initial }) : null;
     };
-    const stopCoast = () => {
+    const freeze = (ms: number) => {
       zone.style.overflowY = "hidden";
       window.clearTimeout(freezeTimer);
-      freezeTimer = window.setTimeout(unfreeze, FREEZE_MS);
+      freezeTimer = window.setTimeout(unfreeze, ms);
     };
     const unfreeze = () => {
       window.clearTimeout(freezeTimer);
@@ -258,6 +294,13 @@ export function useCardSheet({
       tabbing = e.key === "Tab";
       gesture = null;
       if (isInside(e)) interact();
+      // Com o foco no body o navegador também rola a janela: vale a tecla onde quer que caia.
+      const h = height.current;
+      if (!holdsCoast || !h || !isPlaced() || !scrollsUp(e)) return;
+      gesture = { start: Infinity, lifted: h.visible };
+      lastCoast = performance.now();
+      const floor = floorNow();
+      if (floor !== null && zone.scrollTop <= floor + 1) freeze(FREEZE_MS);
     };
     // Tab: o navegador centraliza quem ganha o foco, e o cartão saltaria até o header.
     const onFocusIn = (e: FocusEvent) => {
@@ -295,14 +338,14 @@ export function useCardSheet({
       }
       const previous = h.visible;
       const movedNow = noteUserMove(m);
-      const floor = floorNow();
+      const floor = floorNow(m);
       if (floor !== null && coastLands({ visible: h.visible, previous, floor })) {
         place(floor, m);
-        stopCoast();
+        freeze(gesture?.lifted === Infinity ? WHEEL_GAP_MS : FREEZE_MS);
       }
       // Um commit entre a rolagem e este quadro já pode tê-la anotado: vale o `moved`.
       if (h.moved && h.beforePick === null && shouldCollapse({ visible: h.visible, interacted })) {
-        swallowWheelBurst(wheelBurst, zone, isOnStage);
+        swallowWheelBurst(wheelBurst, zone, isUnder);
         latest.current.onCollapse?.();
         return;
       }
@@ -321,15 +364,16 @@ export function useCardSheet({
     const observer = new ResizeObserver(sync);
     observer.observe(zone);
     if (contentRef.current) observer.observe(contentRef.current);
-    const passive = { passive: true } as const;
     zone.addEventListener("scroll", onScroll, passive);
     window.addEventListener("wheel", onWheel, { capture: true, passive: false });
     zone.addEventListener("focusin", onFocusIn);
     window.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
-    window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
-    window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
-    window.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
+    if (holdsCoast) {
+      window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+      window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
+      window.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
+    }
     const stopListeningPress = listenPress(onGhostPress);
     return () => {
       cancelAnimationFrame(frame);
@@ -342,17 +386,18 @@ export function useCardSheet({
       window.removeEventListener("touchstart", onTouchStart, true);
       window.removeEventListener("touchend", onTouchEnd, true);
       window.removeEventListener("touchcancel", onTouchEnd, true);
+      stopListeningTouched();
       unfreeze();
       stopListeningPress();
     };
-  }, [open, holdsCoast, zoneRef, stageRef, contentRef, measure, noteUserMove, paint, place, sync]);
+  }, [open, holdsCoast, zoneRef, underRef, contentRef, measure, noteUserMove, paint, place, sync]);
 }
 
 const unplaced = (): CardHeight => ({ visible: 0, stage: 0, moved: false, beforePick: null });
 
 /** Até onde vai o que o cartão mostra ao abrir. */
 function foldOf(content: HTMLElement): number {
-  const below = content.querySelector("[data-panel-below]");
+  const below = content.querySelector("[data-panel-below]:not(:empty)");
   if (!below) return content.offsetHeight;
   return Math.round(below.getBoundingClientRect().top - content.getBoundingClientRect().top);
 }
@@ -366,6 +411,10 @@ function setHeadTuck(content: HTMLElement | null, px: number) {
   else head.style.removeProperty("--head-tuck");
 }
 
+/** Enter, letras e o resto não rolam; Tab rola pelo foco. */
+const scrollsUp = (e: KeyboardEvent): boolean =>
+  e.key === "Home" || e.key === "PageUp" || e.key === "ArrowUp" || (e.key === " " && e.shiftKey);
+
 const wheelPx = (e: WheelEvent, zone: HTMLElement) => {
   if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) return e.deltaY * WHEEL_LINE_PX;
   if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) return e.deltaY * zone.clientHeight;
@@ -376,10 +425,10 @@ const wheelPx = (e: WheelEvent, zone: HTMLElement) => {
 function swallowWheelBurst(
   burst: ReturnType<typeof createWheelBurst>,
   zone: HTMLElement,
-  isOnStage: (e: Event) => boolean,
+  isUnder: (e: Event) => boolean,
 ) {
   const swallow = (e: WheelEvent) => {
-    if (isOnStage(e) && burst.follows(e.timeStamp, wheelPx(e, zone))) claimEvent(e);
+    if (isUnder(e) && burst.follows(e.timeStamp, wheelPx(e, zone))) claimEvent(e);
   };
   window.addEventListener("wheel", swallow, { capture: true, passive: false });
   window.setTimeout(() => window.removeEventListener("wheel", swallow, true), WHEEL_BURST_MS);

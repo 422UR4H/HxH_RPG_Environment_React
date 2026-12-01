@@ -88,7 +88,7 @@ const fitStage = (visible: number, fromStage: number, stage: number): number =>
   visible > fromStage ? visible : Math.min(visible, stage);
 
 /**
- * Até onde a inércia (o dedo já solto, ou a roda) pode descer a ficha: a altura em que ela abre ou, se o próprio
+ * Até onde a inércia (o dedo já solto, ou a roda) e o teclado podem descer a ficha: a altura em que ela abre ou, se o próprio
  * dedo a levou mais abaixo, onde ele a soltou. `null`: nada a segura (dedo na tela; gesto que não veio de cima).
  */
 export function coastFloor({
@@ -97,7 +97,7 @@ export function coastFloor({
   initial,
 }: {
   start: number;
-  /** Onde o dedo soltou; a roda não tem dedo (`Infinity`). */
+  /** Onde o dedo soltou (ou a altura ao apertar a tecla); a roda não tem dedo (`Infinity`). */
   lifted: number | null;
   initial: number;
 }): number | null {

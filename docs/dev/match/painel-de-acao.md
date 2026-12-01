@@ -65,7 +65,8 @@ tela não remontar o painel.
   prende a rolagem, e isso não conta como a pessoa ter mexido); se não, não se mexe.
 - **A dobra:** o slot `below` do `ActionPanelFrame` (`data-panel-below`) vem depois do miolo e não conta na
   altura inicial, só na máxima: só se vê arrastando. Na altura inicial o miolo acaba com os 30 px de sempre, e
-  o slot começa com 31 px vazios, para nada dele aparecer no recorte da navegação. Ninguém o usa ainda (é
+  o slot começa com 31 px vazios, para nada dele aparecer no recorte da navegação. Um slot que nada desenha não
+  ocupa espaço nem faz dobra. Ninguém o usa ainda (é
   onde entram as perícias).
 - **O círculo some atrás do header** (só quando o cartão chega ao header: conteúdo + folga ≥ palco): o nick fica ao lado da metade de baixo do círculo, e só subir o
   cartão não esconderia um sem esconder o outro. Do momento em que o círculo encosta no header até o

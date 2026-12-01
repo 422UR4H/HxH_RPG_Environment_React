@@ -429,6 +429,7 @@ describe("GameMasterPage", () => {
       await user.click(railButton("Ficha"));
       await user.click(screen.getByRole("button", { name: "Fechar a ficha" }));
       expect(zone()).toHaveAttribute("data-open", "false");
+      expect(railButton("Ficha")).toHaveFocus();
     });
 
     it("waits for a piece when Ficha is tapped with nothing touched", async () => {

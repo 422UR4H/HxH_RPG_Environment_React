@@ -129,6 +129,8 @@ type GhostDrag = { id: string; avatarUrl?: string | null; size: number; x: numbe
 
 export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const sheetItemRef = useRef<HTMLButtonElement>(null);
+  const focusSheetItem = useCallback(() => sheetItemRef.current?.focus({ preventScroll: true }), []);
   const { width, height } = useResizeObserver(canvasRef);
   const verb = usePointerVerb();
 
@@ -1026,15 +1028,18 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     agirContent
   );
 
+  const sheetItem: RailNavItem = {
+    id: "ficha", label: "Ficha", icon: "📜", pressed: sheetOpen || sheetWaiting, ref: sheetItemRef,
+  };
   const railItems: RailNavItem[] = split
     ? [
         { id: "agir", label: "Agir", icon: "⚔" },
-        { id: "ficha", label: "Ficha", icon: "📜", pressed: sheetOpen || sheetWaiting },
+        sheetItem,
         { id: "partida", label: "Partida", icon: "🎲" },
       ]
     : [
         { id: "fila", label: "Fila", icon: "☰", badge: state.queue.length },
-        { id: "ficha", label: "Ficha", icon: "📜", pressed: sheetOpen || sheetWaiting },
+        sheetItem,
         { id: "agir", label: "Agir", icon: "⚔" },
         { id: "personagens", label: "Personagens", icon: "👥" },
         { id: "partida", label: "Partida", icon: "🎲" },
@@ -1062,6 +1067,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         }
         sheetOpen={sheetOpen}
         onDismissSheet={() => setSheetOpen(false)}
+        onSheetFocusLost={focusSheetItem}
         asideMode={asideMode}
         onDismissAside={() => setAsideOpen(false)}
         onToggleAsideWidth={layout.asideNarrow ? toggleAsideWidth : undefined}
