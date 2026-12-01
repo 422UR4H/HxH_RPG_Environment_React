@@ -291,6 +291,13 @@ da F3: espaço vazio que parece faltar algo é pior que o espaço surgir depois.
 - **O cartão se arrasta inteiro** [dono, 2026-11-30]: nada rola por dentro; arrastar sobe o cartão até
   ele sumir atrás do header, ou o desce até colapsar no rodapé, com o rascunho guardado. Na escolha da
   casa da fuga ele encolhe para não atrapalhar o toque.
+- **O arraste para no fim do conteúdo** [dono, 2026-12-01]: um pouco além do último elemento (24 px),
+  recalculado quando algo entra ou sai; o último é sempre alcançável. A altura inicial continua a de
+  hoje, e o que for posto abaixo da dobra (as perícias) só aparece ao arrastar. **A folha da ficha se
+  arrasta do mesmo jeito**, no jogador e no mestre.
+- **A casa da fuga fica marcada assim que o jogador a escolhe** [dono, 2026-12-01]; se o mestre mudar o
+  destino, vale a casa do mestre. Limites: onde cai a fuga que falhou só chega ao jogador no fechamento
+  do turno; recarregar a página perde a marca até a reação abrir (o servidor não manda a casa).
 - **As reações voltam junto à peça do alvo em todo tamanho de tela** [dono, 2026-11-30], além da seção
   no cartão.
 
