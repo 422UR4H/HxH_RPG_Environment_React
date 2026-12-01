@@ -14,10 +14,10 @@ export const Root = styled.div`
   --progress-font-size: clamp(13px, 3.8cqi, 20px);
 `;
 
-// A folga em que o círculo sobe, para ele caber dentro do painel: no cartão não existe (o círculo
-// vaza por cima); com colunas laterais, ou com `contained`, sim.
-export const HeadRoom = styled.div<{ $contained: boolean }>`
-  display: ${({ $contained }) => ($contained ? "block" : "none")};
+// A folga em que o círculo sobe, para ele caber dentro do painel: só com colunas laterais (no
+// empilhado o círculo vaza por cima).
+export const HeadRoom = styled.div`
+  display: none;
   height: calc(var(--head-circle) * ${CIRCLE_RISE} + 8px);
 
   ${media.side} {

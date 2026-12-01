@@ -46,7 +46,7 @@ export default function MapPickConfirm({
 const Bar = styled.div<{ $passive?: boolean }>`
   position: absolute;
   left: 50%;
-  bottom: 10px;
+  bottom: calc(10px + var(--stage-bottom-inset, 0px));
   transform: translateX(-50%);
   z-index: 29;
   max-width: calc(100% - 140px);

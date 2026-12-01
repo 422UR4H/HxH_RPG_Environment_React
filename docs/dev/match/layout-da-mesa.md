@@ -147,7 +147,8 @@ Empilhado, o painel de ação do jogador é um **cartão por cima do mapa**, que
 desabilitado, "em breve"); com o cartão aberto, "Ação" vira o botão redondo "Enviar ação" num
 recorte em "U" da barra. Com colunas é o painel lateral de 340, com o "Enviar ação" no pé. Tudo
 sobre o cartão (círculo, o que o recolhe, recorte, limites) está em `painel-de-acao.md`.
-O mestre não muda: o painel dele continua empurrando o mapa (`panelHalf`).
+O painel do mestre continua empurrando o mapa (`panelHalf`); só a cabeça do Agir passa por cima dele
+(`panelHead`, ver `painel-de-acao.md`).
 
 ## Navegação do mestre
 

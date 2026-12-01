@@ -11,7 +11,7 @@ import {
   AsideWidthIcon,
   AsideZone,
   Middle,
-  PanelCardProbe,
+  PanelProbeBox,
   PanelScrim,
   PanelZone,
   QueueZone,
@@ -49,7 +49,9 @@ type Props = {
   onDismissExpandedAside?: () => void;
   /** No empilhado o painel é um cartão por cima do mapa, com a navegação recortada à frente dele. */
   panelCard?: boolean;
-  /** Altura (px) do mapa coberta pelo cartão e pela cabeça dele; 0 com ele fechado, com colunas laterais ou sem `panelCard`. */
+  /** Sem `panelCard`, no empilhado: o conteúdo do painel tem uma cabeça que vaza por cima dele, sobre o mapa; só o miolo rola. */
+  panelHead?: boolean;
+  /** Altura (px) do mapa coberta pelo cartão e/ou pela cabeça; 0 com o painel fechado, com colunas laterais ou sem nada por cima. */
   onPanelCover?: (px: number) => void;
   /** A fila fixa do mestre (só com colunas laterais): a coluna da esquerda divide em painel e fila. */
   queue?: ReactNode;
@@ -77,7 +79,7 @@ type Props = {
  *
  * - Empilhado, celular em pé (< 600 px): mapa, painel e o rail deitado no rodapé. Sem
  *   `panelCard` (mestre; jogador sem personagem) o painel EMPURRA o mapa (com `panelHalf`, divide a
- *   altura ao meio); com `panelCard` (jogador com personagem) ele é um cartão por cima do mapa, que
+ *   altura ao meio; com `panelHead`, a cabeça dele vaza sobre o mapa); com `panelCard` (jogador com personagem) ele é um cartão por cima do mapa, que
  *   não muda de tamanho, e a navegação ganha o recorte do envio. A ficha é uma folha por trás do
  *   rodapé e o Histórico, uma gaveta com véu.
  * - Empilhado, tablet em pé (`media.tabletPortrait`): o mesmo, com o Histórico em coluna
@@ -109,6 +111,7 @@ export default function MatchStageTemplate({
   onToggleAsideWidth,
   onDismissExpandedAside,
   panelCard = false,
+  panelHead = false,
   onPanelCover,
   queue,
   panelHalf = false,
@@ -121,29 +124,31 @@ export default function MatchStageTemplate({
   const asideOpen = asideMode !== "closed";
   const asideExpanded = asideMode === "expanded" || asideMode === "expandedOverDocked";
   const [cover, setCover] = useState(0);
-  // Só acorda o template quando o cartão muda de tamanho; quem mede é o efeito abaixo.
+  // Só acorda o template quando o painel muda de tamanho; quem mede é o efeito abaixo.
   const [, setObservedSize] = useState("");
   const probeRef = useRef<HTMLDivElement>(null);
   const reportedCover = useRef<number | undefined>(undefined);
   const cardOpen = panelCard && panelOpen && !!panel;
+  const headOut = !panelCard && panelHead && panelOpen && !!panel;
+  const covering = cardOpen || headOut;
   // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
   // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
-  const measureCard = useCallback(() => {
-    const box = cardOpen ? probeRef.current?.getBoundingClientRect() : undefined;
-    const px = box && box.height > 0 ? box.height + headOverhang(box.width) : 0;
+  const measureCover = useCallback(() => {
+    const box = covering ? probeRef.current?.getBoundingClientRect() : undefined;
+    const px = box && box.height > 0 ? (cardOpen ? box.height : 0) + headOverhang(box.width) : 0;
     if (px === reportedCover.current) return;
     reportedCover.current = px;
     setCover(px);
     onPanelCover?.(px);
-  }, [cardOpen, onPanelCover]);
+  }, [cardOpen, covering, onPanelCover]);
   useLayoutEffect(() => {
-    measureCard();
+    measureCover();
   });
   return (
     <Shell>
       <TopBarZone>{topbar}</TopBarZone>
       <Middle $queue={!!queue} $half={panelHalf}>
-        <StageZone $cardOpen={cardOpen} style={cardOpen ? panelCoverVar(cover) : undefined}>
+        <StageZone $covered={covering} style={covering ? panelCoverVar(cover) : undefined}>
           {stage}
           {panel && panelOpen && panelDismissible && (
             <PanelScrim data-testid="panel-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissPanel} />
@@ -159,6 +164,7 @@ export default function MatchStageTemplate({
             data-wide={!!panelWide}
             $open={panelOpen}
             $card={panelCard}
+            $head={headOut}
             $wide={panelWide}
             $queue={!!queue}
             $half={panelHalf}
@@ -166,7 +172,7 @@ export default function MatchStageTemplate({
             $sheetInColumn={sheetInColumn}
           >
             {panel}
-            {panelCard && <CardProbe probeRef={probeRef} onSize={setObservedSize} />}
+            {(panelCard || headOut) && <PanelProbe probeRef={probeRef} onSize={setObservedSize} />}
           </PanelZone>
         )}
         {queue && (
@@ -195,7 +201,14 @@ export default function MatchStageTemplate({
             $queue={!!queue}
             $columnWidth={columnWidth}
           >
-            <AsideSurface $expanded={asideExpanded} $cardOpen={cardOpen}>{aside}</AsideSurface>
+            <AsideSurface
+              $expanded={asideExpanded}
+              $cardOpen={cardOpen}
+              $headOut={headOut}
+              style={headOut ? panelCoverVar(cover) : undefined}
+            >
+              {aside}
+            </AsideSurface>
             {asideOpen && onToggleAsideWidth && (
               <AsideWidthButton
                 type="button"
@@ -234,11 +247,11 @@ const stopPointerDown = (e: PointerEvent<HTMLElement>) => e.stopPropagation();
 const panelCoverVar = (px: number) => ({ "--panel-cover": `${px}px` }) as CSSProperties;
 
 /**
- * Mede o cartão por um filho absoluto, não pela própria zona: ele só existe com `panelCard` (o
- * observador começa junto com o alvo) e não tem padding (o hook, no `resize` da janela, mede a
+ * Mede o painel por um filho absoluto, não pela própria zona: ele só existe com `panelCard` ou com
+ * a cabeça à mostra (o observador começa junto com o alvo) e não tem padding (o hook, no `resize` da janela, mede a
  * caixa inteira e contaria o que fica por trás da navegação).
  */
-function CardProbe({
+function PanelProbe({
   probeRef,
   onSize,
 }: {
@@ -247,5 +260,5 @@ function CardProbe({
 }) {
   const { width, height } = useResizeObserver(probeRef);
   useEffect(() => onSize(`${width}x${height}`), [width, height, onSize]);
-  return <PanelCardProbe ref={probeRef} aria-hidden />;
+  return <PanelProbeBox ref={probeRef} aria-hidden />;
 }

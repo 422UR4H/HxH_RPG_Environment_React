@@ -454,6 +454,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
             <MatchSheetPanel token={token} sheetUuid={actorId} liveHp={actorId ? state.hp[actorId] : undefined} />
           ) : actorId ? (
             <ActionPanelFrame
+              notched
               head={
                 headSubject && (
                   <ActionHead

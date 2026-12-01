@@ -15,7 +15,7 @@ Geometria (`matchHeadGeometry.ts` + `ActionHead.styles`): tudo é relativo à **
 `Root` da cabeça é um contêiner). Círculo `clamp(104px, 24cqi, 148px)`, com 58/104 dele acima da linha
 do painel; cada barra vai de 12 px da lateral até 26 px do centro, por trás do círculo, com a base 3 px
 acima da linha; número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
-Com colunas (ou com `contained`, hoje no mestre) a cabeça guarda a própria folga e o círculo cabe dentro
+Com colunas a cabeça guarda a própria folga e o círculo cabe dentro
 do painel. A peça (`PieceIcon`) usa as camadas de relevo do tabuleiro (`styles/pieceRelief.ts`, fonte
 única do Pixi e do CSS) e a mesma sombra.
 
@@ -30,7 +30,14 @@ acesso (`allowed`).
 
 ## O mestre e o "agindo"
 
-O painel do mestre não muda de formato (envia de dentro dele); ganha só o miolo novo. A etiqueta do
+O painel do mestre é fixo (metade da altura, colado às laterais, sem cartão nem recorte) e envia de
+dentro dele. Em Agir usa o mesmo `ActionPanelFrame`: a cabeça vem primeiro; "Agir por", "Ação do
+Mestre" e o compositor vêm abaixo e rolam por dentro. No empilhado, com alguém no círculo
+(`panelHead` no template), a cabeça fica fixa no topo e vaza sobre o mapa como a do jogador, mas o
+painel não sai da linha dele: o mapa não muda de tamanho e só a altura da cabeça (`headOverhang`)
+entra em `onPanelCover`. No tablet em pé o painel passa por baixo do Histórico, então o conteúdo da
+coluna acaba acima da cabeça. Fila, Personagens, Partida e Arrumar não têm cabeça. Com colunas ela é
+o primeiro item da coluna e rola com ela. A etiqueta do
 círculo (`headTag` em `GameMasterPage`): "agindo" ligada em quem age (tocar desliga e a peça passa a
 ser só vista), "alvo" nos alvos, "agindo" desligada num NPC visto (tocar liga). Personagem de jogador
 **nunca** recebe a etiqueta de ligar: o mestre só o vê.
@@ -59,7 +66,7 @@ e o `RailNav` pinta a barra por um SVG (`notchPath`) com um recorte em "U" por o
 Números em `railNotch.ts`: botão de 48 (`ORB_SIZE`), raio do U 31 (24 + 7 de folga igual em toda a
 volta), concordância de 12, e a barra aberta **sobe 10 px** (`NAV_RAISE`) acima dos 56. Sobe porque
 o centro do botão fica na linha de cima da barra e o U precisa de parede dos dois lados; sem essa
-altura extra o botão sairia do cartão pela barra plana. Por isso o `ActionPanelFrame` guarda 30 px
+altura extra o botão sairia do cartão pela barra plana. Por isso o `ActionPanelFrame` (`notched`) guarda 30 px
 de `padding-bottom` no miolo: 24 que o botão sobe acima da barra de 56 (já contam os 10 da barra
 levantada) + 6 de folga. O recorte é centrado na **tela** (o rodapé tem a largura toda) e o cartão, na
 **coluna do mapa**: no tablet em pé com o Histórico encaixado os dois centros não coincidem. Com o
@@ -73,7 +80,7 @@ coluna (`FootSendButton`), sem recorte.
 O cartão mora na área do palco, por cima do mapa (z-index 45, atrás da navegação; o recorte da barra
 deixa ver o cartão). O mapa não muda de tamanho nem se mexe ao abrir e fechar.
 O que muda é o que fica **visível**: `fitInsetBottom` (`ViewportInner`) diz quanto do pé do canvas
-está coberto (o `onPanelCover` do template: a altura do cartão + `headOverhang(largura do cartão)`, o círculo que vaza e a folga), e o enquadramento
+está coberto (o `onPanelCover` do template: no jogador, a altura do cartão + `headOverhang(largura do cartão)`, o círculo que vaza e a folga), e o enquadramento
 (abertura, "Enquadrar", novo foco, girar a tela) usa só a parte de cima. O template mede o cartão na
 fase de layout de cada commit: ao girar, o enquadramento vem junto com o novo
 tamanho do canvas e não pode esperar o ResizeObserver do cartão. Dicas e botões de canto sobem

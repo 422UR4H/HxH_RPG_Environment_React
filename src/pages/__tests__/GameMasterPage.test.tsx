@@ -8,6 +8,7 @@ import { renderWithProviders } from "../../test/render";
 import { matchApiFixture } from "../../test/fixtures/match";
 import { mapApiFixture, mapWithPiecesApi } from "../../test/fixtures/map";
 import { campaignWithNpcsApi, npcFixture } from "../../test/fixtures/campaign";
+import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import GameMasterPage from "../GameMasterPage";
 import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
@@ -40,6 +41,7 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
     onNpcPlaced?: (slot: { kind: "square"; col: number; row: number }) => void;
     onNpcPlacementCancel?: () => void;
     fog?: unknown;
+    fitInsetBottom?: number;
   }) => (
     <div
       data-testid="map-stub"
@@ -61,6 +63,7 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
       data-has-placement-cancel={String(!!props.onNpcPlacementCancel)}
       // O tabuleiro pelos olhos da peça: o fog que o viewer recebe ("" = sem fog).
       data-fog={props.fog ? JSON.stringify(props.fog) : ""}
+      data-fit-inset-bottom={String(props.fitInsetBottom)}
     >
       {props.map.pieces.map((piece) => (
         <button
@@ -1195,6 +1198,46 @@ describe("GameMasterPage", () => {
       expect(screen.getByRole("button", { name: "agindo", pressed: true })).toBeInTheDocument();
       expect(screen.getByRole("group", { name: "Vida" })).toHaveTextContent("10/10");
       expect(screen.getByTestId("balance-action")).toBeInTheDocument();
+    });
+
+    it("comes first in the panel, above Agir por, and stays out of what scrolls", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      const nick = await screen.findByText("Capanga", { selector: "[title]" });
+      const pills = screen.getByText("Agir por");
+      const composer = screen.getByLabelText("Compor ação");
+      expect(nick.compareDocumentPosition(pills)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(pills.compareDocumentPosition(composer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      const scroll = screen.getByTestId("action-panel-scroll");
+      expect(scroll).toContainElement(pills);
+      expect(scroll).toContainElement(composer);
+      expect(scroll).not.toContainElement(nick);
+    });
+
+    it("overhangs the map only in Agir, with someone in the circle", async () => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        () => ({ height: 300, width: 390, left: 0, top: 0, right: 390, bottom: 300, x: 0, y: 0 }) as DOMRect,
+      );
+      try {
+        mockScreen({ width: 390, height: 844 });
+        renderMasterPage();
+        openWithServerBoard(await waitForSocket());
+        const inset = () => screen.getByTestId("map-stub").getAttribute("data-fit-inset-bottom");
+        await screen.findByTestId("map-stub");
+        await user.click(railButton("Agir"));
+        expect(inset()).toBe("0");
+        act(() => screen.getByTestId("select-actor-npc1").click());
+        expect(inset()).toBe(String(headOverhang(390)));
+        await user.click(railButton("Partida"));
+        expect(inset()).toBe("0");
+        await user.click(railButton("Agir"));
+        expect(inset()).toBe(String(headOverhang(390)));
+        await user.click(screen.getByRole("button", { name: "Arrumar" }));
+        expect(inset()).toBe("0");
+      } finally {
+        vi.restoreAllMocks();
+      }
     });
 
     it("the target takes the circle, and the bars are the target's", async () => {

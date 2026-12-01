@@ -740,4 +740,84 @@ describe("MatchStageTemplate", () => {
       expect(onPanelCover).toHaveBeenLastCalledWith(0);
     });
   });
+
+  describe("the head on top of the pushed panel", () => {
+    const base = {
+      topbar: <div />,
+      rail: <div />,
+      stage: <div data-testid="stage-content" />,
+      panel: <div />,
+      panelHalf: true,
+      columnWidth: MASTER_COLUMN_WIDTH,
+    };
+    const stageZone = () => screen.getByTestId("stage-content").parentElement!;
+
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        () => ({ height: 300, width: 753 }) as DOMRect,
+      );
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("lets the head overflow the panel, which stays in its own row", () => {
+      render(<MatchStageTemplate {...base} panelHead />);
+      const rules = declarationsOf(screen.getByTestId("match-panel"));
+      expect(lastValue(rules, "grid-area")).toBe("panel");
+      expect(lastValue(rules, "position")).toBe("relative");
+      expect(lastValue(rules, "z-index")).toBe("45");
+      expect(lastValue(rules, "display")).toBe("flex");
+      expect(lastValue(rules, "flex-direction")).toBe("column");
+      expect(lastValue(rules, "overflow")).toBe("visible");
+      expect(lastValue(rules, "max-height")).toBe("none");
+      expect(lastValue(rules, "margin")).toBeUndefined();
+      expect(lastValue(rules, "border-radius")).toBeUndefined();
+      expect(lastValue(rules, "box-shadow")).toBeUndefined();
+    });
+
+    it("scrolls the whole column again with side columns", () => {
+      render(<MatchStageTemplate {...base} panelHead />);
+      const panel = screen.getByTestId("match-panel");
+      for (const at of [media.side, media.landscapePhone]) {
+        const rules = declarationsOf(panel, at);
+        expect(lastValue(rules, "position")).toBe("static");
+        expect(lastValue(rules, "z-index")).toBe("auto");
+        expect(lastValue(rules, "display")).toBe("block");
+        expect(lastValue(rules, "overflow-x")).toBe("hidden");
+        expect(lastValue(rules, "overflow-y")).toBe("auto");
+      }
+    });
+
+    it("never touches the grid of the map when the head comes and goes", () => {
+      const { rerender } = render(<MatchStageTemplate {...base} />);
+      const grid = () => declarationsOf(stageZone().parentElement!);
+      const before = grid();
+      rerender(<MatchStageTemplate {...base} panelHead />);
+      expect(grid()).toBe(before);
+    });
+
+    it("reports and lifts only the height of the head", () => {
+      const onPanelCover = vi.fn();
+      const { rerender } = render(<MatchStageTemplate {...base} panelHead onPanelCover={onPanelCover} />);
+      expect(onPanelCover).toHaveBeenLastCalledWith(headOverhang(753));
+      expect(stageZone().style.getPropertyValue("--panel-cover")).toBe(`${headOverhang(753)}px`);
+      expect(lastValue(declarationsOf(stageZone()), "--stage-bottom-inset")).toBe("var(--panel-cover, 0px)");
+      expect(lastValue(declarationsOf(stageZone(), media.side), "--stage-bottom-inset")).toBe("0px");
+      rerender(<MatchStageTemplate {...base} onPanelCover={onPanelCover} />);
+      expect(onPanelCover).toHaveBeenLastCalledWith(0);
+      expect(lastValue(declarationsOf(stageZone()), "--stage-bottom-inset")).toBe("0px");
+    });
+
+    it("ends the docked Histórico above the head", () => {
+      const surface = () => screen.getByTestId("aside-content").parentElement!;
+      const padding = (at?: string) => lastValue(declarationsOf(surface(), at), "padding-bottom");
+      const aside = <div data-testid="aside-content" />;
+      const { rerender } = render(<MatchStageTemplate {...base} panelHead aside={aside} />);
+      expect(padding(media.tabletPortrait)).toBe("var(--panel-cover, 0px)");
+      expect(surface().style.getPropertyValue("--panel-cover")).toBe(`${headOverhang(753)}px`);
+      expect(padding()).toBeUndefined();
+      expect(padding(media.side)).toBeUndefined();
+      rerender(<MatchStageTemplate {...base} aside={aside} />);
+      expect(padding(media.tabletPortrait)).toBeUndefined();
+    });
+  });
 });

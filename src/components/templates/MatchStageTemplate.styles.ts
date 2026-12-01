@@ -25,7 +25,7 @@ export const PANEL_CARD_MARGIN = 20;
 // BF4: a gaveta (aside) é posicionada sobre o palco no celular em pé e precisa ficar
 // acima de QUALQUER coisa que flutue sobre o mapa. Pilha de baixo para cima:
 // - barra geral e botão de enquadrar do mapa: 30; pílula do relógio: 40;
-// - o cartão do painel (`PANEL_CARD_Z_INDEX`): 45, por trás da navegação;
+// - o cartão do painel, ou o painel com a cabeça vazando (`PANEL_CARD_Z_INDEX`): 45, por trás da navegação;
 // - avisos do palco (`StageNotices`, onde mora o MatchErrorBanner): 50;
 // - painel do relógio do mestre (`CLOCK_PANEL_Z_INDEX`, em clockLayout.ts): 52;
 // - véu transparente da ficha (`SHEET_SCRIM_Z_INDEX`, dentro do palco): 53;
@@ -223,14 +223,14 @@ export const Middle = styled.div<{ $queue: boolean; $half: boolean }>`
 `;
 
 /* O mapa ocupa o palco inteiro; tudo o mais flutua sobre ele (posição absoluta). */
-export const StageZone = styled.main<{ $cardOpen: boolean }>`
+export const StageZone = styled.main<{ $covered: boolean }>`
   grid-area: stage;
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  /* O pé do mapa coberto pelo cartão e pela cabeça dele: dicas e botões de canto sobem isto. */
-  --stage-bottom-inset: ${({ $cardOpen }) => ($cardOpen ? "var(--panel-cover, 0px)" : "0px")};
+  /* O pé do mapa coberto pelo cartão e/ou pela cabeça do painel: dicas e botões de canto sobem isto. */
+  --stage-bottom-inset: ${({ $covered }) => ($covered ? "var(--panel-cover, 0px)" : "0px")};
   ${scopedScrollbar(scrollbarPalettes.earth)}
 
   ${media.side} {
@@ -290,25 +290,44 @@ export const RailZone = styled.nav<{ $card: boolean; $notched: boolean }>`
   }
 `;
 
+/* O painel acima do que flutua no mapa, com a cabeça vazando por cima: quem rola é o conteúdo, não a zona. */
+const raisedPanel = ({ $open }: { $open: boolean }) => css`
+  position: relative;
+  z-index: ${PANEL_CARD_Z_INDEX};
+  display: ${$open ? "flex" : "none"};
+  flex-direction: column;
+  overflow: visible;
+`;
+
+const raisedPanelOff = ({ $open }: { $open: boolean }) => css`
+  position: static;
+  z-index: auto;
+  display: ${$open ? "block" : "none"};
+  overflow-x: hidden;
+  overflow-y: auto;
+`;
+
+/*
+ * O painel que empurra o mapa, com a cabeça à mostra (mestre): continua na linha dele, na largura
+ * toda; só a cabeça passa por cima do mapa.
+ */
+const panelHead = (p: { $head: boolean; $open: boolean }) => p.$head && raisedPanel(p);
+const panelHeadOff = (p: { $head: boolean; $open: boolean }) => p.$head && raisedPanelOff(p);
+
 /*
  * O painel como cartão por cima do mapa (empilhado). Mora na área do palco, não na linha do painel
  * (que fica vazia): o mapa não muda de altura e, no tablet em pé, o cartão não passa sobre o
  * Histórico. A margem de baixo negativa o faz descer por trás da navegação, onde o recorte o mostra.
- * Quem rola é o conteúdo, não a zona: a cabeça dele precisa vazar por cima.
  */
 const panelCard = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
   $card &&
   css`
     grid-area: stage;
     align-self: end;
-    position: relative;
-    z-index: ${PANEL_CARD_Z_INDEX};
-    display: ${$open ? "flex" : "none"};
-    flex-direction: column;
+    ${raisedPanel({ $open })}
     margin: 0 ${PANEL_CARD_MARGIN}px -${RAIL_BAR_HEIGHT}px;
     padding-bottom: ${RAIL_BAR_HEIGHT}px;
     max-height: calc(46dvh + ${RAIL_BAR_HEIGHT}px);
-    overflow: visible;
     border-top: none;
     border-radius: 22px 22px 0 0;
     box-shadow: 0 -6px 24px ${colors.shadowStrong};
@@ -320,13 +339,9 @@ const panelCardOff = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
   css`
     grid-area: panel;
     align-self: auto;
-    position: static;
-    z-index: auto;
-    display: ${$open ? "block" : "none"};
+    ${raisedPanelOff({ $open })}
     margin: 0;
     padding-bottom: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
     border-radius: 0;
     box-shadow: none;
   `;
@@ -334,6 +349,7 @@ const panelCardOff = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
 export const PanelZone = styled.section<{
   $open: boolean;
   $card: boolean;
+  $head: boolean;
   $wide: boolean;
   $queue: boolean;
   $half: boolean;
@@ -352,10 +368,12 @@ export const PanelZone = styled.section<{
   /* A ficha (painel largo) é tela escura e fica com a barra dela. */
   ${({ $wide }) => !$wide && scopedScrollbar(scrollbarPalettes.earth)}
   ${panelCard}
+  ${panelHead}
 
   ${media.side} {
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
     ${panelCardOff}
+    ${panelHeadOff}
   }
   ${media.asideUp} {
     ${({ $queue, $wide }) =>
@@ -368,15 +386,16 @@ export const PanelZone = styled.section<{
   ${media.landscapePhone} {
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
     ${panelCardOff}
+    ${panelHeadOff}
     ${hiddenBySheet}
   }
 `;
 
 /*
- * Mede a parte visível do cartão e a largura dele (a zona menos o que desce por trás da navegação). Some com as
- * colunas laterais, onde não há cartão: a medida vira 0.
+ * Mede a parte visível do cartão (a zona menos o que desce por trás da navegação) e a largura dele, ou
+ * só a largura do painel fixo. Some com as colunas laterais, onde nada cobre o mapa: a medida vira 0.
  */
-export const PanelCardProbe = styled.div`
+export const PanelProbeBox = styled.div`
   position: absolute;
   inset: 0 0 ${RAIL_BAR_HEIGHT}px;
   visibility: hidden;
@@ -589,7 +608,7 @@ export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue
 `;
 
 /* A superfície do Histórico: o que rola. Ampliada, tem 280, sombra da gaveta e vaza para a esquerda da célula. */
-export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean }>`
+export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean; $headOut: boolean }>`
   position: absolute;
   top: 0;
   bottom: 0;
@@ -609,6 +628,14 @@ export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean 
     css`
       ${media.tabletPortrait} {
         padding-bottom: ${RAIL_RAISE}px;
+      }
+    `}
+  /* A cabeça do painel fixo (largura toda) passa sobre o pé da coluna: o conteúdo acaba acima dela. */
+  ${({ $headOut }) =>
+    $headOut &&
+    css`
+      ${media.tabletPortrait} {
+        padding-bottom: var(--panel-cover, 0px);
       }
     `}
 `;

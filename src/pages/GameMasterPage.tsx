@@ -39,6 +39,7 @@ import { useMatchDetails } from "../hooks/useMatchDetails";
 import { useStoryClock } from "../features/match/clock/useStoryClock";
 import ActionBalances from "../features/match/combat/ActionBalances";
 import ActionHead from "../features/match/combat/ActionHead";
+import ActionPanelFrame from "../features/match/combat/ActionPanelFrame";
 import type { HeadTag } from "../features/match/combat/ActionHead";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
 import { useFocusVitals } from "../features/match/combat/useFocusVitals";
@@ -184,6 +185,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
 
   const layout = useMatchLayout({ columnWidth: MASTER_COLUMN_WIDTH, queue: true });
   const split = queueIsSplit(layout);
+  // Quanto do pé do mapa a cabeça do painel cobre (empilhado, com alguém no círculo).
+  const [mapCover, setMapCover] = useState(0);
   const [section, setSection] = useState<MasterSection>("fila");
   // Com a fila fixa só Agir e Partida moram no painel; qualquer outra seção cai em Agir.
   const shownSection: MasterSection = split ? (section === "partida" ? "partida" : "agir") : section;
@@ -946,23 +949,25 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
 
   const agirContent = (
-    <>
+    <ActionPanelFrame
+      head={
+        headSubject && (
+          <ActionHead
+            subject={headSubject}
+            tag={headTag}
+            vitals={headVitals}
+            targets={actorId ? actTargets.map(game.subjectOf) : []}
+            onFocus={focusTarget}
+          />
+        )
+      }
+    >
       <NpcPicker npcs={npcs} actorId={actorId} onChoose={chooseActor} />
       <WallMasterPanel
         walls={masterWalls}
         onInteract={(kind, targetIds) => combat.send.masterAction({ targetIds, interact: { kind } })}
         onDismiss={() => setMasterWallIds([])}
       />
-      {headSubject && (
-        <ActionHead
-          subject={headSubject}
-          tag={headTag}
-          vitals={headVitals}
-          targets={actorId ? actTargets.map(game.subjectOf) : []}
-          onFocus={focusTarget}
-          contained
-        />
-      )}
       {actorId && (
         <ActionComposer
           balances={<ActionBalances bars={state.bars} characterId={actorId} />}
@@ -978,7 +983,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
           blockedReason={game.blockedReason}
         />
       )}
-    </>
+    </ActionPanelFrame>
   );
 
   const panelContent = arranging ? (
@@ -1029,6 +1034,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         // O painel do mestre é fixo: sempre aberto, na metade de baixo do empilhado, sem véu nem X.
         panelOpen
         panelHalf
+        panelHead={!!headSubject && shownSection === "agir" && !arranging}
+        onPanelCover={setMapCover}
         panelDismissible={false}
         columnWidth={MASTER_COLUMN_WIDTH}
         queue={split ? queueContent : undefined}
@@ -1104,6 +1111,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                   intentGhosts={intentGhosts}
                   highlightHoverSlot={fallPicking || reactionPicking || (!arranging && !!actorId && !sheetOpen)}
                   fitRequest={game.fitRequest}
+                  fitInsetBottom={mapCover}
                   onEmptySlotClick={
                     sheetOpen
                       ? undefined

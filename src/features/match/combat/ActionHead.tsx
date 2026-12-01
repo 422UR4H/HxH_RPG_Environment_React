@@ -45,7 +45,6 @@ export default function ActionHead({
   vitals,
   targets,
   onFocus,
-  contained = false,
 }: {
   subject: FocusSubject;
   tag?: HeadTag;
@@ -53,8 +52,6 @@ export default function ActionHead({
   /** Todos os alvos, na ordem; com 2 ou mais aparece a fila. O que está no círculo não se repete. */
   targets: FocusSubject[];
   onFocus: (id: string) => void;
-  /** O círculo inteiro dentro do painel também no empilhado (com colunas laterais é sempre assim). */
-  contained?: boolean;
 }) {
   const focusIndex = targets.findIndex((t) => t.id === subject.id);
   const showQueue = targets.length > 1;
@@ -69,7 +66,7 @@ export default function ActionHead({
 
   return (
     <Root>
-      <HeadRoom data-testid="head-room" $contained={contained} />
+      <HeadRoom data-testid="head-room" />
       <Body>
         <NickRow>
           <Nick title={subject.name}>{subject.name}</Nick>

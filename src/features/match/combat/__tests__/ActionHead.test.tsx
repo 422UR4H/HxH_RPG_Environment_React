@@ -108,11 +108,9 @@ describe("ActionHead", () => {
       expect(cssOf(medal.parentElement!.parentElement!)).toMatch(/--progress-font-size:clamp\(13px, ?3\.8cqi, ?20px\)/);
     });
 
-    it("keeps the room for the circle inside only when contained", () => {
-      const { rerender } = render(<ActionHead subject={gon} vitals={{}} targets={[]} onFocus={() => {}} />);
+    it("keeps no room for the circle inside the panel when stacked", () => {
+      render(<ActionHead subject={gon} vitals={{}} targets={[]} onFocus={() => {}} />);
       expect(screen.getByTestId("head-room")).toHaveStyle({ display: "none" });
-      rerender(<ActionHead subject={gon} vitals={{}} targets={[]} onFocus={() => {}} contained />);
-      expect(screen.getByTestId("head-room")).toHaveStyle({ display: "block" });
     });
   });
 });
