@@ -217,8 +217,8 @@ export function useGameTable({
     const reactionGhosts = state.openReactions
       .filter((r) => r.move?.position && !fallen.has(r.actorId))
       .map((r) => ({ from: pieceAt(r.actorId) ?? r.move?.from, to: r.move!.position! }));
-    // A fuga que esta página enviou já marca a casa; aberta, quem manda é a reação aberta.
-    const openActors = new Set(state.openReactions.map((r) => r.actorId));
+    // A fuga que esta página enviou já marca a casa; aberta com casa, quem manda é a reação aberta.
+    const openActors = new Set(state.openReactions.filter((r) => r.move?.position).map((r) => r.actorId));
     const ownLatest = new Map(
       state.ownReactions.filter((r) => r.turnId === openTurnId).map((r) => [r.actorId, r]),
     );

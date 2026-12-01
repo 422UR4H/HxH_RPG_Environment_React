@@ -51,11 +51,11 @@ peça no tabuleiro deste cliente. Vale a última reação de cada personagem.
 
 | Acontece | A marca |
 |---|---|
-| O mestre abre a reação | Sai; vale o fantasma de `openReactions` (a posição é a do servidor). |
+| O mestre abre a reação com casa | Sai; vale o fantasma de `openReactions` (a posição é a do servidor). Uma reação aberta sem casa não a tira. |
 | O turno fecha, outro abre, a cena ou a rodada muda | Sai. |
 | O servidor recusa o envio | Sai (a entrada `sending` cai). |
 | Outra reação do mesmo personagem | A casa nova substitui; sem casa, some. |
-| A peça sai do tabuleiro deste jogador | Sai. |
+| A peça sai do tabuleiro deste jogador | Não aparece enquanto não há peça (volta se ela reaparecer). |
 | Reconexão sem recarregar | Fica, se `ownReactions` traz o **mesmo** `reactionId`; a `sending` cai. |
 | Mestre escolheu onde a fuga que falha cai (`escapeLanding`) | No mapa do mestre, a queda toma o lugar da fuga (aberta ou não). O jogador só a vê no fechamento. |
 | Mestre: a reação do NPC saiu das pendentes sem abrir (troca por efeito) | Sai no `resolution_updated`. |

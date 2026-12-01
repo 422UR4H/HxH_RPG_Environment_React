@@ -162,6 +162,16 @@ describe("useGameTable — own escape square", () => {
     expect(game!.ghosts).toEqual([]);
   });
 
+  it("survives an opened reaction without a square", async () => {
+    const ws = await mountOpenTurn();
+    act(() => ws.emit("reaction_opened", {
+      turnId: "t1", reactionId: "r1",
+      reaction: { uuid: "r1", actorId: "c1", reactionKind: "dodge", dodge: {} },
+    }));
+    escape();
+    expect(game!.ghosts).toEqual(declaredGhost);
+  });
+
   it("goes when the turn closes unopened", async () => {
     const ws = await mountOpenTurn();
     escape();
