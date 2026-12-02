@@ -8,6 +8,7 @@ import { renderWithProviders } from "../../test/render";
 import { matchApiFixture } from "../../test/fixtures/match";
 import { mapApiFixture, mapWithPiecesApi } from "../../test/fixtures/map";
 import { campaignWithNpcsApi, npcFixture } from "../../test/fixtures/campaign";
+import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import GameMasterPage from "../GameMasterPage";
 import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
@@ -16,6 +17,13 @@ import type { FakeWS } from "../../test/fakeWebSocket";
 
 const baseUrl = "http://localhost:5000";
 const user = userEvent.setup();
+
+// O primeiro teste da página (3 s sozinho) passou de 12 s com a suíte inteira disputando CPU.
+vi.setConfig({ testTimeout: 20_000 });
+
+// O canvas mede 0 no jsdom: se os botões de reação estão à vista, dizem os testes.
+const { piecesOnScreen } = vi.hoisted(() => ({ piecesOnScreen: { current: false } }));
+vi.mock("../../features/match/combat/usePiecesOnScreen", () => ({ default: () => piecesOnScreen.current }));
 
 // Pixi não é coberto por teste (src/test/setup.ts mocka @pixi/react); o stub expõe um
 // botão por peça e um botão de slot vazio (R13, mesmo padrão de GamePlayerPage.test.tsx).
@@ -40,6 +48,7 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
     onNpcPlaced?: (slot: { kind: "square"; col: number; row: number }) => void;
     onNpcPlacementCancel?: () => void;
     fog?: unknown;
+    fitInsetBottom?: number;
   }) => (
     <div
       data-testid="map-stub"
@@ -61,6 +70,7 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
       data-has-placement-cancel={String(!!props.onNpcPlacementCancel)}
       // O tabuleiro pelos olhos da peça: o fog que o viewer recebe ("" = sem fog).
       data-fog={props.fog ? JSON.stringify(props.fog) : ""}
+      data-fit-inset-bottom={String(props.fitInsetBottom)}
     >
       {props.map.pieces.map((piece) => (
         <button
@@ -275,6 +285,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.matchMedia = originalMatchMedia;
+  piecesOnScreen.current = false;
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -418,6 +429,7 @@ describe("GameMasterPage", () => {
       await user.click(railButton("Ficha"));
       await user.click(screen.getByRole("button", { name: "Fechar a ficha" }));
       expect(zone()).toHaveAttribute("data-open", "false");
+      expect(railButton("Ficha")).toHaveFocus();
     });
 
     it("waits for a piece when Ficha is tapped with nothing touched", async () => {
@@ -1173,10 +1185,128 @@ describe("GameMasterPage", () => {
     const chip = await screen.findByRole("button", { name: "Capanga" });
     act(() => chip.click());
     expect(screen.getByRole("button", { name: "Capanga" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("Compor ação")).toHaveTextContent("Agindo como Capanga");
+    expect(screen.getByLabelText("Compor ação")).toBeInTheDocument();
 
     act(() => screen.getByRole("button", { name: "Capanga" }).click());
     expect(screen.getByRole("button", { name: "Capanga" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  describe("the action panel circle", () => {
+    const door = {
+      id: "door-1", p1: [0, 0], p2: [1, 0], wallType: "door", material: "wood",
+      move: true, sense: "full", direction: "both", open: false, locked: false,
+      hp: 7, maxHp: 10, resistance: 0, destroyed: false,
+    };
+
+    it("shows the acting NPC in the circle with the agindo tag and its bars", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      expect(await screen.findByText("Capanga", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "agindo", pressed: true })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Vida" })).toHaveTextContent("10/10");
+      expect(screen.getByTestId("balance-action")).toBeInTheDocument();
+    });
+
+    it("comes first in the panel, above Agir por, and stays out of what scrolls", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      const nick = await screen.findByText("Capanga", { selector: "[title]" });
+      const pills = screen.getByText("Agir por");
+      const composer = screen.getByLabelText("Compor ação");
+      expect(nick.compareDocumentPosition(pills)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(pills.compareDocumentPosition(composer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      const scroll = screen.getByTestId("action-panel-scroll");
+      expect(scroll).toContainElement(pills);
+      expect(scroll).toContainElement(composer);
+      expect(scroll).not.toContainElement(nick);
+    });
+
+    it("overhangs the map only in Agir, with someone in the circle", async () => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        () => ({ height: 300, width: 390, left: 0, top: 0, right: 390, bottom: 300, x: 0, y: 0 }) as DOMRect,
+      );
+      try {
+        mockScreen({ width: 390, height: 844 });
+        renderMasterPage();
+        openWithServerBoard(await waitForSocket());
+        const inset = () => screen.getByTestId("map-stub").getAttribute("data-fit-inset-bottom");
+        await screen.findByTestId("map-stub");
+        await user.click(railButton("Agir"));
+        expect(inset()).toBe("0");
+        act(() => screen.getByTestId("select-actor-npc1").click());
+        expect(inset()).toBe(String(headOverhang(390)));
+        await user.click(railButton("Partida"));
+        expect(inset()).toBe("0");
+        await user.click(railButton("Agir"));
+        expect(inset()).toBe(String(headOverhang(390)));
+        await user.click(screen.getByRole("button", { name: "Arrumar" }));
+        expect(inset()).toBe("0");
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it("the target takes the circle, and the bars are the target's", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      act(() => screen.getByTestId("select-actor-c1").click());
+      expect(await screen.findByText("alvo")).toBeInTheDocument();
+      expect(screen.getByText("Gon", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "agindo" })).toBeNull();
+      expect(screen.getByRole("group", { name: "Vida" })).toHaveTextContent("18");
+    });
+
+    it("turning agindo off keeps showing the NPC and the next piece tapped becomes the actor", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      act(() => screen.getByRole("button", { name: "agindo", pressed: true }).click());
+      expect(screen.queryByLabelText("Compor ação")).toBeNull();
+      expect(screen.getByText("Capanga", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "agindo", pressed: false })).toBeInTheDocument();
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      expect(await screen.findByLabelText("Compor ação")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "agindo", pressed: true })).toBeInTheDocument();
+    });
+
+    it("tapping a player character shows it without a tag and opens Agir", async () => {
+      renderMasterPage();
+      openWithServerBoard(await waitForSocket());
+
+      act(() => screen.getByTestId("select-actor-c1").click());
+      expect(await screen.findByText("Gon", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "agindo" })).toBeNull();
+      expect(screen.queryByText("alvo")).toBeNull();
+      expect(screen.queryByLabelText("Compor ação")).toBeNull();
+      expect(screen.getByRole("button", { name: "Capanga" })).toBeInTheDocument();
+    });
+
+    it("two targets: tapping the small one switches the circle and not the payload order", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws, piecesFixture, [door]);
+
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      act(() => screen.getByTestId("select-actor-c1").click());
+      fireEvent.contextMenu(screen.getByTestId("wall-door-1"));
+      // O último marcado leva o círculo; o primeiro vai para a fila.
+      const toGon = await screen.findByRole("button", { name: "Ver Gon" });
+      act(() => toGon.click());
+      expect(screen.getByText("Gon", { selector: "[title]" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /^Ver (?!histórico)/ })).toHaveLength(1);
+      expect(screen.queryByRole("button", { name: "Ver Gon" })).toBeNull();
+
+      act(() => screen.getByRole("button", { name: /^declarar/i }).click());
+      const sent = ws.sent("enqueue_action") as Array<{ targetId: string[] }>;
+      expect(sent[0].targetId).toEqual(["c1", "door-1"]);
+    });
   });
 
   it("passa draggablePieceIds vazio ao mapa — o servidor decide onde a peça para (I1)", async () => {
@@ -2191,6 +2321,10 @@ describe("GameMasterPage", () => {
       expect(cancelPickButton()).not.toBeInTheDocument();
       expect(screen.queryByText(/escapa\./)).not.toBeInTheDocument();
       expect(mapStub()).toHaveAttribute("data-has-piece-select", "true");
+      // A casa fica marcada, saindo da peça do NPC, até o turno fechar.
+      expect(JSON.parse(mapStub().getAttribute("data-ghosts") ?? "[]")).toEqual([{ from: [4, 4, 0], to: [9, 9, 0] }]);
+      act(() => ws.emit("turn_closed", { turnId: "t1" }));
+      expect(mapStub()).toHaveAttribute("data-ghosts", "[]");
       expect(mapStub()).toHaveAttribute("data-has-empty-slot-click", "false");
     });
 
@@ -2230,7 +2364,7 @@ describe("GameMasterPage", () => {
       expect(mapStub()).toHaveAttribute("data-has-empty-slot-click", "false");
     });
 
-    // No celular os botões não vão ao mapa: com a Fila fora da tela, a dica é o único aviso.
+    // Sem a peça à vista (aqui o mapa é um stub, sem enquadramento) e com a Fila fora da tela, a dica é o único aviso.
     it("NPC alvo com a Fila fora da tela: a dica no mapa avisa e abre a Fila", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
@@ -2254,6 +2388,20 @@ describe("GameMasterPage", () => {
       quick("Esquivar");
       act(() => screen.getByRole("button", { name: "Agir" }).click());
       expect(hint()).not.toBeInTheDocument();
+    });
+
+    // No empilhado o Histórico, a ficha ou a cabeça podem cobrir a peça: a dica não depende dela.
+    it.each([
+      ["stacked", { width: 390, height: 844 }, true],
+      ["side columns", { width: 667, height: 360 }, false],
+    ])("with the piece on the canvas and the queue away, %s", async (_, size, shown) => {
+      mockScreen(size);
+      piecesOnScreen.current = true;
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openAttackOnNpc(ws);
+      act(() => screen.getByRole("button", { name: "Agir" }).click());
+      expect(!!screen.queryByRole("button", { name: "Um NPC seu é alvo — reaja no painel." })).toBe(shown);
     });
 
     it("Dar a palavra manda o open_reaction da reação esperando", async () => {

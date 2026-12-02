@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import styled from "styled-components";
-import { clampToLayer, stackAbove } from "./overlayLayout";
+import { anchorInView, clampToLayer, flipBelow, stackAbove } from "./overlayLayout";
 import type { OverlayBox } from "./overlayLayout";
 
 export type MapPieceAnchor = {
@@ -15,7 +15,7 @@ export type MapPieceAnchor = {
   node: ReactNode;
 };
 
-/** Ajuste do miolo do item: `dy` sobe o balão (pilha), `dx` o devolve para dentro da camada. */
+/** Ajuste do miolo do item: `dy` sobe o balão (pilha) ou os botões sem lugar embaixo, `dx` devolve à camada. */
 type Shift = { dx: number; dy: number };
 
 function sameShifts(a: Record<string, Shift>, b: Record<string, Shift>): boolean {
@@ -36,7 +36,8 @@ function sameShifts(a: Record<string, Shift>, b: Record<string, Shift>): boolean
  * Balões de peças vizinhas se cobririam: depois de cada render, mede os itens "acima" e
  * sobe os que se sobrepõem (`stackAbove`). A medida é da casca do item, que fica no lugar
  * da âncora — a subida vai no miolo, então o deslocamento não volta para a medida seguinte
- * e o cálculo não oscila. Os botões de baixo não empilham.
+ * e o cálculo não oscila. Os botões de baixo não empilham; sem lugar embaixo, vão para cima da
+ * peça (`flipBelow`) e aí os balões sobem por cima deles.
  *
  * Todo item (botão ou balão) também é mantido dentro da largura da camada (`clampToLayer`):
  * o miolo anda para os lados e a ponta do balão anda ao contrário (`--tip-offset`, lida pelo
@@ -52,7 +53,7 @@ export default function MapPieceOverlay({
   height: number;
 }) {
   const visible = useMemo(
-    () => anchors.filter((a) => a.x >= 0 && a.x <= width && a.y >= 0 && a.y <= height),
+    () => anchors.filter((a) => anchorInView(a, width, height)),
     [anchors, width, height],
   );
   const itemEls = useRef(new Map<string, HTMLElement>());
@@ -64,6 +65,8 @@ export default function MapPieceOverlay({
   useLayoutEffect(() => {
     const boxes: OverlayBox[] = [];
     const dxs: Record<string, number> = {};
+    const flips: Record<string, number> = {};
+    const flipped: OverlayBox[] = [];
     for (const a of visible) {
       const el = itemEls.current.get(a.key);
       if (!el) continue;
@@ -71,13 +74,20 @@ export default function MapPieceOverlay({
       // A casca não anda: sua largura e sua borda esquerda são as da âncora, sem o ajuste.
       const { left } = clampToLayer(a.x, r.width, width);
       dxs[a.key] = left - (a.x - r.width / 2);
-      if (a.placement === "above") boxes.push({ key: a.key, x: r.left + dxs[a.key], y: r.top, w: r.width, h: r.height });
+      const x = r.left + dxs[a.key];
+      if (a.placement === "above") {
+        boxes.push({ key: a.key, x, y: r.top, w: r.width, h: r.height });
+        continue;
+      }
+      const flip = flipBelow(a.y, a.radius, r.height, height);
+      flips[a.key] = flip;
+      if (flip) flipped.push({ key: a.key, x, y: r.top + flip, w: r.width, h: r.height });
     }
-    const dys = stackAbove(boxes);
+    const dys = { ...stackAbove(boxes, flipped), ...flips };
     const next: Record<string, Shift> = {};
     for (const key of Object.keys(dxs)) next[key] = { dx: dxs[key], dy: dys[key] ?? 0 };
     setShifts((prev) => (sameShifts(prev, next) ? prev : next));
-  }, [visible, width]);
+  }, [visible, width, height]);
 
   return (
     <Layer>
@@ -127,6 +137,7 @@ const Layer = styled.div`
 const Item = styled.div<{ $placement: "above" | "below" }>`
   position: absolute;
   width: max-content; /* sem isso a largura encolhe perto da borda direita e o texto quebra */
+  max-width: calc(100% - 8px); /* a margem do clampToLayer dos dois lados: na tela estreita os botões quebram */
   transform: ${({ $placement }) => ($placement === "above" ? "translate(-50%, -100%)" : "translate(-50%, 0)")};
   pointer-events: none;
 `;

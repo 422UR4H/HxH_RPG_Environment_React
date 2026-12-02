@@ -37,7 +37,12 @@ import { endMatchBlockReason, isMatchOver } from "../features/match/clock/endMat
 import { useMatchEndedRedirect } from "../features/match/clock/useMatchEndedRedirect";
 import { useMatchDetails } from "../hooks/useMatchDetails";
 import { useStoryClock } from "../features/match/clock/useStoryClock";
-import OwnBars from "../features/match/combat/OwnBars";
+import ActionBalances from "../features/match/combat/ActionBalances";
+import ActionHead from "../features/match/combat/ActionHead";
+import ActionPanelFrame from "../features/match/combat/ActionPanelFrame";
+import type { HeadTag } from "../features/match/combat/ActionHead";
+import { useFocusedTarget } from "../features/match/combat/panelFocus";
+import { useFocusVitals } from "../features/match/combat/useFocusVitals";
 import EventStream from "../features/match/combat/EventStream";
 import { historyRows } from "../features/match/combat/historyRows";
 import ActionComposer from "../features/match/combat/ActionComposer";
@@ -63,6 +68,7 @@ import ReactionPanel from "../features/match/combat/ReactionPanel";
 import ReactionDialogHost from "../features/match/combat/ReactionDialogHost";
 import { useCombatAnchoredItems } from "../features/match/combat/anchoredItems";
 import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
+import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
 import MatchCharactersSidebar from "../features/match/MatchCharactersSidebar";
 import { BoardWaitNotice } from "../features/match/combat/BoardWaitNotice";
@@ -123,6 +129,8 @@ type GhostDrag = { id: string; avatarUrl?: string | null; size: number; x: numbe
 
 export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const sheetItemRef = useRef<HTMLButtonElement>(null);
+  const focusSheetItem = useCallback(() => sheetItemRef.current?.focus({ preventScroll: true }), []);
   const { width, height } = useResizeObserver(canvasRef);
   const verb = usePointerVerb();
 
@@ -180,6 +188,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
 
   const layout = useMatchLayout({ columnWidth: MASTER_COLUMN_WIDTH, queue: true });
   const split = queueIsSplit(layout);
+  // Quanto do pé do mapa a cabeça do painel cobre (empilhado, com alguém no círculo).
+  const [mapCover, setMapCover] = useState(0);
   const [section, setSection] = useState<MasterSection>("fila");
   // Com a fila fixa só Agir e Partida moram no painel; qualquer outra seção cai em Agir.
   const shownSection: MasterSection = split ? (section === "partida" ? "partida" : "agir") : section;
@@ -455,8 +465,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
 
   // Sem ator: tocar num NPC da partida o escolhe; tocar em outro personagem o inspeciona
-  // (destaca a peça e rola até a linha dele em Personagens, se a aba estiver aberta). Com ator: tocar em alguém marca o alvo — inclusive o
-  // próprio ator, que é um alvo legítimo; soltar o ator é o × do painel.
+  // (destaca a peça, mostra-o no círculo do "Agir" e, com Personagens aberta, rola até a linha dele).
+  // Com ator: tocar em alguém marca o alvo — inclusive o próprio ator, que é um alvo legítimo;
+  // soltar o ator é desligar a etiqueta "agindo" ou tocar de novo nele em "Agir por".
   const handlePieceTap = useCallback(
     (pieceId: string) => {
       const charId = pieceCharacter(pieceId);
@@ -483,8 +494,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         return;
       }
       setInspectedId(charId);
+      // Quem ele inspeciona aparece na seção "agir"; a lista de personagens só rola até a linha.
+      if (shownSection !== "personagens") setSection("agir");
     },
-    [pieceCharacter, sheetOpen, sheetWaiting, actorId, composer, npcIds, chooseActor, setSheetOpen],
+    [pieceCharacter, sheetOpen, sheetWaiting, actorId, composer, npcIds, chooseActor, setSheetOpen, shownSection],
   );
   const handlePieceHold = useCallback(
     (pieceId: string) => {
@@ -587,11 +600,31 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     [participants, state.hp],
   );
 
-  const actorSheet = participants.find((p) => p.characterSheet.uuid === actorId)?.characterSheet;
-  const actorRestHealth = actorSheet?.private?.health;
-  const actorHp = actorId
-    ? (state.hp[actorId] ?? (actorRestHealth ? { hp: actorRestHealth.current, maxHp: actorRestHealth.max } : undefined))
-    : undefined;
+  // Quem está no círculo do painel: com ator, o alvo em foco (ou ele mesmo); sem ator, o inspecionado.
+  const actTargets = composer.resolved.act?.targets ?? [];
+  const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
+  const headId = actorId ? (focusedTarget ?? actorId) : inspectedId;
+  const headSubject = headId ? game.subjectOf(headId) : undefined;
+  const headVitals = useFocusVitals({
+    token,
+    subject: headSubject,
+    allowed: true,
+    participants,
+    liveHp: state.hp,
+  });
+  const releaseActor = () => {
+    const id = actorId;
+    chooseActor(undefined);
+    setInspectedId(id);
+  };
+  let headTag: HeadTag | undefined;
+  if (headId && actorId && headId === actorId) {
+    headTag = { label: "agindo", tone: "self", pressed: true, onToggle: releaseActor };
+  } else if (headId && actorId) {
+    headTag = { label: "alvo", tone: "target" };
+  } else if (headId && npcIds.has(headId)) {
+    headTag = { label: "agindo", tone: "self", pressed: false, onToggle: () => chooseActor(headId) };
+  }
 
   // F2: NPCs da campanha (sem jogador) que ainda não são participantes — candidatos a
   // "pôr na partida" (`add_npc`).
@@ -810,14 +843,24 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
 
   const canCloseTurn = state.openTurn != null;
-  // Um NPC pode reagir e a seção "Reagir pelo NPC" (topo da Fila) não está na tela: no celular
-  // os botões não vão ao mapa, e sem isto o mestre não saberia que há o que reagir. A dica leva
+  // Um NPC pode reagir e nem os botões junto à peça (ela está fora da vista) nem a seção "Reagir
+  // pelo NPC" (topo da Fila) estão na tela: sem isto o mestre não saberia que há o que reagir. A dica leva
   // à Fila. Fica abaixo das dicas dos modos (casa da fuga, onde cai, Arrumar) — o toque, ali,
-  // é do modo, e sair dele devolve a dica.
-  const reactionWaiting = controls.targets.some((t) => t.status === "available");
+  // é do modo, e sair dele devolve a dica. No empilhado o Histórico, a ficha ou a cabeça do painel
+  // cobrem peças que estão no canvas: basta a seção não estar na tela.
+  const waitingIds = controls.targets.filter((t) => t.status === "available").map((t) => t.actorId);
+  const reactionPiecesOnScreen = usePiecesOnScreen({
+    viewport: game.viewport,
+    grid: map?.grid,
+    pieces: game.pieceByCharacter,
+    characterIds: waitingIds,
+    width,
+    height,
+  });
   // Com a fila fixa ela está sempre na tela; sem ela, só na seção Fila.
   const reactionSectionShown = split || (!arranging && section === "fila");
-  const showReactionHint = !!map && reactionWaiting && !reactionSectionShown;
+  const showReactionHint =
+    !!map && waitingIds.length > 0 && !reactionSectionShown && (layout.stacked || !reactionPiecesOnScreen);
   const showReactionSection = useCallback(() => {
     if (!split) setSection("fila");
   }, [split]);
@@ -919,7 +962,19 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
 
   const agirContent = (
-    <>
+    <ActionPanelFrame
+      head={
+        headSubject && (
+          <ActionHead
+            subject={headSubject}
+            tag={headTag}
+            vitals={headVitals}
+            targets={actorId ? actTargets.map(game.subjectOf) : []}
+            onFocus={focusTarget}
+          />
+        )
+      }
+    >
       <NpcPicker npcs={npcs} actorId={actorId} onChoose={chooseActor} />
       <WallMasterPanel
         walls={masterWalls}
@@ -927,28 +982,24 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onDismiss={() => setMasterWallIds([])}
       />
       {actorId && (
-        <>
-          <OwnBars bars={state.bars} characterId={actorId} hp={actorHp} />
-          <ActionComposer
-            actorName={actorSheet?.nickName ?? nameOf(actorId)}
-            onClearActor={() => chooseActor(undefined)}
-            draft={composer.draft}
-            resolved={composer.resolved}
-            verdict={composer.verdict}
-            catalogue={catalogue}
-            gridKind={gridKind}
-            defaultCategory={defaultMoveCategory(state)}
-            nameOf={nameOf}
-            onDraftChange={composer.updateDraft}
-            onDeclare={game.declare}
-            canDeclare={game.canDeclare}
-            blockedReason={game.blockedReason}
-          />
-        </>
+        <ActionComposer
+          balances={<ActionBalances bars={state.bars} characterId={actorId} />}
+          draft={composer.draft}
+          resolved={composer.resolved}
+          verdict={composer.verdict}
+          catalogue={catalogue}
+          defaultCategory={defaultMoveCategory(state)}
+          nameOf={nameOf}
+          onDraftChange={composer.updateDraft}
+          onDeclare={game.declare}
+          canDeclare={game.canDeclare}
+          blockedReason={game.blockedReason}
+        />
       )}
-    </>
+    </ActionPanelFrame>
   );
 
+  const inAgir = shownSection === "agir" && !arranging;
   const panelContent = arranging ? (
     <ArrangePanel
       placeable={placeable}
@@ -977,15 +1028,18 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     agirContent
   );
 
+  const sheetItem: RailNavItem = {
+    id: "ficha", label: "Ficha", icon: "📜", pressed: sheetOpen || sheetWaiting, ref: sheetItemRef,
+  };
   const railItems: RailNavItem[] = split
     ? [
         { id: "agir", label: "Agir", icon: "⚔" },
-        { id: "ficha", label: "Ficha", icon: "📜", pressed: sheetOpen || sheetWaiting },
+        sheetItem,
         { id: "partida", label: "Partida", icon: "🎲" },
       ]
     : [
         { id: "fila", label: "Fila", icon: "☰", badge: state.queue.length },
-        { id: "ficha", label: "Ficha", icon: "📜", pressed: sheetOpen || sheetWaiting },
+        sheetItem,
         { id: "agir", label: "Agir", icon: "⚔" },
         { id: "personagens", label: "Personagens", icon: "👥" },
         { id: "partida", label: "Partida", icon: "🎲" },
@@ -997,6 +1051,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         // O painel do mestre é fixo: sempre aberto, na metade de baixo do empilhado, sem véu nem X.
         panelOpen
         panelHalf
+        panelInnerScroll={inAgir}
+        panelHead={inAgir && !!headSubject}
+        onPanelCover={setMapCover}
         panelDismissible={false}
         columnWidth={MASTER_COLUMN_WIDTH}
         queue={split ? queueContent : undefined}
@@ -1010,6 +1067,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         }
         sheetOpen={sheetOpen}
         onDismissSheet={() => setSheetOpen(false)}
+        onSheetFocusLost={focusSheetItem}
         asideMode={asideMode}
         onDismissAside={() => setAsideOpen(false)}
         onToggleAsideWidth={layout.asideNarrow ? toggleAsideWidth : undefined}
@@ -1072,6 +1130,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                   intentGhosts={intentGhosts}
                   highlightHoverSlot={fallPicking || reactionPicking || (!arranging && !!actorId && !sheetOpen)}
                   fitRequest={game.fitRequest}
+                  fitInsetBottom={mapCover}
                   onEmptySlotClick={
                     sheetOpen
                       ? undefined

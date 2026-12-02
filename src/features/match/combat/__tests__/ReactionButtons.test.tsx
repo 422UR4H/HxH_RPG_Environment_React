@@ -124,6 +124,58 @@ describe("ReactionButtons", () => {
     expect(onQuick).toHaveBeenCalledTimes(1);
   });
 
+  describe("the click that follows a touch", () => {
+    const ghost = () => {
+      const onClick = vi.fn();
+      document.body.addEventListener("mousedown", onClick);
+      document.body.addEventListener("click", onClick);
+      fireEvent.mouseDown(document.body, { detail: 1 });
+      fireEvent.click(document.body, { detail: 1 });
+      document.body.removeEventListener("mousedown", onClick);
+      document.body.removeEventListener("click", onClick);
+      return onClick.mock.calls.length;
+    };
+    const press = (pointerType: string, holdMs = 0, dx = 0) => {
+      const b = button("Repelir");
+      const down = createEvent.pointerDown(b, { button: 0, clientX: 5, clientY: 5 });
+      const move = createEvent.pointerMove(b, { clientX: 5 + dx, clientY: 5 });
+      const up = createEvent.pointerUp(b, { button: 0, clientX: 5, clientY: 5 });
+      for (const e of [down, move, up]) Object.defineProperty(e, "pointerType", { value: pointerType });
+      fireEvent(b, down);
+      fireEvent(b, move);
+      act(() => { vi.advanceTimersByTime(holdMs); });
+      fireEvent(b, up);
+    };
+
+    it("is swallowed: it would land on what opened under the finger", () => {
+      const { onQuick } = setup();
+      press("touch");
+      expect(onQuick).toHaveBeenCalledTimes(1);
+      expect(ghost()).toBe(0);
+    });
+
+    it("is swallowed after a hold too", () => {
+      const { onConfigure } = setup();
+      press("touch", HOLD_MS);
+      expect(onConfigure).toHaveBeenCalledTimes(1);
+      expect(ghost()).toBe(0);
+    });
+
+    it("goes through when the press did nothing", () => {
+      const { onQuick } = setup();
+      press("touch", 0, 40);
+      expect(onQuick).not.toHaveBeenCalled();
+      expect(ghost()).toBe(2);
+    });
+
+    it("is not touched with a mouse: the mousedown came before the pointerup", () => {
+      const { onQuick } = setup();
+      press("mouse");
+      expect(onQuick).toHaveBeenCalledTimes(1);
+      expect(ghost()).toBe(2);
+    });
+  });
+
   it.each([
     ["sending", "Enviando a reação…"],
     ["attached", "Reação enviada — aguardando o mestre"],

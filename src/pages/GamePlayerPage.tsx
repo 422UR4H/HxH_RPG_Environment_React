@@ -1,13 +1,13 @@
 // A tela do jogador. Orquestra: dados e socket vêm de `useGameTable`; aqui fica só o que é
 // do jogador — o ator é o próprio personagem, e um toque no mapa compõe a ação dele.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { GiKnapsack } from "react-icons/gi";
 import useUser from "../hooks/useUser";
 import { useMatchParticipants } from "../hooks/useMatchParticipants";
 import { useResizeObserver } from "../hooks/useResizeObserver";
 import usePointerVerb from "../hooks/usePointerVerb";
 import { useCombatCatalogue } from "../hooks/useCombatCatalogue";
 import { useMatchHistory } from "../hooks/useMatchHistory";
-import { useCharacterSheet } from "../hooks/useCharacterSheet";
 import { useGameTable } from "../features/match/combat/useGameTable";
 import { defaultMoveCategory } from "../features/match/combat/defaultMoveCategory";
 import { useReactionControls } from "../features/match/combat/useReactionControls";
@@ -17,16 +17,26 @@ import MatchStageTemplate from "../components/templates/MatchStageTemplate";
 import { PLAYER_COLUMN_WIDTH } from "../components/templates/MatchStageTemplate.styles";
 import MatchTopBar from "../features/match/combat/MatchTopBar";
 import RailNav from "../features/match/combat/RailNav";
+import type { RailNavItem } from "../features/match/combat/RailNav";
 import AsideTabs from "../features/match/combat/AsideTabs";
 import GeneralBar from "../features/match/combat/GeneralBar";
 import ClockPill from "../features/match/clock/ClockPill";
 import { useStoryClock } from "../features/match/clock/useStoryClock";
 import { isMatchOver } from "../features/match/clock/endMatch";
 import { useMatchEndedRedirect } from "../features/match/clock/useMatchEndedRedirect";
-import OwnBars from "../features/match/combat/OwnBars";
+import ActionHead from "../features/match/combat/ActionHead";
+import ActionBalances from "../features/match/combat/ActionBalances";
+import ActionPanelFrame, { FootSendButton } from "../features/match/combat/ActionPanelFrame";
+import { awaitsDestination, sendBlocked } from "../features/match/combat/actionDraft";
+import type { ActionDraft } from "../features/match/combat/actionDraft";
+import { useFocusedTarget } from "../features/match/combat/panelFocus";
+import { useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { useCardDismiss } from "../features/match/combat/useCardDismiss";
+import { useSendGuard } from "../features/match/combat/useSendGuard";
 import EventStream from "../features/match/combat/EventStream";
 import { historyRows } from "../features/match/combat/historyRows";
 import { composerUnavailableReason } from "../features/match/combat/composerAvailability";
+import ActorPills from "../features/match/combat/ActorPills";
 import ActionComposer from "../features/match/combat/ActionComposer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
@@ -40,6 +50,7 @@ import ReactionPanel from "../features/match/combat/ReactionPanel";
 import ReactionDialogHost from "../features/match/combat/ReactionDialogHost";
 import { useCombatAnchoredItems } from "../features/match/combat/anchoredItems";
 import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
+import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
 import MatchCharactersSidebar from "../features/match/MatchCharactersSidebar";
 import { BoardWaitNotice } from "../features/match/combat/BoardWaitNotice";
@@ -101,7 +112,6 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   });
 
   const { data: catalogue } = useCombatCatalogue(token, actorId);
-  const { data: ownSheet } = useCharacterSheet(token, actorId);
 
   // A aba Histórico: o REST (a query que useGameTable invalida a cada mensagem que muda o
   // histórico — turno fechado, cena, regime, round, master action — a cada mexida no tabuleiro
@@ -111,7 +121,6 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     () => historyRows(historyData?.history, state.events, historyData?.fetchStartedAt, state.openTurn?.turnId),
     [historyData, state.events, state.openTurn],
   );
-  const actorName = myCharacters.find((p) => p.characterSheet.uuid === actorId)?.characterSheet.nickName ?? "Você";
 
   // ─── Reações (spec §4.5, §4.6) ─────────────────────────────────────────────
   // O jogador reage pelos personagens dele que são alvo da ação aberta: botões ao lado da
@@ -142,6 +151,22 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Nos outros tamanhos ela continua no painel (aba "Ficha"). A ficha é sempre a do próprio personagem.
   const layout = useMatchLayout({ columnWidth: PLAYER_COLUMN_WIDTH, queue: false });
   const sheetAsZone = layout.stacked || layout.wide;
+  // Empilhado, o painel de ação é um cartão por cima do mapa; com colunas, o painel lateral de sempre.
+  const card = layout.stacked && !!actorId;
+  const cardOpen = card && panelOpen;
+  const [mapCover, setMapCover] = useState(0);
+  const { sendHeld, markClosed, reopenHeld } = useSendGuard(cardOpen);
+  const closePanel = useCallback(() => setPanelOpen(false), [setPanelOpen]);
+  // O dedo que fechou o cartão (o arraste até o rodapé, o toque em Mover) ainda está na tela: o que vier
+  // logo depois não é um toque novo.
+  const collapseCard = useCallback(() => {
+    markClosed();
+    setPanelOpen(false);
+  }, [markClosed, setPanelOpen]);
+  const actionItemRef = useRef<HTMLButtonElement>(null);
+  const focusActionItem = useCallback(() => actionItemRef.current?.focus({ preventScroll: true }), []);
+  const sheetItemRef = useRef<HTMLButtonElement>(null);
+  const focusSheetItem = useCallback(() => sheetItemRef.current?.focus({ preventScroll: true }), []);
 
   // Trocar de tamanho com a ficha aberta não a fecha: ela muda de lugar (painel <-> zona).
   const wasZone = useRef(sheetAsZone);
@@ -163,6 +188,14 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     }
   }, [sheetAsZone, sheetOpen, railActive, panelOpen, layout.stacked, setPanelOpen, setSheetOpen]);
 
+  // Do widescreen para o empilhado com a ficha e o painel abertos: a folha fica, o cartão não.
+  const wasStacked = useRef(layout.stacked);
+  useEffect(() => {
+    if (wasStacked.current === layout.stacked) return;
+    wasStacked.current = layout.stacked;
+    if (layout.stacked && sheetOpen && panelOpen) setPanelOpen(false);
+  }, [layout.stacked, sheetOpen, panelOpen, setPanelOpen]);
+
   // Abre a ficha do próprio personagem onde ela mora no tamanho atual.
   const openSheet = useCallback(() => {
     if (sheetAsZone) {
@@ -177,6 +210,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
 
   const handleRailSelect = useCallback(
     (id: string) => {
+      // O 2º toque de um toque duplo em "Enviar ação" ou Mover: o mapa fica à mostra.
+      if (id === "acao" && reopenHeld()) return;
       if (sheetAsZone) {
         if (id === "ficha") {
           if (sheetOpen) setSheetOpen(false);
@@ -194,7 +229,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       setRailActive(id as RailTab);
       setPanelOpen(true);
     },
-    [sheetAsZone, sheetOpen, openSheet, layout.stacked, railActive, setPanelOpen, setSheetOpen],
+    [sheetAsZone, sheetOpen, openSheet, layout.stacked, railActive, setPanelOpen, setSheetOpen, reopenHeld],
   );
 
   const pieceCharacter = useCallback(
@@ -207,6 +242,19 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Com a sala fechada o mapa segue na tela, mas toque nele não pode editar o rascunho.
   const composerClosed = composerUnavailable != null;
 
+  // Todo toque no mapa que compõe a ação passa por aqui e abre o painel na aba Ação. Logo depois de
+  // um envio ou de Mover fechar o cartão é ignorado: o 2º toque de um toque duplo cai no mapa, que
+  // estava por baixo do controle.
+  const composeFromMap = useCallback(
+    (compose: () => void) => {
+      if (!actorId || composerClosed || (card && reopenHeld())) return;
+      compose();
+      setRailActive("acao");
+      setPanelOpen(true);
+    },
+    [actorId, composerClosed, card, reopenHeld, setPanelOpen],
+  );
+
   const handlePieceTap = useCallback(
     (pieceId: string) => {
       if (sheetOpen) {
@@ -214,12 +262,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         return;
       }
       const charId = pieceCharacter(pieceId);
-      if (!charId || !actorId || composerClosed) return;
-      composer.onCharacterTap(charId);
-      setRailActive("acao");
-      setPanelOpen(true);
+      if (charId) composeFromMap(() => composer.onCharacterTap(charId));
     },
-    [sheetOpen, pieceCharacter, actorId, composerClosed, composer, setPanelOpen, setSheetOpen],
+    [sheetOpen, pieceCharacter, composeFromMap, composer, setSheetOpen],
   );
   const handlePieceHold = useCallback(
     (pieceId: string) => {
@@ -228,12 +273,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         return;
       }
       const charId = pieceCharacter(pieceId);
-      if (!charId || !actorId || composerClosed) return;
-      composer.onCharacterHold(charId);
-      setRailActive("acao");
-      setPanelOpen(true);
+      if (charId) composeFromMap(() => composer.onCharacterHold(charId));
     },
-    [sheetOpen, pieceCharacter, actorId, composerClosed, composer, setPanelOpen, setSheetOpen],
+    [sheetOpen, pieceCharacter, composeFromMap, composer, setSheetOpen],
   );
   // A parede é alvo como uma peça: o toque vai ao compositor (aproximação, verbo, arma).
   const handleWallTap = useCallback(
@@ -242,12 +284,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         setSheetOpen(false);
         return;
       }
-      if (!actorId || composerClosed) return;
-      composer.onWallTap(wall);
-      setRailActive("acao");
-      setPanelOpen(true);
+      composeFromMap(() => composer.onWallTap(wall));
     },
-    [sheetOpen, actorId, composerClosed, composer, setPanelOpen, setSheetOpen],
+    [sheetOpen, composeFromMap, composer, setSheetOpen],
   );
   // Segurar numa parede a junta aos alvos (com personagens e outras paredes: golpe em área).
   const handleWallHold = useCallback(
@@ -256,29 +295,42 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         setSheetOpen(false);
         return;
       }
-      if (!actorId || composerClosed) return;
-      composer.onWallHold(wall);
-      setRailActive("acao");
-      setPanelOpen(true);
+      composeFromMap(() => composer.onWallHold(wall));
     },
-    [sheetOpen, actorId, composerClosed, composer, setPanelOpen, setSheetOpen],
+    [sheetOpen, composeFromMap, composer, setSheetOpen],
   );
+  const awaiting = awaitsDestination(composer.draft);
   const handleSlotTap = useCallback(
     (slot: SlotCoord) => {
       // A escolha da casa da fuga vem antes do compositor: o toque é dela.
       if (onSlotForPick(slot)) return;
-      if (!actorId || composerClosed) return;
-      composer.onSlotTap(slot);
-      setRailActive("acao");
-      setPanelOpen(true);
+      // Cartão aberto: tocar fora dele o recolhe — a não ser que a ação espere um destino (com a
+      // sala fechada não há destino a escolher).
+      if (cardOpen && (composerClosed || !awaiting)) {
+        setPanelOpen(false);
+        return;
+      }
+      composeFromMap(() => composer.onSlotTap(slot));
     },
-    [onSlotForPick, actorId, composerClosed, composer, setPanelOpen],
+    [onSlotForPick, cardOpen, awaiting, composerClosed, composeFromMap, composer, setPanelOpen],
   );
+  // Ligar Mover sem destino recolhe o cartão: a casa se escolhe no mapa.
+  const handleDraftChange = (next: ActionDraft) => {
+    composer.updateDraft(next);
+    if (card && !awaiting && awaitsDestination(next)) collapseCard();
+  };
 
   // O Esc é da escolha da casa só quando não é de outra coisa: um diálogo aberto ou um campo
   // de texto com foco ficam com ele (o mesmo filtro do mestre).
   const otherDialogOpen = controls.dialog != null;
   const picking = controls.pick != null;
+  useCardDismiss({
+    ref: canvasRef,
+    enabled: cardOpen && !picking && !sheetOpen,
+    grid: map?.grid,
+    viewport: game.viewport,
+    onDismiss: closePanel,
+  });
   useEffect(() => {
     if (!picking || otherDialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -292,16 +344,28 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [picking, otherDialogOpen, cancelPick]);
 
-  // Um personagem meu pode reagir e a seção "Você é alvo" (aba Ação) não está na tela: no
-  // celular os botões não vão ao mapa, e sem isto o jogador não saberia que é alvo. A dica leva
-  // à aba. A da escolha da casa vence: o toque, ali, é da fuga.
-  const reactionWaiting = controls.targets.some((t) => t.status === "available");
-  const showReactionHint = !!map && !picking && reactionWaiting && !(panelOpen && railActive === "acao");
+  // Um personagem meu pode reagir e nem os botões junto à peça (ela está fora da vista) nem a seção
+  // "Você é alvo" (aba Ação) estão na tela: sem isto o jogador não saberia que é alvo. A dica leva
+  // à aba. A da escolha da casa vence: o toque, ali, é da fuga. No empilhado o Histórico, a ficha ou o
+  // cartão cobrem peças que estão no canvas: basta a seção não estar na tela.
+  const waitingIds = controls.targets.filter((t) => t.status === "available").map((t) => t.actorId);
+  const reactionPiecesOnScreen = usePiecesOnScreen({
+    viewport: game.viewport,
+    grid: map?.grid,
+    pieces: game.pieceByCharacter,
+    characterIds: waitingIds,
+    width,
+    height,
+  });
+  const reactionSectionShown = panelOpen && railActive === "acao";
+  const showReactionHint =
+    !!map && !picking && waitingIds.length > 0 && !reactionSectionShown && (layout.stacked || !reactionPiecesOnScreen);
   const showReactionSection = useCallback(() => {
+    if (card && reopenHeld()) return;
     setSheetOpen(false);
     setRailActive("acao");
     setPanelOpen(true);
-  }, [setPanelOpen, setSheetOpen]);
+  }, [card, reopenHeld, setPanelOpen, setSheetOpen]);
 
   // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
@@ -321,10 +385,31 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     );
   }, [game.participants, game.boardPieces, myCharacters]);
 
-  const restHealth = ownSheet?.status?.health;
-  const ownHp = actorId
-    ? (state.hp[actorId] ?? (restHealth ? { hp: restHealth.current, maxHp: restHealth.max } : undefined))
-    : undefined;
+  // Quem está no círculo do painel: o alvo em foco; sem alvo, quem age.
+  const actTargets = composer.resolved.act?.targets ?? [];
+  const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
+  const headId = focusedTarget ?? actorId;
+  const headSubject = headId ? game.subjectOf(headId) : undefined;
+  const headIsMine = !!headId && myActorIds.has(headId);
+  const headVitals = useFocusVitals({
+    token,
+    subject: headSubject,
+    allowed: headIsMine,
+    participants: game.participants,
+    liveHp: state.hp,
+  });
+
+  const blockedInput = { verdict: composer.verdict, canDeclare: game.canDeclare };
+  const actionItem: RailNavItem = {
+    id: "acao", label: "Ação", icon: "⚔", pressed: sheetAsZone ? panelOpen : undefined, ref: actionItemRef,
+  };
+  const sheetItem: RailNavItem = {
+    id: "ficha", label: "Ficha", icon: "📜", pressed: sheetAsZone ? sheetOpen : undefined, ref: sheetItemRef,
+  };
+  // Três itens no rodapé do cartão: o do meio vira o botão redondo de enviar.
+  const railItems: RailNavItem[] = card
+    ? [sheetItem, actionItem, { id: "inventario", label: "Inventário", icon: <GiKnapsack />, comingSoon: true }]
+    : [actionItem, sheetItem];
 
   const actorChoices = useMemo(
     () => myCharacters.map((p) => ({ id: p.characterSheet.uuid, name: p.characterSheet.nickName })),
@@ -339,8 +424,14 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         panelWide={!sheetAsZone && railActive === "ficha" && !!actorId}
         columnWidth={PLAYER_COLUMN_WIDTH}
         // Spec §4: véu só quando o painel não pede toque no mapa (regra em playerPanelDismissible).
-        panelDismissible={playerPanelDismissible({ railActive, hasActor: !!actorId, picking })}
-        onDismissPanel={() => setPanelOpen(false)}
+        // O cartão não tem véu: peça e parede continuam tocáveis com ele aberto.
+        panelDismissible={!card && playerPanelDismissible({ railActive, hasActor: !!actorId, picking })}
+        onDismissPanel={closePanel}
+        panelCard={card}
+        cardCompact={picking}
+        onCollapseCard={collapseCard}
+        onCardFocusLost={focusActionItem}
+        onPanelCover={setMapCover}
         sheet={
           sheetAsZone ? (
             <MatchSheetPanel token={token} sheetUuid={actorId} liveHp={actorId ? state.hp[actorId] : undefined} />
@@ -348,6 +439,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         }
         sheetOpen={sheetOpen}
         onDismissSheet={() => setSheetOpen(false)}
+        onSheetFocusLost={focusSheetItem}
         onDismissAside={() => setAsideOpen(false)}
         onToggleAsideWidth={layout.asideNarrow ? toggleAsideWidth : undefined}
         onDismissExpandedAside={dismissExpandedAside}
@@ -363,48 +455,87 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         }
         rail={
           <RailNav
-            items={[
-              { id: "acao", label: "Ação", icon: "⚔", pressed: sheetAsZone ? panelOpen : undefined },
-              { id: "ficha", label: "Ficha", icon: "📜", pressed: sheetAsZone ? sheetOpen : undefined },
-            ]}
+            items={railItems}
             active={railActive}
             panelOpen={panelOpen}
             onSelect={handleRailSelect}
+            send={
+              cardOpen
+                ? {
+                    itemId: "acao",
+                    label: "Enviar ação",
+                    disabled: sendBlocked({ ...blockedInput, unavailableReason: composerUnavailable }),
+                    onSend: () => {
+                      if (sendHeld()) return;
+                      game.declare();
+                      markClosed();
+                      setPanelOpen(false);
+                    },
+                  }
+                : undefined
+            }
           />
         }
         panel={
           !sheetAsZone && railActive === "ficha" ? (
             <MatchSheetPanel token={token} sheetUuid={actorId} liveHp={actorId ? state.hp[actorId] : undefined} />
           ) : actorId ? (
-            <>
+            <ActionPanelFrame
+              notched
+              head={
+                headSubject && (
+                  <ActionHead
+                    subject={headSubject}
+                    tag={headIsMine ? { label: "você", tone: "self" } : { label: "alvo", tone: "target" }}
+                    vitals={headVitals}
+                    targets={actTargets.map(game.subjectOf)}
+                    onFocus={focusTarget}
+                  />
+                )
+              }
+              foot={
+                !layout.stacked && (
+                  <FootSendButton
+                    stretch
+                    blockedReason={composerUnavailable}
+                    // Indisponível usa aria-disabled (o Tooltip explica); `disabled` não recebe foco nem toque.
+                    disabled={!composerUnavailable && sendBlocked(blockedInput)}
+                    onClick={game.declare}
+                  >
+                    Enviar ação
+                  </FootSendButton>
+                )
+              }
+            >
               <ReactionPanel
                 targets={controls.targets}
                 nameOf={nameOf}
                 onQuick={controls.quick}
                 onConfigure={controls.configure}
                 pick={controls.pick}
+                pickFirst={card}
                 onCancelPick={cancelPick}
               />
-              <OwnBars bars={state.bars} characterId={actorId} hp={ownHp} />
+              {actorChoices.length > 1 && (
+                <ActorPills actors={actorChoices} actorId={actorId} onChoose={setChosenActor} />
+              )}
               <ActionComposer
-                actorName={actorName}
-                actors={actorChoices}
-                actorId={actorId}
-                onActorChange={setChosenActor}
                 draft={composer.draft}
                 resolved={composer.resolved}
                 verdict={composer.verdict}
                 catalogue={catalogue}
-                gridKind={map?.grid.kind ?? "square"}
                 defaultCategory={defaultMoveCategory(state)}
                 nameOf={nameOf}
-                onDraftChange={composer.updateDraft}
+                onDraftChange={handleDraftChange}
                 onDeclare={game.declare}
                 canDeclare={game.canDeclare}
                 blockedReason={game.blockedReason}
                 unavailableReason={composerUnavailable}
+                balances={<ActionBalances bars={state.bars} characterId={actorId} />}
+                showDeclare={false}
+                collapsible={card}
               />
-            </>
+            </ActionPanelFrame>
           ) : (
             <PanelMessage>Você não tem personagem nesta partida.</PanelMessage>
           )
@@ -444,6 +575,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                   highlightHoverSlot={!!actorId}
                   fitRequest={game.fitRequest}
                   fitFocusSlots={myPieceSlots}
+                  fitInsetBottom={mapCover}
                   onEmptySlotClick={sheetOpen ? undefined : handleSlotTap}
                   onViewportTransform={game.setViewport}
                 />
@@ -478,6 +610,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
             </StageNotices>
             {map && controls.pick && (
               <MapHint>{verb} na casa para onde {nameOf(controls.pick.actorId)} escapa.</MapHint>
+            )}
+            {card && !panelOpen && !sheetOpen && !picking && !showReactionHint && !composerClosed && awaiting && (
+              <MapHint>{verb} num espaço do mapa para escolher o destino.</MapHint>
             )}
             {showReactionHint && (
               <MapHintButton type="button" onClick={showReactionSection}>

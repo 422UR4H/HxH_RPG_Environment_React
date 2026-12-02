@@ -2,6 +2,7 @@ import styled, { css } from "styled-components";
 import { colors } from "../../../styles/tokens";
 
 // Botões flutuantes nos cantos do mapa, compartilhados pela mesa e pelo editor.
+// `--stage-bottom-inset` é do MatchStageTemplate (o pé do mapa sob o cartão); fora da mesa vale 0.
 
 const cornerButton = css`
   font-size: 12px;
@@ -18,7 +19,7 @@ const cornerButton = css`
 export const MapCornerButton = styled.button`
   position: absolute;
   right: 10px;
-  bottom: 10px;
+  bottom: calc(10px + var(--stage-bottom-inset, 0px));
   z-index: 30;
   ${cornerButton}
 `;
@@ -30,7 +31,7 @@ export const MapCornerButton = styled.button`
 export const MapCornerStack = styled.div`
   position: absolute;
   right: 10px;
-  bottom: 10px;
+  bottom: calc(10px + var(--stage-bottom-inset, 0px));
   z-index: 30;
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { consumeTap, createTapTracker, isTapConsumed } from "../tapGesture";
+import { consumeTap, createPressPin, createTapTracker, isTapConsumed } from "../tapGesture";
 
 const at = (clientX: number, clientY: number, pointerId = 1, button?: number) => ({
   pointerId,
@@ -78,5 +78,32 @@ describe("consumeTap", () => {
     consumeTap(first);
     expect(isTapConsumed(first)).toBe(true);
     expect(isTapConsumed(next)).toBe(false);
+  });
+});
+
+describe("createPressPin", () => {
+  it("gives nothing before a press", () => {
+    expect(createPressPin<string>().at(10, 10)).toBeNull();
+  });
+
+  it("keeps the pressed value while the pointer drifts within the tap tolerance", () => {
+    const pin = createPressPin<string>();
+    pin.press("slot", 10, 10);
+    expect(pin.at(10, 16)).toBe("slot");
+    expect(pin.at(12, 8)).toBe("slot");
+  });
+
+  it("lets go once the pointer leaves the tolerance, even if it comes back", () => {
+    const pin = createPressPin<string>();
+    pin.press("slot", 10, 10);
+    expect(pin.at(10, 17)).toBeNull();
+    expect(pin.at(10, 10)).toBeNull();
+  });
+
+  it("is cleared", () => {
+    const pin = createPressPin<string>();
+    pin.press("slot", 10, 10);
+    pin.clear();
+    expect(pin.at(10, 10)).toBeNull();
   });
 });

@@ -1,0 +1,170 @@
+# Painel de ação (F2)
+
+O painel onde se monta e se envia a ação, para mestre e jogador. Vem depois de `layout-da-mesa.md`
+(onde ele fica em cada tamanho). Código: `src/features/match/combat/` (`ActionHead`, `panelFocus`,
+`useFocusVitals`, `ActionPanelFrame`, `ActionComposer`, `RailNav`, `railNotch`, `useCardDismiss`,
+`useSendGuard`), `MatchStageTemplate(.styles)`, `cardSheet`/`useCardSheet` (o cartão que se arrasta, e a ficha) e as
+duas páginas.
+
+## Quem está no círculo, quem vê barras
+
+O círculo (`ActionHead`) mostra **um** personagem ou parede: o alvo em foco; sem alvo, quem age
+(`useFocusedTarget`: o alvo recém-marcado vira o foco; com vários, a fila de avatares no topo troca
+o foco). Trocar o foco muda só o que está acima do cartão, não a ação nem o alvo da ação.
+
+Geometria (`matchHeadGeometry.ts` + `ActionHead.styles`): tudo é relativo à **largura do painel** (o
+`Root` da cabeça é um contêiner). Círculo `clamp(104px, 24cqi, 148px)`, com 58/104 dele acima da linha
+do painel; cada barra vai de 12 px da lateral até 26 px do centro, por trás do círculo, com a base 3 px
+acima da linha; número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
+Com colunas a cabeça guarda a própria folga e o círculo cabe dentro
+do painel. A peça (`PieceIcon`) usa as camadas de relevo do tabuleiro (`styles/pieceRelief.ts`, fonte
+única do Pixi e do CSS) e a mesma sombra (`shadow={false}` na peça erguida do arraste, que já tem a dela).
+
+**"Agir por"** (`ActorPills`): o mestre sempre; o jogador só com dois ou mais personagens na partida.
+Não há mais "Agindo como".
+
+As barras (`useFocusVitals`) só aparecem para quem pode vê-las, porque o dado nem chega ao
+navegador de quem não pode: o jogador vê as dele; o mestre vê as de todos; **parede** mostra a vida
+dela para todos (indestrutível, `maxHp` 0, fica sem barra). Quem não pode ver não ganha barra
+vazia nem "?". A vida usa o valor ao vivo do WS quando existe; a ficha só é buscada para quem tem
+acesso (`allowed`).
+
+## O mestre e o "agindo"
+
+O painel do mestre é fixo (metade da altura, colado às laterais, sem cartão nem recorte) e envia de
+dentro dele. Em Agir usa o mesmo `ActionPanelFrame`: a cabeça vem primeiro; "Agir por", "Ação do
+Mestre" e o compositor vêm abaixo e rolam por dentro (`panelInnerScroll`, com ou sem cabeça: o que rola
+é sempre o mesmo e escolher uma pílula não perde a posição da lista). No empilhado, com alguém no círculo
+(`panelHead` no template), a cabeça fica fixa no topo e vaza sobre o mapa como a do jogador, mas o
+painel não sai da linha dele: o mapa não muda de tamanho e só a altura da cabeça (`headOverhang`)
+entra em `onPanelCover`. No tablet em pé o painel passa por baixo do Histórico, então o conteúdo da
+coluna acaba acima da cabeça. Fila, Personagens, Partida e Arrumar não têm cabeça. Com colunas ela é
+o primeiro item da coluna e rola com ela. A etiqueta do
+círculo (`headTag` em `GameMasterPage`): "agindo" ligada em quem age (tocar desliga e a peça passa a
+ser só vista), "alvo" nos alvos, "agindo" desligada num NPC visto (tocar liga). Personagem de jogador
+**nunca** recebe a etiqueta de ligar: o mestre só o vê.
+
+## O cartão que se arrasta (jogador, empilhado)
+
+Nada rola por dentro do cartão: arrastá-lo (dedo, roda, trackpad, teclado) **é a rolagem nativa da
+`PanelZone`**, com a inércia do sistema. A zona cobre o palco e mais os 56 do rodapé, com a barra
+escondida e `pointer-events: none`; dentro dela vêm um espaçador transparente da altura do palco
+(`CardSpacer`) e o cartão (`CardSurface`, `pointer-events: auto`; o conteúdo, a folga e a faixa atrás da
+navegação, e é só isso que limita até onde ele sobe). Por isso a
+**altura visível do cartão é o `scrollTop`**. Rolar leva a cabeça junto; passando do palco, ela some por
+trás do header (a zona é recortada ali) e o resto do conteúdo continua subindo. `CardSpacer`,
+`CardSurface` e `CardContent` existem sempre (fora do cartão, `display: none`/`contents`), para girar a
+tela não remontar o painel.
+
+- **Alturas** (`cardSheet.ts`, px acima do rodapé): inicial = `min(conteúdo até a dobra, 46% da janela)`;
+  abaixo de **96** o arraste recolhe o cartão; máxima = **conteúdo + 24** (`SHEET_TAIL`), nunca mais e nunca
+  menos que a inicial (dono, 2026-12-01: "um pouquinho depois do último elemento"). Conteúdo menor que o
+  palco: o cartão para quando mostra tudo + a folga. Maior: sobe por trás do header até o fim do conteúdo + a
+  folga ficar acima do rodapé (os 30 px que o botão redondo e a barra levantada cobrem já estão no conteúdo).
+  O conteúdo mudou (um `ResizeObserver` nele): se o cartão passou do limite novo, desce até ele (o navegador
+  prende a rolagem, e isso não conta como a pessoa ter mexido); se não, não se mexe.
+- **A dobra:** o slot `below` do `ActionPanelFrame` (`data-panel-below`) vem depois do miolo e não conta na
+  altura inicial, só na máxima: só se vê arrastando. Na altura inicial o miolo acaba com os 30 px de sempre, e
+  o slot começa com 31 px vazios, para nada dele aparecer no recorte da navegação. Um slot que nada desenha não
+  ocupa espaço nem faz dobra. Ninguém o usa ainda (é
+  onde entram as perícias).
+- **O círculo some atrás do header** (só quando o cartão chega ao header: conteúdo + folga ≥ palco): o nick fica ao lado da metade de baixo do círculo, e só subir o
+  cartão não esconderia um sem esconder o outro. Do momento em que o círculo encosta no header até o
+  cartão chegar lá, ele sobe um pouco mais que o cartão (`headTuck` → `--head-tuck` na cabeça, `data-panel-head`):
+  na altura máxima não se vê nada dele e a linha do nick fica logo abaixo do header.
+- **Quem manda na altura:** cada abertura começa na inicial e, até a pessoa mexer, acompanha o conteúdo.
+  Depois que ela mexeu, conteúdo novo (alvo, reação chegando) não muda a altura. Girar ou redimensionar
+  só prende a altura no palco novo, sem fechar. "Mexeu" = rolagem que o código não pôs
+  (`isUserMove`); a que o navegador faz ao prender a rolagem num palco menor não conta.
+- **Recolher arrastando** só com gesto da pessoa desde a abertura (`interacted`: ponteiro, roda, tecla, ou
+  uma rolagem que o código não pôs e que passou por uma altura válida, como a de um leitor de tela): nem a
+  abertura nem o elástico do iOS recolhem sozinhos. Arma a trava de 400 ms (`collapseCard`) e guarda o
+  rascunho. Se o foco estava dentro do cartão, vai para o item "Ação" (`onCardFocusLost`; vale para
+  qualquer jeito de fechar).
+- **Tab:** o navegador centraliza quem ganha o foco e o cartão saltaria até o header; o `useCardSheet`
+  rola só o mínimo para o controle aparecer (`nearestScroll`).
+- **Escolha da casa da fuga** (`cardCompact`): encolhe para `min(atual, 150, 25% do palco)`, nunca menos
+  de 96, e volta à altura de antes quando a escolha termina, a menos que a pessoa mexa no meio. A
+  linha "Escapar: …" com o "Cancelar" vem primeiro no miolo (`pickFirst`), para caber nos 150. Aberto já
+  durante a escolha, nasce na inicial.
+- **De quem é o gesto:** o que começa no cartão (o círculo e as barras incluídos, `--head-events`) é dele
+  até o fim; o que começa no mapa é do mapa. Dois casos que o navegador não resolve sozinho e o
+  `useCardSheet` segura: a **roda** cujo ponteiro ficou sobre o mapa porque o cartão desceu (daria zoom;
+  vale até 250 ms de pausa; passados 800 ms da última volta no cartão, só enquanto a roda não acelera (a
+  inércia do trackpad) e até 2 s; só sobre o palco, nunca sobre o Histórico ou um diálogo) e o **`mousedown`/`click` de um toque** que mudou o cartão no `pointerup`, nos
+  dois sentidos: o que começou no cartão não vale no mapa (um botão de canto que passou para baixo do
+  dedo) e o que começou no mapa não vale no cartão (o que cresceu na volta da escolha da fuga, ou acabou
+  de abrir). Os botões de reação (no mapa ou no painel, jogador ou mestre) agem no `pointerup` e engolem o
+  `mousedown`/`click` do próprio toque (`swallowGhostPress`): sem isso ele fecharia a caixa do Repelir ou
+  cancelaria a fuga. Ao lado do cartão (20 px) e em volta das barras, o toque é do mapa.
+- **A ficha (folha)** usa o mesmo hook, com a altura inicial dela (`sheetInitial`) e sem `onCover` nem
+  `compact`: ver "Ficha" em `layout-da-mesa.md`. Ela fica aberta ao virar coluna ou caixa; sem espaçador
+  medido o hook não toca em clique nem em roda, e de volta ao empilhado a altura recomeça da inicial.
+- **Custo:** nenhum render por quadro. A rolagem escreve `--panel-cover` no palco e, só perto do header (e só
+  quando muda), `--head-tuck` na cabeça; a página recebe `onPanelCover` 120 ms depois de a altura parar.
+
+## O que recolhe o cartão (jogador, empilhado)
+
+Com colunas laterais o painel é sempre coluna e nada disto vale. Empilhado, o painel é um cartão por
+cima do mapa e:
+
+- **Recolhe:** arrastá-lo até o rodapé (acima); tocar no mapa **fora da grade** (`useCardDismiss`, ouve na `window`, depois do canvas;
+  sem mapa na tela, qualquer toque no palco); abrir a Ficha; abrir o Histórico, só onde ele é gaveta; tocar
+  numa casa vazia com o cartão aberto, a menos que a ação espere um destino; ligar Mover sem destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
+- **Não recolhe:** tocar em peça ou parede (escolhem alvo); a escolha da casa de queda/fuga (o toque é
+  dela). Com a ficha já aberta, o toque no mapa só a fecha. O rascunho da ação fica guardado ao recolher.
+- **Toque duplo** (`useSendGuard`): o botão redondo nasce no lugar do item "Ação", e o que fecha o
+  cartão (enviar, Mover) tem o mapa por baixo. Por 400 ms depois de o cartão abrir, o envio é
+  ignorado. Por 400 ms depois de **enviar**, de **Mover** o fechar ou de **arrastá-lo até o rodapé**, são ignorados o item "Ação", os
+  toques no mapa que compõem a ação (casa, peça e parede, tocar e segurar: `composeFromMap`) e a dica
+  "Você é alvo". A escolha da casa da fuga e o item "Ficha" nunca são segurados.
+
+## O recorte do rodapé
+
+Rodapé empilhado do jogador: **Ficha · Ação · Inventário** (Inventário desabilitado, "em breve").
+Com o cartão aberto, "Ação" vira o botão redondo "Enviar ação" (verde; cinza se não dá para enviar)
+e o `RailNav` pinta a barra por um SVG (`notchPath`) com um recorte em "U" por onde o cartão aparece.
+Números em `railNotch.ts`: botão de 48 (`ORB_SIZE`), raio do U 31 (24 + 7 de folga igual em toda a
+volta), concordância de 12, e a barra aberta **sobe 10 px** (`NAV_RAISE`) acima dos 56. Sobe porque
+o centro do botão fica na linha de cima da barra e o U precisa de parede dos dois lados; sem essa
+altura extra o botão sairia do cartão pela barra plana. Por isso o `ActionPanelFrame` (`notched`) guarda 30 px
+de `padding-bottom` no miolo: 24 que o botão sobe acima da barra de 56 (já contam os 10 da barra
+levantada) + 6 de folga. O recorte é centrado na **tela** (o rodapé tem a largura toda) e o cartão, na
+**coluna do mapa**: no tablet em pé com o Histórico encaixado os dois centros não coincidem. Com o
+cartão aberto, a coluna do Histórico ganha 10 px de `padding-bottom` ali (`RAIL_RAISE`), para a barra
+levantada não cobrir o fim dela. Sem largura medida (1º
+quadro) a barra fica plana em vez de piscar. Com colunas, o "Enviar ação" é um botão grande no pé da
+coluna (`FootSendButton`), sem recorte.
+
+## O mapa não se mexe
+
+O cartão mora na área do palco, por cima do mapa (z-index 45, atrás da navegação; o recorte da barra
+deixa ver o cartão). O mapa não muda de tamanho nem se mexe ao abrir e fechar.
+O que muda é o que fica **visível**: `fitInsetBottom` (`ViewportInner`) diz quanto do pé do canvas
+está coberto (o `onPanelCover` do template: no jogador, a altura **atual** do cartão, contada até 60% do palco, + `headOverhang(largura do cartão)`, o círculo que vaza e a folga), e o enquadramento
+(abertura, "Enquadrar", novo foco, girar a tela) usa só a parte de cima, nunca menos de 40% do canvas:
+com o cartão perto dos 60%, o círculo pode cobrir o pé dessa parte (até ~90 px). O
+template mede o cartão na fase de layout de cada commit: ao girar, o enquadramento vem junto com o novo
+tamanho do canvas e não pode esperar o ResizeObserver do cartão. Dicas e botões de canto sobem
+`--stage-bottom-inset` junto com o cartão, até 60% do palco + o círculo; acima disso ficam atrás dele.
+
+## Limites conhecidos
+
+- **Mestre agindo por personagem de jogador espera o back:** o servidor ainda recusa
+  (`System_X_System/docs/dev/api/match-combat-ws.md` §2, ficha de jogador negada ao mestre). Até lá
+  o personagem de jogador só é visto.
+- **Stamina não é ao vivo:** vem da ficha (ou do dado privado do participante), não do WS como a
+  vida; a barra de SP pode ficar atrás até a ficha ser rebuscada.
+- **Grade hexagonal:** uma peça de borda levantada/empilhada tocada fora da própria casa pode também
+  recolher o cartão (o teste "fora da grade" é geométrico).
+- **Mestre inspecionando** um personagem enxerga pela névoa dele (comportamento anterior à F2):
+  outras peças podem sumir do mapa até ele escolher alguém no "Agir por".
+
+## Onde a F3 e a F5 entram
+
+- **F3 (etiquetas de status):** no topo do miolo do `ActionPanelFrame` (primeiro filho do
+  `Scroll`, acima dos saldos), para o alvo e para si mesmo. Não há espaço reservado hoje de
+  propósito: espaço vazio parece faltar algo.
+- **F5 (aviso de bloqueio, cadeado):** no `ActionComposer` e no botão de enviar. Hoje o bloqueio é o
+  de antes (`sendBlocked`, `BlockableButton`/Tooltip, e a cor cinza do botão redondo e do
+  `FootSendButton`); o aviso e o cadeado se ligam nesses mesmos pontos.

@@ -85,7 +85,7 @@ Paleta `dark` (trilho quase preto, polegar `surfaceScrollThumbAccent`) é a glob
 página (`html` e `#root`, que é quem realmente rola); os roláveis internos (textarea, listas, modais) usam `darkInner` (polegar neutro). Ambas
 são aplicadas no `ResetStyle`. Telas de campanha/partida trocam para `earth` (marrons dos painéis) no container da página
 com `${scopedScrollbar(scrollbarPalettes.earth)}` — hoje `CreateFormTemplate`, `DetailPageTemplate`,
-`MapEditorTemplate`. Não escreva `::-webkit-scrollbar` à mão num componente; esconder a barra
+`MapEditorTemplate` e as zonas do `MatchStageTemplate` (menos a ficha, tela escura). Não escreva `::-webkit-scrollbar` à mão num componente; esconder a barra
 (`scrollbar-width: none`) continua livre.
 
 ## Design System (espelho para o Claude Design)

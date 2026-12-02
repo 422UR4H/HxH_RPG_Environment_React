@@ -33,6 +33,8 @@ type Props = {
   fitRequest?: number;
   // See stageProps.ts — player framing on their own pieces.
   fitFocusSlots?: SlotCoord[];
+  // See stageProps.ts — px of the canvas covered at the bottom (the player's panel card).
+  fitInsetBottom?: number;
   onEmptySlotClick?: (slot: SlotCoord, clientX: number, clientY: number) => void;
   // Arrumar do mestre (F12): o mesmo arrastar e pôr do placer do lobby, só repassados.
   onPieceMove?: (pieceId: string, slot: SlotCoord) => void;
@@ -52,7 +54,7 @@ export default function TacticalMapViewer({
   map, width, height, npcMap, onWallClick, onWallLongPress, isWallTappable, fog,
   piecesInteractive, draggablePieceIds, onPieceSelect, onPieceLongPress,
   selectedPieceId, inspectedPieceId, targetPieceIds, activePieceId, onEmptySlotClick,
-  suppressPanOnPiecePress, intentPreview, intentGhosts, highlightHoverSlot, fitRequest, fitFocusSlots,
+  suppressPanOnPiecePress, intentPreview, intentGhosts, highlightHoverSlot, fitRequest, fitFocusSlots, fitInsetBottom,
   onPieceMove, placingNpcId, onNpcPlaced, onNpcPlacementCancel, onPieceDragToRoster, onPieceDragStart, onPieceDragEnd,
   onViewportTransform,
 }: Props) {
@@ -81,6 +83,7 @@ export default function TacticalMapViewer({
       highlightHoverSlot={highlightHoverSlot}
       fitRequest={fitRequest}
       fitFocusSlots={fitFocusSlots}
+      fitInsetBottom={fitInsetBottom}
       onEmptySlotClick={onEmptySlotClick}
       suppressPanOnPiecePress={suppressPanOnPiecePress}
       onPieceMove={onPieceMove}

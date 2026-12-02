@@ -19,37 +19,6 @@ export const Sheet = styled.section`
   font-size: 13px;
 `;
 
-export const Header = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 24px;
-`;
-
-export const ActorLabel = styled.span`
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: ${colors.textMuted};
-
-  strong {
-    color: ${colors.textPrimary};
-  }
-`;
-
-export const ActorSelect = styled.select`
-  max-width: 60%;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 3px 6px;
-  border-radius: 6px;
-  border: 1px solid ${colors.borderInput};
-  background: ${colors.surfaceInput};
-  color: ${colors.textPrimary};
-`;
-
 export const IconButton = styled.button`
   border: none;
   background: transparent;
@@ -75,8 +44,6 @@ export const SectionRow = styled.div`
   align-items: center;
   gap: 6px;
 `;
-
-export const Detail = styled.span``;
 
 export const Muted = styled.span`
   color: ${colors.textPlaceholderStrong};

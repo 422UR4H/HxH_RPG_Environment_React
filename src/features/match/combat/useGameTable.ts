@@ -26,6 +26,7 @@ import { createViewportStore } from "./viewportStore";
 import { wallName } from "./wallVerbs";
 import { actionMechanicsText, actorResultText, reactionMechanicsText, targetResultText } from "./balloonText";
 import type { BalloonTone } from "./balloonText";
+import type { FocusSubject } from "./panelFocus";
 
 export type TableBalloon = { characterId: string; text: string; tone: BalloonTone };
 
@@ -195,6 +196,7 @@ export function useGameTable({
   // T13/F1: o fantasma do MESTRE — toda ação na fila com `move` vira um fantasma, contada uma vez
   // só mesmo quando o NPC que o mestre declara está em `state.queue` E em `state.declared` com o
   // MESMO actionId (`pendingChainMoves`). Some no `turn_opened`, que tira a ação das duas listas.
+  const openTurnId = state.openTurn?.turnId;
   const ghosts = useMemo<Array<{ from?: SlotTriple; to: SlotTriple }>>(() => {
     const arrived = new Set(arrivedKey ? arrivedKey.split(",") : []);
     const pieceAt = (actor: string) => {
@@ -207,11 +209,25 @@ export function useGameTable({
     // §10.2: a fuga aberta tem o mesmo desenho do fantasma de intenção, só a vida é outra —
     // vive entre a abertura da reação e o fechamento do turno (o reducer zera `openReactions`).
     // Sem `position` (fog) não há para onde apontar.
+    // Mestre: a queda que ele escolheu já é um fantasma próprio (na página dele) e toma o lugar
+    // da casa que a fuga queria.
+    const fallen = new Set(
+      (state.openResolution?.targets ?? []).filter((t) => t.escape?.landing && !t.escape.escaped).map((t) => t.targetId),
+    );
     const reactionGhosts = state.openReactions
-      .filter((r) => r.move?.position)
+      .filter((r) => r.move?.position && !fallen.has(r.actorId))
       .map((r) => ({ from: pieceAt(r.actorId) ?? r.move?.from, to: r.move!.position! }));
-    return [...intentGhosts, ...reactionGhosts];
-  }, [chainMoves, state.openReactions, pieceByCharacter, arrivedKey]);
+    // A fuga que esta página enviou já marca a casa; aberta com casa, quem manda é a reação aberta.
+    const openActors = new Set(state.openReactions.filter((r) => r.move?.position).map((r) => r.actorId));
+    const ownLatest = new Map(
+      state.ownReactions.filter((r) => r.turnId === openTurnId).map((r) => [r.actorId, r]),
+    );
+    const ownEscapeGhosts = [...ownLatest.values()].flatMap((r) => {
+      const from = pieceAt(r.actorId);
+      return r.to && from && !openActors.has(r.actorId) && !fallen.has(r.actorId) ? [{ from, to: r.to }] : [];
+    });
+    return [...intentGhosts, ...reactionGhosts, ...ownEscapeGhosts];
+  }, [chainMoves, state.openReactions, state.ownReactions, state.openResolution, openTurnId, pieceByCharacter, arrivedKey]);
 
   // Personagens e paredes: uma parede é alvo como uma peça, e a fila, o histórico, as
   // declaradas e os balões a nomeiam pelo tipo e material ("Porta de madeira").
@@ -225,6 +241,24 @@ export function useGameTable({
       return wall ? wallName(wall) : "?";
     },
     [participants, live.npcMap, live.liveWalls],
+  );
+
+  // Quem o painel de ação mostra no círculo: parede (com a vida ao vivo) ou personagem.
+  const subjectOf = useCallback(
+    (id: string): FocusSubject => {
+      const wall = live.liveWalls.find((w) => w.id === id);
+      if (wall) {
+        return { kind: "wall", id, name: wallName(wall), wallType: wall.wallType, hp: wall.hp, maxHp: wall.maxHp };
+      }
+      const p = participants.find((x) => x.characterSheet.uuid === id);
+      return {
+        kind: "character",
+        id,
+        name: nameOf(id),
+        avatarUrl: p?.characterSheet.avatarUrl ?? live.npcMap.get(id)?.avatarUrl,
+      };
+    },
+    [participants, live.npcMap, live.liveWalls, nameOf],
   );
 
   // ─── Balões (spec §4.9) ────────────────────────────────────────────────────
@@ -299,6 +333,7 @@ export function useGameTable({
     chainMoves,
     balloons,
     nameOf,
+    subjectOf,
     canDeclare,
     blockedReason,
     declare,

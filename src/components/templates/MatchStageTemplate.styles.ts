@@ -11,16 +11,23 @@ import {
 } from "../../styles/breakpoints";
 import { colors } from "../../styles/tokens";
 import { iconButtonFx } from "../../styles/iconButtonFx";
-import { scrollbarTrackInset } from "../../styles/scrollbar";
+import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
+import { CARD_MIN_VISIBLE, RAIL_BAR_HEIGHT, SHEET_INITIAL_RATIO, SHEET_TAIL } from "./cardSheet";
 import type { AsideMode } from "./MatchStageTemplate.types";
 
-/** Altura do rodapé: o rail deita no empilhado (em pé até 1279 px); com colunas laterais (`media.side`) ele é coluna. */
-export const RAIL_BAR_HEIGHT = 56;
+export { RAIL_BAR_HEIGHT };
+/** Quanto o rodapé sobe acima dos 56 com o cartão aberto (o recorte do envio, `railNotch.ts`). */
+export const RAIL_RAISE = 10;
+/** A folga do cartão do painel até cada lado do palco. */
+export const PANEL_CARD_MARGIN = 20;
+/** A folga da ficha (folha) até cada lado da tela. */
+const SHEET_MARGIN = 16;
 
 // BF4: a gaveta (aside) é posicionada sobre o palco no celular em pé e precisa ficar
 // acima de QUALQUER coisa que flutue sobre o mapa. Pilha de baixo para cima:
 // - barra geral e botão de enquadrar do mapa: 30; pílula do relógio: 40;
+// - o cartão do painel, ou o painel com a cabeça vazando (`PANEL_CARD_Z_INDEX`): 45, por trás da navegação;
 // - avisos do palco (`StageNotices`, onde mora o MatchErrorBanner): 50;
 // - painel do relógio do mestre (`CLOCK_PANEL_Z_INDEX`, em clockLayout.ts): 52;
 // - véu transparente da ficha (`SHEET_SCRIM_Z_INDEX`, dentro do palco): 53;
@@ -34,6 +41,7 @@ export const RAIL_BAR_HEIGHT = 56;
 const ASIDE_DRAWER_Z_INDEX = 60;
 const SCRIM_Z_INDEX = 55;
 const NAV_Z_INDEX = 55;
+const PANEL_CARD_Z_INDEX = 45;
 export const SHEET_SCRIM_Z_INDEX = 53;
 export const SHEET_Z_INDEX = 54;
 
@@ -217,12 +225,19 @@ export const Middle = styled.div<{ $queue: boolean; $half: boolean }>`
 `;
 
 /* O mapa ocupa o palco inteiro; tudo o mais flutua sobre ele (posição absoluta). */
-export const StageZone = styled.main`
+export const StageZone = styled.main<{ $covered: boolean }>`
   grid-area: stage;
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  /* O pé do mapa coberto pelo cartão e/ou pela cabeça do painel: dicas e botões de canto sobem isto. */
+  --stage-bottom-inset: ${({ $covered }) => ($covered ? "var(--panel-cover, 0px)" : "0px")};
+  ${scopedScrollbar(scrollbarPalettes.earth)}
+
+  ${media.side} {
+    --stage-bottom-inset: 0px;
+  }
 `;
 
 const railUpright = css`
@@ -234,8 +249,16 @@ const railUpright = css`
   --rail-item-min-height: 64px;
 `;
 
+/* Com colunas laterais não há cartão nem recorte: o fundo e a transição global (ResetStyle) de sempre. */
+const railCardOff = ({ $card }: { $card: boolean }) =>
+  $card &&
+  css`
+    background: ${colors.surfaceSidebar};
+    transition: color 200ms, background-color 200ms;
+  `;
+
 /* Rodapé deitado (empilhado) ou coluna em pé (colunas laterais). Um componente, duas formas; o RailNav lê as variáveis. */
-export const RailZone = styled.nav`
+export const RailZone = styled.nav<{ $card: boolean; $notched: boolean }>`
   grid-area: rail;
   position: relative;
   z-index: ${NAV_Z_INDEX};
@@ -246,20 +269,169 @@ export const RailZone = styled.nav`
   border-top: 1px solid ${colors.surfaceInput};
   --rail-item-flex: 1;
   --rail-item-min-height: auto;
+  /* À frente do cartão. Com o recorte, quem pinta a barra é o SVG do RailNav; sem a transição de
+     cor global, que apagaria o fundo aos poucos por dentro do recorte. */
+  ${({ $card, $notched }) =>
+    $card &&
+    css`
+      background: ${$notched ? "transparent" : colors.surfaceNav};
+      border-top: none;
+      transition: none;
+    `}
 
   ${media.side} {
     ${railUpright}
+    ${railCardOff}
   }
   ${media.landscapePhone} {
     ${railUpright}
+    ${railCardOff}
     /* Cinco itens precisam caber na altura do celular deitado. */
     --rail-item-flex: 1 1 0;
     --rail-item-min-height: 0;
   }
 `;
 
+/*
+ * O painel que empurra o mapa, com o conteúdo rolando por dentro (mestre): continua na linha dele, na
+ * largura toda; só a cabeça, quando há uma, passa por cima do mapa. Quem rola é o mesmo com ou sem ela:
+ * a lista não salta quando ela aparece.
+ */
+const innerScroll = ({ $inner, $head, $open }: { $inner: boolean; $head: boolean; $open: boolean }) =>
+  $inner &&
+  css`
+    position: relative;
+    z-index: ${$head ? PANEL_CARD_Z_INDEX : "auto"};
+    display: ${$open ? "flex" : "none"};
+    flex-direction: column;
+    overflow: visible;
+  `;
+
+const innerScrollOff = ({ $inner, $open }: { $inner: boolean; $open: boolean }) =>
+  $inner &&
+  css`
+    position: static;
+    z-index: auto;
+    display: ${$open ? "block" : "none"};
+    overflow-x: hidden;
+    overflow-y: auto;
+  `;
+
+/*
+ * A janela por onde o cartão ou a ficha se arrasta por cima do mapa (empilhado), pela rolagem nativa dela. Não
+ * recebe toque: o mapa descoberto continua do mapa. Quem rola é o gesto que começa no que se arrasta.
+ */
+const dragWindow = css`
+  flex-direction: column;
+  /* Conteúdo novo acima do que se vê não pode mexer na rolagem, que aqui é a altura do cartão. */
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  pointer-events: none;
+  background: transparent;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+`;
+
+const dragWindowOff = css`
+  scroll-padding-bottom: auto;
+  pointer-events: auto;
+  background: ${colors.surfaceSidebar};
+  scrollbar-width: auto;
+  &::-webkit-scrollbar {
+    display: block;
+  }
+`;
+
+/* O que se arrasta: o conteúdo, a folga e a faixa atrás da navegação. Só isto limita até onde sobe. */
+const dragSurface = css`
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  padding-bottom: ${RAIL_BAR_HEIGHT + SHEET_TAIL}px;
+  pointer-events: auto;
+  background: ${colors.surfaceSidebar};
+  border-radius: 22px 22px 0 0;
+`;
+
+/*
+ * O painel como cartão por cima do mapa (empilhado). A zona cobre o palco (não a linha do painel, que fica
+ * vazia: o mapa não muda de altura e, no tablet em pé, o cartão não passa sobre o Histórico) mais a faixa
+ * atrás da navegação, onde o recorte mostra o cartão.
+ */
+const panelCard = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
+  $card &&
+  css`
+    grid-area: stage;
+    align-self: start;
+    position: relative;
+    z-index: ${PANEL_CARD_Z_INDEX};
+    display: ${$open ? "flex" : "none"};
+    height: calc(100% + ${RAIL_BAR_HEIGHT}px);
+    max-height: none;
+    margin-bottom: -${RAIL_BAR_HEIGHT}px;
+    /* O foco do teclado não para atrás do rodapé levantado nem do botão redondo. */
+    scroll-padding-bottom: ${RAIL_BAR_HEIGHT + 30}px;
+    border-top: none;
+    ${dragWindow}
+  `;
+
+/* Desfaz o `panelCard`, propriedade por propriedade (altura e bordas são do `sideColumn`). */
+const panelCardOff = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
+  $card &&
+  css`
+    grid-area: panel;
+    align-self: auto;
+    position: static;
+    z-index: auto;
+    display: ${$open ? "block" : "none"};
+    height: auto;
+    margin-bottom: 0;
+    ${dragWindowOff}
+  `;
+
+/*
+ * Do tamanho do palco (na ficha, do que há entre o header e o rodapé), transparente: rolado até o fim dele, o
+ * cartão cobre o palco. Assim a altura visível do cartão é o próprio scrollTop da zona (`useCardSheet`).
+ */
+export const CardSpacer = styled.div<{ $card: boolean }>`
+  display: ${({ $card }) => ($card ? "block" : "none")};
+  flex: 0 0 calc(100% - ${RAIL_BAR_HEIGHT}px);
+
+  ${media.side} {
+    display: none;
+  }
+`;
+
+export const CardSurface = styled.div<{ $card: boolean }>`
+  ${dragSurface}
+  display: ${({ $card }) => ($card ? "block" : "contents")};
+  min-height: ${CARD_MIN_VISIBLE + RAIL_BAR_HEIGHT}px;
+  margin: 0 ${PANEL_CARD_MARGIN}px;
+  box-shadow: 0 -6px 24px ${colors.shadowStrong};
+  /* O círculo e as barras fazem parte do cartão: o gesto que começa neles não é do mapa. */
+  --head-events: ${({ $card }) => ($card ? "auto" : "none")};
+
+  ${media.side} {
+    display: contents;
+    --head-events: none;
+  }
+`;
+
+/* O conteúdo, sem a folga nem a altura mínima: é dele que sai a altura medida. */
+export const CardContent = styled.div<{ $card: boolean }>`
+  display: ${({ $card }) => ($card ? "flow-root" : "contents")};
+
+  ${media.side} {
+    display: contents;
+  }
+`;
+
 export const PanelZone = styled.section<{
   $open: boolean;
+  $card: boolean;
+  $head: boolean;
+  $inner: boolean;
   $wide: boolean;
   $queue: boolean;
   $half: boolean;
@@ -275,9 +447,15 @@ export const PanelZone = styled.section<{
   overscroll-behavior: contain;
   background: ${colors.surfaceSidebar};
   border-top: 1px solid ${colors.surfaceInput};
+  /* A ficha (painel largo) é tela escura e fica com a barra dela. */
+  ${({ $wide }) => !$wide && scopedScrollbar(scrollbarPalettes.earth)}
+  ${panelCard}
+  ${innerScroll}
 
   ${media.side} {
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
+    ${panelCardOff}
+    ${innerScrollOff}
   }
   ${media.asideUp} {
     ${({ $queue, $wide }) =>
@@ -289,7 +467,21 @@ export const PanelZone = styled.section<{
   /* O celular deitado vale sobre os outros: por último. */
   ${media.landscapePhone} {
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
+    ${panelCardOff}
+    ${innerScrollOff}
     ${hiddenBySheet}
+  }
+`;
+
+/* Mede a largura do painel fixo. Some com as colunas laterais, onde nada cobre o mapa: a medida vira 0. */
+export const PanelProbeBox = styled.div`
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+
+  ${media.side} {
+    display: none;
   }
 `;
 
@@ -301,6 +493,7 @@ export const QueueZone = styled.section<{ $columnWidth: number; $sheetInColumn: 
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  ${scopedScrollbar(scrollbarPalettes.earth)}
   background: ${colors.surfaceRecessed};
   border-top: 1px solid ${colors.surfaceInput};
   border-right: 1px solid ${colors.surfaceInput};
@@ -338,24 +531,26 @@ export const QueueZone = styled.section<{ $columnWidth: number; $sheetInColumn: 
 `;
 
 /*
- * Empilhado (celular e tablet em pé): folha sobre o Middle, por trás da navegação. Com colunas
- * laterais abaixo de `asideUp` e no celular deitado: no lugar da coluna da esquerda. A partir de
+ * Empilhado (celular e tablet em pé): a janela por onde a folha se arrasta, sobre o Middle inteiro, por trás da
+ * navegação. Com colunas laterais abaixo de `asideUp` e no celular deitado: no lugar da coluna da esquerda. A partir de
  * `asideUp`: caixa sobre o mapa.
  */
 export const SheetZone = styled.aside<{ $open: boolean; $queue: boolean }>`
   position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 20%;
-  bottom: 0;
+  inset: 0;
   z-index: ${SHEET_Z_INDEX};
-  display: ${({ $open }) => ($open ? "block" : "none")};
+  display: ${({ $open }) => ($open ? "flex" : "none")};
   box-sizing: border-box;
-  padding-bottom: ${RAIL_BAR_HEIGHT}px;
-  background: ${colors.surfaceSidebar};
-  border-radius: 22px 22px 0 0;
-  box-shadow: 0 -8px 30px ${colors.shadowStrong};
+  overflow: hidden auto;
+  /* O foco do teclado não para atrás do rodapé. */
+  scroll-padding-bottom: ${RAIL_BAR_HEIGHT + 6}px;
+  ${dragWindow}
 
+  ${media.side} {
+    display: ${({ $open }) => ($open ? "block" : "none")};
+    overflow: visible;
+    ${dragWindowOff}
+  }
   ${media.sideBelowAsideUp} {
     ${sheetColumn}
   }
@@ -377,15 +572,31 @@ export const SheetZone = styled.aside<{ $open: boolean; $queue: boolean }>`
   }
 `;
 
-/* O X vaza da folha; por isso a rolagem mora aqui dentro, não na folha. */
+/* A folha. Enquanto carrega (ou com pouco a mostrar), da altura em que abre. */
+export const SheetSurface = styled.div`
+  ${dragSurface}
+  position: relative;
+  margin: 0 ${SHEET_MARGIN}px;
+  min-height: ${SHEET_INITIAL_RATIO * 100}%;
+  box-shadow: 0 -8px 30px ${colors.shadowStrong};
+
+  ${media.side} {
+    display: contents;
+  }
+`;
+
+/* O conteúdo: recorta os cantos da folha, de onde o X vaza. Com colunas laterais é quem rola. */
 export const SheetBody = styled.div`
-  height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border-radius: inherit;
-  /* Trilho abaixo do canto arredondado de cima (22 px, o raio da folha). */
   ${scrollbarTrackInset(22)}
+
+  ${media.side} {
+    height: 100%;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    border-radius: 0;
+  }
 `;
 
 export const SheetCloseX = styled.button`
@@ -494,7 +705,7 @@ export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue
 `;
 
 /* A superfície do Histórico: o que rola. Ampliada, tem 280, sombra da gaveta e vaza para a esquerda da célula. */
-export const AsideSurface = styled.div<{ $expanded: boolean }>`
+export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean; $headOut: boolean }>`
   position: absolute;
   top: 0;
   bottom: 0;
@@ -503,9 +714,27 @@ export const AsideSurface = styled.div<{ $expanded: boolean }>`
   overflow-y: auto;
   /* Coluna lateral nunca rola na horizontal; o conteúdo é que cabe. */
   overflow-x: hidden;
+  ${scopedScrollbar(scrollbarPalettes.earth)}
   background: ${colors.surfaceSidebar};
   border-left: 1px solid ${colors.surfaceInput};
   box-shadow: ${({ $expanded }) => ($expanded ? `-8px 0 24px ${colors.shadowStrong}` : "none")};
+
+  /* Em coluna acima do rodapé: a barra levantada cobriria o fim do conteúdo. */
+  ${({ $cardOpen }) =>
+    $cardOpen &&
+    css`
+      ${media.tabletPortrait} {
+        padding-bottom: ${RAIL_RAISE}px;
+      }
+    `}
+  /* A cabeça do painel fixo (largura toda) passa sobre o pé da coluna: o conteúdo acaba acima dela. */
+  ${({ $headOut }) =>
+    $headOut &&
+    css`
+      ${media.tabletPortrait} {
+        padding-bottom: var(--panel-cover, 0px);
+      }
+    `}
 `;
 
 /*

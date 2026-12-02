@@ -1,4 +1,19 @@
-import type { PointerEvent, ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { useResizeObserver } from "../../hooks/useResizeObserver";
+import { swallowGhostPress } from "../../utils/ghostPress";
+import { headOverhang } from "./matchHeadGeometry";
+import { sheetInitial } from "./cardSheet";
+import { useCardSheet } from "./useCardSheet";
 import type { AsideMode } from "./MatchStageTemplate.types";
 import ExpandButton from "../ions/ExpandButton";
 import {
@@ -8,7 +23,11 @@ import {
   AsideWidthButton,
   AsideWidthIcon,
   AsideZone,
+  CardContent,
+  CardSpacer,
+  CardSurface,
   Middle,
+  PanelProbeBox,
   PanelScrim,
   PanelZone,
   QueueZone,
@@ -17,6 +36,7 @@ import {
   SheetCloseIcon,
   SheetCloseX,
   SheetScrim,
+  SheetSurface,
   SheetZone,
   Shell,
   StageZone,
@@ -44,18 +64,38 @@ type Props = {
   onToggleAsideWidth?: () => void;
   /** O véu transparente do Histórico ampliado: o toque fora o dispensa. */
   onDismissExpandedAside?: () => void;
+  /** No empilhado o painel é um cartão que se arrasta por cima do mapa, com a navegação recortada à frente dele. */
+  panelCard?: boolean;
+  /** Algo se escolhe no mapa: o cartão encolhe enquanto durar. */
+  cardCompact?: boolean;
+  /** O cartão foi arrastado até o rodapé. */
+  onCollapseCard?: () => void;
+  /** O cartão fechou com o foco dentro dele. */
+  onCardFocusLost?: () => void;
+  /** Sem `panelCard`, no empilhado: o conteúdo do painel rola por dentro (`ActionPanelFrame`), não a zona. */
+  panelInnerScroll?: boolean;
+  /** Com `panelInnerScroll`: o conteúdo tem uma cabeça que vaza por cima do painel, sobre o mapa. */
+  panelHead?: boolean;
+  /**
+   * Altura (px) do mapa coberta pelo cartão e/ou pela cabeça; 0 com o painel fechado, com colunas
+   * laterais ou sem nada por cima. Arrastando o cartão, só avisa com a altura parada.
+   */
+  onPanelCover?: (px: number) => void;
   /** A fila fixa do mestre (só com colunas laterais): a coluna da esquerda divide em painel e fila. */
   queue?: ReactNode;
   /** No empilhado, painel e palco dividem a altura meio a meio. */
   panelHalf?: boolean;
   /**
-   * A ficha: folha no empilhado; aberta, toma o lugar da coluna da esquerda (painel e fila
+   * A ficha: folha que se arrasta inteira no empilhado; aberta, toma o lugar da coluna da esquerda (painel e fila
    * somem) com colunas laterais abaixo de `asideUp` e no celular deitado; caixa sobre o mapa a
    * partir de `asideUp`.
    */
   sheet?: ReactNode;
   sheetOpen?: boolean;
+  /** Tocaram fora da ficha, no X, ou a folha foi arrastada até o rodapé. */
   onDismissSheet?: () => void;
+  /** A ficha fechou com o foco dentro dela. */
+  onSheetFocusLost?: () => void;
   /**
    * Largura (px) da coluna da esquerda com colunas laterais: painel (deitado) e fila. A partir de
    * `asideUp` a coluna segue as medidas do computador.
@@ -68,9 +108,11 @@ type Props = {
  * decide O QUE vai dentro. Em pé até 1279 px é empilhado; deitado ou a partir de 1280 px há
  * colunas laterais (`media.side`):
  *
- * - Empilhado, celular em pé (< 600 px): mapa, painel e o rail deitado no rodapé. O painel
- *   EMPURRA o mapa (com `panelHalf`, divide a altura ao meio). A ficha é uma folha por trás do
- *   rodapé e o Histórico, uma gaveta com véu.
+ * - Empilhado, celular em pé (< 600 px): mapa, painel e o rail deitado no rodapé. Sem
+ *   `panelCard` (mestre; jogador sem personagem) o painel EMPURRA o mapa (com `panelHalf`, divide a
+ *   altura ao meio; com `panelHead`, a cabeça dele vaza sobre o mapa); com `panelCard` (jogador com
+ *   personagem) ele é um cartão por cima do mapa, que não muda de tamanho, e a navegação ganha o
+ *   recorte do envio. A ficha é uma folha por trás do rodapé e o Histórico, uma gaveta com véu.
  * - Empilhado, tablet em pé (`media.tabletPortrait`): o mesmo, com o Histórico em coluna
  *   encaixada de 280 (200 só sob `asideNarrow`, a regra do mapa, com a alternância
  *   200/280/escondido) só na faixa do mapa (painel e rodapé passam por baixo, na largura toda).
@@ -99,21 +141,95 @@ export default function MatchStageTemplate({
   onDismissAside,
   onToggleAsideWidth,
   onDismissExpandedAside,
+  panelCard = false,
+  cardCompact = false,
+  onCollapseCard,
+  onCardFocusLost,
+  panelInnerScroll = false,
+  panelHead = false,
+  onPanelCover,
   queue,
   panelHalf = false,
   sheet,
   sheetOpen = false,
   onDismissSheet,
+  onSheetFocusLost,
   columnWidth,
 }: Props) {
   const sheetInColumn = !!sheet && sheetOpen;
   const asideOpen = asideMode !== "closed";
   const asideExpanded = asideMode === "expanded" || asideMode === "expandedOverDocked";
+  const [cover, setCover] = useState(0);
+  // Só acorda o template quando o painel muda de tamanho; quem mede é o efeito abaixo.
+  const [, setObservedSize] = useState("");
+  const probeRef = useRef<HTMLDivElement>(null);
+  const middleRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const zoneRef = useRef<HTMLElement>(null);
+  const spacerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const sheetZoneRef = useRef<HTMLElement>(null);
+  const sheetSpacerRef = useRef<HTMLDivElement>(null);
+  const sheetBodyRef = useRef<HTMLDivElement>(null);
+  const reportedCover = useRef<number | undefined>(undefined);
+  const cardOpen = panelCard && panelOpen && !!panel;
+  const headOut = !panelCard && panelHead && panelOpen && !!panel;
+  // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
+  // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
+  const measureHead = useCallback(() => {
+    if (cardOpen) return;
+    const box = headOut ? probeRef.current?.getBoundingClientRect() : undefined;
+    const px = box && box.height > 0 ? headOverhang(box.width) : 0;
+    if (px === reportedCover.current) return;
+    reportedCover.current = px;
+    setCover(px);
+    onPanelCover?.(px);
+  }, [cardOpen, headOut, onPanelCover]);
+  useLayoutEffect(() => {
+    measureHead();
+  });
+  // O cartão muda de altura a cada quadro da rolagem: direto no CSS, sem passar pelo React.
+  const coverByCard = useCallback(
+    (px: number, settled: boolean) => {
+      stageRef.current?.style.setProperty("--panel-cover", `${px}px`);
+      if (!settled || px === reportedCover.current) return;
+      reportedCover.current = px;
+      onPanelCover?.(px);
+    },
+    [onPanelCover],
+  );
+  useCardSheet({
+    open: cardOpen,
+    compact: cardCompact,
+    zoneRef,
+    underRef: stageRef,
+    spacerRef,
+    contentRef,
+    onCollapse: onCollapseCard,
+    // Com o painel ainda aberto, o cartão só virou coluna: o foco continua à vista.
+    onFocusLost: panelOpen ? undefined : onCardFocusLost,
+    onCover: coverByCard,
+  });
+  useCardSheet({
+    open: !!sheet && sheetOpen,
+    initialHeight: sheetInitial,
+    holdsCoast: true,
+    zoneRef: sheetZoneRef,
+    underRef: middleRef,
+    spacerRef: sheetSpacerRef,
+    contentRef: sheetBodyRef,
+    onCollapse: onDismissSheet,
+    onFocusLost: onSheetFocusLost,
+  });
+  // O toque na peça abre a ficha no pointerup: o mousedown e o click dele cairiam no véu, que a fecha.
+  useLayoutEffect(() => {
+    if (sheetOpen) swallowGhostPress();
+  }, [sheetOpen]);
   return (
     <Shell>
       <TopBarZone>{topbar}</TopBarZone>
-      <Middle $queue={!!queue} $half={panelHalf}>
-        <StageZone>
+      <Middle ref={middleRef} $queue={!!queue} $half={panelHalf}>
+        <StageZone ref={stageRef} $covered={cardOpen || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
           {stage}
           {panel && panelOpen && panelDismissible && (
             <PanelScrim data-testid="panel-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissPanel} />
@@ -124,17 +240,28 @@ export default function MatchStageTemplate({
         </StageZone>
         {panel && (
           <PanelZone
+            ref={zoneRef}
             data-testid="match-panel"
             data-open={panelOpen}
             data-wide={!!panelWide}
             $open={panelOpen}
+            $card={panelCard}
+            $head={headOut}
+            $inner={!panelCard && (panelInnerScroll || panelHead)}
             $wide={panelWide}
             $queue={!!queue}
             $half={panelHalf}
             $columnWidth={columnWidth}
             $sheetInColumn={sheetInColumn}
           >
-            {panel}
+            {/* Os mesmos elementos em todo tamanho: girar a tela não pode remontar o painel. */}
+            <CardSpacer ref={spacerRef} $card={panelCard} aria-hidden />
+            <CardSurface $card={panelCard}>
+              <CardContent ref={contentRef} $card={panelCard}>
+                {panel}
+              </CardContent>
+            </CardSurface>
+            {headOut && <PanelProbe probeRef={probeRef} onSize={setObservedSize} />}
           </PanelZone>
         )}
         {queue && (
@@ -143,16 +270,25 @@ export default function MatchStageTemplate({
           </QueueZone>
         )}
         {sheet && (
-          <SheetZone data-testid="match-sheet-zone" data-open={sheetOpen} $open={sheetOpen} $queue={!!queue}>
-            {onDismissSheet && (
-              <SheetCloseX type="button" aria-label="Fechar a ficha" onClick={onDismissSheet}>
-                <SheetCloseIcon />
-              </SheetCloseX>
-            )}
-            <SheetBody>{sheet}</SheetBody>
+          <SheetZone
+            ref={sheetZoneRef}
+            data-testid="match-sheet-zone"
+            data-open={sheetOpen}
+            $open={sheetOpen}
+            $queue={!!queue}
+          >
+            <CardSpacer ref={sheetSpacerRef} $card aria-hidden />
+            <SheetSurface>
+              {onDismissSheet && (
+                <SheetCloseX type="button" aria-label="Fechar a ficha" onClick={onDismissSheet}>
+                  <SheetCloseIcon />
+                </SheetCloseX>
+              )}
+              <SheetBody ref={sheetBodyRef}>{sheet}</SheetBody>
+            </SheetSurface>
           </SheetZone>
         )}
-        <RailZone>{rail}</RailZone>
+        <RailZone $card={panelCard} $notched={cardOpen}>{rail}</RailZone>
         {aside && (
           <AsideZone
             data-testid="match-aside"
@@ -163,7 +299,14 @@ export default function MatchStageTemplate({
             $queue={!!queue}
             $columnWidth={columnWidth}
           >
-            <AsideSurface $expanded={asideExpanded}>{aside}</AsideSurface>
+            <AsideSurface
+              $expanded={asideExpanded}
+              $cardOpen={cardOpen}
+              $headOut={headOut}
+              style={headOut ? panelCoverVar(cover) : undefined}
+            >
+              {aside}
+            </AsideSurface>
             {asideOpen && onToggleAsideWidth && (
               <AsideWidthButton
                 type="button"
@@ -198,3 +341,18 @@ export default function MatchStageTemplate({
 // pointerdown: dispensar no pointerdown desmontaria o véu no meio do gesto e o soltar cairia
 // no canvas recém-descoberto. Por isso o pointerdown morre aqui.
 const stopPointerDown = (e: PointerEvent<HTMLElement>) => e.stopPropagation();
+
+const panelCoverVar = (px: number) => ({ "--panel-cover": `${px}px` }) as CSSProperties;
+
+/** Mede o painel por um filho absoluto, que só existe com a cabeça à mostra: o observador começa junto com o alvo. */
+function PanelProbe({
+  probeRef,
+  onSize,
+}: {
+  probeRef: RefObject<HTMLDivElement | null>;
+  onSize: (size: string) => void;
+}) {
+  const { width, height } = useResizeObserver(probeRef);
+  useEffect(() => onSize(`${width}x${height}`), [width, height, onSize]);
+  return <PanelProbeBox ref={probeRef} aria-hidden />;
+}

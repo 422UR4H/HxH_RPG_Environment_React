@@ -320,7 +320,17 @@ function isMoveOn(draft: ActionDraft, resolved: ResolvedDraft): boolean {
   return draft.moveMode === "manual" || resolved.move !== undefined;
 }
 
+/** Mover ligado na mão e ainda sem casa: o próximo toque numa casa vazia é o destino. */
+export function awaitsDestination(draft: ActionDraft): boolean {
+  return draft.moveMode === "manual" && !draft.to;
+}
+
 // ─── O que será declarado ────────────────────────────────────────────────────
+
+/** Declarar fica travado: rascunho incompleto, sem conexão/envio em andamento, ou sala indisponível. */
+export function sendBlocked(a: { verdict: DraftVerdict; canDeclare: boolean; unavailableReason?: string }): boolean {
+  return !!a.unavailableReason || !a.verdict.ready || !a.canDeclare;
+}
 
 export type DraftKind = "move" | "act" | "combined";
 

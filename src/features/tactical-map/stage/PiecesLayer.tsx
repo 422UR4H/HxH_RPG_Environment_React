@@ -9,7 +9,7 @@ import type { CharacterPrivateSummary } from "../../../types/characterSheet";
 import type { Selection } from "../store/editorStore";
 import { worldToSlot, isSlotInBounds, slotCorners, isSameSlot, slotToWorld, slotScreenInradius, gridWorldCorners, stackOffsetToPx } from "../utils/coords";
 import { createHoldTracker, createRightPressTracker, shouldSelectOnRelease, HOLD_MS } from "../hooks/useHoldGesture";
-import { createTapTracker, isTapConsumed } from "../hooks/tapGesture";
+import { createPressPin, createTapTracker, isTapConsumed } from "../hooks/tapGesture";
 import { stackOffsets } from "../utils/stacking";
 import { colors } from "../../../styles/tokens";
 import PieceSprite from "./PieceSprite";
@@ -321,6 +321,7 @@ export default function PiecesLayer({
   // the pointer); only a CHANGE of slot re-renders.
   const [pointerSlot, setPointerSlot] = useState<SlotCoord | null>(null);
   const pointerSlotRef = useRef<SlotCoord | null>(null);
+  const [pressPin] = useState(() => createPressPin<SlotCoord>());
   useEffect(() => {
     if (!highlightHoverSlot) return;
     const update = (next: SlotCoord | null) => {
@@ -332,28 +333,44 @@ export default function PiecesLayer({
     const onMove = (e: PointerEvent) => {
       const canvas = app?.renderer ? app.canvas : null;
       const vp = vpRef.current;
-      if (!canvas || !vp || localDrag.current) return update(null);
+      // Sobre um botão, balão ou cartão por cima do mapa não há casa a tocar.
+      if (!canvas || !vp || localDrag.current || e.target !== canvas) return update(null);
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       if (x < 0 || y < 0 || x > rect.width || y > rect.height) return update(null);
-      const slot = worldToSlot(vp.toWorld(x, y), map.grid);
+      const slot = pressPin.at(e.clientX, e.clientY) ?? worldToSlot(vp.toWorld(x, y), map.grid);
       const free = isSlotInBounds(slot, map.grid) && !map.pieces.some((p) => isSameSlot(p.coord.slot, slot));
       update(free ? slot : null);
     };
     // A finger lifting is not a pointer hovering: drop the outline on touch release.
-    const onUp = (e: PointerEvent) => { if (e.pointerType !== "mouse") update(null); };
-    const onLeave = () => update(null);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    document.addEventListener("pointerleave", onLeave);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      document.removeEventListener("pointerleave", onLeave);
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") return;
+      pressPin.clear();
       update(null);
     };
-  }, [highlightHoverSlot, app, vpRef, map.grid, map.pieces]);
+    // Na captura, antes do canvas: apertar uma peça solta a casa de antes; a casa vazia prende a nova depois.
+    const onDown = () => pressPin.clear();
+    const onLeave = () => update(null);
+    // O zoom troca a casa sob o ponteiro parado.
+    const onWheel = () => pressPin.clear();
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("wheel", onWheel, { passive: true });
+    document.addEventListener("pointerleave", onLeave);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("wheel", onWheel);
+      document.removeEventListener("pointerleave", onLeave);
+      pressPin.clear();
+      update(null);
+    };
+  }, [highlightHoverSlot, app, vpRef, map.grid, map.pieces, pressPin]);
 
   const drawPointerSlot = useCallback(
     (g: PixiGraphics) => {
@@ -501,6 +518,7 @@ export default function PiecesLayer({
             const slot = worldToSlot(world, map.grid);
             if (isSlotInBounds(slot, map.grid)) {
               emptySlotPendingRef.current = { slot, clientX, clientY };
+              if (e.button === 0) pressPin.press(slot, clientX, clientY);
               emptySlotTapRef.current.down({ pointerId: e.pointerId, clientX, clientY, button: e.button });
             }
           }

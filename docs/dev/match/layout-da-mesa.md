@@ -60,7 +60,7 @@ fica com 200; 1024×768, o Tab S9 em pé, o monitor em pé e o computador ficam 
 | Navegação | rodapé 56 | rodapé 56 | coluna 72 | coluna 72 | coluna 72 | coluna 72 |
 | Painel do mestre | metade da altura, fixo | idem | coluna 320 | coluna 320, metade de cima | coluna 320, metade de cima | coluna 320 |
 | Fila do mestre | aba do painel | aba do painel; a partir de 900, coluna 320 à esquerda do painel de baixo | metade de baixo (320) se dividir; senão coluna 240 em duas colunas se couber; senão aba | metade de baixo (320) | metade de baixo (320) | coluna 240, à esquerda do painel |
-| Painel do jogador | embaixo | embaixo | coluna 340 | coluna 340 | coluna 340 | coluna 340 |
+| Painel do jogador | cartão por cima do mapa | cartão por cima do mapa | coluna 340 | coluna 340 | coluna 340 | coluna 340 |
 | Ficha do mestre | folha | folha | no lugar da coluna, 340 | no lugar da coluna, 340 | caixa `clamp(340px, 100% − 300px, 420px)` | idem |
 | Ficha do jogador | folha | folha | no painel (340) | no painel (340) | no painel, 420 | caixa `clamp(…)` |
 | Histórico | gaveta `min(86%, 280px)` | coluna 280 na faixa do mapa | 280 ou 200 (pelo mapa) | 280 ou 200 (pelo mapa) | coluna 280 | coluna 280 |
@@ -103,19 +103,32 @@ tem X e rola por dentro.
 
 ## Pilha de camadas (z-index)
 
-Barra geral e botão de enquadrar do mapa 30 · pílula do relógio 40 · avisos do palco 50 · painel
+Barra geral e botão de enquadrar do mapa 30 · pílula do relógio 40 · cartão do painel do
+jogador 45 (por trás da navegação) · avisos do palco 50 · painel
 do relógio 52 · véu da ficha 53 · ficha (folha ou caixa) 54 · navegação e véus do painel/gaveta 55 ·
-gaveta do Histórico 60. A folha desce por TRÁS da navegação (o rodapé fica por cima; o conteúdo da
-folha tem `padding-bottom` de 56). Detalhe do comentário em `MatchStageTemplate.styles.ts`.
+gaveta do Histórico 60. A folha desce por TRÁS da navegação (o rodapé fica por cima; a
+folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `MatchStageTemplate.styles.ts`.
 
 ## Ficha
 
-- **Folha (empilhado: celular e tablet em pé, mestre e jogador):** 16 px das laterais (dono,
-  2026-11-28: com 8, a barra de rolagem dela encostava na do Histórico), o trilho da barra começa
-  22 px abaixo do topo (`scrollbarTrackInset`, para não entrar no canto arredondado), topo a 20% da altura abaixo do
-  header, cantos de 22 px em cima. X vermelho de 36 px (`CloseButton` + `iconButtonFx(1.15)`),
-  `top: -10px; right: -5px`.
-- **No lugar da coluna (mestre, deitado abaixo de 1280 px e no celular deitado):** aberta, a ficha ocupa
+- **Folha (empilhado: celular e tablet em pé, mestre e jogador):** 16 px das laterais, cantos de 22 px em
+  cima, por trás do rodapé. A folha **inteira se arrasta**, como o cartão do jogador (dono, 2026-12-01): nada
+  rola por dentro e não há barra. Abre com o topo a 20% da altura abaixo do header (carregando ou não,
+  `sheetInitial`), sobe por trás do header até o fim do conteúdo + 24 px, desce e, abaixo de 96 px, **fecha**
+  (`onDismissSheet`). A inércia sozinha não a fecha (`holdsCoast`/`coastFloor`, só a ficha): solto o dedo, um
+  gesto que começou acima da altura inicial desce no máximo até ela (ou até onde o próprio dedo a levou); com o
+  dedo na tela ela desce e fecha, e um gesto que começa na inicial ou abaixo fecha com inércia e tudo. A roda
+  idem, por rajada (pausa de 250 ms = outra). O teclado (Home, PageUp, seta para cima, Shift+Espaço) também para na
+  altura inicial, ou onde ela já estava se mais baixa. Fechada com o foco dentro, ele vai para o item "Ficha"
+  (`onSheetFocusLost`). A roda que começou nela segue dela sobre tudo o que está debaixo da janela (o `Middle`: no mestre, o painel também). Cada abertura volta à altura inicial. É o mesmo `useCardSheet` (ver "O cartão que se
+  arrasta" em `painel-de-acao.md`): a `SheetZone` é a janela, do header ao fim da tela, sem toque; dentro dela,
+  `CardSpacer` + `SheetSurface` (a folha). Uma seção que fecha com a folha no limite a faz descer até o limite
+  novo. X vermelho de 36 px (`CloseButton` + `iconButtonFx(1.15)`), `top: -10px; right: -5px`, dentro da
+  folha: vai junto com ela (na altura inicial está à vista; erguida além do header, fecha-se arrastando, por "Ficha" ou tocando no mapa).
+  Com a folha baixa, o mapa descoberto continua com o véu (o toque fecha e não seleciona nada); o painel do
+  mestre descoberto responde ao toque. Girar a tela para colunas a encaixa na coluna; de volta, abre na inicial.
+- **No lugar da coluna (mestre, deitado abaixo de 1280 px e no celular deitado):** rola por dentro
+  (`SheetBody`, o trilho da barra 22 px abaixo do topo). Aberta, a ficha ocupa
   a coluna da esquerda e o painel e a fila somem enquanto ela está aberta. 340 px, a altura toda,
   encaixada: sem sombra, sem canto arredondado, `border-right`. Sem X. O mapa ao lado é o mesmo
   palco de sempre (o Histórico de 280 continua à direita, nada sobreposto). A regra é do CSS
@@ -123,9 +136,9 @@ folha tem `padding-bottom` de 56). Detalhe do comentário em `MatchStageTemplate
   empilhado e no widescreen, então na prática só o mestre cai nela.
 - **Caixa (a partir de 1280 px, fora do celular deitado):** altura do palco, colada à esquerda do
   mapa, **por cima do mapa sem deslocá-lo**, sem cantos arredondados, `border-right` e sombra à
-  direita. Sem X.
+  direita. Rola por dentro. Sem X.
 - **Fechar:** tocar de novo em "Ficha", tocar no mapa (fecha e NÃO seleciona nada; é o
-  `SheetScrim`, transparente) ou, na folha, o X.
+  `SheetScrim`, transparente; o toque que a abriu não a fecha: `swallowGhostPress` a cada abertura) ou, na folha, o X e arrastá-la até o rodapé.
 - **De quem é:** jogador = sempre o próprio personagem. Mestre = o último personagem tocado no mapa,
   escolhido no "Agir por" ou aberto pelo card de Personagens.
 - **Espera (mestre sem personagem):** tocar em "Ficha" não abre nada; o item fica marcado e a dica
@@ -138,6 +151,16 @@ folha tem `padding-bottom` de 56). Detalhe do comentário em `MatchStageTemplate
   sem nenhum (espera uma peça).
 - Onde a ficha é folha ou caixa, "Ficha" abre/fecha a ficha e não troca o painel (no empilhado,
   abrir a folha fecha o painel de Ação do jogador).
+
+## Painel do jogador (cartão)
+
+Empilhado, o painel de ação do jogador é um **cartão por cima do mapa**, que mora na área do palco
+(o mapa não muda de tamanho) e se arrasta inteiro, do rodapé até por trás do header. O rodapé tem três itens, **Ficha · Ação · Inventário** (o último
+desabilitado, "em breve"); com o cartão aberto, "Ação" vira o botão redondo "Enviar ação" num
+recorte em "U" da barra. Com colunas é o painel lateral de 340, com o "Enviar ação" no pé. Tudo
+sobre o cartão (círculo, o que o recolhe, recorte, limites) está em `painel-de-acao.md`.
+O painel do mestre continua empurrando o mapa (`panelHalf`); só a cabeça do Agir passa por cima dele
+(`panelHead`, ver `painel-de-acao.md`).
 
 ## Navegação do mestre
 
@@ -189,8 +212,8 @@ cena" e "Encerrar partida" ficam na aba Partida. Código: `HeaderRound`, `TurnCo
 
 ## O mapa não se mexe
 
-Abrir ou fechar uma coluna lateral (o Histórico à direita, a ficha ou a coluna à esquerda) não mexe
-no mapa: cada ponto do tabuleiro fica no mesmo lugar da tela (pedido do dono, 2026-11-27). Quando o
+Abrir ou fechar uma coluna lateral (o Histórico à direita, a ficha ou a coluna à esquerda) ou o
+cartão do painel do jogador não mexe no mapa: cada ponto do tabuleiro fica no mesmo lugar da tela (pedido do dono, 2026-11-27). Quando o
 canvas muda **só de largura** (ou só de posição) **com a janela do mesmo tamanho**, o `ViewportInner`
 não reenquadra; mede a caixa do canvas na tela e soma a `vp.x`/`vp.y` o quanto a borda andou
 (`resizeShift`, em `src/features/tactical-map/stage/resizeAnchor.ts`; a caixa guarda também
@@ -200,7 +223,3 @@ aparelho) ou a **largura da janela** (encolher a janela, encaixá-la em meia tel
 ao lado): aí não foi uma coluna, e o mapa parado podia ficar fora da tela. O botão Enquadrar e a abertura da mesa enquadram sempre. Vale onde há
 enquadramento automático (`fitRequest`: mesa, editor e posicionador de mapa). A camada Pixi não tem
 teste; só a função `resizeShift` tem.
-
-## Fica para a F2
-
-Rodapé novo com o recorte do botão "Enviar ação" e o painel de ação novo. Nada disso existe na F1.

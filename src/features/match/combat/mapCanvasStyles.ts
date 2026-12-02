@@ -57,7 +57,8 @@ export const StageNotices = styled.div`
 const hintBox = css`
   position: absolute;
   left: 50%;
-  bottom: 10px;
+  /* O pé do mapa pode estar coberto pelo cartão do painel (MatchStageTemplate). */
+  bottom: calc(10px + var(--stage-bottom-inset, 0px));
   transform: translateX(-50%);
   z-index: 29;
   max-width: calc(100% - 140px);

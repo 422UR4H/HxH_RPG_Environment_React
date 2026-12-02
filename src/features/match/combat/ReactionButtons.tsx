@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
+import { media } from "../../../styles/breakpoints";
 import usePointerVerb from "../../../hooks/usePointerVerb";
 import { colors, alpha } from "../../../styles/tokens";
+import { swallowGhostPress } from "../../../utils/ghostPress";
 import { createHoldTracker } from "../../tactical-map/hooks/useHoldGesture";
 import { REACTION_BUTTONS, REACTION_BUTTON_LABELS } from "./reactionModel";
 import type { ReactionButton, ReactionStatus } from "./reactionModel";
@@ -26,6 +28,7 @@ export default function ReactionButtons({
   onQuick,
   onConfigure,
   armed,
+  showArmedLine = true,
   armedNote,
   onCancelArmed,
 }: {
@@ -39,6 +42,8 @@ export default function ReactionButtons({
   onConfigure: (b: ReactionButton) => void;
   /** A fuga escolhida, esperando a casa no mapa: o botão fica aceso e a instrução aparece. */
   armed?: ReactionButton;
+  /** `false`: quem usa mostra a instrução noutro lugar (`ArmedLine`). */
+  showArmedLine?: boolean;
   /** Um aviso a mais sob a instrução da fuga armada (os movimentos empilhados que ela pode cancelar). */
   armedNote?: string;
   onCancelArmed?: () => void;
@@ -48,7 +53,6 @@ export default function ReactionButtons({
   useEffect(() => { onConfigureRef.current = onConfigure; }, [onConfigure]);
   // Este press já abriu a configuração? O toque longo do Android dispara `contextmenu`
   // logo depois do nosso timer — sem isto a configuração abriria duas vezes.
-  const verb = usePointerVerb().toLowerCase();
   const configuredRef = useRef(false);
   const [tracker] = useState(() =>
     createHoldTracker({
@@ -81,8 +85,11 @@ export default function ReactionButtons({
   };
   const handlePointerUp = (b: ReactionButton) => (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
+    const outcome = tracker.end();
+    // O Repelir abre uma caixa e a fuga some com os botões: o click deste toque cairia no que ficou no lugar.
+    if (outcome !== "none" && e.pointerType !== "mouse") swallowGhostPress();
     // "hold" já chamou onConfigure no timer; só o "click" envia.
-    if (tracker.end() === "click") onQuick(b);
+    if (outcome === "click") onQuick(b);
   };
   const handleContextMenu = (b: ReactionButton) => (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -133,20 +140,34 @@ export default function ReactionButtons({
           </Button>
         ))}
       </Row>
-      {armed && (
-        <Armed role="status">
-          <span>
-            {REACTION_BUTTON_LABELS[armed]}: {verb} no mapa a casa para onde fugir.
-            {armedNote && <> {armedNote}</>}
-          </span>
-          {onCancelArmed && (
-            <CancelArmed type="button" onClick={onCancelArmed}>
-              Cancelar
-            </CancelArmed>
-          )}
-        </Armed>
-      )}
+      {armed && showArmedLine && <ArmedLine button={armed} note={armedNote} onCancel={onCancelArmed} />}
     </Box>
+  );
+}
+
+/** A instrução da fuga armada, com o "Cancelar". */
+export function ArmedLine({
+  button,
+  note,
+  onCancel,
+}: {
+  button: ReactionButton;
+  note?: string;
+  onCancel?: () => void;
+}) {
+  const verb = usePointerVerb().toLowerCase();
+  return (
+    <Armed role="status">
+      <span>
+        {REACTION_BUTTON_LABELS[button]}: {verb} no mapa a casa para onde fugir.
+        {note && <> {note}</>}
+      </span>
+      {onCancel && (
+        <CancelArmed type="button" onClick={onCancel}>
+          Cancelar
+        </CancelArmed>
+      )}
+    </Armed>
   );
 }
 
@@ -159,6 +180,15 @@ const Box = styled.div<{ $compact: boolean }>`
   background: ${colors.surfaceSidebar};
   color: ${colors.textPrimary};
   font-size: ${({ $compact }) => ($compact ? "11px" : "12px")};
+
+  /* No mapa do celular: duas linhas (3 + 2) no lugar de uma faixa de ponta a ponta. */
+  ${({ $compact }) =>
+    $compact &&
+    css`
+      ${media.phone} {
+        max-width: 248px;
+      }
+    `}
 `;
 
 const GroupLabel = styled.span`
@@ -188,6 +218,11 @@ const Button = styled.button<{ $compact: boolean }>`
   user-select: none;
   -webkit-touch-callout: none;
   touch-action: manipulation;
+
+  /* Dedo: alvo maior, no painel e no mapa. */
+  @media (pointer: coarse) {
+    min-height: 36px;
+  }
 
   /* Diferente do anel global de propósito: botões compactos lado a lado, o afastamento de 3 px
      invadiria o vizinho; e o verde do painel de combate identifica a reação. */
