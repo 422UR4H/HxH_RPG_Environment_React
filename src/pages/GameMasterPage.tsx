@@ -26,7 +26,9 @@ import { actorWallVerbs } from "../features/match/combat/wallVerbs";
 import { PanelTitle } from "../features/match/combat/panelStyles";
 import RailNav from "../features/match/combat/RailNav";
 import type { RailNavItem } from "../features/match/combat/RailNav";
-import AsideTabs from "../features/match/combat/AsideTabs";
+import AsideTabs, { type AsideTab } from "../features/match/combat/AsideTabs";
+import AsideDropTab from "../features/match/combat/AsideDropTab";
+import { releasedOnDropTab, useAsideDropPeek } from "../features/match/combat/useAsideDropPeek";
 import GeneralBar from "../features/match/combat/GeneralBar";
 import ClockPanel from "../features/match/clock/ClockPanel";
 import ClockPill from "../features/match/clock/ClockPill";
@@ -107,6 +109,15 @@ function releasedInside(el: HTMLElement | null, e: PointerEvent): boolean {
   if (!el) return false;
   const hit = document.elementFromPoint?.(e.clientX, e.clientY) ?? (e.target as Node | null);
   return !!hit && el.contains(hit);
+}
+
+// Soltar sobre a lista de Personagens ou sobre a aba de soltura da borda do palco é soltar na lista.
+// Com o Histórico aberto na aba Personagens (`listShown`), a soltura em qualquer ponto dele vale também:
+// o dedo que acabou de abri-lo pela aba fica na borda, fora da lista propriamente dita (barra de rolagem, abas).
+function releasedOnList(list: HTMLElement | null, e: PointerEvent, listShown: boolean): boolean {
+  if (releasedInside(list, e) || releasedOnDropTab(e)) return true;
+  const hit = document.elementFromPoint?.(e.clientX, e.clientY) ?? (e.target as Element | null);
+  return listShown && !!hit?.closest("[data-aside-zone]");
 }
 
 /**
@@ -203,7 +214,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const cancelPending =
     cancelling && state.declared.some((d) => d.id === cancelling.id && d.status === "queued") ? cancelling : null;
   const {
-    asideOpen, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen, closeAsideIfDrawer,
+    asideOpen, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen, closeAsideIfDrawer, peekAside,
   } = useStageOverlays({
     columnWidth: MASTER_COLUMN_WIDTH,
     queue: true,
@@ -363,6 +374,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // zona Pixi: com o chip armado, um ouvinte de captura (roda antes do da janela, que o placer
   // usa) anota se a soltura caiu no mapa mesmo; o `onNpcPlaced` de uma que não caiu é descartado.
   const releaseOnMapRef = useRef(false);
+  // O Histórico mostra a lista de Personagens (lido pelos ouvintes de soltura sem reassiná-los).
+  const listShownRef = useRef(false);
   const cardDragging = cardDrag != null;
   useEffect(() => {
     if (!(arranging && placingId) && !cardDragging) return;
@@ -383,7 +396,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   useEffect(() => {
     if (!arranging || !pieceDragging) return;
     const onUp = (e: PointerEvent) => {
-      releaseOnListRef.current = releasedInside(asideListRef.current, e);
+      releaseOnListRef.current = releasedOnList(asideListRef.current, e, listShownRef.current);
     };
     window.addEventListener("pointerup", onUp, { capture: true });
     return () => {
@@ -391,6 +404,33 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       releaseOnListRef.current = false;
     };
   }, [arranging, pieceDragging]);
+
+  // A aba ativa do Histórico é da página: a aba de soltura a troca para Personagens durante um arraste.
+  const [asideTab, setAsideTab] = useState<AsideTab>("historico");
+  const dropDragging = cardDragging || (arranging && pieceDragging);
+  const listShown = asideOpen && asideTab === "personagens";
+  useEffect(() => {
+    listShownRef.current = listShown;
+  }, [listShown]);
+  const tabBeforePeek = useRef<AsideTab>("historico");
+  useAsideDropPeek({
+    active: dropDragging,
+    asideOpen,
+    listShown,
+    onOpen: () => {
+      tabBeforePeek.current = asideTab;
+      setAsideTab("personagens");
+      peekAside(true);
+    },
+    onSwitch: () => {
+      tabBeforePeek.current = asideTab;
+      setAsideTab("personagens");
+    },
+    onLeave: (via) => {
+      if (via === "opened") peekAside(false);
+      setAsideTab(tabBeforePeek.current);
+    },
+  });
 
   // Toda (re)conexão derruba o pedido ainda não confirmado: o tabuleiro que ele mirava pode
   // não ser mais o que o servidor tem.
@@ -668,13 +708,23 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     ];
   }, [participants, npcCandidates, game.boardPieces]);
 
+  const handlePieceDragToRoster = useCallback(
+    (pieceId: string) => {
+      if (!releaseOnListRef.current) return;
+      const piece = game.boardPieces.find((p) => p.id === pieceId);
+      if (piece?.characterId) setArrangePending({ kind: "remove", characterId: piece.characterId });
+    },
+    [game.boardPieces],
+  );
   const handleArrangeMove = useCallback(
     (pieceId: string, slot: SlotCoord) => {
+      // A aba de soltura fica por cima do mapa: a peça solta nela chega aqui como um "mover".
+      if (releaseOnListRef.current) return handlePieceDragToRoster(pieceId);
       const piece = game.boardPieces.find((p) => p.id === pieceId);
       if (!piece?.characterId || isSameSlot(piece.coord.slot, slot)) return;
       setArrangePending({ kind: "move", characterId: piece.characterId, to: slotToTriple(slot, piece.coord.z) });
     },
-    [game.boardPieces],
+    [game.boardPieces, handlePieceDragToRoster],
   );
   const handleArrangeSelect = useCallback(
     (pieceId: string) => setArrangePieceId((cur) => (cur === pieceId ? undefined : pieceId)),
@@ -740,7 +790,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   useEffect(() => {
     if (!candidateDragId) return;
     const onUp = (e: PointerEvent) => {
-      const onList = releasedInside(asideListRef.current, e);
+      const onList = releasedOnList(asideListRef.current, e, listShownRef.current);
       // Um clique tremido no próprio bloco "Adicionar à partida" não é soltar na lista.
       const hit = document.elementFromPoint?.(e.clientX, e.clientY) ?? (e.target as Element | null);
       const onAddBlock = !!hit?.closest("[data-add-npc]");
@@ -799,14 +849,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       setArrangePending({ kind: "place", characterId: cardDrag.id, to: slotToTriple(slot, 0) });
     },
     [cardDrag, game.boardPieces],
-  );
-  const handlePieceDragToRoster = useCallback(
-    (pieceId: string) => {
-      if (!releaseOnListRef.current) return;
-      const piece = game.boardPieces.find((p) => p.id === pieceId);
-      if (piece?.characterId) setArrangePending({ kind: "remove", characterId: piece.characterId });
-    },
-    [game.boardPieces],
   );
   // Quem participa, não saiu e não tem peça: o card vira arrastável e ganha o selo.
   const offBoardIds = useMemo(() => {
@@ -1119,6 +1161,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onDismissAside={() => setAsideOpen(false)}
         onToggleAsideWidth={layout.asideNarrow ? toggleAsideWidth : undefined}
         onDismissExpandedAside={dismissExpandedAside}
+        asideDropTab={dropDragging && !listShown ? <AsideDropTab /> : undefined}
         topbar={
           <MatchTopBar
             scene={state.scene}
@@ -1307,6 +1350,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         aside={
           <AsideTabs
             defaultTab="historico"
+            tab={asideTab}
+            onTabChange={setAsideTab}
             historico={
               <EventStream
                 rows={rows}

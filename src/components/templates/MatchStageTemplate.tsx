@@ -62,6 +62,8 @@ type Props = {
   onDismissAside?: () => void;
   /** Só nas telas estreitas: o botão que alterna o Histórico entre 200 e 280. */
   onToggleAsideWidth?: () => void;
+  /** A aba de soltura da borda do palco (só durante os arrastes do mestre): por cima do mapa, sem mexer nele. */
+  asideDropTab?: ReactNode;
   /** O véu transparente do Histórico ampliado: o toque fora o dispensa. */
   onDismissExpandedAside?: () => void;
   /** No empilhado o painel é um cartão que se arrasta por cima do mapa, com a navegação recortada à frente dele. */
@@ -141,6 +143,7 @@ export default function MatchStageTemplate({
   onDismissAside,
   onToggleAsideWidth,
   onDismissExpandedAside,
+  asideDropTab,
   panelCard = false,
   cardCompact = false,
   onCollapseCard,
@@ -233,6 +236,7 @@ export default function MatchStageTemplate({
       <Middle ref={middleRef} $queue={!!queue} $half={panelHalf}>
         <StageZone ref={stageRef} $covered={cardShown || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
           {stage}
+          {asideDropTab}
           {panel && panelOpen && panelDismissible && (
             <PanelScrim data-testid="panel-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissPanel} />
           )}
@@ -297,6 +301,7 @@ export default function MatchStageTemplate({
           <AsideZone
             data-testid="match-aside"
             data-open={asideOpen}
+            data-aside-zone
             data-aside-mode={asideMode}
             $open={asideOpen}
             $mode={asideMode}

@@ -46,6 +46,10 @@ círculo (`headTag` em `GameMasterPage`): "agindo" ligada em quem age (tocar des
 ser só vista), "alvo" nos alvos, "agindo" desligada num NPC visto (tocar liga). Personagem de jogador
 **nunca** recebe a etiqueta de ligar: o mestre só o vê.
 
+A lista de Personagens (única alvo de soltura dos arrastes do mestre: a seção dela saiu do painel) mora só na
+aba do Histórico; quando ela não está à mostra, a aba de soltura da borda do palco faz o papel dela durante o
+arraste (ver "Histórico em coluna" em `layout-da-mesa.md`).
+
 ## O cartão que se arrasta (jogador, empilhado)
 
 Nada rola por dentro do cartão: arrastá-lo (dedo, roda, trackpad, teclado) **é a rolagem nativa da

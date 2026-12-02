@@ -207,6 +207,29 @@ coluna) não tem sombra. Sombra é só de quem abre por cima: a gaveta do celula
 caixa da ficha a partir de 1280 px. A coluna do Histórico também não tem véu, então tocar fora não a
 fecha; a ficha mantém a regra dela (tocar no mapa fecha, em qualquer tamanho).
 
+**Ao girar a tela:** o Histórico que passa a ser gaveta (`asideIsDrawer` de falso para verdadeiro: celular
+deitado → em pé) e estava aberto **fecha** (`useStageOverlays`, ajuste durante a renderização, sem piscar a
+gaveta aberta). Gaveta aberta girada para deitado vira coluna aberta, como antes.
+
+**A aba de soltura (mestre, durante arrastes).** Em todo arraste do mestre (card "Fora do mapa", card de
+"Adicionar à partida", peça no Arrumar) em que a lista de Personagens não está à mostra (Histórico fechado em
+qualquer layout, gaveta recolhida, ou aberto na aba Histórico) aparece o botão `AsideDropTab`
+(`aria-label="Soltar em Personagens"`, 👥, 40 × 96 na borda direita do palco, `z-index` 20 dentro do `StageZone`,
+sem mexer no mapa; entra pelo slot `asideDropTab` do template). Onde a lista está à mostra (Personagens aberta)
+ela não aparece. Regras (`useAsideDropPeek.ts`, ouvinte de `pointermove` na `window` enquanto o arraste dura):
+- o arraste que começa na gaveta (ou no modo ampliado) a recolhe (`closeAsideIfDrawer`); a coluna encaixada fica;
+- parar ~250 ms (`DROP_PEEK_DWELL_MS`) sobre a aba abre o Histórico na aba Personagens (`peekAside(true)`: não
+  fecha painel nem ficha; estreito abre `expanded`, o resto `docked`); com o Histórico aberto na aba Histórico,
+  parar ~250 ms sobre ele troca para Personagens;
+- voltar ao mapa (ou acabar o arraste fora dele) desfaz: recolhe o que a aba abriu e devolve a aba anterior;
+  soltar dentro do Histórico o deixa aberto;
+- soltar sobre a aba, sobre a lista ou, com Personagens aberta, em qualquer ponto do Histórico = soltar na
+  lista: card de candidato → `add_npc`; peça do Arrumar → o fluxo de tirar do mapa, **com a confirmação**
+  (a peça solta sobre a aba chega ao Pixi como "mover": `handleArrangeMove` a desvia para o fluxo de lista);
+  card "Fora do mapa" → nada;
+- a aba ativa do Histórico é controlada pela página (`AsideTabs` com `tab`/`onTabChange`).
+A trava de 400 ms contra toque duplo não muda.
+
 ## Header e controles do mestre
 
 A partir de 768, e sempre no celular deitado (mesmo abaixo de 768 px, como 667×375): conexão,

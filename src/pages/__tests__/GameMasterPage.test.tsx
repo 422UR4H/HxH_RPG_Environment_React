@@ -1,7 +1,7 @@
 // src/pages/__tests__/GameMasterPage.test.tsx
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { http, HttpResponse } from "msw";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { server } from "../../test/server";
 import { renderWithProviders } from "../../test/render";
@@ -1478,6 +1478,64 @@ describe("GameMasterPage", () => {
         HttpResponse.json({ campaign: campaignWithNpcsApi([npcFixture]) }),
       ),
     );
+
+  describe("the drop tab on the stage edge during a drag", () => {
+    const dropTabName = "Soltar em Personagens";
+
+    it("shows while a candidate card is dragged with the aside closed, and drops on it send add_npc", async () => {
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+      dragCandidate(await openCandidates());
+      const tab = await screen.findByRole("button", { name: dropTabName });
+      fireEvent.pointerUp(tab);
+      expect(ws.sent("add_npc")).toEqual([{ characterSheetUuid: npcFixture.uuid }]);
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+    });
+
+    it("hides on pointercancel and sends nothing", async () => {
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      dragCandidate(await openCandidates());
+      expect(await screen.findByRole("button", { name: dropTabName })).toBeInTheDocument();
+      fireEvent.pointerCancel(window);
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+      expect(ws.sent("add_npc")).toEqual([]);
+    });
+
+    it("dwelling on the tab opens the Personagens list and moving off it closes it again", async () => {
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      dragCandidate(await openCandidates());
+      const tab = await screen.findByRole("button", { name: dropTabName });
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+      fireEvent.pointerMove(tab, { pointerId: 1, pointerType: "mouse", clientX: 380, clientY: 400 });
+      await waitFor(() => expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true"));
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+      fireEvent.pointerMove(screen.getByRole("banner"), { pointerId: 1, pointerType: "mouse", clientX: 100, clientY: 10 });
+      await waitFor(() => expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false"));
+      expect(await screen.findByRole("button", { name: dropTabName })).toBeInTheDocument();
+    });
+
+    it("does not show with the Personagens list already on screen", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => asideTab("Personagens").click());
+      await user.click(await screen.findByRole("button", { name: "Adicionar à partida" }));
+      dragCandidate(await screen.findByTestId(`character-row-${npcFixture.uuid}`));
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", npcFixture.uuid);
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+    });
+  });
 
   it("add-to-match button reveals campaign NPC cards", async () => {
     withCampaignNpc();
