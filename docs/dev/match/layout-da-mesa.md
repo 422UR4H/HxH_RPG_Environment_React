@@ -137,6 +137,7 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
 - **Caixa (a partir de 1280 px, fora do celular deitado):** altura do palco, colada à esquerda do
   mapa, **por cima do mapa sem deslocá-lo**, sem cantos arredondados, `border-right` e sombra à
   direita. Rola por dentro. Sem X.
+- **Movimento:** a folha sobe do rodapé ao abrir e desce ao fechar, o mesmo do cartão (`docs/dev/match/painel-de-acao.md`, "Movimento").
 - **Fechar:** tocar de novo em "Ficha", tocar no mapa (fecha e NÃO seleciona nada; é o
   `SheetScrim`, transparente; o toque que a abriu não a fecha: `swallowGhostPress` a cada abertura) ou, na folha, o X e arrastá-la até o rodapé.
 - **De quem é:** jogador = sempre o próprio personagem. Mestre = o último personagem tocado no mapa,

@@ -14,6 +14,9 @@ import {
   nextHeight,
   sheetInitial,
   SHEET_TAIL,
+  sheetMotionAt,
+  SHEET_CLOSE_MS,
+  SHEET_OPEN_MS,
   shouldCollapse,
 } from "../cardSheet";
 import { CIRCLE_RISE, headCircleSize, headOverhang } from "../matchHeadGeometry";
@@ -264,5 +267,23 @@ describe("createWheelBurst", () => {
     for (let t = 1100; t <= 3000; t += 100) expect(burst.follows(t, 50)).toBe(true);
     expect(burst.follows(3100, 50)).toBe(false);
     expect(burst.follows(3150, 50)).toBe(false);
+  });
+});
+
+describe("sheetMotionAt", () => {
+  it("open motion starts at 0, ends at the target and decelerates", () => {
+    expect(sheetMotionAt(0, 400, 0, "open")).toBe(0);
+    expect(sheetMotionAt(0, 400, SHEET_OPEN_MS, "open")).toBe(400);
+    expect(sheetMotionAt(0, 400, SHEET_OPEN_MS / 2, "open")).toBeGreaterThan(300);
+  });
+
+  it("close motion accelerates down to 0", () => {
+    expect(sheetMotionAt(300, 0, 0, "close")).toBe(300);
+    expect(sheetMotionAt(300, 0, SHEET_CLOSE_MS, "close")).toBe(0);
+    expect(sheetMotionAt(300, 0, SHEET_CLOSE_MS / 2, "close")).toBeGreaterThan(150);
+  });
+
+  it("motion past the duration holds the target", () => {
+    expect(sheetMotionAt(0, 400, 9999, "open")).toBe(400);
   });
 });

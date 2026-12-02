@@ -661,6 +661,15 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(declarationsOf(panel, media.landscapePhone), "display")).toBe("none");
     });
 
+    it("panel zone is hidden right after closing when nothing is measured", () => {
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard panelOpen />);
+      expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "true");
+      rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+      const panel = screen.getByTestId("match-panel");
+      expect(panel).toHaveAttribute("data-open", "false");
+      expect(panel).not.toHaveAttribute("data-closing");
+    });
+
     it("puts the card panel back in its column under media.side", () => {
       render(<MatchStageTemplate {...base} panelCard />);
       const panel = screen.getByTestId("match-panel");
@@ -821,6 +830,81 @@ describe("MatchStageTemplate", () => {
     };
     const settle = () => act(() => vi.advanceTimersByTime(200));
     const fakeTimers = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+
+    describe("open and close motion", () => {
+      const frame = (ms = 16) => act(() => vi.advanceTimersByTime(ms));
+      const play = (ms: number) => {
+        for (let t = 0; t < ms; t += 16) frame();
+      };
+      beforeEach(() => {
+        fakeTimers();
+        vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
+      });
+
+      it("slides up from the footer, decelerating, to the initial height", () => {
+        render(<MatchStageTemplate {...base} panelCard />);
+        expect(zone().scrollTop).toBe(0);
+        const seen = [0];
+        for (let i = 0; i < 12; i++) {
+          frame();
+          seen.push(zone().scrollTop);
+        }
+        expect(seen.every((v, i) => i === 0 || v >= seen[i - 1])).toBe(true);
+        // Rápida no começo: o primeiro passo é maior que o último antes de parar.
+        expect(seen[2] - seen[1]).toBeGreaterThan(seen[10] - seen[9]);
+        play(400);
+        expect(zone().scrollTop).toBe(300);
+      });
+
+      it("keeps the zone shown while it slides down and hides it at the end", () => {
+        const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+        play(400);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+        expect(zone()).toHaveAttribute("data-open", "true");
+        expect(zone()).toHaveAttribute("data-closing", "true");
+        play(112);
+        expect(zone().scrollTop).toBeGreaterThan(0);
+        expect(zone().scrollTop).toBeLessThan(300);
+        play(300);
+        expect(zone()).toHaveAttribute("data-open", "false");
+        expect(zone()).not.toHaveAttribute("data-closing");
+        expect(zone().scrollTop).toBe(0);
+      });
+
+      it("stops where it is when the person touches the card on the way up", () => {
+        render(<MatchStageTemplate {...base} panelCard />);
+        play(64);
+        const reached = zone().scrollTop;
+        expect(reached).toBeGreaterThan(0);
+        expect(reached).toBeLessThan(300);
+        fireEvent.pointerDown(surface());
+        play(400);
+        expect(zone().scrollTop).toBe(reached);
+      });
+
+      it("climbs again from the current height when reopened on the way down", () => {
+        const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+        play(400);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+        play(112);
+        const reached = zone().scrollTop;
+        rerender(<MatchStageTemplate {...base} panelCard />);
+        expect(zone()).not.toHaveAttribute("data-closing");
+        frame();
+        expect(zone().scrollTop).toBeGreaterThanOrEqual(reached);
+        play(400);
+        // `place` só escreve a rolagem com mais de 1 px de diferença.
+        expect(zone().scrollTop).toBeGreaterThan(299);
+      });
+
+      it("does not animate with prefers-reduced-motion", () => {
+        vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+        const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+        expect(zone().scrollTop).toBe(300);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+        expect(zone()).toHaveAttribute("data-open", "false");
+      });
+    });
 
     it("opens at the content height, up to 46% of the window, and follows it until the person moves it", () => {
       fakeTimers();

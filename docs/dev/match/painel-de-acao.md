@@ -81,6 +81,21 @@ tela não remontar o painel.
   abertura nem o elástico do iOS recolhem sozinhos. Arma a trava de 400 ms (`collapseCard`) e guarda o
   rascunho. Se o foco estava dentro do cartão, vai para o item "Ação" (`onCardFocusLost`; vale para
   qualquer jeito de fechar).
+- **Movimento** (2026-12-01; a ficha usa o mesmo hook): ao abrir, o cartão **sobe de trás do rodapé** até a
+  altura inicial (`SHEET_OPEN_MS` 320 ms, `easeOutCubic`: rápido no começo, assentando no fim); ao fechar, por
+  qualquer caminho, **desce** (`SHEET_CLOSE_MS` 240 ms, `easeInCubic`) e só então some. A animação é a própria
+  rolagem: um `requestAnimationFrame` escreve o `scrollTop` por `place` + `paint` (`sheetMotionAt`, em
+  `cardSheet.ts`), então `isUserMove` não a conta como gesto e `--panel-cover`, as dicas e o círculo andam junto.
+  O relógio começa no primeiro quadro (a altura de partida aparece sem tranco) e um quadro longo adianta no
+  máximo 34 ms (o conteúdo montando não engole a subida). O alvo é relido a cada quadro (conteúdo que cresce,
+  `compact`). **Interrupção:** `pointerdown`, `touchstart`, roda ou tecla de rolagem dentro da zona param a
+  subida onde está e marcam a altura como "mexida" (a rolagem nativa segue dali). **Descida:** `useCardSheet`
+  devolve `{ shown }` (`open` ou descendo); a zona fica visível com `data-closing` (superfície com
+  `pointer-events: none` e zona sem rolagem: o toque é do mapa e um dedo que seguia no cartão não briga com a
+  animação), e o que fecha de verdade (zerar, `onCover(0, true)`, `onFocusLost`) vem ao fim. O botão redondo
+  volta a "Ação" no início da descida (`RailZone $notched` segue `cardOpen`); véus seguem o `open` real.
+  Reabrir no meio da descida sobe dali. Sem medida (jsdom, coluna) ou com `prefers-reduced-motion: reduce`
+  nada anima.
 - **Tab:** o navegador centraliza quem ganha o foco e o cartão saltaria até o header; o `useCardSheet`
   rola só o mínimo para o controle aparecer (`nearestScroll`).
 - **Escolha da casa da fuga** (`cardCompact`): encolhe para `min(atual, 150, 25% do palco)`, nunca menos

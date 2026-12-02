@@ -52,6 +52,23 @@ export type CardHeight = {
   beforePick: number | null;
 };
 
+/** Subir é mais longo que descer: a folha chega devagar e sai logo. */
+export const SHEET_OPEN_MS = 320;
+export const SHEET_CLOSE_MS = 240;
+
+/**
+ * A altura visível `elapsed` ms depois de começar a abrir (`open`: rápida no começo, assentando no fim, como a
+ * folha nativa) ou fechar (`close`: acelera, como algo que se solta). Passada a duração, o alvo exato.
+ */
+export function sheetMotionAt(from: number, to: number, elapsed: number, kind: "open" | "close"): number {
+  const duration = kind === "open" ? SHEET_OPEN_MS : SHEET_CLOSE_MS;
+  if (elapsed >= duration) return to;
+  if (elapsed <= 0) return from;
+  const t = elapsed / duration;
+  const eased = kind === "open" ? 1 - (1 - t) ** 3 : t ** 3;
+  return from + (to - from) * eased;
+}
+
 /** A altura em que algo abre, antes de presa entre a mínima e o palco. */
 export type InitialHeight = (m: CardMeasures) => number;
 

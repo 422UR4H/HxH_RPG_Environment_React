@@ -332,6 +332,10 @@ const dragWindow = css`
   &::-webkit-scrollbar {
     display: none;
   }
+  /* Descendo, só a animação mexe na rolagem: o dedo que seguia no cartão brigaria com ela. */
+  &[data-closing] {
+    overflow-y: hidden;
+  }
 `;
 
 const dragWindowOff = css`
@@ -411,6 +415,11 @@ export const CardSurface = styled.div<{ $card: boolean }>`
   box-shadow: 0 -6px 24px ${colors.shadowStrong};
   /* O círculo e as barras fazem parte do cartão: o gesto que começa neles não é do mapa. */
   --head-events: ${({ $card }) => ($card ? "auto" : "none")};
+  /* Descendo, o toque já é do mapa: o cartão que some não segura gesto nem clique. */
+  [data-closing] > & {
+    pointer-events: none;
+    --head-events: none;
+  }
 
   ${media.side} {
     display: contents;
@@ -579,6 +588,9 @@ export const SheetSurface = styled.div`
   margin: 0 ${SHEET_MARGIN}px;
   min-height: ${SHEET_INITIAL_RATIO * 100}%;
   box-shadow: 0 -8px 30px ${colors.shadowStrong};
+  [data-closing] > & {
+    pointer-events: none;
+  }
 
   ${media.side} {
     display: contents;

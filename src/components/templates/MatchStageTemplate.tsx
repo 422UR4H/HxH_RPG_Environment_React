@@ -174,20 +174,6 @@ export default function MatchStageTemplate({
   const reportedCover = useRef<number | undefined>(undefined);
   const cardOpen = panelCard && panelOpen && !!panel;
   const headOut = !panelCard && panelHead && panelOpen && !!panel;
-  // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
-  // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
-  const measureHead = useCallback(() => {
-    if (cardOpen) return;
-    const box = headOut ? probeRef.current?.getBoundingClientRect() : undefined;
-    const px = box && box.height > 0 ? headOverhang(box.width) : 0;
-    if (px === reportedCover.current) return;
-    reportedCover.current = px;
-    setCover(px);
-    onPanelCover?.(px);
-  }, [cardOpen, headOut, onPanelCover]);
-  useLayoutEffect(() => {
-    measureHead();
-  });
   // O cartão muda de altura a cada quadro da rolagem: direto no CSS, sem passar pelo React.
   const coverByCard = useCallback(
     (px: number, settled: boolean) => {
@@ -198,7 +184,7 @@ export default function MatchStageTemplate({
     },
     [onPanelCover],
   );
-  useCardSheet({
+  const card = useCardSheet({
     open: cardOpen,
     compact: cardCompact,
     zoneRef,
@@ -210,7 +196,7 @@ export default function MatchStageTemplate({
     onFocusLost: panelOpen ? undefined : onCardFocusLost,
     onCover: coverByCard,
   });
-  useCardSheet({
+  const sheetMotion = useCardSheet({
     open: !!sheet && sheetOpen,
     initialHeight: sheetInitial,
     holdsCoast: true,
@@ -221,6 +207,22 @@ export default function MatchStageTemplate({
     onCollapse: onDismissSheet,
     onFocusLost: onSheetFocusLost,
   });
+  // O cartão descendo ainda cobre o mapa: a medida da cabeça espera ele sumir.
+  const cardShown = panelCard && !!panel && card.shown;
+  // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
+  // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
+  const measureHead = useCallback(() => {
+    if (cardOpen || cardShown) return;
+    const box = headOut ? probeRef.current?.getBoundingClientRect() : undefined;
+    const px = box && box.height > 0 ? headOverhang(box.width) : 0;
+    if (px === reportedCover.current) return;
+    reportedCover.current = px;
+    setCover(px);
+    onPanelCover?.(px);
+  }, [cardOpen, cardShown, headOut, onPanelCover]);
+  useLayoutEffect(() => {
+    measureHead();
+  });
   // O toque na peça abre a ficha no pointerup: o mousedown e o click dele cairiam no véu, que a fecha.
   useLayoutEffect(() => {
     if (sheetOpen) swallowGhostPress();
@@ -229,7 +231,7 @@ export default function MatchStageTemplate({
     <Shell>
       <TopBarZone>{topbar}</TopBarZone>
       <Middle ref={middleRef} $queue={!!queue} $half={panelHalf}>
-        <StageZone ref={stageRef} $covered={cardOpen || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
+        <StageZone ref={stageRef} $covered={cardShown || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
           {stage}
           {panel && panelOpen && panelDismissible && (
             <PanelScrim data-testid="panel-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissPanel} />
@@ -242,9 +244,10 @@ export default function MatchStageTemplate({
           <PanelZone
             ref={zoneRef}
             data-testid="match-panel"
-            data-open={panelOpen}
+            data-open={panelOpen || card.shown}
+            data-closing={(!panelOpen && card.shown) || undefined}
             data-wide={!!panelWide}
-            $open={panelOpen}
+            $open={panelOpen || card.shown}
             $card={panelCard}
             $head={headOut}
             $inner={!panelCard && (panelInnerScroll || panelHead)}
@@ -273,8 +276,9 @@ export default function MatchStageTemplate({
           <SheetZone
             ref={sheetZoneRef}
             data-testid="match-sheet-zone"
-            data-open={sheetOpen}
-            $open={sheetOpen}
+            data-open={sheetOpen || sheetMotion.shown}
+            data-closing={(!sheetOpen && sheetMotion.shown) || undefined}
+            $open={sheetOpen || sheetMotion.shown}
             $queue={!!queue}
           >
             <CardSpacer ref={sheetSpacerRef} $card aria-hidden />
