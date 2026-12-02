@@ -232,7 +232,7 @@ function CharacterSheetTemplate({
 
   return (
     <SheetPage $rulesDocked={!!rulesSlug && docked}>
-      <SheetContainer>
+      <SheetContainer $rulesDocked={!!rulesSlug && docked}>
         {!embedded && <BackButton />}
 
         <CharacterSheetHeader
@@ -419,8 +419,13 @@ function CharacterSheetTemplate({
 export default CharacterSheetTemplate;
 
 /* Com o painel encaixado (≥ railUp) a ficha encolhe ao lado dele em vez de ficar coberta. */
+/* O painel é fixed no viewport e cobre a barra de rolagem do #root (12px, ver scrollbar.ts); a
+   ficha acaba onde o conteúdo acaba, então o padding desconta essa barra para a borda dela
+   coincidir com a do painel. */
+const ROOT_SCROLLBAR_WIDTH = "12px";
 const SheetPage = styled.div<{ $rulesDocked: boolean }>`
-  padding-right: ${({ $rulesDocked }) => ($rulesDocked ? RULES_PANEL_WIDTH : "0")};
+  padding-right: ${({ $rulesDocked }) =>
+    $rulesDocked ? `calc(${RULES_PANEL_WIDTH} - ${ROOT_SCROLLBAR_WIDTH})` : "0"};
 `;
 
 /* Só ancora o "?" no diagrama físico; não muda o fluxo (item flex com a mesma largura dele). */
@@ -449,10 +454,11 @@ const HelpAnchor = styled.div<{ $distribute: boolean }>`
   }
 `;
 
-const SheetContainer = styled.div`
+/* Com o painel encaixado a ficha encosta nele (margem esquerda auto); o cinza que sobra fica à esquerda. */
+const SheetContainer = styled.div<{ $rulesDocked: boolean }>`
   container-type: inline-size;
   max-width: 940px;
-  margin: 0 auto;
+  margin: ${({ $rulesDocked }) => ($rulesDocked ? "0 0 0 auto" : "0 auto")};
   color: ${colors.textPrimary};
   background-color: ${colors.surfaceHeaderDark};
   position: relative;
