@@ -36,6 +36,11 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
   setSheetOpen: Setter;
   /** Só onde é gaveta (celular em pé) ela cobre o mapa: escolher algo nela que abre outra coisa a fecha. */
   closeAsideIfDrawer: () => void;
+  /**
+   * A aba de soltura abre/recolhe o Histórico durante um arraste sem mexer em painel nem ficha (o
+   * "abre um, fecha o outro" é do toque nos botões). Abrir só vale com o Histórico fechado.
+   */
+  peekAside: (open: boolean) => void;
 } {
   const panelFixed = options.panelFixed ?? false;
   const { stacked, landscape, asideIsDrawer, asideNarrow } = useMatchLayout({
@@ -50,6 +55,14 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
     aside: (asideUp && !landscape ? "docked" : "closed") as AsideMode,
     sheet: false,
   }));
+
+  // Girar para em pé no celular faz do Histórico uma gaveta que cobre o mapa: aberta, ela fecha (sem
+  // piscar aberta: o ajuste acontece durante a renderização). Gaveta aberta girada para deitado vira coluna.
+  const [prevAsideIsDrawer, setPrevAsideIsDrawer] = useState(asideIsDrawer);
+  if (prevAsideIsDrawer !== asideIsDrawer) {
+    setPrevAsideIsDrawer(asideIsDrawer);
+    if (asideIsDrawer && open.aside !== "closed") setOpen({ ...open, aside: "closed" });
+  }
 
   const asideMode = normalizeAside(open.aside, asideNarrow);
 
@@ -120,6 +133,17 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
     });
   }, [asideIsDrawer, asideNarrow]);
 
+  const peekAside = useCallback(
+    (wanted: boolean) =>
+      setOpen((s) => {
+        const current = normalizeAside(s.aside, asideNarrow);
+        if (!wanted) return current === "closed" ? s : { ...s, aside: "closed" };
+        if (current !== "closed") return s;
+        return { ...s, aside: asideNarrow ? "expanded" : "docked" };
+      }),
+    [asideNarrow],
+  );
+
   return {
     panelOpen: panelFixed || open.panel,
     setPanelOpen,
@@ -131,6 +155,7 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
     sheetOpen: open.sheet,
     setSheetOpen,
     closeAsideIfDrawer,
+    peekAside,
   };
 }
 
