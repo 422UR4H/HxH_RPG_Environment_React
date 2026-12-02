@@ -9,6 +9,7 @@ import DraggableCard from "../DraggableCard";
 import { toSidebarCharacter } from "../sidebarCharacter";
 import type { CardDragPoint } from "../cardDragGesture";
 import type { CharacterPrivateSummary } from "../../../types/characterSheet";
+import ExpandButton from "../../../components/ions/ExpandButton";
 import Tooltip from "../../../components/ions/Tooltip";
 import { colors } from "../../../styles/tokens";
 import { media } from "../../../styles/breakpoints";
@@ -162,7 +163,7 @@ export function NpcPicker({
       actors={npcs.map((p) => ({ id: p.characterSheet.uuid, name: p.characterSheet.nickName }))}
       actorId={actorId}
       onChoose={(id) => onChoose(actorId === id ? undefined : id)}
-      emptyHint="Nenhum NPC nesta partida. Ponha um NPC no mapa ou em Personagens → Adicionar à partida."
+      emptyHint="Nenhum NPC nesta partida. Ponha um NPC no mapa ou em Histórico → Personagens → Adicionar à partida."
     />
   );
 }
@@ -188,15 +189,16 @@ export function AddNpcPicker({
   const [open, setOpen] = useState(false);
   if (candidates.length === 0) return null;
   return (
-    <AddBlock data-add-npc>
-      <SmallButton
+    <AddBlock data-add-npc data-open={open}>
+      <AddToggle
         type="button"
         aria-expanded={open}
         aria-label="Adicionar à partida"
         onClick={() => setOpen((o) => !o)}
       >
-        {compact ? "Adicionar" : "Adicionar à partida"}
-      </SmallButton>
+        <span>{compact ? "Adicionar" : "Adicionar à partida"}</span>
+        <ExpandButton isExpanded={open} />
+      </AddToggle>
       {open && (
         <>
           <PanelHint>
@@ -433,10 +435,38 @@ const DismissButton = styled.button`
 `;
 
 /* Mora dentro da lista de cards (que já tem as margens): sem recuo lateral próprio. */
-const AddBlock = styled.section`
+// Fechado é só o botão; aberto, botão + dica + cards ganham a moldura das colunas marrons.
+const AddBlock = styled.section<{ "data-open": boolean }>`
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+
+  &[data-open="true"] {
+    border-color: ${colors.borderDivider};
+    background: ${colors.surfaceSidebar};
+  }
+`;
+
+// Rótulo + seta logo depois (gap 8), como o JointProficiencyCard; a seta gira com `aria-expanded`.
+const AddToggle = styled(SmallButton)`
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+
+  img {
+    width: 1.8em;
+    min-width: 20px;
+    margin-block: -0.35em;
+  }
+
+  @media (any-pointer: coarse) {
+    min-height: 44px;
+  }
 `;
 
 /** Topo da Fila: o Round (só no celular em pé) e os botões do turno; quebra de linha se não couber. */

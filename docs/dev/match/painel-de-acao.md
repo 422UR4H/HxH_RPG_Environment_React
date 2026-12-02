@@ -40,7 +40,7 @@ painel não sai da linha dele: o mapa não muda de tamanho e só a altura da cab
 entra em `onPanelCover`. No tablet em pé o painel passa por baixo do Histórico: a lista vai até o fim da
 coluna, por trás da cabeça, e o vão (`--aside-end-room`, igual a `--panel-cover`) fica no fim do que rola
 (Histórico e Personagens), não como padding da coluna, que pintaria uma faixa. Rolando até o fim, o último item
-fica acima da cabeça. Fila, Personagens, Partida e Arrumar não têm cabeça. Com colunas ela é
+fica acima da cabeça. Fila, Partida e Arrumar não têm cabeça. Com colunas ela é
 o primeiro item da coluna e rola com ela. A etiqueta do
 círculo (`headTag` em `GameMasterPage`): "agindo" ligada em quem age (tocar desliga e a peça passa a
 ser só vista), "alvo" nos alvos, "agindo" desligada num NPC visto (tocar liga). Personagem de jogador

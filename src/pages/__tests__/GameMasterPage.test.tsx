@@ -368,28 +368,30 @@ describe("GameMasterPage", () => {
     expect(screen.queryByTestId("queue-open")).not.toBeInTheDocument();
   });
 
-  it("lists Fila, Ficha, Agir, Personagens and Partida in the phone navigation", async () => {
+  it("lists Fila, Ficha, Agir and Partida in the phone navigation, without Personagens", async () => {
     renderMasterPage();
     const ws = await waitForSocket();
     openWithServerBoard(ws);
     const items = Array.from(railButton(/^Fila/).parentElement!.querySelectorAll("button"));
-    const labels = ["Fila", "Ficha", "Agir", "Personagens", "Partida"];
-    const icons = ["☰", "📜", "⚔", "👥", "🎲"];
-    expect(items).toHaveLength(5);
+    const labels = ["Fila", "Ficha", "Agir", "Partida"];
+    const icons = ["☰", "📜", "⚔", "🎲"];
+    expect(items).toHaveLength(4);
     items.forEach((b, i) => {
       expect(b.textContent).toContain(labels[i]);
       expect(b.textContent).toContain(icons[i]);
     });
   });
 
-  it("shows the characters list in the Personagens section", async () => {
+  it("keeps the characters list reachable only through the Histórico Personagens tab", async () => {
     renderMasterPage();
     const ws = await waitForSocket();
     openWithServerBoard(ws);
-    await user.click(railButton("Personagens"));
-    const panel = screen.getByTestId("match-panel");
-    expect(await within(panel).findByTestId("character-row-c1")).toBeInTheDocument();
-    expect(within(panel).queryByRole("button", { name: "Abrir próxima" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Personagens" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
+    await user.click(asideTab("Personagens"));
+    const aside = screen.getByTestId("match-aside");
+    expect(await within(aside).findByTestId("character-row-c1")).toBeInTheDocument();
+    expect(within(screen.getByTestId("match-panel")).queryByTestId("character-row-c1")).not.toBeInTheDocument();
   });
 
   describe("the sheet of the master", () => {
@@ -640,7 +642,7 @@ describe("GameMasterPage", () => {
       await user.click(railButton("Ficha"));
       expect(zone()).toHaveAttribute("data-open", "true");
 
-      await user.click(railButton("Personagens"));
+      await user.click(railButton("Partida"));
       expect(zone()).toHaveAttribute("data-open", "false");
     });
 
@@ -676,13 +678,13 @@ describe("GameMasterPage", () => {
       expect(screen.getByTestId("match-queue")).toBeInTheDocument();
     });
 
-    it("stacks a portrait tablet like the phone: five nav items and no split queue", async () => {
+    it("stacks a portrait tablet like the phone: four nav items and no split queue", async () => {
       mockScreen({ width: 753, height: 1205 });
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       expect(screen.queryByTestId("match-queue")).not.toBeInTheDocument();
-      expect(railButton(/^Fila/).parentElement!.querySelectorAll("button")).toHaveLength(5);
+      expect(railButton(/^Fila/).parentElement!.querySelectorAll("button")).toHaveLength(4);
     });
 
     it("keeps the Histórico column and the sheet open together on a portrait tablet", async () => {
@@ -715,7 +717,7 @@ describe("GameMasterPage", () => {
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       expect(screen.queryByTestId("match-queue")).not.toBeInTheDocument();
-      expect(railButton(/^Fila/).parentElement!.querySelectorAll("button")).toHaveLength(5);
+      expect(railButton(/^Fila/).parentElement!.querySelectorAll("button")).toHaveLength(4);
       expect(screen.getByRole("button", { name: "Abrir próxima" })).toBeInTheDocument();
     });
 
@@ -2225,15 +2227,12 @@ describe("GameMasterPage", () => {
       expect(dialog()).not.toBeInTheDocument();
     });
 
-    it("dropping a piece on the aside list removes it even with the same list open in the panel", async () => {
+    it("dropping a piece on the aside list removes it", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
-      // A lista nos dois lugares: seção Personagens do painel e aba Personagens do Histórico.
-      await user.click(railButton("Personagens"));
       await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
       await user.click(asideTab("Personagens"));
-      // Entrar no Arrumar troca o painel pelo ArrangePanel e desmonta a cópia do painel.
       await user.click(screen.getByRole("button", { name: "Arrumar" }));
       act(() => screen.getByTestId("drag-start-piece-c1").click());
       const asideList = await within(screen.getByTestId("match-aside")).findByTestId("character-row-c1");

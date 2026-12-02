@@ -92,8 +92,8 @@ type Props = {
 };
 
 // As seções do painel do mestre. A "Ficha" não é uma delas: ela é a folha/caixa, fora do painel.
-// Com a fila fixa (`queueIsSplit`) a "fila" e "personagens" saem da navegação.
-type MasterSection = "fila" | "agir" | "personagens" | "partida";
+// Com a fila fixa (`queueIsSplit`) a "fila" sai da navegação. A lista de personagens só mora no Histórico.
+type MasterSection = "fila" | "agir" | "partida";
 
 // No jogo nenhuma peça é arrastável: quem decide onde a peça para é o servidor. A exceção é
 // o modo Arrumar, e mesmo lá soltar só pede confirmação — a peça anda com o `piece_moved`.
@@ -266,10 +266,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     setDraggingPieceId(null);
     setPieceDrag(null);
   }, []);
-  // Um ref por posição: a lista pode estar montada no Histórico e na seção Personagens ao mesmo
-  // tempo, e um ref só seria zerado quando qualquer uma das duas desmontasse.
   const asideListRef = useRef<HTMLDivElement | null>(null);
-  const panelListRef = useRef<HTMLDivElement | null>(null);
 
   // ─── Onde cai a fuga que falhou (F14) ──────────────────────────────────────
   const fallPicking = boardMode === "fallPick";
@@ -386,8 +383,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   useEffect(() => {
     if (!arranging || !pieceDragging) return;
     const onUp = (e: PointerEvent) => {
-      releaseOnListRef.current =
-        releasedInside(asideListRef.current, e) || releasedInside(panelListRef.current, e);
+      releaseOnListRef.current = releasedInside(asideListRef.current, e);
     };
     window.addEventListener("pointerup", onUp, { capture: true });
     return () => {
@@ -465,7 +461,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
 
   // Sem ator: tocar num NPC da partida o escolhe; tocar em outro personagem o inspeciona
-  // (destaca a peça, mostra-o no círculo do "Agir" e, com Personagens aberta, rola até a linha dele).
+  // (destaca a peça e mostra-o no círculo do "Agir").
   // Com ator: tocar em alguém marca o alvo — inclusive o próprio ator, que é um alvo legítimo;
   // soltar o ator é desligar a etiqueta "agindo" ou tocar de novo nele em "Agir por".
   const handlePieceTap = useCallback(
@@ -494,10 +490,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         return;
       }
       setInspectedId(charId);
-      // Quem ele inspeciona aparece na seção "agir"; a lista de personagens só rola até a linha.
-      if (shownSection !== "personagens") setSection("agir");
+      // Quem ele inspeciona aparece na seção "agir".
+      setSection("agir");
     },
-    [pieceCharacter, sheetOpen, sheetWaiting, actorId, composer, npcIds, chooseActor, setSheetOpen, shownSection],
+    [pieceCharacter, sheetOpen, sheetWaiting, actorId, composer, npcIds, chooseActor, setSheetOpen],
   );
   const handlePieceHold = useCallback(
     (pieceId: string) => {
@@ -720,8 +716,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     [game.viewport, map, participants, live.npcMap],
   );
   // Começa o arraste de um card (participante fora do mapa ou NPC candidato). A gaveta do
-  // Histórico fecha, pois cobre o mapa: em modo gaveta, soltar na lista só vale pela seção
-  // Personagens do painel, não pela gaveta.
+  // Histórico fecha, pois cobre o mapa: em modo gaveta, soltar na lista não é possível.
   const startCardDrag = useCallback(
     (characterId: string, point: { x: number; y: number }) => {
       setCardDrag(buildGhostDrag(characterId, point));
@@ -745,7 +740,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   useEffect(() => {
     if (!candidateDragId) return;
     const onUp = (e: PointerEvent) => {
-      const onList = releasedInside(asideListRef.current, e) || releasedInside(panelListRef.current, e);
+      const onList = releasedInside(asideListRef.current, e);
       // Um clique tremido no próprio bloco "Adicionar à partida" não é soltar na lista.
       const hit = document.elementFromPoint?.(e.clientX, e.clientY) ?? (e.target as Element | null);
       const onAddBlock = !!hit?.closest("[data-add-npc]");
@@ -931,10 +926,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     return actorId ? undefined : `${verb} num NPC para agir por ele.`;
   }
 
-  // A mesma lista no Histórico (aba Personagens) e na seção Personagens do painel, cada uma com o seu ref.
-  // Personagens no Histórico encaixado a 200: o seletor de NPC usa os textos curtos (a Task 3 usa).
+  // A lista de Personagens mora só na aba do Histórico. Encaixado a 200, o seletor de NPC usa os textos curtos.
   const asideCompact = layout.asideNarrow && asideMode === "docked";
-  const renderCharactersSidebar = (listRef: typeof asideListRef, compact = false) => (
+  const renderCharactersSidebar = (compact = false) => (
     <MatchCharactersSidebar
       fluid
       footer={<AddNpcPicker candidates={npcCandidates} onDragStart={startCardDrag} compact={compact} mapOnScreen={mapStageMounted} />}
@@ -943,7 +937,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       participants={participantsWithLiveHp}
       offBoardIds={offBoardIds}
       onCardDragStart={handleCardDragStart}
-      containerRef={listRef}
+      containerRef={asideListRef}
       isDropTarget={(arranging && draggingPieceId != null) || candidateDragging}
       isMaster
       actionLoading={{}}
@@ -1076,8 +1070,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       endMatchBlockedReason={endMatchBlocked}
       onEndMatch={openEndMatch}
     />
-  ) : shownSection === "personagens" ? (
-    renderCharactersSidebar(panelListRef)
   ) : shownSection === "fila" ? (
     queueContent
   ) : (
@@ -1097,7 +1089,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         { id: "fila", label: "Fila", icon: "☰", badge: state.queue.length },
         sheetItem,
         { id: "agir", label: "Agir", icon: "⚔" },
-        { id: "personagens", label: "Personagens", icon: "👥" },
         { id: "partida", label: "Partida", icon: "🎲" },
       ];
 
@@ -1334,7 +1325,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 }
               />
             }
-            personagens={renderCharactersSidebar(asideListRef, asideCompact)}
+            personagens={renderCharactersSidebar(asideCompact)}
           />
         }
       />

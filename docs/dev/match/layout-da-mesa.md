@@ -73,7 +73,7 @@ e o painel lado a lado (≥ 1152), são **duas colunas** como no widescreen (fil
 com ela aberta). Sem nenhum dos dois, uma seção por vez, com os 5 itens na navegação.
 
 **Empilhado largo (mestre, em pé de 900 a 1279 px, como um monitor em pé):** a fila mora à esquerda
-do painel de baixo (coluna 320), sem cobrir o mapa; Fila e Personagens saem da navegação, como com
+do painel de baixo (coluna 320), sem cobrir o mapa; a Fila sai da navegação, como com
 a fila fixa.
 
 **Empilhado, mestre:** mapa e painel com a mesma altura (`panelHalf`); o painel nunca fecha, não
@@ -141,7 +141,7 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
 - **Fechar:** tocar de novo em "Ficha", tocar no mapa (fecha e NÃO seleciona nada; é o
   `SheetScrim`, transparente; o toque que a abriu não a fecha: `swallowGhostPress` a cada abertura) ou, na folha, o X e arrastá-la até o rodapé.
 - **De quem é:** jogador = sempre o próprio personagem. Mestre = o último personagem tocado no mapa,
-  escolhido no "Agir por" ou aberto pelo card de Personagens.
+  escolhido no "Agir por" ou aberto pelo card da aba Personagens do Histórico.
 - **Espera (mestre sem personagem):** tocar em "Ficha" não abre nada; o item fica marcado e a dica
   `${verb} numa peça para ver a ficha.` substitui as dicas do mapa (`MapHint`). A peça tocada abre a
   ficha (e só isso). Tocar no mapa fora de uma peça, numa parede ou de novo em "Ficha" desiste.
@@ -165,8 +165,10 @@ O painel do mestre continua empurrando o mapa (`panelHalf`); só a cabeça do Ag
 
 ## Navegação do mestre
 
-Sem fila fixa: `Fila · Ficha · Agir · Personagens · Partida` (inicial: Fila). Com fila fixa:
-`Agir · Ficha · Partida` (inicial: Agir). Tocar no item ativo não fecha nada.
+Sem fila fixa: `Fila · Ficha · Agir · Partida` (inicial: Fila). Com fila fixa:
+`Agir · Ficha · Partida` (inicial: Agir). Tocar no item ativo não fecha nada. "Personagens" não é
+item de navegação: a lista de personagens existe uma vez só, na aba Personagens do Histórico (um só
+`asideListRef` recebe as soltaduras do Arrumar e do "Adicionar à partida").
 
 ## Histórico em coluna
 
@@ -187,7 +189,9 @@ Com colunas laterais, coluna de 280 px, ou 200 onde o mapa ficaria com menos de 
 - saindo da tela estreita (girou, redimensionou), os modos ampliados valem `docked` na leitura.
 O CSS dos modos ampliados usa `&&`: o styled-components escreve as declarações soltas antes dos
 blocos `@media`, e sem a especificidade dobrada a largura 0 e o z-index perdiam para a regra da
-coluna. Na aba Personagens a 200 o botão "Adicionar à partida" fica "Adicionar" (`AddNpcPicker compact`), o
+coluna. Na aba Personagens a 200 o botão "Adicionar à partida" fica "Adicionar" (`AddNpcPicker compact`; ele é um disclosure: seta que
+gira com `aria-expanded` depois do rótulo, e aberto, botão + dica + cards ficam numa moldura de 1 px
+`borderDivider` sobre `surfaceSidebar`, `data-add-npc` no contêiner), o
 título "PERSONAGENS" encolhe por container query (`min(32px, 12.13cqi)`, 32 a 280) e o selo "Fora do
 mapa" sobe para a linha do "NPC" (`@container (max-width: 239px)` no card).
 

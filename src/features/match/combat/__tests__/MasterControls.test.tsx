@@ -87,6 +87,20 @@ describe("AddNpcPicker", () => {
     expect(screen.queryByText("Goblin")).not.toBeInTheDocument();
   });
 
+  it("shows the disclosure arrow and the frame only while open", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<AddNpcPicker candidates={candidates} onDragStart={vi.fn()} />);
+    const toggle = screen.getByRole("button", { name: "Adicionar à partida" });
+    expect(toggle.querySelector("img")).not.toBeNull();
+    const block = container.querySelector("[data-add-npc]") as HTMLElement;
+    expect(block).toHaveAttribute("data-open", "false");
+    await user.click(toggle);
+    expect(block).toHaveAttribute("data-open", "true");
+    expect(block).toContainElement(screen.getByTestId("character-row-n1"));
+    expect(block).toContainElement(toggle);
+    expect(block).toHaveTextContent("Arraste um NPC");
+  });
+
   it("uses the short label when compact and renders nothing without candidates", () => {
     const { rerender } = render(<AddNpcPicker candidates={candidates} onDragStart={vi.fn()} compact />);
     expect(screen.getByRole("button", { name: "Adicionar à partida" })).toHaveTextContent(/^Adicionar$/);
