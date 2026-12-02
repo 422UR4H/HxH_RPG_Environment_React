@@ -739,12 +739,14 @@ export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean;
         padding-bottom: ${RAIL_RAISE}px;
       }
     `}
-  /* A cabeça do painel fixo (largura toda) passa sobre o pé da coluna: o conteúdo acaba acima dela. */
+  /* A cabeça do painel fixo (largura toda) passa sobre o pé da coluna. O espaço não é padding daqui
+     (viraria uma faixa parada no pé): quem rola por dentro (Histórico, Personagens) o põe no fim da
+     própria lista com --aside-end-room, para o último item subir acima da cabeça. */
   ${({ $headOut }) =>
     $headOut &&
     css`
       ${media.tabletPortrait} {
-        padding-bottom: var(--panel-cover, 0px);
+        --aside-end-room: var(--panel-cover, 0px);
       }
     `}
 `;

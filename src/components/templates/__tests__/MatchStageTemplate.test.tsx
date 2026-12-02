@@ -1867,17 +1867,19 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(declarationsOf(stageZone()), "--stage-bottom-inset")).toBe("0px");
     });
 
-    it("ends the docked Histórico above the head", () => {
+    it("leaves the room under the head to the end of the scrolling lists, not as padding", () => {
       const surface = () => screen.getByTestId("aside-content").parentElement!;
+      const room = (at?: string) => lastValue(declarationsOf(surface(), at), "--aside-end-room");
       const padding = (at?: string) => lastValue(declarationsOf(surface(), at), "padding-bottom");
       const aside = <div data-testid="aside-content" />;
       const { rerender } = render(<MatchStageTemplate {...base} panelHead aside={aside} />);
-      expect(padding(media.tabletPortrait)).toBe("var(--panel-cover, 0px)");
-      expect(surface().style.getPropertyValue("--panel-cover")).toBe(`${headOverhang(753)}px`);
-      expect(padding()).toBeUndefined();
-      expect(padding(media.side)).toBeUndefined();
-      rerender(<MatchStageTemplate {...base} aside={aside} />);
+      expect(room(media.tabletPortrait)).toBe("var(--panel-cover, 0px)");
       expect(padding(media.tabletPortrait)).toBeUndefined();
+      expect(surface().style.getPropertyValue("--panel-cover")).toBe(`${headOverhang(753)}px`);
+      expect(room()).toBeUndefined();
+      expect(room(media.side)).toBeUndefined();
+      rerender(<MatchStageTemplate {...base} aside={aside} />);
+      expect(room(media.tabletPortrait)).toBeUndefined();
     });
   });
 });

@@ -246,7 +246,8 @@ const Container = styled.div`
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px;
+  /* O vão do fim: no tablet em pé a cabeça do painel passa sobre o pé da coluna (ver AsideSurface). */
+  padding: 8px 8px calc(8px + var(--aside-end-room, 0px));
   color: ${colors.textPrimary};
   font-size: 12px;
 `;
