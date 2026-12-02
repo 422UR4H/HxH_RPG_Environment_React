@@ -212,14 +212,14 @@ export default function MatchStageTemplate({
   // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
   // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
   const measureHead = useCallback(() => {
-    if (cardOpen || cardShown) return;
+    if (cardShown) return;
     const box = headOut ? probeRef.current?.getBoundingClientRect() : undefined;
     const px = box && box.height > 0 ? headOverhang(box.width) : 0;
     if (px === reportedCover.current) return;
     reportedCover.current = px;
     setCover(px);
     onPanelCover?.(px);
-  }, [cardOpen, cardShown, headOut, onPanelCover]);
+  }, [cardShown, headOut, onPanelCover]);
   useLayoutEffect(() => {
     measureHead();
   });

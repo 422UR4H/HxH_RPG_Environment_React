@@ -11,6 +11,7 @@ import GamePlayerPage from "../GamePlayerPage";
 import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
 import { mockScreen } from "../../test/mockScreen";
+import { mockReducedMotion } from "../../test/reducedMotion";
 import type { FakeWS } from "../../test/fakeWebSocket";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import { SEND_GUARD_MS } from "../../features/match/combat/useSendGuard";
@@ -1514,6 +1515,12 @@ describe("GamePlayerPage", () => {
     });
   });
   describe("the action panel", () => {
+    // O jsdom não tem quadros: o cartão abre e fecha de uma vez (o movimento tem teste próprio, no template).
+    let restoreMotion = () => {};
+    beforeEach(() => {
+      restoreMotion = mockReducedMotion(true);
+    });
+    afterEach(() => restoreMotion());
     const door = {
       id: "wall-1", p1: [0, 0], p2: [1, 0], wallType: "door", material: "wood",
       move: false, sense: "none", direction: "both", open: false, locked: false,

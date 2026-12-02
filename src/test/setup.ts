@@ -13,14 +13,12 @@ global.ResizeObserver = class ResizeObserver {
 
 // --- window.matchMedia mock --------------------------------------------------
 // jsdom não implementa matchMedia. O mock abaixo sempre retorna matches: false,
-// colocando o layout no estado "desktop" (sem colapso de sidebars) nos testes. A exceção é
-// `prefers-reduced-motion: reduce`, que casa: o cartão e a ficha da mesa não animam (o jsdom não
-// tem quadros); o movimento tem teste próprio, que troca o `matchMedia`.
+// colocando o layout no estado "desktop" (sem colapso de sidebars) nos testes.
 Object.defineProperty(window, "matchMedia", {
   writable: true,
   configurable: true,
   value: (query: string) => ({
-    matches: /prefers-reduced-motion:\s*reduce/.test(query),
+    matches: false,
     media: query,
     onchange: null,
     addListener: () => {},

@@ -94,7 +94,7 @@ tela não remontar o painel.
   `pointer-events: none` e zona sem rolagem: o toque é do mapa e um dedo que seguia no cartão não briga com a
   animação), e o que fecha de verdade (zerar, `onCover(0, true)`, `onFocusLost`) vem ao fim. O botão redondo
   volta a "Ação" no início da descida (`RailZone $notched` segue `cardOpen`); véus seguem o `open` real.
-  Reabrir no meio da descida sobe dali. Sem medida (jsdom, coluna) ou com `prefers-reduced-motion: reduce`
+  Reabrir no meio da descida sobe dali. Voltar de coluna para empilhado com o cartão ou a ficha abertos também sobe do rodapé, como uma abertura nova. Tocar antes de o cartão chegar a 96 px (`CARD_MIN_VISIBLE`) não o recolhe: a subida segue até lá e só então é da pessoa. Sem medida (jsdom, coluna) ou com `prefers-reduced-motion: reduce`
   nada anima.
 - **Tab:** o navegador centraliza quem ganha o foco e o cartão saltaria até o header; o `useCardSheet`
   rola só o mínimo para o controle aparecer (`nearestScroll`).

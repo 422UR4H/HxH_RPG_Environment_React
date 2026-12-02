@@ -6,6 +6,7 @@ import { headOverhang } from "../matchHeadGeometry";
 import { scrollbarPalettes } from "../../../styles/scrollbar";
 import { PANEL_CARD_MARGIN, RAIL_RAISE, MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
 import { colors } from "../../../styles/tokens";
+import { mockReducedMotion } from "../../../test/reducedMotion";
 import {
   asideNarrowQuery,
   LANDSCAPE_TWO_COLUMN_QUERY,
@@ -590,6 +591,7 @@ describe("MatchStageTemplate", () => {
     let content = 300;
     let stage = 600;
     let width = 350;
+    let restoreMotion = () => {};
     /** Onde começa o que fica abaixo da dobra, em px do topo do conteúdo. */
     let fold = 0;
     beforeEach(() => {
@@ -601,8 +603,11 @@ describe("MatchStageTemplate", () => {
         return this === spacer() ? stage : content;
       });
       vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => width);
+      // O jsdom não tem quadros: fora do bloco de movimento, o cartão abre e fecha de uma vez.
+      restoreMotion = mockReducedMotion(true);
     });
     afterEach(() => {
+      restoreMotion();
       vi.useRealTimers();
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
@@ -662,12 +667,16 @@ describe("MatchStageTemplate", () => {
     });
 
     it("panel zone is hidden right after closing when nothing is measured", () => {
+      // O jsdom sem medida (`offsetHeight` 0) e com movimento permitido: não há o que animar.
+      vi.restoreAllMocks();
+      const restore = mockReducedMotion(false);
       const { rerender } = render(<MatchStageTemplate {...base} panelCard panelOpen />);
       expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "true");
       rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
       const panel = screen.getByTestId("match-panel");
       expect(panel).toHaveAttribute("data-open", "false");
       expect(panel).not.toHaveAttribute("data-closing");
+      restore();
     });
 
     it("puts the card panel back in its column under media.side", () => {
@@ -838,7 +847,8 @@ describe("MatchStageTemplate", () => {
       };
       beforeEach(() => {
         fakeTimers();
-        vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
+        restoreMotion();
+        restoreMotion = mockReducedMotion(false);
       });
 
       it("slides up from the footer, decelerating, to the initial height", () => {
@@ -882,6 +892,34 @@ describe("MatchStageTemplate", () => {
         expect(zone().scrollTop).toBe(reached);
       });
 
+      it("keeps rising to the minimum when touched below it, and does not collapse the card", () => {
+        const onCollapseCard = vi.fn();
+        render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+        frame();
+        frame();
+        expect(zone().scrollTop).toBeLessThan(96);
+        fireEvent.pointerDown(surface());
+        act(() => {
+          fireEvent.scroll(zone());
+        });
+        play(400);
+        expect(zone().scrollTop).toBeGreaterThanOrEqual(96);
+        expect(onCollapseCard).not.toHaveBeenCalled();
+        // Dali é da pessoa: a animação não segue até a altura inicial.
+        expect(zone().scrollTop).toBeLessThan(300);
+        expect(zone().style.overflowY).toBe("");
+      });
+
+      it("does not report a cover or lose focus on a page that unmounts while open", () => {
+        const onPanelCover = vi.fn();
+        const { unmount } = render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+        play(400);
+        onPanelCover.mockClear();
+        unmount();
+        play(400);
+        expect(onPanelCover).not.toHaveBeenCalled();
+      });
+
       it("climbs again from the current height when reopened on the way down", () => {
         const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
         play(400);
@@ -898,7 +936,8 @@ describe("MatchStageTemplate", () => {
       });
 
       it("does not animate with prefers-reduced-motion", () => {
-        vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+        restoreMotion();
+        restoreMotion = mockReducedMotion(true);
         const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
         expect(zone().scrollTop).toBe(300);
         rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
@@ -1364,6 +1403,7 @@ describe("MatchStageTemplate", () => {
 
     let content = 300;
     let stage = 744;
+    let restoreMotion = () => {};
     beforeEach(() => {
       content = 300;
       stage = 744;
@@ -1371,8 +1411,10 @@ describe("MatchStageTemplate", () => {
       vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
         return this === spacer() ? stage : this === body() ? content : 0;
       });
+      restoreMotion = mockReducedMotion(true);
     });
     afterEach(() => {
+      restoreMotion();
       vi.useRealTimers();
       vi.restoreAllMocks();
       vi.unstubAllGlobals();

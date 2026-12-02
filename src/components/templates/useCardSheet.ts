@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { claimEvent, listenPress } from "../../utils/ghostPress";
+import { prefersReducedMotion } from "../../utils/prefersReducedMotion";
 import {
   afterPick,
   cardCover,
@@ -73,7 +74,9 @@ export function useCardSheet({
 }): { shown: boolean } {
   const height = useRef<CardHeight | null>(null);
   /** A subida ou a descida em curso: quem escreve o `scrollTop` enquanto ela dura. */
-  const motion = useRef<{ kind: "open" | "close"; frame: number } | null>(null);
+  const motion = useRef<{ kind: "open" | "close"; frame: number; takeOver?: boolean } | null>(null);
+  /** Desmontando: nada começa nem termina animação (o `onCover`/`onFocusLost` cairiam numa página que sai). */
+  const unmounting = useRef(false);
   // `shown`: aberto, ou ainda descendo. A decisão de descer é tomada na renderização em que `open` vira falso,
   // para a zona não sumir (e perder a rolagem) nesse commit.
   const [closing, setClosing] = useState(false);
@@ -137,8 +140,9 @@ export function useCardSheet({
 
   const stopMotion = useCallback(() => {
     if (motion.current) cancelAnimationFrame(motion.current.frame);
+    if (motion.current?.takeOver) zoneRef.current?.style.removeProperty("overflow-y");
     motion.current = null;
-  }, []);
+  }, [zoneRef]);
 
   const syncRef = useRef<() => void>(() => {});
   const hadFocus = useRef(false);
@@ -161,16 +165,23 @@ export function useCardSheet({
   const startMotion = useCallback(
     (kind: "open" | "close", h: CardHeight, from: number) => {
       cancelAnimationFrame(motion.current?.frame ?? 0);
-      const current = { kind, frame: 0 };
+      const current: NonNullable<typeof motion.current> = { kind, frame: 0 };
       motion.current = current;
       let elapsed = 0;
       let last: number | undefined;
+      let lastMeasure: (CardLimits & { width: number }) | null = measure();
       const tick = (now: number) => {
         if (motion.current !== current) return;
+        if (unmounting.current) {
+          motion.current = null;
+          return;
+        }
         // Um quadro longo (o conteúdo do cartão montando) não engole a subida: avança no máximo isto.
         elapsed += Math.min(now - (last ?? now), MAX_FRAME_MS);
         last = now;
-        const m = measure();
+        // Descendo, o conteúdo pode ter mudado no mesmo commit que fechou (rascunho enviado): sem medida nova, vale a última.
+        const m = measure() ?? (kind === "close" ? lastMeasure : null);
+        lastMeasure = m;
         if (!m || height.current !== h) {
           if (kind === "close") endClosing();
           else motion.current = null;
@@ -182,6 +193,15 @@ export function useCardSheet({
         place(value, m);
         const done = value === to;
         paint(h, m, done && kind === "open");
+        // A pessoa tocou antes de o cartão chegar ao mínimo: segue até lá e só então é dela (abaixo dele, o toque
+        // recolheria o cartão que acabou de abrir).
+        if (current.takeOver && value >= CARD_MIN_VISIBLE) {
+          motion.current = null;
+          h.moved = true;
+          h.beforePick = null;
+          zoneRef.current?.style.removeProperty("overflow-y");
+          return;
+        }
         if (!done) {
           current.frame = requestAnimationFrame(tick);
         } else if (kind === "close") {
@@ -193,7 +213,7 @@ export function useCardSheet({
       };
       current.frame = requestAnimationFrame(tick);
     },
-    [measure, place, paint, endClosing],
+    [measure, place, paint, endClosing, zoneRef],
   );
 
   // Na fase de layout de todo commit e quando o conteúdo ou o palco mudam de tamanho: ao girar, o mapa
@@ -230,6 +250,13 @@ export function useCardSheet({
   });
 
   useLayoutEffect(() => {
+    unmounting.current = false;
+    return () => {
+      unmounting.current = true;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
     if (!open) {
       // Descendo, o foco só se perde no fim da descida.
       if (motion.current?.kind === "close") return;
@@ -256,7 +283,7 @@ export function useCardSheet({
       window.clearTimeout(settleTimer.current);
       settleTimer.current = undefined;
       const h = height.current;
-      if (zone && h && h.visible > 0 && !prefersReducedMotion()) {
+      if (zone && h && h.visible > 0 && !unmounting.current && !prefersReducedMotion()) {
         startMotion("close", h, zone.scrollTop);
         return;
       }
@@ -315,6 +342,12 @@ export function useCardSheet({
     const interrupt = (e: Event) => {
       const h = height.current;
       if (motion.current?.kind !== "open" || !h || !isInside(e)) return;
+      if (h.visible < CARD_MIN_VISIBLE) {
+        motion.current.takeOver = true;
+        // Até lá o dedo não rola nada: a animação ainda escreve a rolagem.
+        zone.style.overflowY = "hidden";
+        return;
+      }
       stopMotion();
       h.moved = true;
       h.beforePick = null;
@@ -506,8 +539,6 @@ export function useCardSheet({
   }, [open, holdsCoast, zoneRef, underRef, contentRef, measure, noteUserMove, paint, place, sync, stopMotion]);
   return { shown: open || closing };
 }
-
-const prefersReducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 const scrollKeys = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
