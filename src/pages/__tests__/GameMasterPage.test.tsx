@@ -540,6 +540,19 @@ describe("GameMasterPage", () => {
       expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
     });
 
+    it("in the compact two columns the Histórico opens over the map with no width button, next to the always visible queue", async () => {
+      mockScreen({ width: 907, height: 303 });
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      expect(screen.getByTestId("match-queue")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ }));
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-aside-mode", "expanded");
+      expect(screen.queryByRole("button", { name: /(Ampliar|Reduzir) o Histórico/ })).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("aside-expand-scrim"));
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-aside-mode", "closed");
+    });
+
     it("on a narrow landscape screen the Histórico opens expanded and a tap outside closes it", async () => {
       mockScreen({ width: 907, height: 427 });
       renderMasterPage();
@@ -557,7 +570,7 @@ describe("GameMasterPage", () => {
           HttpResponse.json({ campaign: campaignWithNpcsApi([npcFixture]) }),
         ),
       );
-      mockScreen({ width: 907, height: 427 });
+      mockScreen({ width: 844, height: 427 });
       renderWithProviders(
         <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
       );

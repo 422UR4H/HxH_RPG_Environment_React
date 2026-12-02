@@ -21,7 +21,8 @@ Tab S9, mede 753 px CSS em pé).
 | Colunas laterais | `SIDE_LAYOUT_QUERY` = `(orientation: landscape), (min-width: 1280px)` (`media.side`) |
 | Colunas abaixo de 1280 | `SIDE_BELOW_ASIDE_UP_QUERY` (`media.sideBelowAsideUp`): onde, com o celular deitado, a ficha do mestre toma o lugar da coluna |
 | Celular deitado | `(orientation: landscape) and (max-height: 540px)` — também é `side`; vale sobre os outros |
-| Duas colunas (mestre) | `LANDSCAPE_TWO_COLUMN_QUERY` (`media.landscapeTwoColumns`): celular deitado sem altura para dividir (< 400) e com ≥ 1152 de largura |
+| Duas colunas (mestre) | `LANDSCAPE_TWO_COLUMN_QUERY` (`media.landscapeTwoColumns`): celular deitado sem altura para dividir (< 500) e com ≥ 1152 de largura |
+| Duas colunas compactas (mestre) | `LANDSCAPE_TWO_COLUMN_COMPACT_QUERY` (`media.landscapeTwoColumnsCompact`): celular deitado sem altura para dividir (< 500) e de 872 a 1151.98 de largura |
 | Empilhado largo (mestre) | `STACKED_WIDE_QUERY` (`media.stackedWide`): em pé, 900–1279.98 |
 | Computador | `side`, 1280–1599 (`asideUp`) |
 | Widescreen | `side`, ≥ 1600 (`wideUp`) |
@@ -45,32 +46,40 @@ mais alta que isso, mesmo estreita (ex.: 900 × 700), usa as regras de `side`.
 As colunas têm as medidas do computador em todo tamanho com colunas laterais: não encolhem no
 tablet deitado nem no celular deitado. Os números moram em `breakpoints.ts` (`MASTER_COLUMN_WIDTH`
 320, `ASIDE_WIDTH` 280, `ASIDE_NARROW_WIDTH` 200, `RAIL_WIDTH` 72, `QUEUE_COLUMN_WIDTH` 240,
-`MAP_MIN_WIDTH` 320) e em `MatchStageTemplate.styles.ts` (`PLAYER_COLUMN_WIDTH` 340,
+`MAP_MIN_WIDTH` 320, `COMPACT_QUEUE_COLUMN_WIDTH` 200, `COMPACT_MASTER_COLUMN_WIDTH` 280) e em `MatchStageTemplate.styles.ts` (`PLAYER_COLUMN_WIDTH` 340,
 `SHEET_COLUMN_WIDTH` 340); a página passa a largura da coluna da esquerda ao template pela prop
 `columnWidth` e ao `useMatchLayout({ columnWidth, queue })`.
 
 **A largura do Histórico sai do espaço do mapa** (dono, 2026-11-28): 280, a menos que, descontados a
 navegação (72), as colunas à esquerda e os 280, sobrem menos de `MAP_MIN_WIDTH` (320) de mapa; aí
 200. A query é `asideNarrowQuery(colunasÀEsquerda)` (só deitado): mestre abaixo de 992, jogador
-abaixo de 1012, mestre em duas colunas abaixo de 1232. Exemplos: o celular do dono deitado (907)
-fica com 200; 1024×768, o Tab S9 em pé, o monitor em pé e o computador ficam com 280.
+abaixo de 1012, mestre em duas colunas regulares abaixo de 1232 (nas compactas o Histórico nem tem coluna, ver abaixo). Exemplos: o celular do dono deitado (907)
+fica com 200 (por cima do mapa); 1024×768, o Tab S9 em pé, o monitor em pé e o computador ficam com 280.
 
 | Zona | Celular em pé | Tablet em pé | Celular deitado | Deitado < 1280 (tablet, janela) | Computador | Widescreen |
 |---|---|---|---|---|---|---|
 | Navegação | rodapé 56 | rodapé 56 | coluna 72 | coluna 72 | coluna 72 | coluna 72 |
-| Painel do mestre | metade da altura, fixo | idem | coluna 320 | coluna 320, metade de cima | coluna 320, metade de cima | coluna 320 |
-| Fila do mestre | aba do painel | aba do painel; a partir de 900, coluna 320 à esquerda do painel de baixo | metade de baixo (320) se dividir; senão coluna 240 em duas colunas se couber; senão aba | metade de baixo (320) | metade de baixo (320) | coluna 240, à esquerda do painel |
+| Painel do mestre | metade da altura, fixo | idem | coluna 320 (280 nas compactas) | coluna 320, metade de cima | coluna 320, metade de cima | coluna 320 |
+| Fila do mestre | aba do painel | aba do painel; a partir de 900, coluna 320 à esquerda do painel de baixo | metade de baixo (320) se dividir (≥ 500 de altura); senão coluna 240 em duas colunas (≥ 1152); senão coluna 200 nas compactas (872–1151); senão aba | metade de baixo (320) | metade de baixo (320) | coluna 240, à esquerda do painel |
 | Painel do jogador | cartão por cima do mapa | cartão por cima do mapa | coluna 340 | coluna 340 | coluna 340 | coluna 340 |
 | Ficha do mestre | folha | folha | no lugar da coluna, 340 | no lugar da coluna, 340 | caixa `clamp(340px, 100% − 300px, 420px)` | idem |
 | Ficha do jogador | folha | folha | no painel (340) | no painel (340) | no painel, 420 | caixa `clamp(…)` |
 | Histórico | gaveta `min(86%, 280px)` | coluna 280 na faixa do mapa | 280 ou 200 (pelo mapa) | 280 ou 200 (pelo mapa) | coluna 280 | coluna 280 |
 
-**Dividir no celular deitado (mestre):** só com altura ≥ 400 px (`LANDSCAPE_SPLIT_MIN_HEIGHT`). O
-celular do dono tem 427 de altura em tela cheia e no web app (manifest `display: "fullscreen"`) e
-303 no navegador: em tela cheia divide, com 27 px de margem. Sem altura, se a largura dá para a fila
-e o painel lado a lado (≥ 1152), são **duas colunas** como no widescreen (fila 240, painel em coluna
-`auto`: a ficha de 340 alarga a própria coluna em vez de cobrir o mapa, e a fila continua à mostra
-com ela aberta). Sem nenhum dos dois, uma seção por vez, com os 5 itens na navegação.
+**Dividir no celular deitado (mestre):** só com altura ≥ 500 px (`LANDSCAPE_SPLIT_MIN_HEIGHT`, era
+400): a metade de baixo precisa de altura para a lista da fila, e o celular do dono (427 em tela
+cheia, no web app com manifest `display: "fullscreen"`; 303 no navegador) não a tem. Sem altura:
+- de **872 a 1151 px** (o celular do dono, 907), **duas colunas compactas** (experimento do dono,
+  2026-12-02): fila de 200 à esquerda, sempre à mostra, e painel de 280 ao lado, com o mapa de pelo
+  menos 320 (72 + 200 + 280 + 320 = 872). O Histórico **não tem coluna** nesse modo: só abre por cima
+  do mapa (`expanded`), sem botão de largura, e tocar fora fecha. A ficha abre na coluna do painel
+  (340; o mapa fica então com 295 em 907). O topo da fila quebra linha (`Turn` com `flex-wrap`): os
+  dois botões não cabem lado a lado em 176 px. A cabeça do painel (círculo e barras de vida) cabe
+  em 280 sem ajuste;
+- a partir de **1152 px**, **duas colunas regulares** como no widescreen (fila 240, painel em coluna
+  `auto`: a ficha de 340 alarga a própria coluna em vez de cobrir o mapa, e a fila continua à mostra
+  com ela aberta);
+- abaixo de 872, uma seção por vez, com os 5 itens na navegação.
 
 **Empilhado largo (mestre, em pé de 900 a 1279 px, como um monitor em pé):** a fila mora à esquerda
 do painel de baixo (coluna 320), sem cobrir o mapa; a Fila sai da navegação, como com
@@ -85,11 +94,11 @@ tem X e rola por dentro.
   media query). Rodapé e coluna são o mesmo `rail`: quem o deita é o CSS, não um ramo de JS.
   `RAIL_BAR_HEIGHT` (56) vem de `MatchStageTemplate.styles.ts`.
 - **`useMatchLayout({ columnWidth, queue })`** decide O QUE vai em cada zona: `stacked` (empilhado:
-  `!side`), `landscape` (celular deitado), `landscapeSplit`, `twoColumns`, `stackedWide`, `wide`,
+  `!side`), `landscape` (celular deitado), `landscapeSplit`, `twoColumns`, `twoColumnsCompact`, `stackedWide`, `wide`,
   `asideNarrow` (o Histórico de 200), `asideIsDrawer` (`stacked && !tabletPortrait`),
   `sheetReplacesColumn` (a ficha do mestre toma o lugar da coluna: `side && (landscape || !asideUp)`).
   `queueIsSplit(layout)` diz se a fila do mestre é fixa
-  (`(!stacked && (!landscape || landscapeSplit || twoColumns)) || stackedWide`).
+  (`(!stacked && (!landscape || landscapeSplit || twoColumns || twoColumnsCompact)) || stackedWide`).
 - **Páginas** (`GameMasterPage`, `GamePlayerPage`) escolhem os itens da navegação, o conteúdo do
   painel e a seção ativa a partir do layout.
 - **`useStageOverlays({ columnWidth, queue, panelFixed })`** guarda `panelOpen` e o modo do
@@ -165,8 +174,8 @@ O painel do mestre continua empurrando o mapa (`panelHalf`); só a cabeça do Ag
 
 ## Navegação do mestre
 
-Sem fila fixa: `Fila · Ficha · Agir · Partida` (inicial: Fila). Com fila fixa:
-`Agir · Ficha · Partida` (inicial: Agir). Tocar no item ativo não fecha nada. "Personagens" não é
+Sem fila fixa: `Fila · Ficha · Agir · Partida` (inicial: Fila). Com fila fixa (inclusive nas duas
+colunas compactas): `Agir · Ficha · Partida` (inicial: Agir). Tocar no item ativo não fecha nada. "Personagens" não é
 item de navegação: a lista de personagens existe uma vez só, na aba Personagens do Histórico (um só
 `asideListRef` recebe as soltaduras do Arrumar e do "Adicionar à partida").
 
@@ -194,6 +203,13 @@ gira com `aria-expanded` depois do rótulo, e aberto, botão + dica + cards fica
 `borderDivider` sobre `surfaceSidebar`, `data-add-npc` no contêiner), o
 título "PERSONAGENS" encolhe por container query (`min(32px, 12.13cqi)`, 32 a 280) e o selo "Fora do
 mapa" sobe para a linha do "NPC" (`@container (max-width: 239px)` no card).
+
+**Duas colunas compactas (mestre, 872–1151 px, altura < 500):** o Histórico só existe por cima do mapa.
+`useStageOverlays` lê qualquer modo aberto como `expanded` (`normalizeAside` com `overlayOnly`, sem
+efeito; vale também ao girar a tela), `toggleAsideWidth` não faz nada, a página não passa o botão de
+largura ao template (e o CSS o esconde por garantia) e a célula da grade fica com 0. O botão
+"Histórico" abre `expanded`; tocar fora (véu `aside-expand-scrim`) fecha. A aba de soltura continua
+abrindo o Histórico por cima do mapa durante os arrastes (verificado em 907×303).
 
 **Tablet em pé (empilhado, ≥ 600 px):** coluna encaixada de 280 px à direita (era 200; com a regra do
 mapa sobra 473 no Tab S9), **só na faixa do

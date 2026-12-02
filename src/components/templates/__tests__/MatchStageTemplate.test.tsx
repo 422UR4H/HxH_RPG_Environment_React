@@ -430,6 +430,24 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(declarationsOf(screen.getByTestId("match-queue"), media.landscapePhone), "display")).toBe("none");
     });
 
+    it("lays a 200 px fila and a 280 px painel side by side in the compact two columns", () => {
+      render(<MatchStageTemplate {...base} panel={<div />} queue={<div />} aside={<div />} sheet={<div />} sheetOpen />);
+      const middle = screen.getByTestId("match-panel").parentElement!;
+      const rules = declarationsOf(middle, media.landscapeTwoColumnsCompact);
+      expect(rules).toContain('"rail queue panel stage aside"');
+      expect(lastValue(rules, "grid-template-columns")).toBe("72px 200px auto minmax(0, 1fr) auto");
+      const queue = declarationsOf(screen.getByTestId("match-queue"), media.landscapeTwoColumnsCompact);
+      expect(lastValue(queue, "width")).toBe("200px");
+      expect(lastValue(queue, "display")).toBe("block");
+      expect(lastValue(queue, "border-top")).toBe("none");
+      expect(lastValue(declarationsOf(screen.getByTestId("match-panel"), media.landscapeTwoColumnsCompact), "width")).toBe("280px");
+    });
+
+    it("hides the width button where the Histórico only opens over the map", () => {
+      render(<MatchStageTemplate {...base} panel={<div />} queue={<div />} aside={<div />} asideMode="expanded" onToggleAsideWidth={() => {}} />);
+      expect(lastValue(declarationsOf(screen.getByRole("button", { name: "Reduzir o Histórico" }), media.landscapeTwoColumnsCompact), "display")).toBe("none");
+    });
+
     it("keeps the player's grid out of the two-column rule", () => {
       render(<MatchStageTemplate {...base} panel={<div />} aside={<div />} columnWidth={PLAYER_COLUMN_WIDTH} />);
       const middle = screen.getByTestId("match-panel").parentElement!;
@@ -516,6 +534,13 @@ describe("MatchStageTemplate", () => {
       render(<MatchStageTemplate {...base} />);
       expect(declarationsOf(screen.getByTestId("match-panel"), media.sideBelowAsideUp)).not.toContain("display:none");
       expect(lastValue(declarationsOf(screen.getByTestId("match-queue"), media.landscapePhone), "display")).toBe("block");
+    });
+
+    it("takes only the panel column (3) in the compact two columns too", () => {
+      render(<MatchStageTemplate {...base} sheetOpen />);
+      const rules = declarationsOf(screen.getByTestId("match-sheet-zone"), media.landscapeTwoColumnsCompact);
+      expect(lastValue(rules, "grid-column")).toBe("3");
+      expect(lastValue(rules, "width")).toBe("340px");
     });
 
     it("takes only the panel column (3) in two columns, keeping the queue", () => {

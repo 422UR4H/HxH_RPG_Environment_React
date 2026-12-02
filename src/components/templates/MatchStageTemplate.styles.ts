@@ -4,6 +4,8 @@ import {
   ASIDE_WIDTH,
   asideNarrowQuery,
   LANDSCAPE_TWO_COLUMN_QUERY,
+  COMPACT_MASTER_COLUMN_WIDTH,
+  COMPACT_QUEUE_COLUMN_WIDTH,
   MASTER_COLUMN_WIDTH,
   media,
   QUEUE_COLUMN_WIDTH,
@@ -97,6 +99,12 @@ const queueColumnsGrid = css`
 const queueColumnsAutoGrid = css`
   ${queueColumnsGrid}
   grid-template-columns: ${RAIL_WIDTH}px ${QUEUE_COLUMN_WIDTH}px auto minmax(0, 1fr) auto;
+`;
+
+/* Duas colunas compactas: a mesma grade, com a fila de 200 (o painel segue `auto`: a ficha alarga a coluna). */
+const queueColumnsCompactGrid = css`
+  ${queueColumnsAutoGrid}
+  grid-template-columns: ${RAIL_WIDTH}px ${COMPACT_QUEUE_COLUMN_WIDTH}px auto minmax(0, 1fr) auto;
 `;
 
 /* Empilhado largo (mestre, em pé de 900 a 1279 px): a fila à esquerda do painel de baixo. */
@@ -221,6 +229,10 @@ export const Middle = styled.div<{ $queue: boolean; $half: boolean }>`
   /* Baixo e largo: a mesma grade do widescreen, depois da regra do celular deitado. */
   ${media.landscapeTwoColumns} {
     ${({ $queue }) => $queue && queueColumnsAutoGrid}
+  }
+  /* Baixo e estreito: a fila de 200 ao lado do painel de 280. */
+  ${media.landscapeTwoColumnsCompact} {
+    ${({ $queue }) => $queue && queueColumnsCompactGrid}
   }
 `;
 
@@ -480,6 +492,10 @@ export const PanelZone = styled.section<{
     ${innerScrollOff}
     ${hiddenBySheet}
   }
+  /* Duas colunas compactas: o painel do mestre tem 280, e a ficha alarga a coluna. */
+  ${media.landscapeTwoColumnsCompact} {
+    ${({ $queue }) => $queue && sideColumn(`${COMPACT_MASTER_COLUMN_WIDTH}px`)}
+  }
 `;
 
 /* Mede a largura do painel fixo. Some com as colunas laterais, onde nada cobre o mapa: a medida vira 0. */
@@ -537,6 +553,11 @@ export const QueueZone = styled.section<{ $columnWidth: number; $sheetInColumn: 
     width: ${QUEUE_COLUMN_WIDTH}px;
     border-top: none;
   }
+  ${media.landscapeTwoColumnsCompact} {
+    display: block;
+    width: ${COMPACT_QUEUE_COLUMN_WIDTH}px;
+    border-top: none;
+  }
 `;
 
 /*
@@ -572,6 +593,14 @@ export const SheetZone = styled.aside<{ $open: boolean; $queue: boolean }>`
   }
   /* Em duas colunas a ficha toma só a coluna do painel (a 3); a fila continua na 2. */
   ${media.landscapeTwoColumns} {
+    ${({ $queue }) =>
+      $queue &&
+      css`
+        grid-column: 3;
+        width: ${SHEET_COLUMN_WIDTH}px;
+      `}
+  }
+  ${media.landscapeTwoColumnsCompact} {
     ${({ $queue }) =>
       $queue &&
       css`
@@ -778,6 +807,11 @@ export const AsideWidthButton = styled.button<{ $mode: AsideMode }>`
   cursor: pointer;
   line-height: 0;
   ${iconButtonFx(1.15)}
+
+  /* Nas duas colunas compactas o Histórico só abre por cima do mapa: não há largura a alternar. */
+  ${media.landscapeTwoColumnsCompact} {
+    display: none;
+  }
 `;
 
 /* A seta do ion aponta para baixo; girada, aponta ‹ (ampliar, para o lado do mapa) ou › (reduzir). */

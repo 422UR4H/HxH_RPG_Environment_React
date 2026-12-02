@@ -494,6 +494,8 @@ const PhoneOnly = styled.div`
 
 const Turn = styled.div`
   display: flex;
+  /* A fila de 200 (duas colunas compactas) não comporta os dois botões lado a lado: o segundo desce. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 `;

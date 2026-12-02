@@ -121,7 +121,9 @@ type Props = {
  * - Colunas laterais (deitado, abaixo de 1280 px): rail em pé, coluna de `columnWidth`, Histórico
  *   de 280 (200 sob `asideNarrow`) e a ficha aberta no lugar da coluna; com `queue`, a fila ocupa a metade de baixo.
  * - Celular deitado (altura baixa, vale sobre os outros, por último): como as colunas, com
- *   Histórico de 280, ou 200 sob `asideNarrow` (alternância 200/280/escondido); a fila só divide a coluna quando há altura.
+ *   Histórico de 280, ou 200 sob `asideNarrow` (alternância 200/280/escondido); a fila só divide a coluna
+ *   com 500 px de altura. Abaixo disso, de 872 a 1151 px (`media.landscapeTwoColumnsCompact`), fila de 200 e
+ *   painel de 280 lado a lado e o Histórico só abre por cima do mapa; a partir de 1152, as duas colunas regulares (240 + 320).
  * - Computador (`asideUp`): a ficha vira caixa de até 420 sobre o mapa; a aba Ficha do jogador
  *   alarga para 420.
  * - Widescreen (`wideUp`): a fila do mestre vira coluna própria à esquerda do painel.

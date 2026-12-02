@@ -1171,7 +1171,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onSheetFocusLost={focusSheetItem}
         asideMode={asideMode}
         onDismissAside={() => setAsideOpen(false)}
-        onToggleAsideWidth={layout.asideNarrow ? toggleAsideWidth : undefined}
+        onToggleAsideWidth={layout.asideNarrow && !layout.twoColumnsCompact ? toggleAsideWidth : undefined}
         onDismissExpandedAside={dismissExpandedAside}
         asideDropTab={dropDragging && !listShown ? <AsideDropTab /> : undefined}
         topbar={

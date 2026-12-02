@@ -325,6 +325,57 @@ describe("useStageOverlays aside width modes", () => {
   });
 });
 
+describe("useStageOverlays in the compact two columns (master, 907×427)", () => {
+  const MASTER_OPTS = { columnWidth: 320, queue: true, panelFixed: true };
+  const COMPACT = { width: 907, height: 427 };
+
+  it("opens as expanded, over the map", () => {
+    mockScreen(COMPACT);
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.setAsideOpen(true));
+    expect(result.current.asideMode).toBe("expanded");
+  });
+
+  it("has no docked mode: the width button does nothing", () => {
+    mockScreen(COMPACT);
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.toggleAsideWidth());
+    expect(result.current.asideMode).toBe("closed");
+    act(() => result.current.setAsideOpen(true));
+    act(() => result.current.toggleAsideWidth());
+    expect(result.current.asideMode).toBe("expanded");
+  });
+
+  it("closes when touching outside", () => {
+    mockScreen(COMPACT);
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.setAsideOpen(true));
+    act(() => result.current.dismissExpandedAside());
+    expect(result.current.asideMode).toBe("closed");
+  });
+
+  it("reads a docked aside as expanded when the screen turns compact (rotation, resize)", () => {
+    const screen = mockScreen({ width: 1200, height: 380 });
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.setAsideOpen(true));
+    act(() => result.current.toggleAsideWidth());
+    expect(result.current.asideMode).toBe("docked");
+    screen.resize(COMPACT);
+    expect(result.current.asideMode).toBe("expanded");
+    act(() => result.current.dismissExpandedAside());
+    expect(result.current.asideMode).toBe("closed");
+  });
+
+  it("the drop tab peek opens it over the map", () => {
+    mockScreen({ width: 907, height: 303 });
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.peekAside(true));
+    expect(result.current.asideMode).toBe("expanded");
+    act(() => result.current.peekAside(false));
+    expect(result.current.asideMode).toBe("closed");
+  });
+});
+
 describe("useStageOverlays on rotation", () => {
   it("closes the open aside when it turns into a drawer (landscape -> portrait phone)", () => {
     const screen = mockScreen({ width: 907, height: 427 });

@@ -39,10 +39,11 @@ export const SIDE_BELOW_ASIDE_UP_QUERY = `(orientation: landscape) and (max-widt
 export const LANDSCAPE_PHONE_QUERY = "(orientation: landscape) and (max-height: 540px)";
 
 /**
- * Altura mínima para o mestre dividir a coluna em duas metades. O celular do dono em tela
- * cheia (web app) tem 427 px; no navegador, 303: 400 dá 27 px de margem.
+ * Altura mínima para o mestre dividir a coluna em duas metades (Agir em cima, fila embaixo). Cada
+ * metade precisa de altura para o painel e para a lista: o celular do dono (427 em tela cheia, 303
+ * no navegador) fica abaixo e usa as duas colunas; 500 deixa passar tablets baixos e janelas.
  */
-export const LANDSCAPE_SPLIT_MIN_HEIGHT = 400;
+export const LANDSCAPE_SPLIT_MIN_HEIGHT = 500;
 
 /*
  * Larguras (px) que entram nas regras por espaço. Moram aqui, e não no template, porque as
@@ -60,6 +61,9 @@ export const MAP_MIN_WIDTH = 320;
 export const RAIL_WIDTH = 72;
 /** A fila do mestre em coluna própria. */
 export const QUEUE_COLUMN_WIDTH = 240;
+/** A fila e o painel do mestre nas duas colunas compactas (celular deitado, 872 a 1151 px). */
+export const COMPACT_QUEUE_COLUMN_WIDTH = 200;
+export const COMPACT_MASTER_COLUMN_WIDTH = 280;
 /** Em pé, a partir daqui (até `asideUp`) a fila do mestre ganha a zona à esquerda do painel. */
 export const STACKED_WIDE_MIN_WIDTH = 900;
 
@@ -79,6 +83,15 @@ export const LANDSCAPE_TWO_COLUMN_QUERY = `${LANDSCAPE_PHONE_QUERY} and (max-hei
   RAIL_WIDTH + QUEUE_COLUMN_WIDTH + MASTER_COLUMN_WIDTH + ASIDE_NARROW_WIDTH + MAP_MIN_WIDTH
 }px)`;
 
+/**
+ * Celular deitado sem altura para dividir e sem largura para as duas colunas regulares: fila de 200
+ * e painel de 280 lado a lado; o Histórico só abre por cima do mapa (sem coluna encaixada).
+ * Navegação + fila + painel + mapa mínimo = 872 (o Histórico não ocupa coluna) até o início da regular.
+ */
+export const LANDSCAPE_TWO_COLUMN_COMPACT_QUERY = `${LANDSCAPE_PHONE_QUERY} and (max-height: ${LANDSCAPE_SPLIT_MIN_HEIGHT - 0.02}px) and (min-width: ${
+  RAIL_WIDTH + COMPACT_QUEUE_COLUMN_WIDTH + COMPACT_MASTER_COLUMN_WIDTH + MAP_MIN_WIDTH
+}px) and (max-width: ${RAIL_WIDTH + QUEUE_COLUMN_WIDTH + MASTER_COLUMN_WIDTH + ASIDE_NARROW_WIDTH + MAP_MIN_WIDTH - 0.02}px)`;
+
 /** Em pé, de 900 a 1279.98 px: o mestre ganha a fila à esquerda do painel de baixo. */
 export const STACKED_WIDE_QUERY = `(orientation: portrait) and (min-width: ${STACKED_WIDE_MIN_WIDTH}px) and (max-width: ${BELOW_ASIDE_UP_MAX})`;
 
@@ -94,6 +107,7 @@ export const media = {
   sideBelowAsideUp: `@media ${SIDE_BELOW_ASIDE_UP_QUERY}`,
   asideNarrow: (leftWidth: number) => `@media ${asideNarrowQuery(leftWidth)}`,
   landscapeTwoColumns: `@media ${LANDSCAPE_TWO_COLUMN_QUERY}`,
+  landscapeTwoColumnsCompact: `@media ${LANDSCAPE_TWO_COLUMN_COMPACT_QUERY}`,
   stackedWide: `@media ${STACKED_WIDE_QUERY}`,
   landscapeSplit: `@media ${LANDSCAPE_PHONE_QUERY} and (min-height: ${LANDSCAPE_SPLIT_MIN_HEIGHT}px)`,
 } as const;
