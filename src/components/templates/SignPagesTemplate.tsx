@@ -23,29 +23,14 @@ export default function SignPagesTemplate({
 }
 
 // Mesma largura dos campos e do botão (429 px; abaixo de 580 px de janela eles ocupam a coluna
-// interna do cartão, 100% menos o padding lateral de cada breakpoint).
+// interna do cartão, 100% menos o padding lateral de cada breakpoint). A largura e a margem vêm das
+// variáveis --logo-w e --logo-gap de `.sign-column`: o espaçador que posiciona o cartão usa as mesmas.
 const SignLogo = styled(Logo)`
   && {
-    /* width: 429px; */
-    width: 535px;
+    width: var(--logo-w);
     flex-shrink: 0;
-    /* Primeira linha do grid, colada embaixo: a logo fica fora do cálculo que centraliza o cartão. */
-    align-self: end;
-    margin-top: 14%;
-    margin-bottom: 30px;
-  }
-
-  @media (max-width: 580px) {
-    && {
-      width: 100%;
-    }
-  }
-
-  @media (max-width: 480px) {
-    && {
-      width: calc(100% - 40px);
-      margin-bottom: 20px;
-    }
+    grid-row: 2;
+    margin-bottom: var(--logo-gap);
   }
 `;
 
@@ -55,27 +40,40 @@ export const StyledSignTemplates = styled.div`
   isolation: isolate;
   display: flex;
   justify-content: center;
+  /* Sem max-height: o fundo cresce junto com o conteúdo e cobre a página inteira ao rolar (o
+     scroller é o #root; o cinza do html aparecia se o gradiente parasse na altura da janela). */
   min-height: 100vh;
   min-height: 100dvh;
-  max-height: 100vh;
-  max-height: 100dvh;
   padding: 30px;
 
-  /* Três linhas: logo (1ª, alinhada embaixo), cartão (2ª), vazia (3ª). As duas 1fr centralizam o
-     cartão na janela; em tela baixa a 1ª cresce até caber a logo e a página rola sem cortar nada. */
+  /* Cinco linhas: respiro (1fr), logo, cartão, espaçador (::after) e respiro (1fr). O espaçador
+     vale metade de (logo + margem) = L/2, então o respiro de baixo é L/2 maior que o de cima e o
+     centro do cartão fica L/4 abaixo do centro da janela: no meio do caminho entre o cartão
+     centralizado (+0) e o conjunto logo + cartão centralizado (+L/2). Em tela baixa os respiros
+     encolhem a zero e a página rola sem cortar nada. */
   .sign-column {
+    --logo-w: 535px;
+    --logo-gap: 30px;
+    --logo-h: calc(var(--logo-w) * 222 / 535);
     container-type: inline-size;
     width: 100%;
     max-width: 535px;
     display: grid;
-    grid-template-rows: 1fr auto 1fr;
+    grid-template-rows: 1fr auto auto auto 1fr;
     justify-items: center;
+  }
+
+  .sign-column::after {
+    content: "";
+    grid-row: 4;
+    height: calc((var(--logo-h) + var(--logo-gap)) / 2);
   }
 
   .form-div {
     /* O dourado do anel global some no branco do cartão. */
     --focus-ring: ${colors.actionHighlightOnLight};
     background-color: ${colors.textPrimary};
+    grid-row: 3;
     width: 100%;
     border-radius: 24px;
     /* Margem superior = lateral: da borda do cartão até a borda do 1º campo (que tem 429 px). */
@@ -106,17 +104,58 @@ export const StyledSignTemplates = styled.div`
 
   /* Campos em 100% da coluna interna: a lateral é o padding do cartão. */
   @media (max-width: 580px) {
+    .sign-column {
+      --logo-w: 100cqi;
+    }
+
     .form-div {
       padding-top: 30px;
     }
   }
 
   @media (max-width: 480px) {
-    padding: 16px;
+    padding: 24px;
+
+    .sign-column {
+      --logo-w: calc(100cqi - 40px);
+      --logo-gap: 20px;
+    }
 
     .form-div {
       padding: 20px 20px 24px;
       border-radius: 16px;
+    }
+  }
+
+  /* Celular deitado (e janela baixa e larga): logo ao lado do cartão, centrada na vertical. A logo
+     encolhe com a janela; os paddings do cartão e o gap apertam para o login caber sem rolar. */
+  @media (orientation: landscape) and (max-height: 520px) {
+    padding: 8px 24px;
+
+    .sign-column {
+      --logo-gap: 0px;
+      max-width: 940px;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 535px);
+      grid-template-rows: 1fr;
+      column-gap: 32px;
+      align-items: center;
+    }
+
+    .sign-column::after {
+      display: none;
+    }
+
+    .sign-column > img {
+      --logo-w: 100%;
+      grid-row: 1;
+      grid-column: 1;
+    }
+
+    .form-div {
+      grid-row: 1;
+      grid-column: 2;
+      padding: 12px 30px;
+      gap: 8px;
     }
   }
 `;
