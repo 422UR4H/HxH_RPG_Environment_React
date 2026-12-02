@@ -38,15 +38,19 @@ export const StyledSignTemplates = styled.div`
   background: ${gradients.signBg};
   /* Contexto de empilhamento: as nuvens (z-index -1) ficam entre o fundo e o cartão. */
   isolation: isolate;
+  /* Contêiner só para as unidades cqi das variáveis de .sign-column: a linha do espaçador no
+     grid usa --logo-h, e cqi na própria .sign-column resolveria contra a janela. */
+  container-type: inline-size;
   display: flex;
   justify-content: center;
   /* Sem max-height: o fundo cresce junto com o conteúdo e cobre a página inteira ao rolar (o
      scroller é o #root; o cinza do html aparecia se o gradiente parasse na altura da janela). */
   min-height: 100vh;
   min-height: 100dvh;
-  padding: 30px;
+  --page-pad: 30px;
+  padding: var(--page-pad);
 
-  /* Cinco linhas: respiro (1fr), logo, cartão, espaçador (::after) e respiro (1fr). O espaçador
+  /* Cinco linhas: respiro (1fr), logo, cartão, espaçador (trilha minmax(0, L/2)) e respiro (1fr). O espaçador
      vale metade de (logo + margem) = L/2, então o respiro de baixo é L/2 maior que o de cima e o
      centro do cartão fica L/4 abaixo do centro da janela: no meio do caminho entre o cartão
      centralizado (+0) e o conjunto logo + cartão centralizado (+L/2). Em tela baixa os respiros
@@ -58,15 +62,15 @@ export const StyledSignTemplates = styled.div`
     container-type: inline-size;
     width: 100%;
     max-width: 535px;
+    /* Altura definida (janela menos o padding vertical), com min-content como piso: a trilha do
+       espaçador só ganha espaço livre de verdade e some quando a página precisa rolar. Com altura
+       auto ela valeria sempre L/2 e criaria rolagem vazia. */
+    height: calc(100vh - 2 * var(--page-pad));
+    height: calc(100dvh - 2 * var(--page-pad));
+    min-height: min-content;
     display: grid;
-    grid-template-rows: 1fr auto auto auto 1fr;
+    grid-template-rows: 1fr auto auto minmax(0, calc((var(--logo-h) + var(--logo-gap)) / 2)) 1fr;
     justify-items: center;
-  }
-
-  .sign-column::after {
-    content: "";
-    grid-row: 4;
-    height: calc((var(--logo-h) + var(--logo-gap)) / 2);
   }
 
   .form-div {
@@ -114,7 +118,7 @@ export const StyledSignTemplates = styled.div`
   }
 
   @media (max-width: 480px) {
-    padding: 24px;
+    --page-pad: 24px;
 
     .sign-column {
       --logo-w: calc(100cqi - 40px);
@@ -131,6 +135,7 @@ export const StyledSignTemplates = styled.div`
      encolhe com a janela; os paddings do cartão e o gap apertam para o login caber sem rolar. */
   @media (orientation: landscape) and (max-height: 520px) {
     padding: 8px 24px;
+    --page-pad: 8px;
 
     .sign-column {
       --logo-gap: 0px;
