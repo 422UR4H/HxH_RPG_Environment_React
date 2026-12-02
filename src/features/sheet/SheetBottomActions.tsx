@@ -39,18 +39,36 @@ export default function SheetBottomActions({
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const viewportWidth = document.documentElement.clientWidth;
-      // Coluna ocupando a largura toda (telas estreitas): comportamento atual.
-      const capped = rect.width < viewportWidth - 1 && rect.left > 1;
-      const next = capped
-        ? { left: Math.round(rect.left), right: Math.round(viewportWidth - rect.right) }
-        : { left: 0, right: 0 };
+      // Cada lado só conta quando a coluna se afasta da borda da área rolável (#root, que
+      // pode ter barra de rolagem): com o painel de regras encaixado a coluna termina antes
+      // da borda direita e o grupo se prende a ela, nunca por baixo do painel.
+      const root = document.getElementById("root");
+      const areaRight = root
+        ? root.getBoundingClientRect().left + root.clientWidth
+        : viewportWidth;
+      const next = {
+        left: rect.left > 1 ? Math.round(rect.left) : 0,
+        right:
+          areaRight - rect.right > 1 ? Math.round(viewportWidth - rect.right) : 0,
+      };
       setColumnGap((prev) =>
         prev.left === next.left && prev.right === next.right ? prev : next,
       );
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    // A coluna muda de lugar sem a janela mudar (painel de regras, fontes, etc.), às vezes sem
+    // mudar de largura (só recentra). Os ancestrais entram porque o padding do SheetPage encolhe
+    // a área de conteúdo deles; o observador avisa antes da pintura, no mesmo quadro.
+    const observer = new ResizeObserver(measure);
+    const rootEl = document.getElementById("root");
+    for (let n: HTMLElement | null = wrapperRef.current; n && n !== rootEl; n = n.parentElement) {
+      observer.observe(n);
+    }
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer.disconnect();
+    };
   }, [isFloating]);
 
   useEffect(() => {
