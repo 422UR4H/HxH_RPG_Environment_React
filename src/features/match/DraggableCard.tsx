@@ -36,5 +36,6 @@ const CardWrapper = styled.div<{ $draggable: boolean }>`
     -webkit-touch-callout: none;
     user-select: none;
     -webkit-user-select: none;
+    touch-action: pan-y;
   `}
 `;

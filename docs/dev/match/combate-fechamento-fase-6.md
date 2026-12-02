@@ -134,9 +134,14 @@ Dois gestos alimentam o mesmo `arrangePending` e o mesmo diálogo de confirmaç�
 - **Card → mapa (em qualquer modo, só o mestre).** Na aba Personagens, quem participa, não saiu
   e não tem peça ganha o selo "Fora do mapa" e o card vira arrastável. Com mouse/caneta, andar
   mais que `TAP_TOLERANCE_PX` começa o arraste; um clique sem andar continua abrindo a ficha, e
-  o clique que segue um arraste é engolido. No toque, só começa depois de segurar `HOLD_MS` sem
-  andar (andar antes é rolar a lista); durante o arraste a página não rola (`touchmove` não
-  passivo no `document`) e o menu de contexto do toque longo é suprimido. O gesto vive em
+  o clique que segue um arraste é engolido. No toque, começa depois de segurar `HOLD_MS` sem
+  andar **ou na hora, puxando o card para o lado** (passou da tolerância com |dx| > |dy|);
+  para cima/baixo é rolar a lista (`touch-action: pan-y` no wrapper). O `pointerdown` de toque
+  solta a captura implícita do navegador (senão `pointermove`/`pointerup` não chegam ao canvas
+  do mapa). Um `touchmove` não passivo vive no wrapper desde a montagem e só previne com o
+  arraste começado (um ouvinte ligado só depois do segurar chega tarde: o Chrome já mandou os
+  `touchmove` não canceláveis e a lista rola); o do `document` segue como rede de segurança
+  se o card desmontar no meio do gesto. O menu de contexto do toque longo é suprimido. O gesto vive em
   `cardDragGesture.ts` (puro) + `useCardDragGesture.ts`. Ao começar, a gaveta fecha em tela
   estreita e o ghost (`usePointerGhost`) segue o ponteiro a partir de onde o arraste começou.
   Soltar sobre um controle por cima do mapa, fora do canvas ou numa casa ocupada descarta o
