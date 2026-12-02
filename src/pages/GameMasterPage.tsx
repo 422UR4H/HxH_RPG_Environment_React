@@ -633,7 +633,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     () =>
       [...live.npcMap.values()]
         .filter((cs) => !cs.playerUuid && !participantIds.has(cs.uuid))
-        .map((cs) => ({ id: cs.uuid, name: cs.nickName })),
+        .map((cs) => ({ id: cs.uuid, sheet: cs })),
     [live.npcMap, participantIds],
   );
 
@@ -668,7 +668,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       ...participants
         .filter((p) => !onBoard.has(p.characterSheet.uuid))
         .map((p) => ({ id: p.characterSheet.uuid, name: p.characterSheet.nickName })),
-      ...npcCandidates.filter((c) => !onBoard.has(c.id)),
+      ...npcCandidates.filter((c) => !onBoard.has(c.id)).map((c) => ({ id: c.id, name: c.sheet.nickName })),
     ];
   }, [participants, npcCandidates, game.boardPieces]);
 
@@ -706,7 +706,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const buildGhostDrag = useCallback(
     (characterId: string, point: { x: number; y: number }): GhostDrag => {
       const scale = game.viewport.getSnapshot()?.scale ?? 1;
-      const sheet = participants.find((p) => p.characterSheet.uuid === characterId)?.characterSheet;
+      const sheet =
+        participants.find((p) => p.characterSheet.uuid === characterId)?.characterSheet ??
+        live.npcMap.get(characterId);
       return {
         id: characterId,
         avatarUrl: sheet?.avatarUrl,
@@ -715,7 +717,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         y: point.y,
       };
     },
-    [game.viewport, map, participants],
+    [game.viewport, map, participants, live.npcMap],
   );
   const handleCardDragStart = useCallback(
     (participant: Participant, point: { x: number; y: number }) => {
@@ -724,6 +726,31 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     },
     [buildGhostDrag, closeAsideIfDrawer],
   );
+  // Card de um NPC da campanha (ainda fora da partida): o mesmo arraste, com o aside intacto
+  // para a lista poder receber a soltura (`add_npc`).
+  const handleCandidateDragStart = useCallback(
+    (id: string, point: { x: number; y: number }) => {
+      setCardDrag(buildGhostDrag(id, point));
+      closeAsideIfDrawer();
+    },
+    [buildGhostDrag, closeAsideIfDrawer],
+  );
+  // Card de candidato → lista de Personagens: só adiciona à partida (`add_npc`). Ouvinte de
+  // captura, antes do placer do Pixi (que cancela o arraste ao soltar fora do mapa).
+  const candidateDragId = cardDrag && npcCandidates.some((c) => c.id === cardDrag.id) ? cardDrag.id : null;
+  const candidateDragging = candidateDragId != null;
+  const addNpc = combat.send.addNpc;
+  useEffect(() => {
+    if (!candidateDragId) return;
+    const onUp = (e: PointerEvent) => {
+      if (!(releasedInside(asideListRef.current, e) || releasedInside(panelListRef.current, e))) return;
+      addNpc(candidateDragId);
+      setCardDrag(null);
+    };
+    window.addEventListener("pointerup", onUp, { capture: true });
+    return () => window.removeEventListener("pointerup", onUp, { capture: true });
+  }, [candidateDragId, addNpc]);
+
   // O que o início do arraste lê do estado ao vivo fica num ref, para o handler não mudar de identidade.
   const pieceGhostSourceRef = useRef({ boardPieces: game.boardPieces, buildGhostDrag });
   useEffect(() => {
@@ -881,14 +908,14 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const renderCharactersSidebar = (listRef: typeof asideListRef, compact = false) => (
     <MatchCharactersSidebar
       fluid
-      footer={<AddNpcPicker candidates={npcCandidates} onAdd={(id) => combat.send.addNpc(id)} compact={compact} />}
+      footer={<AddNpcPicker candidates={npcCandidates} onDragStart={handleCandidateDragStart} compact={compact} />}
       gameStarted
       enrollments={[]}
       participants={participantsWithLiveHp}
       offBoardIds={offBoardIds}
       onCardDragStart={handleCardDragStart}
       containerRef={listRef}
-      isDropTarget={arranging && draggingPieceId != null}
+      isDropTarget={(arranging && draggingPieceId != null) || candidateDragging}
       isMaster
       actionLoading={{}}
       onAccept={() => {}}

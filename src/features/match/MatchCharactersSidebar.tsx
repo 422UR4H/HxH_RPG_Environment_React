@@ -1,12 +1,11 @@
 // src/features/match/MatchCharactersSidebar.tsx
 import type { ReactNode, RefObject } from "react";
-import styled from "styled-components";
 import type { Enrollment, Participant } from "../../types/match";
 import CharactersSidebar from "../../components/organisms/CharactersSidebar";
 import CharacterSidebarItem from "../../components/molecules/CharacterSidebarItem";
 import EnrollmentSidebarItem from "./EnrollmentSidebarItem";
 import { toSidebarCharacter } from "./sidebarCharacter";
-import { useCardDragGesture } from "./useCardDragGesture";
+import DraggableCard from "./DraggableCard";
 import type { CardDragPoint } from "./cardDragGesture";
 
 interface MatchCharactersSidebarProps {
@@ -86,9 +85,8 @@ export default function MatchCharactersSidebar({
         return (
           <DraggableCard
             key={participant.uuid}
-            participant={participant}
             draggable={offBoard && !!onCardDragStart}
-            onDragStart={onCardDragStart}
+            onDragStart={(point) => onCardDragStart?.(participant, point)}
           >
             <CharacterSidebarItem
               character={toSidebarCharacter(participant.characterSheet)}
@@ -104,36 +102,3 @@ export default function MatchCharactersSidebar({
     />
   );
 }
-
-// Um hook por card: o wrapper existe só para o gesto, sem mexer no layout da lista.
-function DraggableCard({
-  participant,
-  draggable,
-  onDragStart,
-  children,
-}: {
-  participant: Participant;
-  draggable: boolean;
-  onDragStart?: (participant: Participant, point: CardDragPoint) => void;
-  children: ReactNode;
-}) {
-  const gesture = useCardDragGesture({
-    enabled: draggable,
-    onDragStart: (point) => onDragStart?.(participant, point),
-  });
-  return (
-    <CardWrapper $draggable={draggable} {...gesture}>
-      {children}
-    </CardWrapper>
-  );
-}
-
-const CardWrapper = styled.div<{ $draggable: boolean }>`
-  ${({ $draggable }) =>
-    $draggable &&
-    `
-    -webkit-touch-callout: none;
-    user-select: none;
-    -webkit-user-select: none;
-  `}
-`;

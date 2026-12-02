@@ -549,7 +549,7 @@ describe("GameMasterPage", () => {
       expect(screen.getByTestId("match-aside")).toHaveAttribute("data-aside-mode", "closed");
     });
 
-    it("the NPC picker uses the short placeholder only in the docked 200 px Histórico", async () => {
+    it("the add-to-match button uses the short label only in the docked 200 px Histórico", async () => {
       server.use(
         http.get(`${baseUrl}/campaigns/:id`, () =>
           HttpResponse.json({ campaign: campaignWithNpcsApi([npcFixture]) }),
@@ -564,12 +564,10 @@ describe("GameMasterPage", () => {
       await user.click(screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ }));
       await user.click(asideTab("Personagens"));
       // Ampliado (280): o texto completo.
-      await screen.findByText("Adicionar à partida");
-      expect(screen.getAllByText("Escolha um NPC da campanha").length).toBeGreaterThan(0);
+      expect(await screen.findByRole("button", { name: "Adicionar à partida" })).toHaveTextContent("Adicionar à partida");
       await user.click(screen.getByRole("button", { name: "Reduzir o Histórico" }));
       expect(screen.getByTestId("match-aside")).toHaveAttribute("data-aside-mode", "docked");
-      expect((await screen.findAllByText("Escolha um NPC")).length).toBeGreaterThan(0);
-      expect(screen.queryByText("Escolha um NPC da campanha")).not.toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Adicionar à partida" })).toHaveTextContent(/^Adicionar$/);
     });
 
     it("on a portrait phone, opening the Histórico drawer closes the sheet and vice versa", async () => {
@@ -1461,25 +1459,65 @@ describe("GameMasterPage", () => {
     expect(screen.queryByRole("button", { name: /declarar/i })).not.toBeInTheDocument();
   });
 
-  it("F2: pôr um NPC da campanha na partida manda add_npc", async () => {
+  // Abre "Adicionar à partida" na aba Personagens e arrasta o card do NPC; devolve o card.
+  const openCandidates = async () => {
+    act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
+    act(() => asideTab("Personagens").click());
+    await user.click(await screen.findByRole("button", { name: "Adicionar à partida" }));
+    return screen.findByTestId(`character-row-${npcFixture.uuid}`);
+  };
+  const dragCandidate = (row: HTMLElement) => {
+    fireEvent.pointerDown(row, { pointerId: 1, button: 0, pointerType: "mouse", clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, pointerType: "mouse", clientX: 40, clientY: 40 });
+  };
+  const withCampaignNpc = () =>
     server.use(
       http.get(`${baseUrl}/campaigns/:id`, () =>
         HttpResponse.json({ campaign: campaignWithNpcsApi([npcFixture]) }),
       ),
     );
+
+  it("add-to-match button reveals campaign NPC cards", async () => {
+    withCampaignNpc();
     renderWithProviders(
       <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
     );
     const ws = await waitForSocket();
     openWithServerBoard(ws);
-
-    // "Adicionar à partida" mora no fim da aba Personagens.
     act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
     act(() => asideTab("Personagens").click());
-    await user.click(await screen.findByRole("combobox", { name: "Adicionar à partida" }));
-    await user.click(await screen.findByRole("option", { name: npcFixture.nickName }));
-    await user.click(screen.getByRole("button", { name: "Adicionar" }));
+    const toggle = await screen.findByRole("button", { name: "Adicionar à partida" });
+    expect(screen.queryByTestId(`character-row-${npcFixture.uuid}`)).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(await screen.findByTestId(`character-row-${npcFixture.uuid}`)).toHaveTextContent(npcFixture.nickName);
+  });
+
+  it("dropping a candidate card on the characters list sends add_npc", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    openWithServerBoard(ws);
+    const row = await openCandidates();
+    dragCandidate(row);
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", npcFixture.uuid);
+    // Soltar sobre a lista: o card de um participante dela marca "sobre a lista".
+    fireEvent.pointerUp(await screen.findByTestId("character-row-c1"));
     expect(ws.sent("add_npc")).toEqual([{ characterSheetUuid: npcFixture.uuid }]);
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", "");
+  });
+
+  it("dropping a candidate card elsewhere sends nothing", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    openWithServerBoard(ws);
+    dragCandidate(await openCandidates());
+    fireEvent.pointerUp(screen.getByRole("banner"));
+    expect(ws.sent("add_npc")).toEqual([]);
   });
 
   it("F2: npc_added rebusca os participantes", async () => {
@@ -1537,12 +1575,8 @@ describe("GameMasterPage", () => {
     const ws = await waitForSocket();
     openWithServerBoard(ws);
 
-    // "Adicionar à partida" mora no fim da aba Personagens.
-    act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
-    act(() => asideTab("Personagens").click());
-    await user.click(await screen.findByRole("combobox", { name: "Adicionar à partida" }));
-    await user.click(await screen.findByRole("option", { name: npcFixture.nickName }));
-    await user.click(screen.getByRole("button", { name: "Adicionar" }));
+    dragCandidate(await openCandidates());
+    fireEvent.pointerUp(await screen.findByTestId("character-row-c1"));
     act(() => { ws.emit("error", { code: "npc_already_in_match", message: "npc already in match" }); });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -1950,6 +1984,30 @@ describe("GameMasterPage", () => {
 
         await user.click(screen.getByRole("button", { name: "Confirmar" }));
         expect(ws.sent("enqueue_master_action")).toEqual([{ targetIds: ["npc1"], move: { position: [3, 5, 0] } }]);
+      });
+
+      it("dropping a campaign NPC candidate on the map asks to place it", async () => {
+        server.use(
+          http.get(`${baseUrl}/campaigns/:id`, () =>
+            HttpResponse.json({ campaign: campaignWithNpcsApi([npcFixture]) }),
+          ),
+        );
+        renderWithProviders(
+          <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+        );
+        const ws = await waitForSocket();
+        openWithServerBoard(ws, [piecesFixture[0]]);
+        await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
+        await user.click(asideTab("Personagens"));
+        await user.click(await screen.findByRole("button", { name: "Adicionar à partida" }));
+        dragCard(npcFixture.uuid);
+        expect(mapStub()).toHaveAttribute("data-placing-npc-id", npcFixture.uuid);
+        await user.click(screen.getByTestId("place-slot"));
+        expect(dialog()).toHaveTextContent(`Pôr ${npcFixture.nickName} em coluna 4, linha 6?`);
+        await user.click(screen.getByRole("button", { name: "Confirmar" }));
+        expect(ws.sent("enqueue_master_action")).toEqual([
+          { targetIds: [npcFixture.uuid], move: { position: [3, 5, 0] } },
+        ]);
       });
 
       it("soltar sobre um controle por cima do mapa não vira pôr", async () => {
