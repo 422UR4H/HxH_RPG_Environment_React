@@ -418,14 +418,13 @@ function CharacterSheetTemplate({
 }
 export default CharacterSheetTemplate;
 
-/* Com o painel encaixado (≥ railUp) a ficha encolhe ao lado dele em vez de ficar coberta. */
-/* O painel é fixed no viewport e cobre a barra de rolagem do #root (12px, ver scrollbar.ts); a
-   ficha acaba onde o conteúdo acaba, então o padding desconta essa barra para a borda dela
-   coincidir com a do painel. */
-const ROOT_SCROLLBAR_WIDTH = "12px";
+/* Com o painel encaixado (≥ railUp) a ficha encolhe ao lado dele em vez de ficar coberta. O painel é
+   fixed no viewport e cobre a barra de rolagem do #root; a ficha acaba onde o conteúdo acaba, então
+   o padding desconta a largura real dessa barra (100vw - 100% = 0 sem barra: overlay, toque ou
+   página sem rolagem) para a borda dela coincidir com a do painel. */
 const SheetPage = styled.div<{ $rulesDocked: boolean }>`
   padding-right: ${({ $rulesDocked }) =>
-    $rulesDocked ? `calc(${RULES_PANEL_WIDTH} - ${ROOT_SCROLLBAR_WIDTH})` : "0"};
+    $rulesDocked ? `calc(${RULES_PANEL_WIDTH} - (100vw - 100%))` : "0"};
 `;
 
 /* Só ancora o "?" no diagrama físico; não muda o fluxo (item flex com a mesma largura dele). */
