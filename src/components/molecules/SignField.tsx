@@ -141,9 +141,5 @@ const Label = styled.label`
 `;
 
 const Block = styled.div`
-  width: 429px;
-
-  @media (max-width: 580px) {
-    width: 100%;
-  }
+  width: 100%;
 `;

@@ -1,5 +1,5 @@
-import { css } from "styled-components";
-import { colors } from "./tokens";
+import { createGlobalStyle, css } from "styled-components";
+import { alpha, colors } from "./tokens";
 
 export interface ScrollbarPalette {
   track: string;
@@ -36,6 +36,13 @@ export const scrollbarPalettes = {
     track: "transparent",
     thumb: colors.overlayLightStrong,
     thumbHover: colors.textPrimary,
+    thumbBorder: "transparent",
+  },
+  /** Páginas sobre o céu (login, cadastro, home): trilho transparente e polegar branco. */
+  sky: {
+    track: "transparent",
+    thumb: colors.textPrimary,
+    thumbHover: alpha(colors.textPrimary, 0.85),
     thumbBorder: "transparent",
   },
 } as const satisfies Record<string, ScrollbarPalette>;
@@ -121,6 +128,22 @@ export const viewportScrollbar = (p: ScrollbarPalette) => css`
     html:root,
     html #root {
       scrollbar-color: ${p.thumb} ${p.track};
+    }
+  }
+`;
+
+/**
+ * Barra branca da rolagem da página para as telas sobre o céu (login, cadastro, home). Montado
+ * pela própria página: some ao navegar para uma tela escura. Só `html` e `#root` (quem rola a
+ * página), como o `globalScrollbar`; `html #root` e `html:root` vencem
+ * o `#root` e o `html` dele por especificidade.
+ */
+export const SkyPageScrollbar = createGlobalStyle`
+  ${webkitRules(["html:root", "html #root"], scrollbarPalettes.sky)}
+  @supports not selector(::-webkit-scrollbar) {
+    html:root,
+    html #root {
+      scrollbar-color: ${scrollbarPalettes.sky.thumb} ${scrollbarPalettes.sky.track};
     }
   }
 `;

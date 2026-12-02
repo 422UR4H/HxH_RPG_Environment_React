@@ -8,8 +8,7 @@ interface SignFormErrorProps {
   tone?: "light" | "dark";
 }
 
-// Erro das telas de entrada. Ocupa a coluna dos campos e do botão (429 px; 100% abaixo de 580 px,
-// como SignField/BaseButton) e começa o texto no recuo do texto digitado: faixa de 4 px + 16 px de
+// Erro das telas de entrada. Ocupa a coluna interna do cartão (100%, como SignField e o botão) e começa o texto no recuo do texto digitado: faixa de 4 px + 16 px de
 // padding = borda de 4 px + 16 px de padding do campo (20 px). Faixa, não borda inteira: senão parece
 // um campo. O tom escuro (formulários sobre o mapa) usa a caixa de erro padrão (`errorBox`): precisa saltar da página.
 export default function SignFormError({ message, tone = "light" }: SignFormErrorProps) {
@@ -21,16 +20,12 @@ export default function SignFormError({ message, tone = "light" }: SignFormError
 }
 
 const lightTone = css`
-  width: 429px;
+  width: 100%;
   border-left: 4px solid ${colors.feedbackInputError};
   background-color: ${alpha(colors.feedbackInputError, 0.08)};
   padding-left: 16px;
   font-size: min(18px, 4.6vw);
   color: ${colors.feedbackInputError};
-
-  @media (max-width: 580px) {
-    width: 100%;
-  }
 `;
 
 const darkTone = css`

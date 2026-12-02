@@ -9,6 +9,7 @@ import RisingClouds from "../components/atoms/RisingClouds";
 import space from "../assets/images/space.png";
 import worldMap from "../assets/images/worldmap.png";
 import { colors, gradients } from "../styles/tokens";
+import { SkyPageScrollbar } from "../styles/scrollbar";
 
 function HomePage() {
   const { token } = useToken();
@@ -19,6 +20,7 @@ function HomePage() {
 
   return (
     <PageContainer>
+      <SkyPageScrollbar />
       <RisingClouds />
       <PageHeader
         backgroundColor={colors.surfaceHeaderDark}

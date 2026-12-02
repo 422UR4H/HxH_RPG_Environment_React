@@ -3,6 +3,7 @@ import { type ReactNode } from "react";
 import Logo from "../ions/Logo";
 import RisingClouds from "../atoms/RisingClouds";
 import { colors, gradients } from "../../styles/tokens";
+import { SkyPageScrollbar } from "../../styles/scrollbar";
 
 interface SignPagesTemplateProps {
   children: ReactNode;
@@ -13,6 +14,7 @@ export default function SignPagesTemplate({
 }: SignPagesTemplateProps) {
   return (
     <StyledSignTemplates>
+      <SkyPageScrollbar />
       <RisingClouds />
       <div className="sign-column">
         <div className="sign-grid">
@@ -24,8 +26,8 @@ export default function SignPagesTemplate({
   );
 }
 
-// Mesma largura dos campos e do botão (429 px; abaixo de 580 px de janela eles ocupam a coluna
-// interna do cartão, 100% menos o padding lateral de cada breakpoint). A largura e a margem vêm das
+// Campos e botão ocupam a coluna interna do cartão (100% menos o padding lateral de cada
+// breakpoint); a logo segue a largura do cartão (535 px ou 100cqi). A largura e a margem vêm das
 // variáveis --logo-w e --logo-gap de .sign-grid: o espaçador que posiciona o cartão usa as mesmas.
 const SignLogo = styled(Logo)`
   && {
@@ -84,13 +86,18 @@ export const StyledSignTemplates = styled.div`
     grid-row: 3;
     width: 100%;
     border-radius: 24px;
-    /* Margem superior = lateral: da borda do cartão até a borda do 1º campo (que tem 429 px). */
-    padding: calc((100cqi - 429px) / 2) 30px 30px;
+    /* Espaço interno do cartão: 36 px em cima e nos lados, 30 embaixo; os campos ocupam o resto. */
+    padding: 36px 36px 30px;
 
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 30px;
+  }
+
+  /* O botão (BaseButton) tem 429 px fixos em outras telas; aqui acompanha a coluna interna. */
+  .form-div button {
+    width: 100%;
   }
 
   a {
@@ -116,9 +123,6 @@ export const StyledSignTemplates = styled.div`
       --logo-w: 100cqi;
     }
 
-    .form-div {
-      padding-top: 30px;
-    }
   }
 
   @media (max-width: 480px) {
@@ -130,7 +134,7 @@ export const StyledSignTemplates = styled.div`
     }
 
     .form-div {
-      padding: 20px 20px 24px;
+      padding: 28px 20px 24px;
       border-radius: 16px;
     }
   }
@@ -162,7 +166,7 @@ export const StyledSignTemplates = styled.div`
     .form-div {
       grid-row: 1;
       grid-column: 2;
-      padding: 12px 30px;
+      padding: 22px 30px 12px;
       gap: 8px;
     }
   }
