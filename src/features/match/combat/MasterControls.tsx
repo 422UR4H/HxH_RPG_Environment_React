@@ -176,9 +176,12 @@ export function AddNpcPicker({
   candidates,
   onDragStart,
   compact = false,
+  mapOnScreen = true,
 }: {
   candidates: Array<{ id: string; sheet: CharacterPrivateSummary }>;
   onDragStart: (id: string, point: CardDragPoint) => void;
+  /** Sem mapa na tela, a dica não manda arrastar para ele. */
+  mapOnScreen?: boolean;
   /** O Histórico encaixado a 200: o texto do botão fica curto. */
   compact?: boolean;
 }) {
@@ -190,14 +193,17 @@ export function AddNpcPicker({
         type="button"
         aria-expanded={open}
         aria-label="Adicionar à partida"
-        title="Adicionar à partida"
         onClick={() => setOpen((o) => !o)}
       >
         {compact ? "Adicionar" : "Adicionar à partida"}
       </SmallButton>
       {open && (
         <>
-          <PanelHint>Arraste um NPC para o mapa ou para a lista de Personagens.</PanelHint>
+          <PanelHint>
+            {mapOnScreen
+              ? "Arraste um NPC para o mapa ou para a lista de Personagens."
+              : "Arraste um NPC para a lista de Personagens."}
+          </PanelHint>
           {candidates.map((c) => (
             <DraggableCard key={c.id} draggable onDragStart={(point) => onDragStart(c.id, point)}>
               {/* isMaster=false: o card não clica (sem mão nem realce); só arrasta. */}

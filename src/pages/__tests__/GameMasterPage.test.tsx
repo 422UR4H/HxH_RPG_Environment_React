@@ -1521,6 +1521,38 @@ describe("GameMasterPage", () => {
     expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", "");
   });
 
+  it("clears a candidate drag released with no map stage mounted and a later list click sends nothing", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    // Sem map_full_state: o tabuleiro não chegou, nenhum placer montado.
+    act(() => ws.onopen?.());
+    expect(screen.queryByTestId("map-stub")).not.toBeInTheDocument();
+    const row = await openCandidates();
+    dragCandidate(row);
+    // Solta sobre o aviso do tabuleiro (dentro do canvas, onde não há placer).
+    const notice = (await screen.findAllByText(/tabuleiro|conect|Carregando/i)).find((el) => el.closest("main, [class]") && !el.closest("[data-add-npc]") && !el.closest("header"));
+    fireEvent.pointerUp(notice!);
+    // Uma segunda soltura sobre a lista não pode achar o ouvinte ainda armado.
+    fireEvent.pointerUp(await screen.findByTestId("character-row-c1"));
+    expect(ws.sent("add_npc")).toEqual([]);
+  });
+
+  it("clears a candidate drag on pointercancel", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    openWithServerBoard(ws);
+    dragCandidate(await openCandidates());
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", npcFixture.uuid);
+    fireEvent.pointerCancel(window);
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", "");
+  });
+
   it("releasing a candidate drag on the add-to-match block does not send add_npc", async () => {
     withCampaignNpc();
     renderWithProviders(

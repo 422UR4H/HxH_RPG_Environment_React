@@ -184,7 +184,7 @@ export function useCardSheet({
         lastMeasure = m;
         if (!m || height.current !== h) {
           if (kind === "close") endClosing();
-          else motion.current = null;
+          else stopMotion();
           return;
         }
         // O alvo é relido a cada quadro: conteúdo que cresce ou cartão que encolhe durante a subida.
@@ -207,13 +207,13 @@ export function useCardSheet({
         } else if (kind === "close") {
           endClosing();
         } else {
-          motion.current = null;
+          stopMotion();
           syncRef.current();
         }
       };
       current.frame = requestAnimationFrame(tick);
     },
-    [measure, place, paint, endClosing, zoneRef],
+    [measure, place, paint, endClosing, stopMotion, zoneRef],
   );
 
   // Na fase de layout de todo commit e quando o conteúdo ou o palco mudam de tamanho: ao girar, o mapa

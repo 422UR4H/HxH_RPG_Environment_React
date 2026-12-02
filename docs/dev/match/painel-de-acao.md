@@ -128,7 +128,7 @@ cima do mapa e:
 - **Recolhe:** arrastá-lo até o rodapé (acima); tocar no mapa **fora da grade** (`useCardDismiss`, ouve na `window`, depois do canvas;
   sem mapa na tela, qualquer toque no palco); abrir a Ficha; abrir o Histórico, só onde ele é gaveta; tocar
   ligar Mover sem destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
-- **Não recolhe:** tocar em casa vazia, peça ou parede (escolhem destino ou alvo: o toque na casa troca o destino e o cartão segue aberto); a escolha da casa de queda/fuga (o toque é
+- **Não recolhe:** tocar em casa vazia, peça ou parede (escolhem destino ou alvo: o toque na casa troca o destino e o cartão segue aberto; com a sala fechada o toque na casa não faz nada, o cartão segue aberto, e só o toque fora da grade o recolhe); a escolha da casa de queda/fuga (o toque é
   dela). Com a ficha já aberta, o toque no mapa só a fecha. O rascunho da ação fica guardado ao recolher.
 - **Toque duplo** (`useSendGuard`): o botão redondo nasce no lugar do item "Ação", e o que fecha o
   cartão (enviar, Mover) tem o mapa por baixo. Por 400 ms depois de o cartão abrir, o envio é

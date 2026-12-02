@@ -736,6 +736,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
   // Card de candidato → lista de Personagens: só adiciona à partida (`add_npc`). Ouvinte de
   // captura, antes do placer do Pixi (que cancela o arraste ao soltar fora do mapa).
+  // Há palco de mapa montado (o mesmo critério que monta o `TacticalMapViewer`)? Sem ele não existe placer
+  // que encerre o arraste de card: quem encerra é o ouvinte abaixo.
+  const mapStageMounted = !game.isLoading && !game.boardPending && !!map && width > 0 && height > 0;
   const candidateDragId = cardDrag && npcCandidates.some((c) => c.id === cardDrag.id) ? cardDrag.id : null;
   const candidateDragging = candidateDragId != null;
   const addNpc = combat.send.addNpc;
@@ -747,12 +750,35 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       const hit = document.elementFromPoint?.(e.clientX, e.clientY) ?? (e.target as Element | null);
       const onAddBlock = !!hit?.closest("[data-add-npc]");
       if (onList && !onAddBlock) addNpc(candidateDragId);
-      // Fora do mapa o arraste acaba aqui; sobre o mapa quem o encerra é o placer.
-      if (!releasedInside(canvasRef.current, e)) setCardDrag(null);
+      // Fora do mapa (ou sem mapa na tela) o arraste acaba aqui; sobre o mapa quem o encerra é o placer.
+      if (!mapStageMounted || !releasedInside(canvasRef.current, e)) setCardDrag(null);
     };
+    // Toque cancelado pelo sistema: não há soltura, mas o arraste acabou.
+    const onCancel = () => setCardDrag(null);
     window.addEventListener("pointerup", onUp, { capture: true });
-    return () => window.removeEventListener("pointerup", onUp, { capture: true });
-  }, [candidateDragId, addNpc]);
+    window.addEventListener("pointercancel", onCancel, { capture: true });
+    
+    return () => {
+      window.removeEventListener("pointerup", onUp, { capture: true });
+      window.removeEventListener("pointercancel", onCancel, { capture: true });
+    };
+  }, [candidateDragId, addNpc, mapStageMounted]);
+
+  // Arraste de participante ("Fora do mapa") sem palco de mapa ou cancelado: ninguém mais o encerra.
+  const participantDragging = cardDrag != null && candidateDragId == null;
+  useEffect(() => {
+    if (!participantDragging) return;
+    const onUp = (e: PointerEvent) => {
+      if (!mapStageMounted || !releasedInside(canvasRef.current, e)) setCardDrag(null);
+    };
+    const onCancel = () => setCardDrag(null);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    return () => {
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+  }, [participantDragging, mapStageMounted]);
 
   // O que o início do arraste lê do estado ao vivo fica num ref, para o handler não mudar de identidade.
   const pieceGhostSourceRef = useRef({ boardPieces: game.boardPieces, buildGhostDrag });
@@ -911,7 +937,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const renderCharactersSidebar = (listRef: typeof asideListRef, compact = false) => (
     <MatchCharactersSidebar
       fluid
-      footer={<AddNpcPicker candidates={npcCandidates} onDragStart={startCardDrag} compact={compact} />}
+      footer={<AddNpcPicker candidates={npcCandidates} onDragStart={startCardDrag} compact={compact} mapOnScreen={mapStageMounted} />}
       gameStarted
       enrollments={[]}
       participants={participantsWithLiveHp}
