@@ -2313,6 +2313,31 @@ describe("GameMasterPage", () => {
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
     });
 
+    async function dragPieceOverOpenList() {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
+      await user.click(asideTab("Personagens"));
+      await user.click(screen.getByRole("button", { name: "Arrumar" }));
+      act(() => screen.getByTestId("drag-start-piece-c1").click());
+      fireEvent.pointerUp(await within(screen.getByTestId("match-aside")).findByTestId("character-row-c1"));
+      return ws;
+    }
+
+    it("dropping a piece on the open list opens the remove confirmation when the map reports a move", async () => {
+      const ws = await dragPieceOverOpenList();
+      act(() => screen.getByTestId("move-piece-piece-c1").click());
+      expect(await screen.findByRole("dialog")).toHaveTextContent(/Tirar .* do mapa/);
+      expect(ws.sent("enqueue_master_action")).toEqual([]);
+    });
+
+    it("dropping a piece on the open list opens the remove confirmation when the map reports nothing", async () => {
+      const ws = await dragPieceOverOpenList();
+      expect(await screen.findByRole("dialog")).toHaveTextContent(/Tirar .* do mapa/);
+      expect(ws.sent("enqueue_master_action")).toEqual([]);
+    });
+
     it("dropping a piece on the drop tab opens the remove confirmation even if the map reports a move", async () => {
       renderMasterPage();
       const ws = await waitForSocket();

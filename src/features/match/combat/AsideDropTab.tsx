@@ -43,7 +43,6 @@ const Tab = styled.button`
   box-shadow: -4px 0 12px ${colors.shadowStrong};
   animation: ${slideIn} 160ms ease-out;
 
-
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }

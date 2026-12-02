@@ -79,7 +79,7 @@ cheia, no web app com manifest `display: "fullscreen"`; 303 no navegador) não a
 - a partir de **1152 px**, **duas colunas regulares** como no widescreen (fila 240, painel em coluna
   `auto`: a ficha de 340 alarga a própria coluna em vez de cobrir o mapa, e a fila continua à mostra
   com ela aberta);
-- abaixo de 872, uma seção por vez, com os 5 itens na navegação.
+- abaixo de 872, uma seção por vez, com 4 itens na navegação (Fila · Ficha · Agir · Partida).
 
 **Empilhado largo (mestre, em pé de 900 a 1279 px, como um monitor em pé):** a fila mora à esquerda
 do painel de baixo (coluna 320), sem cobrir o mapa; a Fila sai da navegação, como com
@@ -207,7 +207,7 @@ mapa" sobe para a linha do "NPC" (`@container (max-width: 239px)` no card).
 **Duas colunas compactas (mestre, 872–1151 px, altura < 500):** o Histórico só existe por cima do mapa.
 `useStageOverlays` lê qualquer modo aberto como `expanded` (`normalizeAside` com `overlayOnly`, sem
 efeito; vale também ao girar a tela), `toggleAsideWidth` não faz nada, a página não passa o botão de
-largura ao template (e o CSS o esconde por garantia) e a célula da grade fica com 0. O botão
+largura ao template e a célula da grade fica com 0. O botão
 "Histórico" abre `expanded`; tocar fora (véu `aside-expand-scrim`) fecha. A aba de soltura continua
 abrindo o Histórico por cima do mapa durante os arrastes (verificado em 907×303).
 
@@ -241,7 +241,7 @@ ela não aparece. Regras (`useAsideDropPeek.ts`, ouvinte de `pointermove` na `wi
   soltar dentro do Histórico o deixa aberto;
 - soltar sobre a aba, sobre a lista ou, com Personagens aberta, em qualquer ponto do Histórico = soltar na
   lista: card de candidato → `add_npc`; peça do Arrumar → o fluxo de tirar do mapa, **com a confirmação**
-  (a peça solta sobre a aba chega ao Pixi como "mover": `handleArrangeMove` a desvia para o fluxo de lista);
+  (o ouvinte de captura de `pointerup` da página abre o "tirar do mapa" em toda soltura que conta como sobre a lista, sem depender do Pixi, que pode ler a soltura como "mover" ou como nada; `handleArrangeMove` ignora o "mover" dessa soltura e `handlePieceDragToRoster` é idempotente);
   card "Fora do mapa" → nada;
 - a aba ativa do Histórico é controlada pela página (`AsideTabs` com `tab`/`onTabChange`).
 A trava de 400 ms contra toque duplo não muda.

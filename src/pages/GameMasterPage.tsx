@@ -401,10 +401,12 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     if (!arranging || !draggingPieceId) return;
     const onUp = (e: PointerEvent) => {
       releaseOnListRef.current = releasedOnList(asideListRef.current, e, listShownRef.current);
-      // A aba de soltura fica por cima do canvas: o Pixi a lê como um "mover" e só o chama com a casa
-      // dentro da grade e livre. Por isso a soltura na aba abre o "tirar do mapa" aqui mesmo (com a
-      // confirmação de sempre); o `handleArrangeMove` ignora o "mover" desta mesma soltura.
-      if (releasedOnDropTab(e)) {
+      // Com a aba de soltura ou o Histórico (aberto em Personagens) por cima do canvas, o Pixi lê a soltura
+      // como "mover" (ou como nada) e nem sempre chama `onPieceDragToRoster`. Por isso a soltura sobre a
+      // lista (aba, lista ou qualquer ponto do Histórico aberto) abre o "tirar do mapa" aqui mesmo, com a
+      // confirmação de sempre; o resultado não depende da ordem dos ouvintes. O `handleArrangeMove` ignora o
+      // "mover" desta soltura e o `handlePieceDragToRoster` apenas repete o mesmo pedido (idempotente).
+      if (releaseOnListRef.current) {
         const piece = boardPiecesRef.current.find((p) => p.id === draggingPieceId);
         if (piece?.characterId) setArrangePending({ kind: "remove", characterId: piece.characterId });
       }
@@ -729,8 +731,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
   const handleArrangeMove = useCallback(
     (pieceId: string, slot: SlotCoord) => {
-      // A peça solta sobre a aba de soltura (por cima do mapa) chega aqui como "mover": quem a trata é o
-      // ouvinte de captura da soltura, que já abriu o "tirar do mapa".
+      // A peça solta sobre a lista (aba de soltura ou Histórico por cima do mapa) pode chegar aqui como
+      // "mover": quem a trata é o ouvinte de captura da soltura, que já abriu o "tirar do mapa".
       if (releaseOnListRef.current) return;
       const piece = game.boardPieces.find((p) => p.id === pieceId);
       if (!piece?.characterId || isSameSlot(piece.coord.slot, slot)) return;
@@ -778,7 +780,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     [game.viewport, map, participants, live.npcMap],
   );
   // Começa o arraste de um card (participante fora do mapa ou NPC candidato). A gaveta do
-  // Histórico fecha, pois cobre o mapa: em modo gaveta, soltar na lista não é possível.
+  // Histórico fecha, pois cobre o mapa: em modo gaveta ela recolhe até a aba de soltura.
   const startCardDrag = useCallback(
     (characterId: string, point: { x: number; y: number }) => {
       setCardDrag(buildGhostDrag(characterId, point));
@@ -814,7 +816,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     const onCancel = () => setCardDrag(null);
     window.addEventListener("pointerup", onUp, { capture: true });
     window.addEventListener("pointercancel", onCancel, { capture: true });
-    
     return () => {
       window.removeEventListener("pointerup", onUp, { capture: true });
       window.removeEventListener("pointercancel", onCancel, { capture: true });

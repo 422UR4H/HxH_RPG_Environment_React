@@ -122,7 +122,6 @@ export const StyledSignTemplates = styled.div`
     .sign-grid {
       --logo-w: 100cqi;
     }
-
   }
 
   @media (max-width: 480px) {
