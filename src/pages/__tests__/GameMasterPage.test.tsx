@@ -2300,6 +2300,31 @@ describe("GameMasterPage", () => {
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
     });
 
+    it("dropping a piece on the drop tab opens the remove confirmation even if the map reports a move", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await user.click(screen.getByRole("button", { name: "Arrumar" }));
+      act(() => screen.getByTestId("drag-start-piece-c1").click());
+      fireEvent.pointerUp(await screen.findByRole("button", { name: "Soltar em Personagens" }));
+      // O Pixi só chama o "mover" com a casa livre e dentro da grade; quando chama, a soltura na aba vence.
+      act(() => screen.getByTestId("move-piece-piece-c1").click());
+      const confirm = await screen.findByRole("dialog");
+      expect(confirm).toHaveTextContent(/Tirar .* do mapa/);
+      expect(ws.sent("enqueue_master_action")).toEqual([]);
+    });
+
+    it("dropping a piece on the drop tab opens the remove confirmation when the map reports nothing", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await user.click(screen.getByRole("button", { name: "Arrumar" }));
+      act(() => screen.getByTestId("drag-start-piece-c1").click());
+      fireEvent.pointerUp(await screen.findByRole("button", { name: "Soltar em Personagens" }));
+      expect(await screen.findByRole("dialog")).toHaveTextContent(/Tirar .* do mapa/);
+      expect(ws.sent("enqueue_master_action")).toEqual([]);
+    });
+
     it("tocar de novo na peça selecionada a solta", async () => {
       renderMasterPage();
       const ws = await waitForSocket();

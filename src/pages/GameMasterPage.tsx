@@ -393,17 +393,28 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // sobre a lista é este ouvinte de captura (roda antes do da janela, onde o Pixi decide).
   const releaseOnListRef = useRef(false);
   const pieceDragging = draggingPieceId != null;
+  const boardPiecesRef = useRef(game.boardPieces);
   useEffect(() => {
-    if (!arranging || !pieceDragging) return;
+    boardPiecesRef.current = game.boardPieces;
+  });
+  useEffect(() => {
+    if (!arranging || !draggingPieceId) return;
     const onUp = (e: PointerEvent) => {
       releaseOnListRef.current = releasedOnList(asideListRef.current, e, listShownRef.current);
+      // A aba de soltura fica por cima do canvas: o Pixi a lê como um "mover" e só o chama com a casa
+      // dentro da grade e livre. Por isso a soltura na aba abre o "tirar do mapa" aqui mesmo (com a
+      // confirmação de sempre); o `handleArrangeMove` ignora o "mover" desta mesma soltura.
+      if (releasedOnDropTab(e)) {
+        const piece = boardPiecesRef.current.find((p) => p.id === draggingPieceId);
+        if (piece?.characterId) setArrangePending({ kind: "remove", characterId: piece.characterId });
+      }
     };
     window.addEventListener("pointerup", onUp, { capture: true });
     return () => {
       window.removeEventListener("pointerup", onUp, { capture: true });
       releaseOnListRef.current = false;
     };
-  }, [arranging, pieceDragging]);
+  }, [arranging, draggingPieceId]);
 
   // A aba ativa do Histórico é da página: a aba de soltura a troca para Personagens durante um arraste.
   const [asideTab, setAsideTab] = useState<AsideTab>("historico");
@@ -718,13 +729,14 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
   const handleArrangeMove = useCallback(
     (pieceId: string, slot: SlotCoord) => {
-      // A aba de soltura fica por cima do mapa: a peça solta nela chega aqui como um "mover".
-      if (releaseOnListRef.current) return handlePieceDragToRoster(pieceId);
+      // A peça solta sobre a aba de soltura (por cima do mapa) chega aqui como "mover": quem a trata é o
+      // ouvinte de captura da soltura, que já abriu o "tirar do mapa".
+      if (releaseOnListRef.current) return;
       const piece = game.boardPieces.find((p) => p.id === pieceId);
       if (!piece?.characterId || isSameSlot(piece.coord.slot, slot)) return;
       setArrangePending({ kind: "move", characterId: piece.characterId, to: slotToTriple(slot, piece.coord.z) });
     },
-    [game.boardPieces, handlePieceDragToRoster],
+    [game.boardPieces],
   );
   const handleArrangeSelect = useCallback(
     (pieceId: string) => setArrangePieceId((cur) => (cur === pieceId ? undefined : pieceId)),
