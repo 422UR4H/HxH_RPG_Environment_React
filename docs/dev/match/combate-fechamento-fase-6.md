@@ -14,7 +14,7 @@ seções que ficaram velhas lá apontam para cá.
 | Item | O que o usuário vê |
 |---|---|
 | F1 | A fila do mestre tem "Detalhes" por linha: alvos, arma, movimento e destino, perícias, as duas velocidades com os dados, a chave da ordem geral e o que a ação cobra. |
-| F2 | O mestre age por qualquer NPC da partida; um NPC que está no mapa e não é participante entra por "Pôr na partida" (`add_npc`). `npc_already_in_match` não é erro para o usuário. |
+| F2 | O mestre age por qualquer NPC da partida; um NPC que está no mapa e não é participante entra por "Adicionar à partida" (botão que abre os NPCs da campanha como cards arrastáveis) (`add_npc`). `npc_already_in_match` não é erro para o usuário. |
 | F3 | Tocar num card de Personagens abre a ficha **no painel**, que alarga só para ela. Não navega. |
 | F4 | O Histórico vem do REST (`GET /matches/{id}/history`): turnos, cenas, regime, fim de round e master actions, com o ao vivo por cima até o REST cobrir. |
 | F5 | Os cards de Personagens usam o dado público da ficha (avatar, capa, etiqueta de NPC). |

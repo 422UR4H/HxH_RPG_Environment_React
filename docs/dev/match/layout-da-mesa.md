@@ -187,7 +187,7 @@ Com colunas laterais, coluna de 280 px, ou 200 onde o mapa ficaria com menos de 
 - saindo da tela estreita (girou, redimensionou), os modos ampliados valem `docked` na leitura.
 O CSS dos modos ampliados usa `&&`: o styled-components escreve as declarações soltas antes dos
 blocos `@media`, e sem a especificidade dobrada a largura 0 e o z-index perdiam para a regra da
-coluna. Na aba Personagens a 200 o seletor diz "Escolha um NPC" (`AddNpcPicker compact`), o
+coluna. Na aba Personagens a 200 o botão "Adicionar à partida" fica "Adicionar" (`AddNpcPicker compact`), o
 título "PERSONAGENS" encolhe por container query (`min(32px, 12.13cqi)`, 32 a 280) e o selo "Fora do
 mapa" sobe para a linha do "NPC" (`@container (max-width: 239px)` no card).
 

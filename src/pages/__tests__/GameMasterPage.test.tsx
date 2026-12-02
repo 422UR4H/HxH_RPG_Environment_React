@@ -1518,6 +1518,22 @@ describe("GameMasterPage", () => {
     dragCandidate(await openCandidates());
     fireEvent.pointerUp(screen.getByRole("banner"));
     expect(ws.sent("add_npc")).toEqual([]);
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", "");
+  });
+
+  it("releasing a candidate drag on the add-to-match block does not send add_npc", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    openWithServerBoard(ws);
+    const row = await openCandidates();
+    const addButton = screen.getByRole("button", { name: "Adicionar à partida" });
+    dragCandidate(row);
+    // jsdom não tem elementFromPoint: o alvo do evento conta como o ponto da soltura.
+    fireEvent.pointerUp(addButton);
+    expect(ws.sent("add_npc")).toEqual([]);
   });
 
   it("F2: npc_added rebusca os participantes", async () => {

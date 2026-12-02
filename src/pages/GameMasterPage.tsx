@@ -719,21 +719,20 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     },
     [game.viewport, map, participants, live.npcMap],
   );
-  const handleCardDragStart = useCallback(
-    (participant: Participant, point: { x: number; y: number }) => {
-      setCardDrag(buildGhostDrag(participant.characterSheet.uuid, point));
+  // Começa o arraste de um card (participante fora do mapa ou NPC candidato). A gaveta do
+  // Histórico fecha, pois cobre o mapa: em modo gaveta, soltar na lista só vale pela seção
+  // Personagens do painel, não pela gaveta.
+  const startCardDrag = useCallback(
+    (characterId: string, point: { x: number; y: number }) => {
+      setCardDrag(buildGhostDrag(characterId, point));
       closeAsideIfDrawer();
     },
     [buildGhostDrag, closeAsideIfDrawer],
   );
-  // Card de um NPC da campanha (ainda fora da partida): o mesmo arraste, com o aside intacto
-  // para a lista poder receber a soltura (`add_npc`).
-  const handleCandidateDragStart = useCallback(
-    (id: string, point: { x: number; y: number }) => {
-      setCardDrag(buildGhostDrag(id, point));
-      closeAsideIfDrawer();
-    },
-    [buildGhostDrag, closeAsideIfDrawer],
+  const handleCardDragStart = useCallback(
+    (participant: Participant, point: { x: number; y: number }) =>
+      startCardDrag(participant.characterSheet.uuid, point),
+    [startCardDrag],
   );
   // Card de candidato → lista de Personagens: só adiciona à partida (`add_npc`). Ouvinte de
   // captura, antes do placer do Pixi (que cancela o arraste ao soltar fora do mapa).
@@ -743,9 +742,13 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   useEffect(() => {
     if (!candidateDragId) return;
     const onUp = (e: PointerEvent) => {
-      if (!(releasedInside(asideListRef.current, e) || releasedInside(panelListRef.current, e))) return;
-      addNpc(candidateDragId);
-      setCardDrag(null);
+      const onList = releasedInside(asideListRef.current, e) || releasedInside(panelListRef.current, e);
+      // Um clique tremido no próprio bloco "Adicionar à partida" não é soltar na lista.
+      const hit = document.elementFromPoint?.(e.clientX, e.clientY) ?? (e.target as Element | null);
+      const onAddBlock = !!hit?.closest("[data-add-npc]");
+      if (onList && !onAddBlock) addNpc(candidateDragId);
+      // Fora do mapa o arraste acaba aqui; sobre o mapa quem o encerra é o placer.
+      if (!releasedInside(canvasRef.current, e)) setCardDrag(null);
     };
     window.addEventListener("pointerup", onUp, { capture: true });
     return () => window.removeEventListener("pointerup", onUp, { capture: true });
@@ -908,7 +911,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const renderCharactersSidebar = (listRef: typeof asideListRef, compact = false) => (
     <MatchCharactersSidebar
       fluid
-      footer={<AddNpcPicker candidates={npcCandidates} onDragStart={handleCandidateDragStart} compact={compact} />}
+      footer={<AddNpcPicker candidates={npcCandidates} onDragStart={startCardDrag} compact={compact} />}
       gameStarted
       enrollments={[]}
       participants={participantsWithLiveHp}

@@ -185,11 +185,10 @@ export function AddNpcPicker({
   const [open, setOpen] = useState(false);
   if (candidates.length === 0) return null;
   return (
-    <AddBlock>
+    <AddBlock data-add-npc>
       <SmallButton
         type="button"
         aria-expanded={open}
-        aria-pressed={open}
         aria-label="Adicionar à partida"
         title="Adicionar à partida"
         onClick={() => setOpen((o) => !o)}
@@ -201,7 +200,8 @@ export function AddNpcPicker({
           <PanelHint>Arraste um NPC para o mapa ou para a lista de Personagens.</PanelHint>
           {candidates.map((c) => (
             <DraggableCard key={c.id} draggable onDragStart={(point) => onDragStart(c.id, point)}>
-              <CharacterSidebarItem character={toSidebarCharacter(c.sheet)} isMaster onClick={noop} />
+              {/* isMaster=false: o card não clica (sem mão nem realce); só arrasta. */}
+              <CharacterSidebarItem character={toSidebarCharacter(c.sheet)} isMaster={false} onClick={noop} />
             </DraggableCard>
           ))}
         </>
