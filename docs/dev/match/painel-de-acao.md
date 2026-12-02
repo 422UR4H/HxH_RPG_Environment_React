@@ -15,7 +15,7 @@ o foco). Trocar o foco muda só o que está acima do cartão, não a ação nem 
 Geometria (`matchHeadGeometry.ts` + `ActionHead.styles`): tudo é relativo à **largura do painel** (o
 `Root` da cabeça é um contêiner). Círculo `clamp(104px, 24cqi, 148px)`, com 58/104 dele acima da linha
 do painel; cada barra vai de 12 px da lateral até 26 px do centro, por trás do círculo, com a base 3 px
-acima da linha; número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
+acima da linha; os avatares da fila de alvos medem `--head-circle * 48 / 104` (48 px no círculo mínimo, ~68 no máximo) e a fila fica a 6 px do círculo (a ordem esquerda/direita não muda); número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
 Com colunas a cabeça guarda a própria folga e o círculo cabe dentro
 do painel. A peça (`PieceIcon`) usa as camadas de relevo do tabuleiro (`styles/pieceRelief.ts`, fonte
 única do Pixi e do CSS) e a mesma sombra (`shadow={false}` na peça erguida do arraste, que já tem a dela).
@@ -125,8 +125,8 @@ cima do mapa e:
 
 - **Recolhe:** arrastá-lo até o rodapé (acima); tocar no mapa **fora da grade** (`useCardDismiss`, ouve na `window`, depois do canvas;
   sem mapa na tela, qualquer toque no palco); abrir a Ficha; abrir o Histórico, só onde ele é gaveta; tocar
-  numa casa vazia com o cartão aberto, a menos que a ação espere um destino; ligar Mover sem destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
-- **Não recolhe:** tocar em peça ou parede (escolhem alvo); a escolha da casa de queda/fuga (o toque é
+  ligar Mover sem destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
+- **Não recolhe:** tocar em casa vazia, peça ou parede (escolhem destino ou alvo: o toque na casa troca o destino e o cartão segue aberto); a escolha da casa de queda/fuga (o toque é
   dela). Com a ficha já aberta, o toque no mapa só a fecha. O rascunho da ação fica guardado ao recolher.
 - **Toque duplo** (`useSendGuard`): o botão redondo nasce no lugar do item "Ação", e o que fecha o
   cartão (enviar, Mover) tem o mapa por baixo. Por 400 ms depois de o cartão abrir, o envio é

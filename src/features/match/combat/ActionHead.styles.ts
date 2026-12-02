@@ -170,9 +170,11 @@ export const QueueSide = styled.div<{ $side: "left" | "right" }>`
 `;
 
 export const QueueButton = styled.button`
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  /* 48 no círculo mínimo (104), ~68 no máximo (148): a mesma proporção do círculo. */
+  --queue-avatar: calc(var(--head-circle) * 48 / 104);
+  flex: 0 0 var(--queue-avatar);
+  width: var(--queue-avatar);
+  height: var(--queue-avatar);
   padding: 0;
   border: none;
   background: none;

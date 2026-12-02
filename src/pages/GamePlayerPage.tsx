@@ -304,15 +304,11 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     (slot: SlotCoord) => {
       // A escolha da casa da fuga vem antes do compositor: o toque é dela.
       if (onSlotForPick(slot)) return;
-      // Cartão aberto: tocar fora dele o recolhe — a não ser que a ação espere um destino (com a
-      // sala fechada não há destino a escolher).
-      if (cardOpen && (composerClosed || !awaiting)) {
-        setPanelOpen(false);
-        return;
-      }
+      // Com o cartão aberto o toque também escolhe a casa (o cartão segue aberto); tocar fora da
+      // grade é que o recolhe (useCardDismiss).
       composeFromMap(() => composer.onSlotTap(slot));
     },
-    [onSlotForPick, cardOpen, awaiting, composerClosed, composeFromMap, composer, setPanelOpen],
+    [onSlotForPick, composeFromMap, composer],
   );
   // Ligar Mover sem destino recolhe o cartão: a casa se escolhe no mapa.
   const handleDraftChange = (next: ActionDraft) => {

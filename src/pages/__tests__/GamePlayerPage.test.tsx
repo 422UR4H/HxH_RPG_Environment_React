@@ -718,9 +718,7 @@ describe("GamePlayerPage", () => {
     );
 
     act(() => screen.getByTestId("select-actor-c2").click());
-    // Com o cartão aberto a casa vazia só o fecha; com ele fechado, escolhe o destino.
-    act(() => emptySlot().click());
-    expect(storedDraft().to).toBeUndefined();
+    // Com o cartão aberto a casa vazia escolhe o destino sem fechá-lo.
     act(() => emptySlot().click());
 
     await waitFor(() => {
@@ -1445,15 +1443,15 @@ describe("GamePlayerPage", () => {
       expect(reactionGroup()).toBeInTheDocument();
       expect(hint()).not.toBeInTheDocument();
 
-      // Painel fechado (a casa vazia recolhe o cartão) também esconde a seção.
-      act(() => emptySlot().click());
+      // Painel fechado (a ficha por cima do cartão) também esconde a seção.
+      await user.click(screen.getByRole("button", { name: /Ficha/ }));
       expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "false");
       act(() => hint()!.click());
       expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "true");
 
       // Reagiu: não há mais o que avisar.
       quick("Esquivar");
-      act(() => emptySlot().click());
+      await user.click(screen.getByRole("button", { name: /Ficha/ }));
       expect(panelIsOpen()).toBe(false);
       expect(hint()).not.toBeInTheDocument();
     });
@@ -1655,7 +1653,7 @@ describe("GamePlayerPage", () => {
     it("a double tap on Ação never sends: the round button waits a moment", async () => {
       const ws = await openBoard();
       tapPiece("c2");
-      tapEmpty();
+      act(() => railButton("Ficha").click());
       expect(panelIsOpen()).toBe(false);
 
       fireEvent.click(railButton("Ação"));
@@ -1692,14 +1690,18 @@ describe("GamePlayerPage", () => {
       expect(sendButton()).not.toBeDisabled();
     });
 
-    it("tapping an empty square with the card open only closes it", async () => {
+    it("tapping an empty slot with the card open sets the destination without closing it", async () => {
       await openBoard();
       tapPiece("c2");
-      const before = storedDraft();
+      act(() => composerToggle(/Mover/).click());
+      passSendGuard();
       tapEmpty();
-      expect(panelIsOpen()).toBe(false);
-      expect(storedDraft()).toEqual(before);
-      expect(storedDraft().to).toBeUndefined();
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft().to).toEqual([9, 9, 0]);
+      // Já com destino e o cartão aberto: o toque numa casa nova só troca o destino.
+      act(() => screen.getByTestId("empty-slot").click());
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
     });
 
     it("tapping an empty square with the card closed picks the destination and opens the card", async () => {
@@ -1836,7 +1838,7 @@ describe("GamePlayerPage", () => {
     it("keeps the draft when the card closes", async () => {
       await openBoard();
       tapPiece("c2");
-      tapEmpty();
+      act(() => railButton("Ficha").click());
       act(() => railButton("Ação").click());
       expect(within(screen.getByLabelText("Alvos")).getByText("Killua")).toBeInTheDocument();
       expect(headNick("Killua")).toBeInTheDocument();
