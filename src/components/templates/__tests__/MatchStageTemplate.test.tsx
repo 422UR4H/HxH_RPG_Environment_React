@@ -443,9 +443,10 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(declarationsOf(screen.getByTestId("match-panel"), media.landscapeTwoColumnsCompact), "width")).toBe("280px");
     });
 
-    it("hides the width button where the Histórico only opens over the map", () => {
-      render(<MatchStageTemplate {...base} panel={<div />} queue={<div />} aside={<div />} asideMode="expanded" onToggleAsideWidth={() => {}} />);
-      expect(lastValue(declarationsOf(screen.getByRole("button", { name: "Reduzir o Histórico" }), media.landscapeTwoColumnsCompact), "display")).toBe("none");
+    it("keeps the width button rendered and visible for the player (no queue) at the compact size", () => {
+      render(<MatchStageTemplate {...base} panel={<div />} aside={<div />} asideMode="expanded" onToggleAsideWidth={() => {}} columnWidth={PLAYER_COLUMN_WIDTH} />);
+      const button = screen.getByRole("button", { name: "Reduzir o Histórico" });
+      expect(declarationsOf(button, media.landscapeTwoColumnsCompact)).toBe("");
     });
 
     it("keeps the player's grid out of the two-column rule", () => {

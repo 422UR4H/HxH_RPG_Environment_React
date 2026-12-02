@@ -807,11 +807,6 @@ export const AsideWidthButton = styled.button<{ $mode: AsideMode }>`
   cursor: pointer;
   line-height: 0;
   ${iconButtonFx(1.15)}
-
-  /* Nas duas colunas compactas o Histórico só abre por cima do mapa: não há largura a alternar. */
-  ${media.landscapeTwoColumnsCompact} {
-    display: none;
-  }
 `;
 
 /* A seta do ion aponta para baixo; girada, aponta ‹ (ampliar, para o lado do mapa) ou › (reduzir). */
