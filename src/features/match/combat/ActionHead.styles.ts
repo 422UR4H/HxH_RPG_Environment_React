@@ -148,8 +148,9 @@ export const QueueSide = styled.div<{ $side: "left" | "right" }>`
       ? css`
           grid-area: 1 / 1;
           margin-right: calc(var(--head-circle) / 2 - 20px);
-          justify-content: flex-end;
-          /* flex-end corta o início de uma lista que rola; a margem automática não. */
+          /* justify-content: flex-end cortaria o início de uma lista que rola (o excesso vai
+             para a esquerda, onde o scroll não chega); a margem automática vira 0 quando
+             não sobra espaço e a faixa passa a rolar normalmente. */
           & > :first-child {
             margin-left: auto;
           }
@@ -161,6 +162,11 @@ export const QueueSide = styled.div<{ $side: "left" | "right" }>`
   display: flex;
   gap: 6px;
   overflow-x: auto;
+  /* Só overflow-x setado faz o overflow-y resolver para "auto" também (mesmo caso do BF2
+     na CharacterBarsStrip): a faixa rolava na vertical sem barra. Os avatares ficam
+     parados na vertical e só deslizam de lado, sem o gesto escapar para a página. */
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   /* A faixa fica sobre o mapa e não engole o toque dele; a rolagem começa nos avatares. */
   pointer-events: none;
