@@ -65,6 +65,8 @@ const PageContainer = styled.div`
   background: ${gradients.signBg};
   /* Contexto de empilhamento: as nuvens (z-index -1) ficam entre o fundo e o conteúdo. */
   isolation: isolate;
+  /* Âncora do invólucro das nuvens (área do conteúdo, sem a barra do #root). */
+  position: relative;
 `;
 
 // Os dois cards cabem inteiros na tela sem rolar: em pé, empilhados e limitados pela

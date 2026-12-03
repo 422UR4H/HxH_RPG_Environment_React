@@ -42,6 +42,8 @@ export const StyledSignTemplates = styled.div`
   background: ${gradients.signBg};
   /* Contexto de empilhamento: as nuvens (z-index -1) ficam entre o fundo e o cartão. */
   isolation: isolate;
+  /* Âncora do invólucro das nuvens, que cobre só a área do conteúdo (sem a barra do #root). */
+  position: relative;
   display: flex;
   justify-content: center;
   /* Sem max-height: o fundo cresce junto com o conteúdo e cobre a página inteira ao rolar (o
@@ -51,8 +53,8 @@ export const StyledSignTemplates = styled.div`
   --page-pad: 30px;
   padding: var(--page-pad);
 
-  /* O contêiner de cqi é este wrapper, não a raiz: contenção de layout na raiz prenderia as
-     nuvens (position: fixed) à página em vez da janela. */
+  /* O contêiner de cqi é este wrapper, não a raiz: contenção de layout na raiz prenderia
+     o que é fixo/sticky (as nuvens) à página em vez da janela. */
   .sign-column {
     container-type: inline-size;
     width: 100%;

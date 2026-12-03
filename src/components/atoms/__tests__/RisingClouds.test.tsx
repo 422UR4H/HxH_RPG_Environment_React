@@ -62,9 +62,12 @@ describe("RisingClouds", () => {
 
   it("does not intercept clicks or touches", () => {
     const { container } = render(<RisingClouds />);
-    const layer = container.firstElementChild as HTMLElement;
-    expect(getComputedStyle(layer).pointerEvents).toBe("none");
-    expect(getComputedStyle(layer).position).toBe("fixed");
+    const backdrop = container.firstElementChild as HTMLElement;
+    const layer = backdrop.firstElementChild as HTMLElement;
+    expect(getComputedStyle(backdrop).pointerEvents).toBe("none");
+    expect(getComputedStyle(backdrop).position).toBe("absolute");
+    // A camada fica presa à janela ao rolar e tem uma janela de altura (os keyframes dependem disso).
+    expect(getComputedStyle(layer).position).toBe("sticky");
   });
 
   it("starts every cloud already spread across the sky with the same duration", () => {

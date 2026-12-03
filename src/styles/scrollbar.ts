@@ -61,6 +61,9 @@ function webkitRules(scopes: string[], p: ScrollbarPalette) {
       background: ${p.thumb};
       border-radius: 6px;
       border: 2px solid ${p.thumbBorder};
+      /* O fundo não pinta sob o anel: com anel transparente (sky, pill) o polegar visível
+         seria de 12 px em vez dos 8 px das outras paletas. */
+      background-clip: padding-box;
     }
     ${on("::-webkit-scrollbar-thumb:hover")} {
       background: ${p.thumbHover};

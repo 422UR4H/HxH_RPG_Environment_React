@@ -85,7 +85,7 @@ Paleta `dark` (trilho quase preto, polegar `surfaceScrollThumbAccent`) é a glob
 página (`html` e `#root`, que é quem realmente rola); os roláveis internos (textarea, listas, modais) usam `darkInner` (polegar neutro). Ambas
 são aplicadas no `ResetStyle`. Telas de campanha/partida trocam para `earth` (marrons dos painéis) no container da página
 com `${scopedScrollbar(scrollbarPalettes.earth)}` — hoje `CreateFormTemplate`, `DetailPageTemplate`,
-`MapEditorTemplate` e as zonas do `MatchStageTemplate` (menos a ficha, tela escura). Telas sobre o céu (login, cadastro, home) usam a paleta `sky` (trilho transparente, polegar branco): a página
+`MapEditorTemplate` e as zonas do `MatchStageTemplate` (menos a ficha, tela escura). Telas sobre o céu (login, cadastro, home) usam a paleta `sky` (trilho transparente, polegar branco de 8 px visíveis, como nas outras: o polegar não pinta sob o anel, `background-clip: padding-box` em `webkitRules`; as nuvens ficam num invólucro só da área do conteúdo, sem a faixa da barra): a página
 renderiza `<SkyPageScrollbar />` (`createGlobalStyle` de `scrollbar.ts`, só `html` e `#root`), que existe só enquanto
 ela está montada e some ao navegar para uma tela escura. Não escreva `::-webkit-scrollbar` à mão num componente; esconder a barra
 (`scrollbar-width: none`) continua livre.
