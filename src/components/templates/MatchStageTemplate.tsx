@@ -28,6 +28,7 @@ import {
   CardContent,
   CardSpacer,
   CardSurface,
+  MatchOverscrollGuard,
   Middle,
   PanelProbeBox,
   PanelScrim,
@@ -244,6 +245,7 @@ export default function MatchStageTemplate({
   }, [sheetOpen]);
   return (
     <Shell>
+      <MatchOverscrollGuard />
       <TopBarZone>{topbar}</TopBarZone>
       <Middle ref={middleRef} $queue={!!queue} $half={panelHalf}>
         <StageZone ref={stageRef} $covered={cardShown || headOut} style={headOut ? panelCoverVar(cover) : undefined}>

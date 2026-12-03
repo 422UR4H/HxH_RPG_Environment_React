@@ -18,13 +18,16 @@ export const Root = styled.div`
 `;
 
 // A folga em que o círculo sobe, para ele caber dentro do painel: só com colunas laterais (no
-// empilhado o círculo vaza por cima).
+// empilhado o círculo vaza por cima). A pilha de alvos e barras (`Medal`, a 3 px da linha do painel) também
+// tem de caber sob o header: a folga é a maior das duas, e só cresce quando a pilha passa do círculo.
+// `--medal-height` é escrito pelo `ActionHead` (a altura medida do `Medal`; 0 sem medida).
 export const HeadRoom = styled.div`
   display: none;
   height: calc(var(--head-circle) * ${CIRCLE_RISE} + 8px);
 
   ${media.side} {
     display: block;
+    height: max(calc(var(--head-circle) * ${CIRCLE_RISE} + 8px), calc(var(--medal-height, 0px) + 3px + 8px));
   }
 `;
 

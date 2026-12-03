@@ -31,6 +31,7 @@ import { PanelTitle } from "../features/match/combat/panelStyles";
 import RailNav from "../features/match/combat/RailNav";
 import type { RailNavItem } from "../features/match/combat/RailNav";
 import AsideTabs, { type AsideTab } from "../features/match/combat/AsideTabs";
+import { useDeferredRestore } from "../features/match/combat/useDeferredRestore";
 import AsideDropTab from "../features/match/combat/AsideDropTab";
 import { releasedOnDropTab, useAsideDropPeek } from "../features/match/combat/useAsideDropPeek";
 import GeneralBar from "../features/match/combat/GeneralBar";
@@ -433,17 +434,15 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   }, [listShown]);
   const tabBeforePeek = useRef<AsideTab>("historico");
   // Fechando o que a aba abriu, o Histórico sai deslizando ainda mostrando Personagens: a aba de antes só
-  // volta quando a saída acaba (sem animação, no ato).
-  const restoreTabTimer = useRef<number | undefined>(undefined);
-  const cancelTabRestore = () => window.clearTimeout(restoreTabTimer.current);
-  useEffect(() => cancelTabRestore, []);
+  // volta quando a saída acaba (sem animação, no ato). Reabrir pela aba nesse tempo cancela a volta, e a aba
+  // que ia voltar vale como a "de antes" (não a que está à mostra).
+  const tabRestore = useDeferredRestore<AsideTab>(setAsideTab);
   useAsideDropPeek({
     active: dropDragging,
     asideOpen,
     listShown,
     onOpen: () => {
-      cancelTabRestore();
-      tabBeforePeek.current = asideTab;
+      tabBeforePeek.current = tabRestore.cancel() ?? asideTab;
       setAsideTab("personagens");
       peekAside(true);
     },
@@ -458,8 +457,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       }
       peekAside(false);
       const back = tabBeforePeek.current;
-      if (prefersReducedMotion()) setAsideTab(back);
-      else restoreTabTimer.current = window.setTimeout(() => setAsideTab(back), MOTION_CLOSE_MS + MOTION_FALLBACK_MS);
+      tabRestore.schedule(back, prefersReducedMotion() ? 0 : MOTION_CLOSE_MS + MOTION_FALLBACK_MS);
     },
   });
 

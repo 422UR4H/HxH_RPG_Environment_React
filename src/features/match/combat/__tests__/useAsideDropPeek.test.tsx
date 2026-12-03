@@ -60,4 +60,19 @@ describe("useAsideDropPeek opening grace", () => {
     unmount(); // o arraste acaba: a limpeza do efeito devolve o Histórico como estava
     expect(onLeave).toHaveBeenCalledWith("opened");
   });
+
+  it("a second opening in the same drag is not cut short by the first opening's grace timer", () => {
+    const { getByTestId, onLeave, onOpen } = setup();
+    // Chegou sob o ponteiro (acaba a 1a carência) e sai: desfaz. Volta à aba e abre de novo.
+    fireEvent.pointerMove(getByTestId("aside"));
+    fireEvent.pointerMove(getByTestId("map"));
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    fireEvent.pointerMove(getByTestId("tab"));
+    act(() => void vi.advanceTimersByTime(DROP_PEEK_DWELL_MS));
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    // O temporizador da 1a carência vence aqui, no meio da 2a: ela não pode acabar por causa dele.
+    act(() => void vi.advanceTimersByTime(MOTION_OPEN_MS + 2 * MOTION_FALLBACK_MS - DROP_PEEK_DWELL_MS + 10));
+    fireEvent.pointerMove(getByTestId("map"));
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
 });

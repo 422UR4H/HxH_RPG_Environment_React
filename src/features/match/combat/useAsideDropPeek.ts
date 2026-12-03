@@ -91,6 +91,8 @@ export function useAsideDropPeek(input: {
         if (!asideOpen) {
           via = "opened";
           grace = true;
+          // Limpa o da abertura anterior: ele venceria no meio desta carência e a encerraria antes da hora.
+          window.clearTimeout(graceTimer);
           graceTimer = window.setTimeout(() => (grace = false), MOTION_OPEN_MS + 2 * MOTION_FALLBACK_MS);
           onOpen();
         } else if (!listShown) {

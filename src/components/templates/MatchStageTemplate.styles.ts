@@ -1,4 +1,4 @@
-import styled, { css } from "styled-components";
+import styled, { createGlobalStyle, css } from "styled-components";
 import {
   ASIDE_NARROW_WIDTH,
   ASIDE_WIDTH,
@@ -900,5 +900,18 @@ export const AsideScrim = styled.div<{ $phase: MotionPhase }>`
   }
   ${media.side} {
     display: none;
+  }
+`;
+
+/**
+ * Sem o gesto de "voltar" do navegador na mesa. No Chrome (Android) um arraste lateral que a página não
+ * rola vira navegação de histórico, com a seta no ponto do dedo: a faixa de avatares, as pílulas de alvo e a
+ * faixa da coluna esquerda não rolam quando cabem, então o gesto chega à página. O `contain` delas só vale
+ * quando rolam; aqui o corte é na raiz. Montado só com a mesa (como o `WorldScrollbar`), então nada muda
+ * fora dela; nenhuma rolagem horizontal da mesa depende de passar o gesto adiante.
+ */
+export const MatchOverscrollGuard = createGlobalStyle`
+  html, body, #root {
+    overscroll-behavior-x: none;
   }
 `;
