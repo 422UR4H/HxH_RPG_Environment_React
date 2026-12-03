@@ -16,6 +16,7 @@ import { headOverhang } from "./matchHeadGeometry";
 import { sheetInitial } from "./cardSheet";
 import { useCardSheet } from "./useCardSheet";
 import { useShownAsideMode } from "./useShownAsideMode";
+import { useAsideWidthMotion } from "./useAsideWidthMotion";
 import type { AsideMode } from "./MatchStageTemplate.types";
 import ExpandButton from "../ions/ExpandButton";
 import {
@@ -175,6 +176,10 @@ export default function MatchStageTemplate({
   const panelPresence = usePresence(panelOpen, { instant: panelCard });
   const shownAsideMode = useShownAsideMode(asideMode);
   const asideExpanded = shownAsideMode === "expanded" || shownAsideMode === "expandedOverDocked";
+  // O modo que a coluna desenha pode atrasar o pedido: ao reduzir, segura a superfície de 280 até o fim do movimento.
+  const widthMotion = useAsideWidthMotion(shownAsideMode);
+  const drawnAsideMode = widthMotion.drawn;
+  const drawnExpanded = drawnAsideMode === "expanded" || drawnAsideMode === "expandedOverDocked";
   const [cover, setCover] = useState(0);
   // Só acorda o template quando o painel muda de tamanho; quem mede é o efeito abaixo.
   const [, setObservedSize] = useState("");
@@ -322,16 +327,19 @@ export default function MatchStageTemplate({
             // Saindo não é alvo de soltura nem lista à mostra: o atributo some enquanto dura a saída.
             data-aside-zone={asidePresence.closing ? undefined : true}
             data-aside-mode={asideMode}
+            data-sliding={asidePresence.phase !== null || undefined}
             inert={asidePresence.closing}
             onAnimationEnd={asidePresence.onAnimationEnd}
             $open={asidePresence.mounted}
             $phase={asidePresence.phase}
-            $mode={shownAsideMode}
+            $mode={drawnAsideMode}
             $queue={!!queue}
             $columnWidth={columnWidth}
           >
             <AsideSurface
-              $expanded={asideExpanded}
+              $expanded={drawnExpanded}
+              $widthPhase={widthMotion.phase}
+              onAnimationEnd={(e) => e.target === e.currentTarget && widthMotion.settle()}
               $cardOpen={cardOpen}
               $headOut={headOut}
               style={headOut ? panelCoverVar(cover) : undefined}
@@ -341,7 +349,8 @@ export default function MatchStageTemplate({
             {asidePresence.mounted && onToggleAsideWidth && (
               <AsideWidthButton
                 type="button"
-                $mode={shownAsideMode}
+                $mode={drawnAsideMode}
+                $widthPhase={widthMotion.phase}
                 aria-label={asideExpanded ? "Reduzir o Histórico" : "Ampliar o Histórico"}
                 onClick={onToggleAsideWidth}
               >

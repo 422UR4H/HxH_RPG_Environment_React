@@ -13,6 +13,7 @@ import {
 } from "../../styles/breakpoints";
 import { colors } from "../../styles/tokens";
 import { fadeMotion, slideBottomMotion, slideRightMotion, type MotionPhase } from "../../styles/motion";
+import type { AsideWidthPhase } from "./useAsideWidthMotion";
 import { iconButtonFx } from "../../styles/iconButtonFx";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
@@ -126,6 +127,21 @@ const asideColumn = (width: number) => css`
   box-shadow: none;
   /* Sem a pilha da gaveta: a ficha, que abre por cima, passa na frente da coluna. */
   z-index: auto;
+`;
+
+/*
+ * O Histórico em coluna enquanto entra ou sai: NÃO ocupa a coluna (a célula `auto` colapsa a 0 e a faixa
+ * vazia não mostra o fundo da página), desliza por cima do mapa, acima do que flutua nele e sem sombra.
+ * Absoluto na própria área "aside" da grade, que fica no canto direito. O "&&" vence o que mora em @media.
+ */
+const slidingOverMap = css`
+  && {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: ${ASIDE_DRAWER_Z_INDEX};
+    box-shadow: none;
+  }
 `;
 
 /* A ficha como caixa na área do palco, por cima do mapa e sem deslocá-lo. */
@@ -707,6 +723,10 @@ const WIDTH_BUTTON_SIZE = 56;
  */
 const WIDTH_BUTTON_INSET = 28;
 
+/* O movimento da largura: a superfície (e o botão, na borda dela) desliza a diferença entre 280 e 200. */
+const widthMotion = (phase: AsideWidthPhase) =>
+  slideRightMotion(phase === null ? null : phase === "widen" ? "enter" : "exit", `${ASIDE_WIDTH - ASIDE_NARROW_WIDTH}px`);
+
 /*
  * A célula do Histórico na grade. Gaveta sobre o mapa no celular em pé (com sombra e véu). Em coluna
  * encaixada (tablet em pé só na faixa do mapa, colunas laterais, celular deitado) tem 280, ou 200
@@ -741,12 +761,15 @@ export const AsideZone = styled.aside<{
 
   ${media.tabletPortrait} {
     ${asideColumn(ASIDE_WIDTH)}
+    ${({ $phase }) => $phase !== null && slidingOverMap}
   }
   ${media.side} {
     ${asideColumn(ASIDE_WIDTH)}
+    ${({ $phase }) => $phase !== null && slidingOverMap}
   }
   ${media.landscapePhone} {
     ${asideColumn(ASIDE_WIDTH)}
+    ${({ $phase }) => $phase !== null && slidingOverMap}
   }
   /* 200 só quando, descontadas as colunas à esquerda e os 280, sobra menos de MAP_MIN_WIDTH de mapa. */
   ${({ $columnWidth }) => css`
@@ -785,7 +808,12 @@ export const AsideZone = styled.aside<{
 `;
 
 /* A superfície do Histórico: o que rola. Ampliada, tem 280, sombra da gaveta e vaza para a esquerda da célula. */
-export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean; $headOut: boolean }>`
+export const AsideSurface = styled.div<{
+  $expanded: boolean;
+  $cardOpen: boolean;
+  $headOut: boolean;
+  $widthPhase: AsideWidthPhase;
+}>`
   position: absolute;
   top: 0;
   bottom: 0;
@@ -798,6 +826,7 @@ export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean;
   background: ${colors.surfaceSidebar};
   border-left: 1px solid ${colors.surfaceInput};
   box-shadow: ${({ $expanded }) => ($expanded ? `-8px 0 24px ${colors.shadowStrong}` : "none")};
+  ${({ $widthPhase }) => widthMotion($widthPhase)}
 
   /* Em coluna acima do rodapé: a barra levantada cobriria o fim do conteúdo. */
   ${({ $cardOpen }) =>
@@ -824,10 +853,11 @@ export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean;
  * cima do mapa), no meio da altura, onde nunca cobre o "Barras" da barra geral. Mora na célula, não
  * na superfície que rola, para poder vazar.
  */
-export const AsideWidthButton = styled.button<{ $mode: AsideMode }>`
+export const AsideWidthButton = styled.button<{ $mode: AsideMode; $widthPhase: AsideWidthPhase }>`
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  /* Centrado sem transform: o transform é da animação de largura, que o botão faz junto com a borda. */
+  top: calc(50% - ${WIDTH_BUTTON_SIZE / 2}px);
+  ${({ $widthPhase }) => widthMotion($widthPhase)}
   left: ${({ $mode }) => {
     // A borda esquerda da superfície em relação à célula: 0 (200), -280 (ampliado sozinho), -80 (sobre o encaixado).
     const surfaceLeft =

@@ -184,6 +184,101 @@ describe("MatchStageTemplate", () => {
       expect(declarationsOf(zone())).not.toContain("animation");
     });
 
+    describe("a docked column slides over the map instead of holding its place", () => {
+      const toggle = { onToggleAsideWidth: () => {} };
+      const surface = () => zone().firstElementChild as HTMLElement;
+      const surfaceWidth = () => lastValue(declarationsOf(surface()), "width");
+      const surfaceAnimation = () => declarationsOf(surface());
+
+      it("is marked sliding only while it enters or leaves", () => {
+        const { rerender } = render(withAside("closed"));
+        rerender(withAside("docked"));
+        expect(zone()).toHaveAttribute("data-sliding", "true");
+        fireEvent.animationEnd(zone());
+        expect(zone()).not.toHaveAttribute("data-sliding");
+        rerender(withAside("closed"));
+        expect(zone()).toHaveAttribute("data-sliding", "true");
+        fireEvent.animationEnd(zone());
+      });
+
+      it("leaves the grid track, above the map and without shadow, in every column media while sliding", () => {
+        const { rerender } = render(withAside("closed"));
+        rerender(withAside("docked"));
+        const cls = Array.from(zone().classList).find((c) => emittedCss().includes(`.${c}.${c}{position:absolute`));
+        expect(cls).toBeDefined();
+        for (const atMedia of [media.tabletPortrait, media.side, media.landscapePhone]) {
+          const rule = new RegExp(`${emitted(atMedia).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{[^@]*?\\.${cls}\\.${cls}\\{([^}]*)\\}`);
+          const found = emittedCss().match(rule)?.[1] ?? "";
+          expect(found).toContain("position:absolute");
+          expect(found).toContain("z-index:60");
+          expect(found).toContain("box-shadow:none");
+        }
+        fireEvent.animationEnd(zone());
+        rerender(withAside("docked"));
+        expect(emittedCss()).toContain(`.${cls}.${cls}{position:absolute`);
+        const parked = Array.from(zone().classList).some((c) => c === cls);
+        expect(parked).toBe(false);
+      });
+
+      it("slides the surface in when widening and keeps the 280 surface until the narrowing ends", () => {
+        const { rerender } = render(withAside("docked", toggle));
+        expect(surfaceWidth()).toBe("100%");
+        rerender(withAside("expandedOverDocked", toggle));
+        expect(surfaceWidth()).toBe("280px");
+        expect(surfaceAnimation()).toContain("animation:");
+        fireEvent.animationEnd(surface());
+        expect(surfaceAnimation()).not.toContain("animation:");
+
+        rerender(withAside("docked", toggle));
+        // Reduzindo: a superfície segue de 280 e desliza; a coluna é de 200 desde o começo.
+        expect(surfaceWidth()).toBe("280px");
+        expect(surfaceAnimation()).toContain("animation:");
+        expect(surfaceAnimation()).toContain("forwards");
+        fireEvent.animationEnd(surface());
+        expect(surfaceWidth()).toBe("100%");
+        expect(surfaceAnimation()).not.toContain("animation:");
+      });
+
+      it("takes the 200 column in at the start when going from expanded to docked", () => {
+        const { rerender } = render(withAside("expanded", toggle));
+        rerender(withAside("docked", toggle));
+        expect(zone()).toHaveAttribute("data-aside-mode", "docked");
+        expect(surfaceWidth()).toBe("280px");
+        fireEvent.animationEnd(surface());
+        expect(surfaceWidth()).toBe("100%");
+      });
+
+      it("does not strand the surface when the width is toggled again mid-motion", () => {
+        const { rerender } = render(withAside("expandedOverDocked", toggle));
+        rerender(withAside("docked", toggle));
+        rerender(withAside("expandedOverDocked", toggle));
+        expect(surfaceWidth()).toBe("280px");
+        expect(surfaceAnimation()).not.toContain("animation:");
+        rerender(withAside("docked", toggle));
+        expect(surfaceAnimation()).toContain("animation:");
+        fireEvent.animationEnd(surface());
+        expect(surfaceWidth()).toBe("100%");
+      });
+
+      it("changes the width at once with reduced motion", () => {
+        const restore = mockReducedMotion(true);
+        const { rerender } = render(withAside("docked", toggle));
+        rerender(withAside("expandedOverDocked", toggle));
+        expect(surfaceAnimation()).not.toContain("animation:");
+        rerender(withAside("docked", toggle));
+        expect(surfaceWidth()).toBe("100%");
+        expect(surfaceAnimation()).not.toContain("animation:");
+        restore();
+      });
+
+      it("centres the width button without transform, so the slide can use it", () => {
+        render(withAside("docked", toggle));
+        const button = screen.getByRole("button", { name: "Ampliar o Histórico" });
+        expect(declarationsOf(button)).not.toContain("transform:translateY");
+        expect(lastValue(declarationsOf(button), "top")).toBe("calc(50% - 28px)");
+      });
+    });
+
     it.each(["expanded", "expandedOverDocked"] as const)(
       "drops the transparent expand veil the moment %s closes, so the map takes touch again",
       (mode) => {

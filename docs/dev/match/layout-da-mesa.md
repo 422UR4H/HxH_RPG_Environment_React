@@ -288,9 +288,17 @@ vem; abrir 320 ms em desaceleração cúbica (`MOTION_OPEN_*`), fechar 240 ms em
 
 **Histórico (`MatchStageTemplate`):** a própria célula (`AsideZone`) desliza da borda direita em todo modo
 (gaveta, ampliado, coluna encaixada); a distância vem de `--slide-from` (a largura + 40 da sombra; nos modos
-ampliados, 320, porque a célula tem largura 0 e a superfície vaza). A coluna encaixada ocupa o lugar no
-começo da entrada e o devolve no fim da saída: o mapa muda de tamanho uma vez, nunca durante o movimento.
-O véu da gaveta (`AsideScrim`) aparece e some junto (opacidade). Saindo, a célula continua desenhada no
+ampliados, 320, porque a célula tem largura 0 e a superfície vaza). **Em coluna a célula só ocupa o lugar
+parada:** durante `enter`/`exit` (`data-sliding`) ela vira `position: absolute` na própria área `aside` da grade
+(a faixa `auto` colapsa a 0, então não sobra célula vazia mostrando o fundo marrom), com `z-index` 60 (acima do
+que flutua no mapa) e sem sombra. O mapa muda de tamanho uma vez: no fim da entrada (a coluna passa a ocupar o
+lugar exatamente sob o Histórico parado) e no começo da saída (o mapa cresce por baixo dele); como as peças não
+se movem no resize, a troca não se vê. **Largura (200 <-> 280)** também anima (`useAsideWidthMotion`): a
+superfície, com o botão de largura na borda dela (centrado por `top: calc(50% - 28px)`, sem `transform`),
+desliza os 80 px de diferença (`slideRightMotion`, abrir 320 ms para ampliar, fechar 240 ms para reduzir).
+Reduzir (e `expanded` -> `docked`) segura o modo desenhado em `expandedOverDocked` (célula de 200 já ocupada,
+superfície de 280 por cima) até o `animationend` e só então vira `docked`; outro clique no meio do movimento
+vai direto ao fim. Com `prefers-reduced-motion` tudo é no ato. O véu da gaveta (`AsideScrim`) aparece e some junto (opacidade). Saindo, a célula continua desenhada no
 último modo aberto (`data-aside-mode` já diz `closed`). A aba 👥 (`AsideDropTab`, sempre montada pela
 página, `open` a liga) entra em 320 ms e sai deslizando em 240 ms.
 
