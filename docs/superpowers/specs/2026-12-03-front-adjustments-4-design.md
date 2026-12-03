@@ -87,3 +87,19 @@ sabendo que o cartão ainda desce. **Verificação no navegador com os olhos, n�
 do movimento (animação desacelerada ou pausada pelo DevTools Protocol) em cada modo do Histórico (coluna do tablet
 em pé, coluna das colunas laterais, celular deitado 200/280/ampliado, abertura pela aba 👥), procurando qualquer
 faixa vazia ou fundo à mostra; e a descida do cartão quadro a quadro (altura visível acima do rodapé).
+
+## Emenda (revisão final, 2026-12-03)
+
+A primeira versão do §3 deixava o mapa e **tudo o que flutua sobre ele** com o tamanho antigo até o fim da abertura.
+O mapa não se mexe, mas a pílula do relógio, as dicas, "Arrumar/Enquadrar" e, no tablet em pé, o cartão do jogador
+pulavam para o lugar novo **depois** de o Histórico parar, num segundo tempo. Além disso, por cima do mapa (z 60)
+o Histórico passava na frente da ficha e da cabeça do painel, que ficam na frente dele quando parado.
+
+**Abrir (revisado):** a coluna ocupa o lugar **no clique**, como antes da 3ª rodada: o palco encolhe e tudo o que
+flutua nele vai para o lugar final já ali. Só o **canvas do mapa** não encolhe ainda: durante a entrada ele se
+estende por baixo da célula do Histórico (o palco deixa vazar para a direita só nesse tempo), então a célula mostra
+o mapa, nunca o fundo marrom, e o Histórico desliza por cima dele na própria célula, na camada de sempre (a ficha e a
+cabeça continuam na frente). No fim da entrada o canvas encolhe para o palco, escondido sob o Histórico parado: um
+redimensionamento só. **Fechar:** como já está (a célula se solta no clique, o palco e o canvas crescem por baixo do
+Histórico, que sai deslizando por cima), mas numa camada abaixo da ficha (53), para ela não ficar atrás dele no
+meio da saída.
