@@ -201,23 +201,63 @@ describe("MatchStageTemplate", () => {
         fireEvent.animationEnd(zone());
       });
 
-      it("leaves the grid track, above the map and without shadow, in every column media while sliding", () => {
-        const { rerender } = render(withAside("closed"));
-        rerender(withAside("docked"));
+      it("leaves the grid track below the sheet and without shadow, in every column media, only while it exits", () => {
+        const { rerender } = render(withAside("docked"));
+        rerender(withAside("closed"));
         const cls = Array.from(zone().classList).find((c) => emittedCss().includes(`.${c}.${c}{position:absolute`));
         expect(cls).toBeDefined();
         for (const atMedia of [media.tabletPortrait, media.side, media.landscapePhone]) {
           const rule = new RegExp(`${emitted(atMedia).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{[^@]*?\\.${cls}\\.${cls}\\{([^}]*)\\}`);
           const found = emittedCss().match(rule)?.[1] ?? "";
           expect(found).toContain("position:absolute");
-          expect(found).toContain("z-index:60");
+          expect(found).toContain("z-index:53");
           expect(found).toContain("box-shadow:none");
         }
-        fireEvent.animationEnd(zone());
+      });
+
+      it("keeps its grid cell and normal layer while entering (the map is extended under it instead)", () => {
+        const { rerender } = render(withAside("closed"));
         rerender(withAside("docked"));
-        expect(emittedCss()).toContain(`.${cls}.${cls}{position:absolute`);
-        const parked = Array.from(zone().classList).some((c) => c === cls);
-        expect(parked).toBe(false);
+        const entering = Array.from(zone().classList);
+        const hasSliding = entering.some((c) => emittedCss().includes(`.${c}.${c}{position:absolute`));
+        expect(hasSliding).toBe(false);
+      });
+
+      describe("the stage under an entering column", () => {
+        const stage = () => screen.getByRole("main");
+        afterEach(() => vi.restoreAllMocks());
+        const asColumn = () => {
+          vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(280);
+          const real = window.getComputedStyle.bind(window);
+          vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+            const style = real(el, pseudo);
+            return el.getAttribute("data-testid") === "match-aside"
+              ? ({ ...style, position: "relative" } as CSSStyleDeclaration)
+              : style;
+          });
+        };
+
+        it("carries the cover while the entrance lasts and clears it at the end", () => {
+          asColumn();
+          const { rerender } = render(withAside("closed"));
+          expect(stage()).not.toHaveAttribute("data-aside-cover");
+          rerender(withAside("docked"));
+          expect(stage()).toHaveAttribute("data-aside-cover");
+          expect(stage().style.getPropertyValue("--aside-cover")).toBe("280px");
+          fireEvent.animationEnd(zone());
+          expect(stage()).not.toHaveAttribute("data-aside-cover");
+          expect(stage().style.getPropertyValue("--aside-cover")).toBe("0px");
+        });
+
+        it("does not carry a cover when the zone is not a column (drawer) or on exit", () => {
+          const { rerender } = render(withAside("closed"));
+          rerender(withAside("docked"));
+          expect(stage()).not.toHaveAttribute("data-aside-cover");
+          fireEvent.animationEnd(zone());
+          asColumn();
+          rerender(withAside("closed"));
+          expect(stage()).not.toHaveAttribute("data-aside-cover");
+        });
       });
 
       /** Dona do modo, como a página: o botão de largura e o toque fora mudam o modo pelo próprio estado. */

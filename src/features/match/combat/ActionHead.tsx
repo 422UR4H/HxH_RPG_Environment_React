@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentType } from "react";
+import { useLayoutEffect, useRef, type ComponentType } from "react";
 import type { IconBaseProps } from "react-icons";
 import { GiBrickWall, GiMountains, GiSecretDoor, GiWindow, GiWoodenDoor } from "react-icons/gi";
 import HpBar from "../../../components/atoms/HpBar";
@@ -56,11 +56,11 @@ export default function ActionHead({
   const rootRef = useRef<HTMLDivElement>(null);
   const medalRef = useRef<HTMLDivElement>(null);
   // A altura do `Medal` vai para uma variável CSS no `Root`: a folga do `HeadRoom` a lê, sem re-render por medida.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current;
     const medal = medalRef.current;
     if (!root || !medal) return;
-    const write = () => root.style.setProperty("--medal-height", `${medal.offsetHeight}px`);
+    const write = () => root.style.setProperty("--medal-height", `${medal.getBoundingClientRect().height}px`);
     write();
     const ro = new ResizeObserver(write);
     ro.observe(medal);

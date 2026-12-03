@@ -1008,7 +1008,7 @@ describe("GamePlayerPage", () => {
     expect(sendButton()).toHaveAttribute("aria-disabled", "false");
   });
 
-  it("keeps the round send button, inert, while the card still slides down", async () => {
+  it("keeps the round send button looking normal, but sends nothing, while the card still slides down", async () => {
     renderPlayerPage();
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
@@ -1027,10 +1027,10 @@ describe("GamePlayerPage", () => {
     act(() => screen.getByTestId("select-actor-c2").click());
     expect(sendButton()).toHaveAttribute("aria-disabled", "false");
 
-    // Abrir a ficha fecha o cartão; ele ainda desce: o botão fica, mas não envia.
+    // Abrir a ficha fecha o cartão; ele ainda desce: o botão fica com o aspecto normal, mas não envia.
     cardDescending.current = true;
     act(() => railButton("Ficha").click());
-    expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+    expect(sendButton()).toHaveAttribute("aria-disabled", "false");
     clickSend();
     expect(ws.sent("enqueue_action")).toHaveLength(0);
 

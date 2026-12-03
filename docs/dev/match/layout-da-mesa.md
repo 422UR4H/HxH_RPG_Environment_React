@@ -288,12 +288,19 @@ vem; abrir 320 ms em desaceleração cúbica (`MOTION_OPEN_*`), fechar 240 ms em
 
 **Histórico (`MatchStageTemplate`):** a própria célula (`AsideZone`) desliza da borda direita em todo modo
 (gaveta, ampliado, coluna encaixada); a distância vem de `--slide-from` (a largura + 40 da sombra; nos modos
-ampliados, 320, porque a célula tem largura 0 e a superfície vaza). **Em coluna a célula só ocupa o lugar
-parada:** durante `enter`/`exit` (`data-sliding`) ela vira `position: absolute` na própria área `aside` da grade
-(a faixa `auto` colapsa a 0, então não sobra célula vazia mostrando o fundo marrom), com `z-index` 60 (acima do
-que flutua no mapa) e sem sombra. O mapa muda de tamanho uma vez: no fim da entrada (a coluna passa a ocupar o
-lugar exatamente sob o Histórico parado) e no começo da saída (o mapa cresce por baixo dele); como as peças não
-se movem no resize, a troca não se vê. **Largura (200 <-> 280)** também anima (`useAsideWidthMotion`): a
+ampliados, 320, porque a célula tem largura 0 e a superfície vaza). **Em coluna, entrar e sair são diferentes.**
+**Entrando**, a célula é tomada no clique (o palco encolhe e tudo o que flutua nele, como pílula do relógio, dicas,
+Arrumar/Enquadrar e o cartão do jogador, já vai para o lugar final) e o Histórico desliza dentro da própria célula,
+na camada normal (z auto: a ficha e a cabeça do painel ficam na frente). Só o canvas do mapa mantém a largura
+antiga: o template mede a célula num `useLayoutEffect` e escreve `--aside-cover` + `data-aside-cover` no palco; o
+`CanvasWrapper` usa `right: calc(-1 * var(--aside-cover))` e o palco, com `overflow: visible` e
+`clip-path: inset(0 calc(-1 * var(--aside-cover)) 0 0)` (não `overflow-x: visible`, que viraria rolável), deixa o
+mapa vazar só para a direita. O `clip-path` também cria o contexto de empilhamento que mantém o mapa por baixo do
+Histórico. No fim da entrada a variável vai a 0 e o canvas encolhe uma vez, escondido sob o Histórico parado.
+Gaveta (celular em pé) e ampliado (célula de 0) não estendem nada. **Saindo**, a célula se solta no clique
+(`position: absolute`, `data-sliding`, sem sombra; a faixa `auto` colapsa a 0, então não sobra célula vazia
+mostrando o fundo marrom), o palco e o canvas crescem por baixo e o Histórico sai por cima do mapa em `z-index` 53,
+abaixo da ficha (54). O mapa muda de tamanho uma vez em cada sentido. **Largura (200 <-> 280)** também anima (`useAsideWidthMotion`): a
 superfície, com o botão de largura na borda dela (centrado por `top: calc(50% - 28px)`, sem `transform`),
 desliza os 80 px de diferença (`slideRightMotion`, abrir 320 ms para ampliar, fechar 240 ms para reduzir).
 Reduzir (e `expanded` -> `docked`) segura o modo desenhado em `expandedOverDocked` (célula de 200 já ocupada,

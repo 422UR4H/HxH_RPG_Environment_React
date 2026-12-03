@@ -200,6 +200,7 @@ export default function MatchStageTemplate({
   const zoneRef = useRef<HTMLElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const asideZoneRef = useRef<HTMLElement>(null);
   const sheetZoneRef = useRef<HTMLElement>(null);
   const sheetSpacerRef = useRef<HTMLDivElement>(null);
   const sheetBodyRef = useRef<HTMLDivElement>(null);
@@ -263,6 +264,20 @@ export default function MatchStageTemplate({
   useLayoutEffect(() => {
     measureHead();
   });
+  // Histórico entrando em coluna: a célula é tomada no clique (o palco encolhe e o que flutua nele já vai para o
+  // lugar final), mas o canvas segue com a largura antiga, estendido por baixo da célula, até o fim da entrada.
+  // Antes da pintura; a gaveta (celular em pé) é absoluta e a ampliada tem célula de 0: nada a estender.
+  const asideEntering = asidePresence.phase === "enter";
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const zone = asideZoneRef.current;
+    if (!stage) return;
+    const inColumn = asideEntering && !!zone && getComputedStyle(zone).position === "relative";
+    const width = inColumn ? zone.offsetWidth : 0;
+    stage.style.setProperty("--aside-cover", `${width}px`);
+    if (width > 0) stage.setAttribute("data-aside-cover", "");
+    else stage.removeAttribute("data-aside-cover");
+  }, [asideEntering]);
   // O toque na peça abre a ficha no pointerup: o mousedown e o click dele cairiam no véu, que a fecha.
   useLayoutEffect(() => {
     if (sheetOpen) swallowGhostPress();
@@ -340,6 +355,7 @@ export default function MatchStageTemplate({
         <RailZone $card={panelCard} $notched={cardShown}>{rail}</RailZone>
         {aside && (
           <AsideZone
+            ref={asideZoneRef}
             data-testid="match-aside"
             data-open={asideOpen}
             data-closing={asidePresence.closing || undefined}
@@ -359,7 +375,7 @@ export default function MatchStageTemplate({
               $expanded={drawnExpanded}
               $widthPhase={widthMotion.phase}
               onAnimationEnd={(e) => e.target === e.currentTarget && widthMotion.settle()}
-              $cardOpen={cardOpen}
+              $cardOpen={cardShown}
               $headOut={headOut}
               style={headOut ? panelCoverVar(cover) : undefined}
             >

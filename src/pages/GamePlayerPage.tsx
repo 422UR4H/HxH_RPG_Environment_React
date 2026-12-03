@@ -475,7 +475,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 ? {
                     itemId: "acao",
                     label: "Enviar ação",
-                    disabled: !cardOpen || sendBlocked({ ...blockedInput, unavailableReason: composerUnavailable }),
+                    // Descendo, o botão mantém o aspecto normal (a pessoa não o tocou); só o envio é ignorado (`onSend`).
+                    disabled: cardOpen && sendBlocked({ ...blockedInput, unavailableReason: composerUnavailable }),
                     onSend: () => {
                       if (!cardOpen || sendHeld()) return;
                       game.declare();

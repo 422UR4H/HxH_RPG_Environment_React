@@ -38,10 +38,14 @@ const SHEET_MARGIN = 16;
 // - a navegação e os véus do painel e da gaveta (`NAV_Z_INDEX` = `SCRIM_Z_INDEX`): 55 — a
 //   navegação fica por cima da folha, que desce por trás dela; o véu da gaveta, depois no
 //   DOM, continua por cima da navegação;
-// - a gaveta do Histórico (`ASIDE_DRAWER_Z_INDEX`): 60.
+// - a gaveta do Histórico (`ASIDE_DRAWER_Z_INDEX`): 60;
+// - o Histórico em coluna: parado ou entrando, z auto (a ficha e a cabeça do painel ficam na frente dele);
+//   saindo, desliza por cima do mapa em `ASIDE_EXIT_Z_INDEX` (53), abaixo da ficha (54) e do véu da navegação.
 // Sem isso a barra geral fica desenhada por cima da gaveta e esconde as abas Histórico/
 // Personagens quando ela está aberta em telas estreitas.
 const ASIDE_DRAWER_Z_INDEX = 60;
+/** A coluna saindo por cima do mapa: abaixo da ficha (54), para ela não ficar atrás do Histórico no meio da saída. */
+const ASIDE_EXIT_Z_INDEX = 53;
 const SCRIM_Z_INDEX = 55;
 const NAV_Z_INDEX = 55;
 const PANEL_CARD_Z_INDEX = 45;
@@ -129,8 +133,9 @@ const asideColumn = (width: number) => css`
 `;
 
 /*
- * O Histórico em coluna enquanto entra ou sai: NÃO ocupa a coluna (a célula `auto` colapsa a 0 e a faixa
- * vazia não mostra o fundo da página), desliza por cima do mapa, acima do que flutua nele e sem sombra.
+ * O Histórico em coluna SAINDO: não ocupa mais a coluna (a célula `auto` colapsa a 0 e o palco e o mapa
+ * crescem por baixo dele), e desliza por cima do mapa, sem sombra, abaixo da ficha. Entrando é o contrário:
+ * a célula é tomada no clique e o mapa se estende por baixo dela (`--aside-cover` no palco).
  * Absoluto na própria área "aside" da grade, que fica no canto direito. O "&&" vence o que mora em @media.
  */
 const slidingOverMap = css`
@@ -138,7 +143,7 @@ const slidingOverMap = css`
     position: absolute;
     top: 0;
     bottom: 0;
-    z-index: ${ASIDE_DRAWER_Z_INDEX};
+    z-index: ${ASIDE_EXIT_Z_INDEX};
     box-shadow: none;
   }
 `;
@@ -259,6 +264,14 @@ export const StageZone = styled.main<{ $covered: boolean }>`
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  /* Histórico entrando em coluna: a célula já é dele e o palco já encolheu, mas o canvas do mapa continua com a
+     largura antiga (--aside-cover, em CanvasWrapper) e vaza para a direita só por baixo da célula. Overflow
+     visível + clip-path (não vira rolável, como overflow-x visível + overflow-y hidden viraria) recortando só a
+     direita; o clip-path também cria o contexto de empilhamento que mantém o mapa (z 1) por baixo do Histórico. */
+  &[data-aside-cover] {
+    overflow: visible;
+    clip-path: inset(0 calc(-1 * var(--aside-cover, 0px)) 0 0);
+  }
   /* O pé do mapa coberto pelo cartão e/ou pela cabeça do painel: dicas e botões de canto sobem isto. */
   --stage-bottom-inset: ${({ $covered }) => ($covered ? "var(--panel-cover, 0px)" : "0px")};
   ${scopedScrollbar(scrollbarPalettes.earth)}
@@ -760,15 +773,15 @@ export const AsideZone = styled.aside<{
 
   ${media.tabletPortrait} {
     ${asideColumn(ASIDE_WIDTH)}
-    ${({ $phase }) => $phase !== null && slidingOverMap}
+    ${({ $phase }) => $phase === "exit" && slidingOverMap}
   }
   ${media.side} {
     ${asideColumn(ASIDE_WIDTH)}
-    ${({ $phase }) => $phase !== null && slidingOverMap}
+    ${({ $phase }) => $phase === "exit" && slidingOverMap}
   }
   ${media.landscapePhone} {
     ${asideColumn(ASIDE_WIDTH)}
-    ${({ $phase }) => $phase !== null && slidingOverMap}
+    ${({ $phase }) => $phase === "exit" && slidingOverMap}
   }
   /* 200 só quando, descontadas as colunas à esquerda e os 280, sobra menos de MAP_MIN_WIDTH de mapa. */
   ${({ $columnWidth }) => css`
