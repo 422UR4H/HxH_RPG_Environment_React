@@ -125,6 +125,75 @@ describe("MatchStageTemplate", () => {
     expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
   });
 
+  describe("the Histórico motion", () => {
+    const withAside = (mode: "docked" | "closed" | "expanded" | "expandedOverDocked", extra = {}) => (
+      <MatchStageTemplate
+        columnWidth={MASTER_COLUMN_WIDTH}
+        topbar={<div />}
+        rail={<div />}
+        stage={<div />}
+        aside={<div>aside-zone</div>}
+        asideMode={mode}
+        onDismissAside={() => {}}
+        {...extra}
+      />
+    );
+    const zone = () => screen.getByTestId("match-aside");
+
+    it("stays in the layout, marked closing and off the drop zones, until the exit ends", () => {
+      const { rerender } = render(withAside("docked"));
+      expect(zone()).toHaveAttribute("data-aside-zone");
+      rerender(withAside("closed"));
+      expect(zone()).toHaveAttribute("data-closing", "true");
+      expect(zone()).not.toHaveAttribute("data-aside-zone");
+      expect(zone()).toHaveAttribute("data-open", "false");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("block");
+      expect(lastValue(declarationsOf(zone()), "pointer-events")).toBe("none");
+      expect(zone()).toHaveAttribute("inert");
+      fireEvent.animationEnd(zone());
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+    });
+
+    it("keeps drawing the last open mode while it leaves, and reopening mid-exit cancels it", () => {
+      const { rerender } = render(withAside("expanded"));
+      rerender(withAside("closed"));
+      // O modo ampliado ainda vale: a distância de saída é a da superfície de 280, não a da célula.
+      expect(emittedCss()).toContain("--slide-from:320px");
+      rerender(withAside("docked"));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(zone()).toHaveAttribute("data-aside-zone");
+      expect(zone()).toHaveAttribute("data-open", "true");
+    });
+
+    it("fades the drawer veil with the exit and takes its touch away", () => {
+      const { rerender } = render(withAside("docked"));
+      rerender(withAside("closed"));
+      const veil = screen.getByTestId("aside-scrim");
+      expect(veil).toHaveAttribute("data-closing", "true");
+      expect(lastValue(declarationsOf(veil), "pointer-events")).toBe("none");
+      fireEvent.animationEnd(zone());
+      expect(screen.queryByTestId("aside-scrim")).toBeNull();
+    });
+
+    it("does not replay the entrance when the mode changes while open", () => {
+      const { rerender } = render(withAside("docked"));
+      const before = zone().className;
+      rerender(withAside("expandedOverDocked"));
+      expect(zone().className.split(" ").filter((c) => before.includes(c)).length).toBeGreaterThan(0);
+      expect(declarationsOf(zone())).not.toContain("animation");
+    });
+
+    it("leaves at once with reduced motion", () => {
+      const restore = mockReducedMotion(true);
+      const { rerender } = render(withAside("docked"));
+      rerender(withAside("closed"));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+      restore();
+    });
+  });
+
   // O painel nunca pode cobrir o mapa nem o rail no celular: é uma linha da grade entre os
   // dois, não uma camada fixa por cima.
   it("stacks stage, panel and rail as grid rows below railUp — the panel pushes, never covers", () => {

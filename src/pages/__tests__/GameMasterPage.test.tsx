@@ -1508,6 +1508,23 @@ describe("GameMasterPage", () => {
       expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
     });
 
+    it("slides out when the drag ends: still mounted, but no longer a drop target, until animationend", async () => {
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      dragCandidate(await openCandidates());
+      expect(await screen.findByRole("button", { name: dropTabName })).toBeInTheDocument();
+      fireEvent.pointerCancel(window);
+      const leaving = document.querySelector("button[data-closing]") as HTMLElement;
+      expect(leaving).toHaveTextContent("👥");
+      expect(leaving).not.toHaveAttribute("data-aside-drop-tab");
+      expect(leaving).toHaveAttribute("inert");
+      fireEvent.animationEnd(leaving);
+      expect(document.querySelector("button[data-closing]")).toBeNull();
+      expect(ws.sent("add_npc")).toEqual([]);
+    });
+
     it("hides on pointercancel and sends nothing", async () => {
       withCampaignNpc();
       renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);

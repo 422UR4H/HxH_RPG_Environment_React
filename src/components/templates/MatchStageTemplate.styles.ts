@@ -12,6 +12,7 @@ import {
   RAIL_WIDTH,
 } from "../../styles/breakpoints";
 import { colors } from "../../styles/tokens";
+import { fadeMotion, slideRightMotion, type MotionPhase } from "../../styles/motion";
 import { iconButtonFx } from "../../styles/iconButtonFx";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
@@ -691,7 +692,13 @@ const WIDTH_BUTTON_INSET = 28;
  * superfície (`AsideSurface`); nos modos ampliados ela transborda da célula para a esquerda, por
  * cima do mapa, sem mexer na grade.
  */
-export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue: boolean; $columnWidth: number }>`
+export const AsideZone = styled.aside<{
+  $open: boolean;
+  $mode: AsideMode;
+  $queue: boolean;
+  $columnWidth: number;
+  $phase: MotionPhase;
+}>`
   position: absolute;
   top: 0;
   right: 0;
@@ -701,6 +708,15 @@ export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue
   display: ${({ $open }) => ($open ? "block" : "none")};
   background: ${colors.surfaceSidebar};
   box-shadow: -8px 0 24px ${colors.shadowStrong};
+  /* Entra e sai pela borda direita (só transform): a célula fica no layout até o fim da saída. A distância
+     passa da própria largura para levar junto a sombra; ampliado, a célula tem largura 0 e a superfície vaza. */
+  --slide-from: calc(100% + 40px);
+  ${({ $phase }) => slideRightMotion($phase)}
+  ${({ $phase }) =>
+    $phase === "exit" &&
+    css`
+      pointer-events: none;
+    `}
 
   ${media.tabletPortrait} {
     ${asideColumn(ASIDE_WIDTH)}
@@ -733,6 +749,7 @@ export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue
     css`
       && {
         width: 0;
+        --slide-from: ${ASIDE_WIDTH + 40}px;
         z-index: ${ASIDE_DRAWER_Z_INDEX};
       }
     `}
@@ -740,6 +757,7 @@ export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue
     $mode === "expandedOverDocked" &&
     css`
       && {
+        --slide-from: ${ASIDE_WIDTH + 40}px;
         z-index: ${ASIDE_DRAWER_Z_INDEX};
       }
     `}
@@ -844,11 +862,17 @@ export const PanelScrim = styled.div`
 `;
 
 /* Véu sobre o resto da partida (filho do Middle), por baixo da gaveta; só existe no celular em pé. */
-export const AsideScrim = styled.div`
+export const AsideScrim = styled.div<{ $phase: MotionPhase }>`
   position: absolute;
   inset: 0;
   z-index: ${SCRIM_Z_INDEX};
   background: ${colors.overlayScrim};
+  ${({ $phase }) => fadeMotion($phase)}
+  ${({ $phase }) =>
+    $phase === "exit" &&
+    css`
+      pointer-events: none;
+    `}
 
   ${media.tabletPortrait} {
     display: none;

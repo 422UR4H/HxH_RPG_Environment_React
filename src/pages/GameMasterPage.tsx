@@ -1174,7 +1174,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onDismissAside={() => setAsideOpen(false)}
         onToggleAsideWidth={layout.asideNarrow && !layout.twoColumnsCompact ? toggleAsideWidth : undefined}
         onDismissExpandedAside={dismissExpandedAside}
-        asideDropTab={dropDragging && !listShown ? <AsideDropTab /> : undefined}
+        asideDropTab={<AsideDropTab open={dropDragging && !listShown} />}
         topbar={
           <MatchTopBar
             scene={state.scene}

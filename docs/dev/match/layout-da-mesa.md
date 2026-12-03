@@ -267,3 +267,29 @@ aparelho) ou a **largura da janela** (encolher a janela, encaixá-la em meia tel
 ao lado): aí não foi uma coluna, e o mapa parado podia ficar fora da tela. O botão Enquadrar e a abertura da mesa enquadram sempre. Vale onde há
 enquadramento automático (`fitRequest`: mesa, editor e posicionador de mapa). A camada Pixi não tem
 teste; só a função `resizeShift` tem.
+
+## Movimento
+
+Tudo o que abre e fecha na mesa usa o mesmo movimento (`src/styles/motion.ts`): desliza da borda de onde
+vem; abrir 320 ms em desaceleração cúbica (`MOTION_OPEN_*`), fechar 240 ms em aceleração cúbica
+(`MOTION_CLOSE_*`). A folha e o cartão (`cardSheet.ts`) só compartilham os números (a curva deles é JS,
+`sheetMotionAt`). Regras para qualquer painel novo:
+
+- **Só `transform` e `opacity`**, por `keyframes` (`slideRightMotion`, `fadeMotion`); nenhum React por
+  quadro, e o mapa (Pixi) nunca muda de tamanho durante o movimento.
+- **Sai antes de desmontar:** `usePresence(open)` (`src/hooks/usePresence.ts`) devolve
+  `{ mounted, closing, phase, onAnimationEnd }`. `phase` é `"enter"` só depois de abrir (nunca na montagem
+  já aberta, nem ao trocar de modo com ele aberto), `"exit"` ao fechar, `null` parado. O elemento fica no
+  layout até `animationend` (rede: duração + 100 ms, `useClosingFallback`). Fechar e reabrir no meio
+  cancela a saída (a entrada recomeça da borda).
+- **Saindo não é alvo:** sem `pointer-events`, `inert`, e fora das zonas de soltura (o Histórico perde
+  `data-aside-zone` e a aba perde `data-aside-drop-tab` durante a saída, e ganham `data-closing`).
+- **`prefers-reduced-motion`:** sem animação; `phase` nunca é `"exit"`, fechar desmonta no ato.
+
+**Histórico (`MatchStageTemplate`):** a própria célula (`AsideZone`) desliza da borda direita em todo modo
+(gaveta, ampliado, coluna encaixada); a distância vem de `--slide-from` (a largura + 40 da sombra; nos modos
+ampliados, 320, porque a célula tem largura 0 e a superfície vaza). A coluna encaixada ocupa o lugar no
+começo da entrada e o devolve no fim da saída: o mapa muda de tamanho uma vez, nunca durante o movimento.
+O véu da gaveta (`AsideScrim`) aparece e some junto (opacidade). Saindo, a célula continua desenhada no
+último modo aberto (`data-aside-mode` já diz `closed`). A aba 👥 (`AsideDropTab`, sempre montada pela
+página, `open` a liga) entra em 320 ms e sai deslizando em 240 ms.

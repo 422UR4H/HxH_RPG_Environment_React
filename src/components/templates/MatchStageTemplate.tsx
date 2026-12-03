@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { usePresence } from "../../hooks/usePresence";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
 import { swallowGhostPress } from "../../utils/ghostPress";
 import { headOverhang } from "./matchHeadGeometry";
@@ -163,7 +164,12 @@ export default function MatchStageTemplate({
 }: Props) {
   const sheetInColumn = !!sheet && sheetOpen;
   const asideOpen = asideMode !== "closed";
-  const asideExpanded = asideMode === "expanded" || asideMode === "expandedOverDocked";
+  // Saindo, a coluna continua desenhada no último modo em que esteve aberta (o `closed` perderia a ampliação).
+  const [lastAsideMode, setLastAsideMode] = useState<AsideMode>(asideMode);
+  if (asideOpen && asideMode !== lastAsideMode) setLastAsideMode(asideMode);
+  const asidePresence = usePresence(asideOpen);
+  const shownAsideMode = asideOpen ? asideMode : lastAsideMode;
+  const asideExpanded = shownAsideMode === "expanded" || shownAsideMode === "expandedOverDocked";
   const [cover, setCover] = useState(0);
   // Só acorda o template quando o painel muda de tamanho; quem mede é o efeito abaixo.
   const [, setObservedSize] = useState("");
@@ -303,10 +309,15 @@ export default function MatchStageTemplate({
           <AsideZone
             data-testid="match-aside"
             data-open={asideOpen}
-            data-aside-zone
+            data-closing={asidePresence.closing || undefined}
+            // Saindo não é alvo de soltura nem lista à mostra: o atributo some enquanto dura a saída.
+            data-aside-zone={asidePresence.closing ? undefined : true}
             data-aside-mode={asideMode}
-            $open={asideOpen}
-            $mode={asideMode}
+            inert={asidePresence.closing}
+            onAnimationEnd={asidePresence.onAnimationEnd}
+            $open={asidePresence.mounted}
+            $phase={asidePresence.phase}
+            $mode={shownAsideMode}
             $queue={!!queue}
             $columnWidth={columnWidth}
           >
@@ -318,10 +329,10 @@ export default function MatchStageTemplate({
             >
               {aside}
             </AsideSurface>
-            {asideOpen && onToggleAsideWidth && (
+            {asidePresence.mounted && onToggleAsideWidth && (
               <AsideWidthButton
                 type="button"
-                $mode={asideMode}
+                $mode={shownAsideMode}
                 aria-label={asideExpanded ? "Reduzir o Histórico" : "Ampliar o Histórico"}
                 onClick={onToggleAsideWidth}
               >
@@ -340,8 +351,15 @@ export default function MatchStageTemplate({
             onClick={onDismissExpandedAside}
           />
         )}
-        {aside && asideOpen && onDismissAside && (
-          <AsideScrim data-testid="aside-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissAside} />
+        {aside && asidePresence.mounted && onDismissAside && (
+          <AsideScrim
+            data-testid="aside-scrim"
+            data-closing={asidePresence.closing || undefined}
+            $phase={asidePresence.phase}
+            aria-hidden
+            onPointerDown={stopPointerDown}
+            onClick={onDismissAside}
+          />
         )}
       </Middle>
     </Shell>
