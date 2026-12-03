@@ -343,7 +343,7 @@ export default function MatchStageTemplate({
             )}
           </AsideZone>
         )}
-        {aside && asideExpanded && onDismissExpandedAside && (
+        {aside && asideOpen && asideExpanded && onDismissExpandedAside && (
           <AsideExpandScrim
             data-testid="aside-expand-scrim"
             aria-hidden

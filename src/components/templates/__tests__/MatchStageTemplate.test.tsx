@@ -184,6 +184,18 @@ describe("MatchStageTemplate", () => {
       expect(declarationsOf(zone())).not.toContain("animation");
     });
 
+    it.each(["expanded", "expandedOverDocked"] as const)(
+      "drops the transparent expand veil the moment %s closes, so the map takes touch again",
+      (mode) => {
+        const { rerender } = render(withAside(mode, { onDismissExpandedAside: () => {} }));
+        expect(screen.getByTestId("aside-expand-scrim")).toBeInTheDocument();
+        rerender(withAside("closed", { onDismissExpandedAside: () => {} }));
+        expect(screen.queryByTestId("aside-expand-scrim")).toBeNull();
+        fireEvent.animationEnd(zone());
+        expect(screen.queryByTestId("aside-expand-scrim")).toBeNull();
+      },
+    );
+
     it("leaves at once with reduced motion", () => {
       const restore = mockReducedMotion(true);
       const { rerender } = render(withAside("docked"));
