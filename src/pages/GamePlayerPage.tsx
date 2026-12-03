@@ -141,7 +141,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const cancelPending =
     cancelling && state.declared.some((d) => d.id === cancelling.id && d.status === "queued") ? cancelling : null;
   const {
-    panelOpen, setPanelOpen, asideOpen, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen,
+    panelOpen, setPanelOpen, asideOpen, asideCloseInstant, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen,
     closeAsideIfDrawer,
   } =
     useStageOverlays({ columnWidth: PLAYER_COLUMN_WIDTH, queue: false });
@@ -417,6 +417,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       <MatchStageTemplate
         panelOpen={panelOpen}
         asideMode={asideMode}
+        asideCloseInstant={asideCloseInstant}
         panelWide={!sheetAsZone && railActive === "ficha" && !!actorId}
         columnWidth={PLAYER_COLUMN_WIDTH}
         // Spec §4: véu só quando o painel não pede toque no mapa (regra em playerPanelDismissible).

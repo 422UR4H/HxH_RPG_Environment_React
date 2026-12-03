@@ -732,8 +732,7 @@ export const AsideZone = styled.aside<{
   box-shadow: -8px 0 24px ${colors.shadowStrong};
   /* Entra e sai pela borda direita (só transform): a célula fica no layout até o fim da saída. A distância
      passa da própria largura para levar junto a sombra; ampliado, a célula tem largura 0 e a superfície vaza. */
-  --slide-from: calc(100% + 40px);
-  ${({ $phase }) => slideRightMotion($phase)}
+  ${({ $phase }) => slideRightMotion($phase, "calc(100% + 40px)")}
   ${({ $phase }) =>
     $phase === "exit" &&
     css`

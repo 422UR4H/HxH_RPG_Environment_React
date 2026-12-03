@@ -1,4 +1,5 @@
 // src/pages/__tests__/GameMasterPage.test.tsx
+import { MOTION_OPEN_MS } from "../../styles/motion";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { http, HttpResponse } from "msw";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -1548,7 +1549,11 @@ describe("GameMasterPage", () => {
       fireEvent.pointerMove(tab, { pointerId: 1, pointerType: "mouse", clientX: 380, clientY: 400 });
       await waitFor(() => expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true"));
       expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+      // Dentro da carência de abertura, sair do alvo não fecha (a tremida do dedo não pode desfazer o peek).
       fireEvent.pointerMove(screen.getByRole("banner"), { pointerId: 1, pointerType: "mouse", clientX: 100, clientY: 10 });
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await new Promise((r) => setTimeout(r, MOTION_OPEN_MS + 20));
+      fireEvent.pointerMove(screen.getByRole("banner"), { pointerId: 1, pointerType: "mouse", clientX: 101, clientY: 10 });
       await waitFor(() => expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false"));
       expect(await screen.findByRole("button", { name: dropTabName })).toBeInTheDocument();
     });

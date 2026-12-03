@@ -24,6 +24,7 @@ import {
 } from "./dialogStyles";
 import ActorPills from "./ActorPills";
 import { PanelHint, PanelTitle } from "./panelStyles";
+import { usePresence } from "../../../hooks/usePresence";
 import { Picker, PickerList, Pill } from "./pickerStyles";
 import { MASTER_WALL_LABELS, masterWallVerbs, wallLifeText, wallName } from "./wallVerbs";
 import type { MasterWallKind } from "./wallVerbs";
@@ -188,9 +189,17 @@ export function AddNpcPicker({
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // A moldura fica até o Collapse terminar de fechar: sem ela a lista encolheria sem borda nem fundo.
+  const frame = usePresence(open);
   if (candidates.length === 0) return null;
   return (
-    <AddBlock data-add-npc data-open={open}>
+    <AddBlock
+      data-add-npc
+      data-open={frame.mounted}
+      onTransitionEnd={(e) => {
+        if (e.propertyName === "grid-template-rows" && frame.closing) frame.settle();
+      }}
+    >
       <AddToggle
         type="button"
         aria-expanded={open}

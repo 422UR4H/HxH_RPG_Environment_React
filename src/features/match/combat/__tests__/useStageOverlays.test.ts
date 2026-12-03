@@ -387,6 +387,25 @@ describe("useStageOverlays on rotation", () => {
     expect(result.current.asideMode).toBe("closed");
   });
 
+  it("flags the rotation close as instant for exactly one commit, then clears it", () => {
+    const screen = mockScreen({ width: 907, height: 427 });
+    const seen: boolean[] = [];
+    const { result } = renderHook(() => {
+      const o = useStageOverlays(OPTS);
+      seen.push(o.asideOpen === false && o.asideCloseInstant);
+      return o;
+    });
+    act(() => result.current.setAsideOpen(true));
+    expect(result.current.asideCloseInstant).toBe(false);
+    screen.resize({ width: 412, height: 915 });
+    expect(seen).toContain(true);
+    expect(result.current.asideCloseInstant).toBe(false);
+    // Um fechar comum depois não herda a bandeira.
+    act(() => result.current.setAsideOpen(true));
+    act(() => result.current.setAsideOpen(false));
+    expect(seen.slice(-2).every((v) => v === false)).toBe(true);
+  });
+
   it("keeps the open drawer open as a column when the phone goes landscape", () => {
     const screen = mockScreen({ width: 412, height: 915 });
     const { result } = renderHook(() => useStageOverlays(OPTS));

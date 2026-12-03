@@ -15,6 +15,7 @@ import { swallowGhostPress } from "../../utils/ghostPress";
 import { headOverhang } from "./matchHeadGeometry";
 import { sheetInitial } from "./cardSheet";
 import { useCardSheet } from "./useCardSheet";
+import { useShownAsideMode } from "./useShownAsideMode";
 import type { AsideMode } from "./MatchStageTemplate.types";
 import ExpandButton from "../ions/ExpandButton";
 import {
@@ -59,6 +60,8 @@ type Props = {
   /** O conteúdo do painel não pede toque no mapa: no empilhado, um véu cobre o palco e o toque nele fecha o painel. */
   panelDismissible?: boolean;
   onDismissPanel?: () => void;
+  /** O Histórico fechou por girar a tela: some no ato, sem deslizar (`useStageOverlays.asideCloseInstant`). */
+  asideCloseInstant?: boolean;
   /** No celular em pé, com a gaveta aberta, um véu cobre o resto e o toque nele a fecha. */
   onDismissAside?: () => void;
   /** Só nas telas estreitas: o botão que alterna o Histórico entre 200 e 280. */
@@ -144,6 +147,7 @@ export default function MatchStageTemplate({
   panelDismissible = false,
   onDismissPanel,
   onDismissAside,
+  asideCloseInstant = false,
   onToggleAsideWidth,
   onDismissExpandedAside,
   asideDropTab,
@@ -165,12 +169,10 @@ export default function MatchStageTemplate({
   const sheetInColumn = !!sheet && sheetOpen;
   const asideOpen = asideMode !== "closed";
   // Saindo, a coluna continua desenhada no último modo em que esteve aberta (o `closed` perderia a ampliação).
-  const [lastAsideMode, setLastAsideMode] = useState<AsideMode>(asideMode);
-  if (asideOpen && asideMode !== lastAsideMode) setLastAsideMode(asideMode);
-  const asidePresence = usePresence(asideOpen);
+  const asidePresence = usePresence(asideOpen, { instant: asideCloseInstant });
   // O painel sem cartão (mestre) desliza de baixo só no empilhado; o cartão tem o movimento dele (`useCardSheet`).
   const panelPresence = usePresence(panelOpen, { instant: panelCard });
-  const shownAsideMode = asideOpen ? asideMode : lastAsideMode;
+  const shownAsideMode = useShownAsideMode(asideMode);
   const asideExpanded = shownAsideMode === "expanded" || shownAsideMode === "expandedOverDocked";
   const [cover, setCover] = useState(0);
   // Só acorda o template quando o painel muda de tamanho; quem mede é o efeito abaixo.

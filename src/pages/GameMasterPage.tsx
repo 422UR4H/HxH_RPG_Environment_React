@@ -17,6 +17,9 @@ import { boardThroughPiece } from "../features/match/combat/piecePerspective";
 import { useStageOverlays } from "../features/match/combat/useStageOverlays";
 import { queueIsSplit, useMatchLayout } from "../features/match/combat/useMatchLayout";
 import MatchStageTemplate from "../components/templates/MatchStageTemplate";
+import { MOTION_CLOSE_MS, MOTION_FALLBACK_MS } from "../styles/motion";
+import { prefersReducedMotion } from "../utils/prefersReducedMotion";
+import { useShownAsideMode } from "../components/templates/useShownAsideMode";
 import { MASTER_COLUMN_WIDTH } from "../components/templates/MatchStageTemplate.styles";
 import MatchTopBar from "../features/match/combat/MatchTopBar";
 import {
@@ -216,12 +219,13 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const cancelPending =
     cancelling && state.declared.some((d) => d.id === cancelling.id && d.status === "queued") ? cancelling : null;
   const {
-    asideOpen, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen, closeAsideIfDrawer, peekAside,
+    asideOpen, asideCloseInstant, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen, closeAsideIfDrawer, peekAside,
   } = useStageOverlays({
     columnWidth: MASTER_COLUMN_WIDTH,
     queue: true,
     panelFixed: true,
   });
+  const shownAsideMode = useShownAsideMode(asideMode);
   // As paredes que o mestre tocou SEM NPC escolhido: o card "Ação do Mestre" no Agir. Tocar
   // troca a seleção; segurar junta (o terremoto). Guarda ids — o card lê as paredes ao vivo.
   const [masterWallIds, setMasterWallIds] = useState<string[]>([]);
@@ -428,11 +432,17 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     listShownRef.current = listShown;
   }, [listShown]);
   const tabBeforePeek = useRef<AsideTab>("historico");
+  // Fechando o que a aba abriu, o Histórico sai deslizando ainda mostrando Personagens: a aba de antes só
+  // volta quando a saída acaba (sem animação, no ato).
+  const restoreTabTimer = useRef<number | undefined>(undefined);
+  const cancelTabRestore = () => window.clearTimeout(restoreTabTimer.current);
+  useEffect(() => cancelTabRestore, []);
   useAsideDropPeek({
     active: dropDragging,
     asideOpen,
     listShown,
     onOpen: () => {
+      cancelTabRestore();
       tabBeforePeek.current = asideTab;
       setAsideTab("personagens");
       peekAside(true);
@@ -442,8 +452,14 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       setAsideTab("personagens");
     },
     onLeave: (via) => {
-      if (via === "opened") peekAside(false);
-      setAsideTab(tabBeforePeek.current);
+      if (via !== "opened") {
+        setAsideTab(tabBeforePeek.current);
+        return;
+      }
+      peekAside(false);
+      const back = tabBeforePeek.current;
+      if (prefersReducedMotion()) setAsideTab(back);
+      else restoreTabTimer.current = window.setTimeout(() => setAsideTab(back), MOTION_CLOSE_MS + MOTION_FALLBACK_MS);
     },
   });
 
@@ -984,7 +1000,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   }
 
   // A lista de Personagens mora só na aba do Histórico. Encaixado a 200, o seletor de NPC usa os textos curtos.
-  const asideCompact = layout.asideNarrow && asideMode === "docked";
+  // Pelo modo desenhado, não pelo real: a coluna de 200 que sai deslizando não muda o rótulo no meio da saída.
+  const asideCompact = layout.asideNarrow && shownAsideMode === "docked";
   const renderCharactersSidebar = (compact = false) => (
     <MatchCharactersSidebar
       fluid
@@ -1173,6 +1190,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onDismissSheet={() => setSheetOpen(false)}
         onSheetFocusLost={focusSheetItem}
         asideMode={asideMode}
+        asideCloseInstant={asideCloseInstant}
         onDismissAside={() => setAsideOpen(false)}
         onToggleAsideWidth={layout.asideNarrow && !layout.twoColumnsCompact ? toggleAsideWidth : undefined}
         onDismissExpandedAside={dismissExpandedAside}

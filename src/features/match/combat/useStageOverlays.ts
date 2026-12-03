@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import useMediaQuery from "../../../hooks/useMediaQuery";
 import { breakpoints } from "../../../styles/breakpoints";
 import type { AsideMode } from "../../../components/templates/MatchStageTemplate.types";
@@ -26,6 +26,8 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
   panelOpen: boolean;
   setPanelOpen: Setter;
   asideOpen: boolean;
+  /** O Histórico acabou de fechar por girar para a gaveta: fechar no ato, sem saída animada. */
+  asideCloseInstant: boolean;
   setAsideOpen: Setter;
   asideMode: AsideMode;
   /** O botão de largura: encaixado vira ampliado sobre o encaixado; qualquer ampliado vira encaixado (200). */
@@ -59,10 +61,19 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
   // Girar para em pé no celular faz do Histórico uma gaveta que cobre o mapa: aberta, ela fecha (sem
   // piscar aberta: o ajuste acontece durante a renderização). Gaveta aberta girada para deitado vira coluna.
   const [prevAsideIsDrawer, setPrevAsideIsDrawer] = useState(asideIsDrawer);
+  // Esse fechamento é no ato (o dono quer o Histórico já fechado ao girar, sem gaveta deslizando): a
+  // bandeira vale só por um commit, para o template pular a saída animada e não afetar o próximo fechar.
+  const [closedByRotation, setClosedByRotation] = useState(false);
   if (prevAsideIsDrawer !== asideIsDrawer) {
     setPrevAsideIsDrawer(asideIsDrawer);
-    if (asideIsDrawer && open.aside !== "closed") setOpen({ ...open, aside: "closed" });
+    if (asideIsDrawer && open.aside !== "closed") {
+      setOpen({ ...open, aside: "closed" });
+      setClosedByRotation(true);
+    }
   }
+  useEffect(() => {
+    if (closedByRotation) setClosedByRotation(false);
+  }, [closedByRotation]);
 
   const asideMode = normalizeAside(open.aside, asideNarrow, twoColumnsCompact);
 
@@ -149,6 +160,7 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
     panelOpen: panelFixed || open.panel,
     setPanelOpen,
     asideOpen: asideMode !== "closed",
+    asideCloseInstant: closedByRotation,
     setAsideOpen,
     asideMode,
     toggleAsideWidth,

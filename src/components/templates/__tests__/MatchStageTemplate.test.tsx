@@ -156,10 +156,12 @@ describe("MatchStageTemplate", () => {
     });
 
     it("keeps drawing the last open mode while it leaves, and reopening mid-exit cancels it", () => {
-      const { rerender } = render(withAside("expanded"));
-      rerender(withAside("closed"));
-      // O modo ampliado ainda vale: a distância de saída é a da superfície de 280, não a da célula.
-      expect(emittedCss()).toContain("--slide-from:320px");
+      const toggle = { onToggleAsideWidth: () => {} };
+      const { rerender } = render(withAside("expanded", toggle));
+      rerender(withAside("closed", toggle));
+      // O modo ampliado ainda vale na saída: o botão de largura continua "Reduzir".
+      expect(screen.getByRole("button", { name: "Reduzir o Histórico", hidden: true })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Ampliar o Histórico", hidden: true })).toBeNull();
       rerender(withAside("docked"));
       expect(zone()).not.toHaveAttribute("data-closing");
       expect(zone()).toHaveAttribute("data-aside-zone");
@@ -178,9 +180,7 @@ describe("MatchStageTemplate", () => {
 
     it("does not replay the entrance when the mode changes while open", () => {
       const { rerender } = render(withAside("docked"));
-      const before = zone().className;
       rerender(withAside("expandedOverDocked"));
-      expect(zone().className.split(" ").filter((c) => before.includes(c)).length).toBeGreaterThan(0);
       expect(declarationsOf(zone())).not.toContain("animation");
     });
 
@@ -195,6 +195,18 @@ describe("MatchStageTemplate", () => {
         expect(screen.queryByTestId("aside-expand-scrim")).toBeNull();
       },
     );
+
+    it("closes at once, with no exit, when the close comes from rotating to the drawer", () => {
+      const { rerender } = render(withAside("docked"));
+      rerender(withAside("closed", { asideCloseInstant: true }));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(screen.queryByTestId("aside-scrim")).toBeNull();
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+      // O próximo fechar comum volta a animar.
+      rerender(withAside("docked"));
+      rerender(withAside("closed"));
+      expect(zone()).toHaveAttribute("data-closing", "true");
+    });
 
     it("leaves at once with reduced motion", () => {
       const restore = mockReducedMotion(true);

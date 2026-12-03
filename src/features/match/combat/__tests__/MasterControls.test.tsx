@@ -104,6 +104,20 @@ describe("AddNpcPicker", () => {
     expect(block).toHaveTextContent("Arraste um NPC");
   });
 
+  it("keeps the frame until the Collapse finishes closing, then drops it", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<AddNpcPicker candidates={candidates} onDragStart={vi.fn()} />);
+    const block = container.querySelector("[data-add-npc]") as HTMLElement;
+    const toggle = screen.getByRole("button", { name: "Adicionar à partida" });
+    await user.click(toggle);
+    await user.click(toggle);
+    expect(block).toHaveAttribute("data-open", "true");
+    fireEvent.transitionEnd(block, { propertyName: "color" });
+    expect(block).toHaveAttribute("data-open", "true");
+    fireEvent.transitionEnd(block, { propertyName: "grid-template-rows" });
+    expect(block).toHaveAttribute("data-open", "false");
+  });
+
   it("uses the short label when compact and renders nothing without candidates", () => {
     const { rerender } = render(<AddNpcPicker candidates={candidates} onDragStart={vi.fn()} compact />);
     expect(screen.getByRole("button", { name: "Adicionar à partida" })).toHaveTextContent(/^Adicionar$/);

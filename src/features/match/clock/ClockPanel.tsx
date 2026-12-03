@@ -75,6 +75,19 @@ export default function ClockPanel({
   const [editing, setEditing] = useState<{ base: string; initial: string } | null>(null);
   const openEditor = (base: string, initial: string) => setEditing({ base, initial });
 
+  // Reabrir no meio da saída: o painel nunca desmontou, então o estado da abertura anterior (edição, "mais")
+  // ficaria e o foco, que foi para o corpo quando ele ficou inerte, não voltaria. Trata como abertura nova.
+  const [prevPhase, setPrevPhase] = useState<MotionPhase>(phase);
+  const [reopened, setReopened] = useState(0);
+  if (phase !== prevPhase) {
+    setPrevPhase(phase);
+    if (phase === "enter" && prevPhase === "exit") {
+      setEditing(null);
+      setMoreOpen(false);
+      setReopened((n) => n + 1);
+    }
+  }
+
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; });
 
@@ -107,7 +120,7 @@ export default function ClockPanel({
   // a menos que o mestre já tenha posto o foco em outro lugar (clicou num campo fora).
   useEffect(() => {
     panelRef.current?.focus();
-  }, [editing]);
+  }, [editing, reopened]);
   useEffect(() => {
     const panel = panelRef.current;
     const anchor = anchorRef?.current;

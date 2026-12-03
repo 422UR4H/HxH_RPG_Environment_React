@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { MOTION_OPEN_MS } from "../../../styles/motion";
 import { ASIDE_DROP_TAB_ATTR } from "./AsideDropTab";
 
 /** Quanto o ponteiro precisa parar sobre a aba (ou sobre o Histórico em outra aba) para ela agir. */
@@ -30,6 +31,11 @@ function zoneOf(e: PointerEvent): Zone {
  * Histórico (`onOpen`); parar sobre o Histórico aberto fora da lista de Personagens troca para ela
  * (`onSwitch`). Sair de cima dele de volta ao mapa desfaz o que a aba fez (`onLeave(via)`); se o
  * arraste acaba com o ponteiro fora do Histórico, também. Soltar dentro dele o deixa como está.
+ *
+ * Carência de abertura: ao abrir, a aba já sai (perde o atributo e o toque) e o Histórico ainda está
+ * entrando de fora da tela; por `MOTION_OPEN_MS` não há nada "do Histórico" sob o dedo. Nesse tempo um
+ * `pointermove` fora (tremida do dedo, o véu da gaveta) não conta como sair: sem isso o Histórico fechava e a
+ * aba voltava, em vaivém. Passada a carência vale o que está sob o ponteiro, como antes.
  */
 export function useAsideDropPeek(input: {
   active: boolean;
@@ -53,6 +59,10 @@ export function useAsideDropPeek(input: {
     let zone: Zone = "other";
     let timer: number | undefined;
     let via: PeekVia | null = null;
+    let grace = false;
+    let graceTimer: number | undefined;
+    // O que está de fato sob o ponteiro (a carência só segura o efeito, não a leitura).
+    let actual: Zone = "other";
     const clear = () => window.clearTimeout(timer);
     const leave = () => {
       if (!via) return;
@@ -62,6 +72,8 @@ export function useAsideDropPeek(input: {
     };
     const onMove = (e: PointerEvent) => {
       const next = zoneOf(e);
+      actual = next;
+      if (grace && next === "other") return;
       if (next === zone) return;
       zone = next;
       clear();
@@ -73,6 +85,8 @@ export function useAsideDropPeek(input: {
         const { asideOpen, listShown, onOpen, onSwitch } = live.current;
         if (!asideOpen) {
           via = "opened";
+          grace = true;
+          graceTimer = window.setTimeout(() => (grace = false), MOTION_OPEN_MS);
           onOpen();
         } else if (!listShown) {
           via ??= "switched";
@@ -84,8 +98,9 @@ export function useAsideDropPeek(input: {
     return () => {
       window.removeEventListener("pointermove", onMove);
       clear();
+      window.clearTimeout(graceTimer);
       // O arraste acabou (ou foi cancelado) com o ponteiro fora do Histórico: devolve como estava.
-      if (zone === "other") leave();
+      if (actual === "other") leave();
     };
   }, [active]);
 }

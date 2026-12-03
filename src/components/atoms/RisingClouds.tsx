@@ -40,29 +40,29 @@ export default function RisingClouds() {
   return (
     <Backdrop aria-hidden="true">
       <Layer>
-      {CLOUDS.map((cloud, index) => {
-        const { widthVmax, startLeft, opacity } = cloudGeometry(cloud);
-        const size = IMAGES[cloud.image].file;
-        return (
-          <Cloud
-            key={index}
-            data-testid="rising-cloud"
-            $left={toCss(startLeft)}
-            $width={widthVmax}
-            $opacity={opacity}
-            $delay={-cloud.phase * CROSSING_SECONDS}
-          >
-            <CloudImage
-              src={IMAGE_SOURCES[cloud.image]}
-              width={size.width}
-              height={size.height}
-              alt=""
-              draggable={false}
-              $mirror={cloud.mirror}
-            />
-          </Cloud>
-        );
-      })}
+        {CLOUDS.map((cloud, index) => {
+          const { widthVmax, startLeft, opacity } = cloudGeometry(cloud);
+          const size = IMAGES[cloud.image].file;
+          return (
+            <Cloud
+              key={index}
+              data-testid="rising-cloud"
+              $left={toCss(startLeft)}
+              $width={widthVmax}
+              $opacity={opacity}
+              $delay={-cloud.phase * CROSSING_SECONDS}
+            >
+              <CloudImage
+                src={IMAGE_SOURCES[cloud.image]}
+                width={size.width}
+                height={size.height}
+                alt=""
+                draggable={false}
+                $mirror={cloud.mirror}
+              />
+            </Cloud>
+          );
+        })}
       </Layer>
     </Backdrop>
   );

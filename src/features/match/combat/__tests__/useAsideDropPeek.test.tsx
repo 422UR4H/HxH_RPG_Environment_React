@@ -1,0 +1,63 @@
+import { act, fireEvent, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MOTION_OPEN_MS } from "../../../../styles/motion";
+import { ASIDE_DROP_TAB_ATTR } from "../AsideDropTab";
+import { DROP_PEEK_DWELL_MS, useAsideDropPeek } from "../useAsideDropPeek";
+
+function Harness({ onLeave, onOpen }: { onLeave: (via: string) => void; onOpen: () => void }) {
+  useAsideDropPeek({ active: true, asideOpen: false, listShown: false, onOpen, onSwitch: () => {}, onLeave });
+  return (
+    <div>
+      <button data-testid="tab" {...{ [ASIDE_DROP_TAB_ATTR]: "" }} />
+      <aside data-testid="aside" data-aside-zone />
+      <div data-testid="map" />
+    </div>
+  );
+}
+
+describe("useAsideDropPeek opening grace", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const setup = () => {
+    const onLeave = vi.fn();
+    const onOpen = vi.fn();
+    const utils = render(<Harness onLeave={onLeave} onOpen={onOpen} />);
+    fireEvent.pointerMove(utils.getByTestId("tab"));
+    act(() => void vi.advanceTimersByTime(DROP_PEEK_DWELL_MS));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    return { ...utils, onLeave, onOpen };
+  };
+
+  it("ignores a move off the zones while the aside is still arriving", () => {
+    const { getByTestId, onLeave } = setup();
+    act(() => void vi.advanceTimersByTime(16));
+    fireEvent.pointerMove(getByTestId("map"));
+    fireEvent.pointerMove(getByTestId("map"));
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it("leaves as before once the grace is over", () => {
+    const { getByTestId, onLeave } = setup();
+    act(() => void vi.advanceTimersByTime(MOTION_OPEN_MS));
+    fireEvent.pointerMove(getByTestId("map"));
+    expect(onLeave).toHaveBeenCalledWith("opened");
+  });
+
+  it("a move over the aside inside the grace keeps it, and moving off later leaves", () => {
+    const { getByTestId, onLeave } = setup();
+    fireEvent.pointerMove(getByTestId("aside"));
+    expect(onLeave).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(MOTION_OPEN_MS));
+    fireEvent.pointerMove(getByTestId("map"));
+    expect(onLeave).toHaveBeenCalledWith("opened");
+  });
+
+  it("ending the drag with the pointer actually over the map undoes the peek even inside the grace", () => {
+    const { getByTestId, onLeave, unmount } = setup();
+    fireEvent.pointerMove(getByTestId("map"));
+    expect(onLeave).not.toHaveBeenCalled();
+    unmount(); // o arraste acaba: a limpeza do efeito devolve o Histórico como estava
+    expect(onLeave).toHaveBeenCalledWith("opened");
+  });
+});

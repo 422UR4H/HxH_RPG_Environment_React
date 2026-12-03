@@ -24,5 +24,5 @@ export function usePresence(open: boolean, { instant = false }: { instant?: bool
   const onAnimationEnd = (e: AnimationEvent<HTMLElement>) => {
     if (e.target === e.currentTarget) settle();
   };
-  return { mounted: open || phase === "exit", closing: phase === "exit", phase, onAnimationEnd };
+  return { mounted: open || phase === "exit", closing: phase === "exit", phase, onAnimationEnd, settle };
 }
