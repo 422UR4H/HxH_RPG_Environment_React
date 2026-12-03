@@ -166,6 +166,9 @@ export const QueueSide = styled.div<{ $side: "left" | "right" }>`
      na CharacterBarsStrip): a faixa rolava na vertical sem barra. Os avatares ficam
      parados na vertical e só deslizam de lado, sem o gesto escapar para a página. */
   overflow-y: hidden;
+  /* Folga para a sombra do avatar não ser cortada; a margem negativa devolve a posição. */
+  padding-block: 2px;
+  margin-block: -2px;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   /* A faixa fica sobre o mapa e não engole o toque dele; a rolagem começa nos avatares. */
