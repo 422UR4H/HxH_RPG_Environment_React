@@ -2,31 +2,29 @@ import { useState } from "react";
 import { MOTION_CLOSE_MS, MOTION_FALLBACK_MS, MOTION_OPEN_MS } from "../../styles/motion";
 import { useClosingFallback } from "../../hooks/useClosingFallback";
 import { prefersReducedMotion } from "../../utils/prefersReducedMotion";
-import type { AsideMode } from "./MatchStageTemplate.types";
-
-/** Ampliar entra deslizando os 80 px a mais; reduzir os devolve antes de a coluna voltar a 200. */
-export type AsideWidthPhase = "widen" | "narrow" | null;
+import type { AsideMode, AsideWidthPhase } from "./MatchStageTemplate.types";
 
 /**
  * A alternância de largura do Histórico (200 <-> 280) com movimento. `mode` é o modo pedido (o último
  * aberto); `drawn` é o modo que a coluna DESENHA: ao reduzir, segura `expandedOverDocked` (célula de
  * 200 com a superfície de 280 por cima) até o fim do movimento e só então vira `docked`. De `expanded`
  * (sem coluna) para `docked` a célula de 200 entra por baixo da superfície no começo e a superfície
- * reduz igual. Outra troca com o movimento em curso vai direto ao fim (sem ficar presa nem deslocada),
- * e com `prefers-reduced-motion` tudo é no ato. Trocas que não são esses dois botões (virar a tela)
- * também são no ato.
+ * reduz igual. Só anima quando `animate` é verdadeiro: o chamador o liga apenas para a troca que veio do
+ * botão de largura ou do toque fora, com o Histórico já aberto e parado. Qualquer outra troca (virar a
+ * tela normaliza o modo; reabrir depois de uma troca com ele fechado) vai direto ao fim, assim como outra
+ * troca com o movimento em curso (sem ficar presa nem deslocada) e `prefers-reduced-motion`.
  */
-export function useAsideWidthMotion(mode: AsideMode) {
+export function useAsideWidthMotion(mode: AsideMode, animate: boolean) {
   const [prev, setPrev] = useState(mode);
   const [drawn, setDrawn] = useState(mode);
   const [phase, setPhase] = useState<AsideWidthPhase>(null);
   if (mode !== prev) {
     setPrev(mode);
-    const animate = phase === null && !prefersReducedMotion();
-    if (animate && prev === "docked" && mode === "expandedOverDocked") {
+    const play = animate && phase === null && !prefersReducedMotion();
+    if (play && prev === "docked" && mode === "expandedOverDocked") {
       setDrawn(mode);
       setPhase("widen");
-    } else if (animate && mode === "docked" && (prev === "expandedOverDocked" || prev === "expanded")) {
+    } else if (play && mode === "docked" && (prev === "expandedOverDocked" || prev === "expanded")) {
       setDrawn("expandedOverDocked");
       setPhase("narrow");
     } else {

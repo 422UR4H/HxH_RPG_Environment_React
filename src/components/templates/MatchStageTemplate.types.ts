@@ -5,3 +5,6 @@
  * transborda 80 px para a esquerda.
  */
 export type AsideMode = "closed" | "docked" | "expanded" | "expandedOverDocked";
+
+/** Ampliar entra deslizando os 80 px a mais; reduzir os devolve antes de a coluna voltar a 200. */
+export type AsideWidthPhase = "widen" | "narrow" | null;

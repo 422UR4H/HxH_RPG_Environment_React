@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import MatchStageTemplate from "../MatchStageTemplate";
 import { headOverhang } from "../matchHeadGeometry";
@@ -220,16 +220,27 @@ describe("MatchStageTemplate", () => {
         expect(parked).toBe(false);
       });
 
+      /** Dona do modo, como a página: o botão de largura e o toque fora mudam o modo pelo próprio estado. */
+      function Harness({ initial }: { initial: "docked" | "expanded" | "expandedOverDocked" }) {
+        const [mode, setMode] = useState(initial);
+        return withAside(mode, {
+          onToggleAsideWidth: () => setMode((m) => (m === "docked" ? "expandedOverDocked" : "docked")),
+          onDismissExpandedAside: () => setMode("docked"),
+        });
+      }
+      const pressWidth = () =>
+        fireEvent.click(screen.getByRole("button", { name: /(Ampliar|Reduzir) o Histórico/ }));
+
       it("slides the surface in when widening and keeps the 280 surface until the narrowing ends", () => {
-        const { rerender } = render(withAside("docked", toggle));
+        render(<Harness initial="docked" />);
         expect(surfaceWidth()).toBe("100%");
-        rerender(withAside("expandedOverDocked", toggle));
+        pressWidth();
         expect(surfaceWidth()).toBe("280px");
         expect(surfaceAnimation()).toContain("animation:");
         fireEvent.animationEnd(surface());
         expect(surfaceAnimation()).not.toContain("animation:");
 
-        rerender(withAside("docked", toggle));
+        pressWidth();
         // Reduzindo: a superfície segue de 280 e desliza; a coluna é de 200 desde o começo.
         expect(surfaceWidth()).toBe("280px");
         expect(surfaceAnimation()).toContain("animation:");
@@ -239,33 +250,67 @@ describe("MatchStageTemplate", () => {
         expect(surfaceAnimation()).not.toContain("animation:");
       });
 
-      it("takes the 200 column in at the start when going from expanded to docked", () => {
-        const { rerender } = render(withAside("expanded", toggle));
-        rerender(withAside("docked", toggle));
+      it("takes the 200 column in at the start when the expanded veil is tapped", () => {
+        render(<Harness initial="expanded" />);
+        fireEvent.click(screen.getByTestId("aside-expand-scrim"));
         expect(zone()).toHaveAttribute("data-aside-mode", "docked");
         expect(surfaceWidth()).toBe("280px");
-        fireEvent.animationEnd(surface());
-        expect(surfaceWidth()).toBe("100%");
-      });
-
-      it("does not strand the surface when the width is toggled again mid-motion", () => {
-        const { rerender } = render(withAside("expandedOverDocked", toggle));
-        rerender(withAside("docked", toggle));
-        rerender(withAside("expandedOverDocked", toggle));
-        expect(surfaceWidth()).toBe("280px");
-        expect(surfaceAnimation()).not.toContain("animation:");
-        rerender(withAside("docked", toggle));
         expect(surfaceAnimation()).toContain("animation:");
         fireEvent.animationEnd(surface());
         expect(surfaceWidth()).toBe("100%");
       });
 
+      it("does not strand the surface when the width is toggled again mid-motion", () => {
+        render(<Harness initial="expandedOverDocked" />);
+        pressWidth();
+        pressWidth();
+        expect(surfaceWidth()).toBe("280px");
+        expect(surfaceAnimation()).not.toContain("animation:");
+        pressWidth();
+        expect(surfaceAnimation()).toContain("animation:");
+        fireEvent.animationEnd(surface());
+        expect(surfaceWidth()).toBe("100%");
+      });
+
+      it("changes at once when the mode is normalised by rotating, not by the button", () => {
+        const { rerender } = render(withAside("expandedOverDocked", toggle));
+        rerender(withAside("docked", toggle));
+        expect(surfaceWidth()).toBe("100%");
+        expect(surfaceAnimation()).not.toContain("animation:");
+      });
+
+      it("has no width phase when it reopens in another mode after a change while closed", () => {
+        const { rerender } = render(withAside("expanded", toggle));
+        rerender(withAside("closed", toggle));
+        fireEvent.animationEnd(zone());
+        rerender(withAside("docked", toggle));
+        expect(surfaceWidth()).toBe("100%");
+        expect(surfaceAnimation()).not.toContain("animation:");
+      });
+
+      it("settles by the fallback when it closes during a narrowing, leaving the surface in place", () => {
+        vi.useFakeTimers();
+        try {
+          render(<Harness initial="expandedOverDocked" />);
+          pressWidth();
+          expect(surfaceWidth()).toBe("280px");
+          // Fecha no meio (o pai some com o Histórico): a coluna sai do layout e o animationend nunca chega.
+          act(() => {
+            vi.advanceTimersByTime(1000);
+          });
+          expect(surfaceWidth()).toBe("100%");
+          expect(surfaceAnimation()).not.toContain("animation:");
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
       it("changes the width at once with reduced motion", () => {
         const restore = mockReducedMotion(true);
-        const { rerender } = render(withAside("docked", toggle));
-        rerender(withAside("expandedOverDocked", toggle));
+        render(<Harness initial="docked" />);
+        pressWidth();
         expect(surfaceAnimation()).not.toContain("animation:");
-        rerender(withAside("docked", toggle));
+        pressWidth();
         expect(surfaceWidth()).toBe("100%");
         expect(surfaceAnimation()).not.toContain("animation:");
         restore();

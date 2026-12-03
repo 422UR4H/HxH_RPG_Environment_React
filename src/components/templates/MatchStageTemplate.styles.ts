@@ -13,12 +13,11 @@ import {
 } from "../../styles/breakpoints";
 import { colors } from "../../styles/tokens";
 import { fadeMotion, slideBottomMotion, slideRightMotion, type MotionPhase } from "../../styles/motion";
-import type { AsideWidthPhase } from "./useAsideWidthMotion";
 import { iconButtonFx } from "../../styles/iconButtonFx";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
 import { CARD_MIN_VISIBLE, RAIL_BAR_HEIGHT, SHEET_INITIAL_RATIO, SHEET_TAIL } from "./cardSheet";
-import type { AsideMode } from "./MatchStageTemplate.types";
+import type { AsideMode, AsideWidthPhase } from "./MatchStageTemplate.types";
 
 export { RAIL_BAR_HEIGHT };
 /** Quanto o rodapé sobe acima dos 56 com o cartão aberto (o recorte do envio, `railNotch.ts`). */

@@ -177,7 +177,12 @@ export default function MatchStageTemplate({
   const shownAsideMode = useShownAsideMode(asideMode);
   const asideExpanded = shownAsideMode === "expanded" || shownAsideMode === "expandedOverDocked";
   // O modo que a coluna desenha pode atrasar o pedido: ao reduzir, segura a superfície de 280 até o fim do movimento.
-  const widthMotion = useAsideWidthMotion(shownAsideMode);
+  // Só a troca pedida pelo botão de largura ou pelo toque fora anima (virar a tela também muda o modo, no ato).
+  const [widthIntent, setWidthIntent] = useState(false);
+  useEffect(() => {
+    if (widthIntent) setWidthIntent(false);
+  }, [widthIntent]);
+  const widthMotion = useAsideWidthMotion(shownAsideMode, widthIntent && asideOpen && asidePresence.phase === null);
   const drawnAsideMode = widthMotion.drawn;
   const drawnExpanded = drawnAsideMode === "expanded" || drawnAsideMode === "expandedOverDocked";
   const [cover, setCover] = useState(0);
@@ -352,7 +357,10 @@ export default function MatchStageTemplate({
                 $mode={drawnAsideMode}
                 $widthPhase={widthMotion.phase}
                 aria-label={asideExpanded ? "Reduzir o Histórico" : "Ampliar o Histórico"}
-                onClick={onToggleAsideWidth}
+                onClick={() => {
+                  setWidthIntent(true);
+                  onToggleAsideWidth();
+                }}
               >
                 <AsideWidthIcon $expanded={asideExpanded}>
                   <ExpandButton isExpanded={false} />
@@ -366,7 +374,10 @@ export default function MatchStageTemplate({
             data-testid="aside-expand-scrim"
             aria-hidden
             onPointerDown={stopPointerDown}
-            onClick={onDismissExpandedAside}
+            onClick={() => {
+              setWidthIntent(true);
+              onDismissExpandedAside();
+            }}
           />
         )}
         {aside && asidePresence.mounted && onDismissAside && (
