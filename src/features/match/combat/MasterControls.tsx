@@ -9,6 +9,7 @@ import DraggableCard from "../DraggableCard";
 import { toSidebarCharacter } from "../sidebarCharacter";
 import type { CardDragPoint } from "../cardDragGesture";
 import type { CharacterPrivateSummary } from "../../../types/characterSheet";
+import Collapse from "../../../components/atoms/Collapse";
 import ExpandButton from "../../../components/ions/ExpandButton";
 import Tooltip from "../../../components/ions/Tooltip";
 import { colors } from "../../../styles/tokens";
@@ -199,8 +200,8 @@ export function AddNpcPicker({
         <span>{compact ? "Adicionar" : "Adicionar à partida"}</span>
         <ExpandButton isExpanded={open} />
       </AddToggle>
-      {open && (
-        <>
+      <Collapse open={open}>
+        <AddList>
           <PanelHint>
             {mapOnScreen
               ? "Arraste um NPC para o mapa ou para a lista de Personagens."
@@ -212,8 +213,8 @@ export function AddNpcPicker({
               <CharacterSidebarItem character={toSidebarCharacter(c.sheet)} isMaster={false} onClick={noop} />
             </DraggableCard>
           ))}
-        </>
-      )}
+        </AddList>
+      </Collapse>
     </AddBlock>
   );
 }
@@ -439,7 +440,6 @@ const DismissButton = styled.button`
 const AddBlock = styled.section<{ "data-open": boolean }>`
   display: flex;
   flex-direction: column;
-  gap: 6px;
   padding: 6px;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -448,6 +448,14 @@ const AddBlock = styled.section<{ "data-open": boolean }>`
     border-color: ${colors.borderDivider};
     background: ${colors.surfaceSidebar};
   }
+`;
+
+/* O espaço entre os itens mora aqui, dentro do Collapse: fechado, não sobra folga embaixo do botão. */
+const AddList = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
 `;
 
 // Rótulo + seta logo depois (gap 8), como o JointProficiencyCard; a seta gira com `aria-expanded`.

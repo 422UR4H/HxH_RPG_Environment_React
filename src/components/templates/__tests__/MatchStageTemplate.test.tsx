@@ -206,6 +206,55 @@ describe("MatchStageTemplate", () => {
     });
   });
 
+  describe("the master's panel motion (no card)", () => {
+    const withPanel = (open: boolean, card = false) => (
+      <MatchStageTemplate
+        columnWidth={MASTER_COLUMN_WIDTH}
+        topbar={<div />}
+        rail={<div />}
+        stage={<div />}
+        panel={<div>panel-zone</div>}
+        panelOpen={open}
+        panelCard={card}
+      />
+    );
+    const zone = () => screen.getByTestId("match-panel");
+
+    it("stays in the layout, inert and without touch, until the exit ends", () => {
+      const { rerender } = render(withPanel(true));
+      rerender(withPanel(false));
+      expect(zone()).toHaveAttribute("data-closing", "true");
+      expect(zone()).toHaveAttribute("inert");
+      expect(lastValue(declarationsOf(zone()), "pointer-events")).toBe("none");
+      expect(lastValue(declarationsOf(zone()), "animation")).toContain("240ms");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("block");
+      fireEvent.animationEnd(zone());
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+    });
+
+    it("does not animate on mount already open", () => {
+      render(withPanel(true));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "animation")).toBeUndefined();
+    });
+
+    it("leaves the card path to useCardSheet", () => {
+      const { rerender } = render(withPanel(true, true));
+      rerender(withPanel(false, true));
+      expect(zone()).not.toHaveAttribute("inert");
+    });
+
+    it("closes at once with reduced motion", () => {
+      const restore = mockReducedMotion(true);
+      const { rerender } = render(withPanel(true));
+      rerender(withPanel(false));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+      restore();
+    });
+  });
+
   // O painel nunca pode cobrir o mapa nem o rail no celular: é uma linha da grade entre os
   // dois, não uma camada fixa por cima.
   it("stacks stage, panel and rail as grid rows below railUp — the panel pushes, never covers", () => {

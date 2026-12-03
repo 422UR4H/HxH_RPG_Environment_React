@@ -293,3 +293,19 @@ começo da entrada e o devolve no fim da saída: o mapa muda de tamanho uma vez,
 O véu da gaveta (`AsideScrim`) aparece e some junto (opacidade). Saindo, a célula continua desenhada no
 último modo aberto (`data-aside-mode` já diz `closed`). A aba 👥 (`AsideDropTab`, sempre montada pela
 página, `open` a liga) entra em 320 ms e sai deslizando em 240 ms.
+
+**Painel do mestre empilhado (`PanelZone`, sem `panelCard`):** abrir/fechar pelo rodapé desliza de baixo
+(`slideBottomMotion`, `usePresence(panelOpen)` no template). A zona ocupa o lugar no começo e o devolve ao
+fim da saída (o mapa muda de tamanho uma vez, nunca durante). Trocar de seção com o painel aberto não anima
+(`phase` só muda em aberto↔fechado). Nas colunas laterais (`side`, `asideUp`, celular deitado) não há
+movimento: `animation: none` e, saindo, `display: none` no ato. O cartão do jogador (`panelCard`) segue com o
+movimento próprio (`useCardSheet`).
+
+**Painel do relógio (`ClockPanel`):** `dropMotion`, um deslocamento curto de 12 px para baixo mais opacidade;
+a página o mantém montado durante a saída (`usePresence(clockOpen)`), e ele sai `inert` e sem toque. Clique
+fora, Esc e "fechar" continuam chamando `onClose`.
+
+**"Adicionar à partida" (`AddNpcPicker`):** a lista de cards abre e fecha com o `Collapse` (altura, a exceção à
+regra do `transform`/`opacity`). Fechada, a lista fica montada com `inert`/`aria-hidden`: o `DraggableCard`
+escondido não recebe toque. O espaço entre os itens mora dentro do `Collapse` para o botão fechado não
+ganhar folga.

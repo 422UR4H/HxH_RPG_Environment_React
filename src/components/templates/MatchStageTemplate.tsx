@@ -168,6 +168,8 @@ export default function MatchStageTemplate({
   const [lastAsideMode, setLastAsideMode] = useState<AsideMode>(asideMode);
   if (asideOpen && asideMode !== lastAsideMode) setLastAsideMode(asideMode);
   const asidePresence = usePresence(asideOpen);
+  // O painel sem cartão (mestre) desliza de baixo só no empilhado; o cartão tem o movimento dele (`useCardSheet`).
+  const panelPresence = usePresence(panelOpen, { instant: panelCard });
   const shownAsideMode = asideOpen ? asideMode : lastAsideMode;
   const asideExpanded = shownAsideMode === "expanded" || shownAsideMode === "expandedOverDocked";
   const [cover, setCover] = useState(0);
@@ -257,9 +259,12 @@ export default function MatchStageTemplate({
             ref={zoneRef}
             data-testid="match-panel"
             data-open={panelOpen || card.shown}
-            data-closing={(!panelOpen && card.shown) || undefined}
+            data-closing={(!panelOpen && card.shown) || (!panelCard && panelPresence.closing) || undefined}
+            inert={!panelCard && panelPresence.closing}
+            onAnimationEnd={panelCard ? undefined : panelPresence.onAnimationEnd}
             data-wide={!!panelWide}
-            $open={panelOpen || card.shown}
+            $open={panelOpen || card.shown || (!panelCard && panelPresence.mounted)}
+            $phase={panelCard ? null : panelPresence.phase}
             $card={panelCard}
             $head={headOut}
             $inner={!panelCard && (panelInnerScroll || panelHead)}

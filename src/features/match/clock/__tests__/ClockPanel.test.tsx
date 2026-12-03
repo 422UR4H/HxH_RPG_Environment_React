@@ -43,6 +43,30 @@ function setup(over: Partial<StoryClockView> = {}, roundMode: RoundMode | "" = "
   return { ...handlers, ...utils };
 }
 
+describe("ClockPanel motion", () => {
+  it("while leaving it is marked closing, inert and keeps its handlers; animationend reports through the page", () => {
+    const onAnimationEnd = vi.fn();
+    render(
+      <ClockPanel
+        clock={view()}
+        roundMode="Free"
+        onAdjust={vi.fn()}
+        onSet={vi.fn()}
+        onPlay={vi.fn()}
+        onPause={vi.fn()}
+        onClose={vi.fn()}
+        phase="exit"
+        onAnimationEnd={onAnimationEnd}
+      />,
+    );
+    const panel = screen.getByRole("dialog", { name: "Controles do relógio", hidden: true });
+    expect(panel).toHaveAttribute("data-closing", "true");
+    expect(panel).toHaveAttribute("inert");
+    fireEvent.animationEnd(panel);
+    expect(onAnimationEnd).toHaveBeenCalledTimes(1);
+  });
+});
+
 const describedText = (el: HTMLElement) =>
   (el.getAttribute("aria-describedby") ?? "")
     .split(" ")

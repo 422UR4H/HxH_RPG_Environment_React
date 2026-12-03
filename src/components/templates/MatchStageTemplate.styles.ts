@@ -12,7 +12,7 @@ import {
   RAIL_WIDTH,
 } from "../../styles/breakpoints";
 import { colors } from "../../styles/tokens";
-import { fadeMotion, slideRightMotion, type MotionPhase } from "../../styles/motion";
+import { fadeMotion, slideBottomMotion, slideRightMotion, type MotionPhase } from "../../styles/motion";
 import { iconButtonFx } from "../../styles/iconButtonFx";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
@@ -449,7 +449,19 @@ export const CardContent = styled.div<{ $card: boolean }>`
   }
 `;
 
+/* Nas colunas laterais o painel só troca de seção: sem movimento, e saindo some no ato. */
+const panelMotionOff = ({ $phase }: { $phase: MotionPhase }) => css`
+  animation: none;
+  ${$phase === "exit" &&
+  css`
+    && {
+      display: none;
+    }
+  `}
+`;
+
 export const PanelZone = styled.section<{
+  $phase: MotionPhase;
   $open: boolean;
   $card: boolean;
   $head: boolean;
@@ -473,13 +485,22 @@ export const PanelZone = styled.section<{
   ${({ $wide }) => !$wide && scopedScrollbar(scrollbarPalettes.earth)}
   ${panelCard}
   ${innerScroll}
+  /* Empilhado, abre e fecha deslizando de baixo; a zona fica no layout até o fim da saída. */
+  ${({ $phase }) => slideBottomMotion($phase)}
+  ${({ $phase }) =>
+    $phase === "exit" &&
+    css`
+      pointer-events: none;
+    `}
 
   ${media.side} {
+    ${panelMotionOff}
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
     ${panelCardOff}
     ${innerScrollOff}
   }
   ${media.asideUp} {
+    ${panelMotionOff}
     ${({ $queue, $wide }) =>
       sideColumn(`${$queue ? MASTER_COLUMN_WIDTH : $wide ? PLAYER_SHEET_TAB_WIDTH : PLAYER_COLUMN_WIDTH}px`)}
   }
@@ -488,6 +509,7 @@ export const PanelZone = styled.section<{
   }
   /* O celular deitado vale sobre os outros: por último. */
   ${media.landscapePhone} {
+    ${panelMotionOff}
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
     ${panelCardOff}
     ${innerScrollOff}

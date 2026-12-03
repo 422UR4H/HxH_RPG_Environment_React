@@ -3,10 +3,11 @@
 // o relógio na hora; 2) "Mais", mais escondido, com +1 s e os de voltar; 3) a edição direta,
 // o único lugar com "Aplicar" (junto de "Passar dias", que abre nele já com +1 dia).
 import { useEffect, useId, useRef, useState } from "react";
-import type { RefObject } from "react";
+import type { AnimationEventHandler, RefObject } from "react";
 import styled from "styled-components";
 import Collapse from "../../../components/atoms/Collapse";
 import Tooltip from "../../../components/ions/Tooltip";
+import { dropMotion, type MotionPhase } from "../../../styles/motion";
 import { alpha, colors } from "../../../styles/tokens";
 import type { RoundMode } from "../combat/combatMessages";
 import { PanelTitle } from "../combat/panelStyles";
@@ -49,7 +50,12 @@ export default function ClockPanel({
   onPlay,
   onPause,
   onClose,
+  phase = null,
+  onAnimationEnd,
 }: {
+  /** Entrando, saindo ou parado (`usePresence` da página): saindo, o painel segue montado e sem toque. */
+  phase?: MotionPhase;
+  onAnimationEnd?: AnimationEventHandler<HTMLElement>;
   clock: StoryClockView;
   roundMode: RoundMode | "";
   /** A pílula: clicar nela não conta como "fora" (ela mesma alterna) e o foco volta para ela. */
@@ -135,7 +141,16 @@ export default function ClockPanel({
   };
 
   return (
-    <Panel ref={panelRef} role="dialog" aria-label="Controles do relógio" tabIndex={-1}>
+    <Panel
+      ref={panelRef}
+      role="dialog"
+      aria-label="Controles do relógio"
+      tabIndex={-1}
+      data-closing={phase === "exit" || undefined}
+      inert={phase === "exit"}
+      onAnimationEnd={onAnimationEnd}
+      $phase={phase}
+    >
       {now === null ? (
         <Unset>Hora a definir</Unset>
       ) : editing !== null ? (
@@ -211,7 +226,7 @@ export default function ClockPanel({
 
 // Sem `transform`: o diálogo de confirmação de salto longo é `position: fixed` aqui dentro, e
 // um ancestral com transform o prenderia no painel. Centraliza com margem automática.
-const Panel = styled.div`
+const Panel = styled.div<{ $phase: MotionPhase }>`
   position: absolute;
   top: calc(${CLOCK_PILL_BOTTOM_CSS} + 8px);
   left: 0;
@@ -232,8 +247,9 @@ const Panel = styled.div`
   box-shadow: 0 10px 28px ${colors.shadowStrong};
   color: ${colors.textPrimary};
   font-variant-numeric: tabular-nums;
-  pointer-events: auto;
+  pointer-events: ${({ $phase }) => ($phase === "exit" ? "none" : "auto")};
   outline: none;
+  ${({ $phase }) => dropMotion($phase)}
 `;
 
 const Head = styled.div`

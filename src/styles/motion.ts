@@ -35,6 +35,24 @@ const fadeOut = keyframes`
   to   { opacity: 0; }
 `;
 
+const slideInFromBottom = keyframes`
+  from { transform: translateY(var(--slide-from, 100%)); }
+  to   { transform: translateY(0); }
+`;
+const slideOutToBottom = keyframes`
+  from { transform: translateY(0); }
+  to   { transform: translateY(var(--slide-from, 100%)); }
+`;
+/** Desce um pouco do ponto de onde nasce (a pílula do relógio) e aparece; sai no sentido contrário. */
+const dropIn = keyframes`
+  from { opacity: 0; transform: translateY(-12px); }
+  to   { opacity: 1; transform: translateY(0); }
+`;
+const dropOut = keyframes`
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(-12px); }
+`;
+
 /** Em que ponto está o que abre e fecha: entrando, saindo ou parado (`null`, sem animação). */
 export type MotionPhase = "enter" | "exit" | null;
 
@@ -56,3 +74,9 @@ export const slideRightMotion = (phase: MotionPhase) => motionOf(phase, slideInF
 
 /** Aparece e some junto com o que desliza (véus). */
 export const fadeMotion = (phase: MotionPhase) => motionOf(phase, fadeIn, fadeOut);
+
+/** Desliza da borda de baixo ao entrar e volta a ela ao sair. */
+export const slideBottomMotion = (phase: MotionPhase) => motionOf(phase, slideInFromBottom, slideOutToBottom);
+
+/** Deslocamento curto para baixo com opacidade (painel que nasce de uma pílula). */
+export const dropMotion = (phase: MotionPhase) => motionOf(phase, dropIn, dropOut);

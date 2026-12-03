@@ -4,6 +4,7 @@
 // escolha de onde cai a fuga que falhou (F14) e as reações (Fase 7): reagir pelo NPC alvo e
 // dar a palavra a cada reação esperando, na ordem que o mestre quiser.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePresence } from "../hooks/usePresence";
 import { useResizeObserver } from "../hooks/useResizeObserver";
 import usePointerVerb from "../hooks/usePointerVerb";
 import { useCombatCatalogue } from "../hooks/useCombatCatalogue";
@@ -155,6 +156,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // Relógio da história: só o mestre escala a atenção; a pílula abre e fecha o painel.
   const clock = useStoryClock(state.clock, { escalate: true });
   const [clockOpen, setClockOpen] = useState(false);
+  const clockPresence = usePresence(clockOpen);
   const clockAnchorRef = useRef<HTMLDivElement | null>(null);
   // Sem hora inicial a partida não anda: o diálogo é obrigatório e só some quando o servidor
   // manda um `storyAt` (estado completo ou clock_changed) — por isso não há flag local.
@@ -1267,8 +1269,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             <div ref={clockAnchorRef} style={{ display: "contents" }}>
               <ClockPill clock={clock} interactive open={clockOpen} onToggle={() => setClockOpen((o) => !o)} />
             </div>
-            {clockOpen && (
+            {clockPresence.mounted && (
               <ClockPanel
+                phase={clockPresence.phase}
+                onAnimationEnd={clockPresence.onAnimationEnd}
                 clock={clock}
                 roundMode={state.roundMode}
                 anchorRef={clockAnchorRef}

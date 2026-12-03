@@ -78,13 +78,16 @@ describe("AddNpcPicker", () => {
     render(<AddNpcPicker candidates={candidates} onDragStart={vi.fn()} />);
     const toggle = screen.getByRole("button", { name: "Adicionar à partida" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("Goblin")).not.toBeInTheDocument();
+    // Fechada, a lista fica montada mas escondida (Collapse): fora da árvore de acessibilidade e inerte.
+    expect(screen.queryByText("Goblin", { ignore: "[aria-hidden=true] *" })).not.toBeInTheDocument();
+    expect(screen.getByText("Goblin").closest("[inert]")).not.toBeNull();
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Goblin").closest("[inert]")).toBeNull();
     expect(screen.getByTestId("character-row-n1")).toHaveTextContent("Goblin");
     expect(screen.getByTestId("character-row-n2")).toHaveTextContent("Orc");
     await user.click(toggle);
-    expect(screen.queryByText("Goblin")).not.toBeInTheDocument();
+    expect(screen.getByText("Goblin").closest("[inert]")).not.toBeNull();
   });
 
   it("shows the disclosure arrow and the frame only while open", async () => {

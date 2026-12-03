@@ -1364,7 +1364,7 @@ describe("GameMasterPage", () => {
     // Continua mostrando os participantes normais.
     expect(await screen.findByText("Gon")).toBeInTheDocument();
     // Só como candidato do "Adicionar à partida" (lista fechada) — nunca como card de personagem.
-    expect(screen.queryByText("NPC Só no Mapa")).not.toBeInTheDocument();
+    expect(screen.queryByText("NPC Só no Mapa", { ignore: "[aria-hidden=true] *" })).not.toBeInTheDocument();
   });
 
   it("F11: inspecionar uma peça que o mestre não controla não troca a aba da direita", async () => {
@@ -1577,9 +1577,12 @@ describe("GameMasterPage", () => {
     act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
     act(() => asideTab("Personagens").click());
     const toggle = await screen.findByRole("button", { name: "Adicionar à partida" });
-    expect(screen.queryByTestId(`character-row-${npcFixture.uuid}`)).not.toBeInTheDocument();
+    // Fechada, a lista fica montada mas inerte (Collapse): não é alvo de toque nem de leitor de tela.
+    expect(screen.getByTestId(`character-row-${npcFixture.uuid}`).closest("[inert]")).not.toBeNull();
     await user.click(toggle);
-    expect(await screen.findByTestId(`character-row-${npcFixture.uuid}`)).toHaveTextContent(npcFixture.nickName);
+    const row = await screen.findByTestId(`character-row-${npcFixture.uuid}`);
+    expect(row.closest("[inert]")).toBeNull();
+    expect(row).toHaveTextContent(npcFixture.nickName);
   });
 
   it("dropping a candidate card on the characters list sends add_npc", async () => {
