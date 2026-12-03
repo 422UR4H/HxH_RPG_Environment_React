@@ -224,8 +224,9 @@ export default function ClockPanel({
   );
 }
 
-// Sem `transform`: o diálogo de confirmação de salto longo é `position: fixed` aqui dentro, e
-// um ancestral com transform o prenderia no painel. Centraliza com margem automática.
+// O `transform` só existe durante a entrada/saída (`dropMotion`, sem `fill` na entrada). O diálogo de
+// confirmação de salto longo vai por portal ao body (`ClockEditor`), então um ancestral com transform não o
+// prende. Centraliza com margem automática (não com translate).
 const Panel = styled.div<{ $phase: MotionPhase }>`
   position: absolute;
   top: calc(${CLOCK_PILL_BOTTOM_CSS} + 8px);

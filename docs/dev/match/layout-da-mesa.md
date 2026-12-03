@@ -294,12 +294,14 @@ O véu da gaveta (`AsideScrim`) aparece e some junto (opacidade). Saindo, a cél
 último modo aberto (`data-aside-mode` já diz `closed`). A aba 👥 (`AsideDropTab`, sempre montada pela
 página, `open` a liga) entra em 320 ms e sai deslizando em 240 ms.
 
-**Painel do mestre empilhado (`PanelZone`, sem `panelCard`):** abrir/fechar pelo rodapé desliza de baixo
-(`slideBottomMotion`, `usePresence(panelOpen)` no template). A zona ocupa o lugar no começo e o devolve ao
-fim da saída (o mapa muda de tamanho uma vez, nunca durante). Trocar de seção com o painel aberto não anima
-(`phase` só muda em aberto↔fechado). Nas colunas laterais (`side`, `asideUp`, celular deitado) não há
-movimento: `animation: none` e, saindo, `display: none` no ato. O cartão do jogador (`panelCard`) segue com o
-movimento próprio (`useCardSheet`).
+**`PanelZone` sem cartão, empilhado:** qualquer `PanelZone` sem `panelCard` que alterne `panelOpen` (hoje, o
+jogador sem personagem) abre e fecha deslizando de baixo (`slideBottomMotion`, `usePresence(panelOpen)` no
+template). **O painel do mestre é sempre aberto** (`panelOpen` fixo): o rodapé dele só troca de seção, então
+ele não tem esse movimento. A zona ocupa o lugar no começo e o devolve ao fim da saída (o mapa muda de
+tamanho uma vez, nunca durante). Trocar de seção com o painel aberto não anima (`phase` só muda em
+aberto↔fechado). Nas colunas laterais (`side`, `asideUp`, celular deitado) não há movimento: `animation:
+none` e, saindo, `display: none` no ato. O cartão do jogador (`panelCard`) segue com o movimento próprio
+(`useCardSheet`).
 
 **Painel do relógio (`ClockPanel`):** `dropMotion`, um deslocamento curto de 12 px para baixo mais opacidade;
 a página o mantém montado durante a saída (`usePresence(clockOpen)`), e ele sai `inert` e sem toque. Clique
