@@ -286,4 +286,17 @@ describe("sheetMotionAt", () => {
   it("motion past the duration holds the target", () => {
     expect(sheetMotionAt(0, 400, 9999, "open")).toBe(400);
   });
+  it("decelerates a close that continues the gesture, and does not hold the card at the start", () => {
+    // Ease-in solta devagar (o começo mal sai do lugar); a continuação já desce logo.
+    expect(sheetMotionAt(300, 0, SHEET_CLOSE_MS / 5, "close")).toBeGreaterThan(290);
+    expect(sheetMotionAt(300, 0, SHEET_CLOSE_MS / 5, "close", true)).toBeLessThan(160);
+    expect(sheetMotionAt(300, 0, 0, "close", true)).toBe(300);
+    expect(sheetMotionAt(300, 0, SHEET_CLOSE_MS, "close", true)).toBe(0);
+    let last = 300;
+    for (let ms = 16; ms < SHEET_CLOSE_MS; ms += 16) {
+      const v = sheetMotionAt(300, 0, ms, "close", true);
+      expect(v).toBeLessThan(last);
+      last = v;
+    }
+  });
 });

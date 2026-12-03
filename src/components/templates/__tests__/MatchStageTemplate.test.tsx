@@ -1210,19 +1210,22 @@ describe("MatchStageTemplate", () => {
         expect(onCardShownChange).toHaveBeenLastCalledWith(false);
       });
 
-      it("never lifts the card back up when the finger took the scroll below the start of the descent", () => {
-        const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+      it("continues a drag collapse from where the finger left the card, strictly going down", () => {
+        const onCollapseCard = vi.fn();
+        const { rerender } = render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
         play(400);
-        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+        scrollTo(40);
+        expect(onCollapseCard).toHaveBeenCalled();
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} onCollapseCard={onCollapseCard} />);
         // O dedo ainda na tela levou a rolagem nativa para baixo do ponto lido no commit.
-        zone().scrollTop = 200;
+        zone().scrollTop = 30;
         const seen: number[] = [];
-        for (let i = 0; i < 20; i++) {
+        for (let i = 0; i < 6; i++) {
           act(() => vi.advanceTimersByTime(16));
           seen.push(zone().scrollTop);
         }
-        expect(seen[0]).toBeLessThanOrEqual(200);
-        expect(seen.every((v, i) => i === 0 || v <= seen[i - 1])).toBe(true);
+        expect(seen[0]).toBeLessThan(30);
+        expect(seen.every((v, i) => i === 0 || v < seen[i - 1])).toBe(true);
       });
 
       it("stops where it is when the person touches the card on the way up", () => {

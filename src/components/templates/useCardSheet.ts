@@ -30,6 +30,8 @@ const SETTLE_MS = 120;
 const COAST_END_MS = 1000;
 /** A zona sem rolagem por este tempo: é o que faz o navegador largar uma inércia em curso. */
 const FREEZE_MS = 100;
+/** Um quadro a 60 Hz: o que a descida de um gesto já avança no primeiro quadro. */
+const FIRST_FRAME_MS = 16;
 /** O mais que um quadro adianta o movimento: o que ficou parado numa trava longa não pula. */
 const MAX_FRAME_MS = 34;
 /** Uma linha da roda, nos navegadores que contam em linhas. */
@@ -77,6 +79,8 @@ export function useCardSheet({
   const motion = useRef<{ kind: "open" | "close"; frame: number; takeOver?: boolean } | null>(null);
   /** Desmontando: nada começa nem termina animação (o `onCover`/`onFocusLost` cairiam numa página que sai). */
   const unmounting = useRef(false);
+  /** O recolher veio do gesto da pessoa: a descida o continua, sem hesitar. */
+  const collapsedByGesture = useRef(false);
   // `shown`: aberto, ou ainda descendo. A decisão de descer é tomada na renderização em que `open` vira falso,
   // para a zona não sumir (e perder a rolagem) nesse commit.
   const [closing, setClosing] = useState(false);
@@ -166,6 +170,9 @@ export function useCardSheet({
     (kind: "open" | "close", h: CardHeight, from: number) => {
       cancelAnimationFrame(motion.current?.frame ?? 0);
       const current: NonNullable<typeof motion.current> = { kind, frame: 0 };
+      const continuing = kind === "close" && collapsedByGesture.current;
+      collapsedByGesture.current = false;
+      let start = from;
       motion.current = current;
       let elapsed = 0;
       let last: number | undefined;
@@ -178,6 +185,12 @@ export function useCardSheet({
         }
         // Um quadro longo (o conteúdo do cartão montando) não engole a subida: avança no máximo isto.
         elapsed += Math.min(now - (last ?? now), MAX_FRAME_MS);
+        // O dedo ainda na tela já levou a rolagem além do ponto lido no commit: parte do que se vê agora.
+        if (continuing && last === undefined) {
+          start = zoneRef.current?.scrollTop ?? start;
+          // O gesto já estava em movimento: o primeiro quadro conta como um quadro de descida, não como parado.
+          elapsed = FIRST_FRAME_MS;
+        }
         last = now;
         // Descendo, o conteúdo pode ter mudado no mesmo commit que fechou (rascunho enviado): sem medida nova, vale a última.
         const m = measure() ?? (kind === "close" ? lastMeasure : null);
@@ -189,10 +202,7 @@ export function useCardSheet({
         }
         // O alvo é relido a cada quadro: conteúdo que cresce ou cartão que encolhe durante a subida.
         const to = kind === "open" ? nextHeight(h, m) : 0;
-        let value = sheetMotionAt(from, to, elapsed, kind);
-        // Descendo, a altura só diminui: o dedo ainda na tela (ou a inércia) pode ter levado a rolagem nativa
-        // abaixo do ponto de partida lido no commit, e a curva a puxaria de volta para cima.
-        if (kind === "close") value = Math.min(value, zoneRef.current?.scrollTop ?? value);
+        const value = sheetMotionAt(start, to, elapsed, kind, continuing);
         place(value, m);
         const done = value === to;
         paint(h, m, done && kind === "open");
@@ -267,6 +277,7 @@ export function useCardSheet({
       hadFocus.current = false;
       return;
     }
+    collapsedByGesture.current = false;
     const zone = zoneRef.current;
     const content = contentRef.current;
     const sliding = height.current;
@@ -495,6 +506,7 @@ export function useCardSheet({
       // Um commit entre a rolagem e este quadro já pode tê-la anotado: vale o `moved`.
       if (h.moved && h.beforePick === null && shouldCollapse({ visible: h.visible, interacted })) {
         swallowWheelBurst(wheelBurst, zone, isUnder);
+        collapsedByGesture.current = true;
         latest.current.onCollapse?.();
         return;
       }

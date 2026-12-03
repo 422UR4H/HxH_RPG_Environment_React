@@ -61,12 +61,19 @@ export const SHEET_CLOSE_MS = MOTION_CLOSE_MS;
  * A altura visível `elapsed` ms depois de começar a abrir (`open`: rápida no começo, assentando no fim, como a
  * folha nativa) ou fechar (`close`: acelera, como algo que se solta). Passada a duração, o alvo exato.
  */
-export function sheetMotionAt(from: number, to: number, elapsed: number, kind: "open" | "close"): number {
+export function sheetMotionAt(
+  from: number,
+  to: number,
+  elapsed: number,
+  kind: "open" | "close",
+  /** Fechar que continua o gesto da pessoa (arraste, roda): desacelera em vez de acelerar, sem parar o que já descia. */
+  continuing = false,
+): number {
   const duration = kind === "open" ? SHEET_OPEN_MS : SHEET_CLOSE_MS;
   if (elapsed >= duration) return to;
   if (elapsed <= 0) return from;
   const t = elapsed / duration;
-  const eased = kind === "open" ? 1 - (1 - t) ** 3 : t ** 3;
+  const eased = kind === "open" || continuing ? 1 - (1 - t) ** 3 : t ** 3;
   return from + (to - from) * eased;
 }
 
