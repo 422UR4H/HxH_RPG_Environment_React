@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { MOTION_OPEN_MS } from "../../../styles/motion";
+import { MOTION_FALLBACK_MS, MOTION_OPEN_MS } from "../../../styles/motion";
 import { ASIDE_DROP_TAB_ATTR } from "./AsideDropTab";
 
 /** Quanto o ponteiro precisa parar sobre a aba (ou sobre o Histórico em outra aba) para ela agir. */
@@ -35,7 +35,9 @@ function zoneOf(e: PointerEvent): Zone {
  * Carência de abertura: ao abrir, a aba já sai (perde o atributo e o toque) e o Histórico ainda está
  * entrando de fora da tela; por `MOTION_OPEN_MS` não há nada "do Histórico" sob o dedo. Nesse tempo um
  * `pointermove` fora (tremida do dedo, o véu da gaveta) não conta como sair: sem isso o Histórico fechava e a
- * aba voltava, em vaivém. Passada a carência vale o que está sob o ponteiro, como antes.
+ * aba voltava, em vaivém. A carência acaba quando o Histórico chega sob o ponteiro ou, no máximo, em
+ * `MOTION_OPEN_MS` mais uma folga (a primeira quadra da animação pode atrasar); depois vale o que está sob
+ * o ponteiro, como antes.
  */
 export function useAsideDropPeek(input: {
   active: boolean;
@@ -73,7 +75,10 @@ export function useAsideDropPeek(input: {
     const onMove = (e: PointerEvent) => {
       const next = zoneOf(e);
       actual = next;
-      if (grace && next === "other") return;
+      if (grace) {
+        if (next === "other") return;
+        if (next === "aside") grace = false; // o Histórico chegou sob o ponteiro
+      }
       if (next === zone) return;
       zone = next;
       clear();
@@ -86,7 +91,7 @@ export function useAsideDropPeek(input: {
         if (!asideOpen) {
           via = "opened";
           grace = true;
-          graceTimer = window.setTimeout(() => (grace = false), MOTION_OPEN_MS);
+          graceTimer = window.setTimeout(() => (grace = false), MOTION_OPEN_MS + 2 * MOTION_FALLBACK_MS);
           onOpen();
         } else if (!listShown) {
           via ??= "switched";

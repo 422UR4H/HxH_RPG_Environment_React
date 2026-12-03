@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MOTION_OPEN_MS } from "../../../../styles/motion";
+import { MOTION_FALLBACK_MS, MOTION_OPEN_MS } from "../../../../styles/motion";
 import { ASIDE_DROP_TAB_ATTR } from "../AsideDropTab";
 import { DROP_PEEK_DWELL_MS, useAsideDropPeek } from "../useAsideDropPeek";
 
@@ -39,7 +39,7 @@ describe("useAsideDropPeek opening grace", () => {
 
   it("leaves as before once the grace is over", () => {
     const { getByTestId, onLeave } = setup();
-    act(() => void vi.advanceTimersByTime(MOTION_OPEN_MS));
+    act(() => void vi.advanceTimersByTime(MOTION_OPEN_MS + 2 * MOTION_FALLBACK_MS));
     fireEvent.pointerMove(getByTestId("map"));
     expect(onLeave).toHaveBeenCalledWith("opened");
   });
@@ -48,7 +48,7 @@ describe("useAsideDropPeek opening grace", () => {
     const { getByTestId, onLeave } = setup();
     fireEvent.pointerMove(getByTestId("aside"));
     expect(onLeave).not.toHaveBeenCalled();
-    act(() => void vi.advanceTimersByTime(MOTION_OPEN_MS));
+    // Chegou sob o ponteiro: a carência acabou, sair agora fecha já, sem esperar o tempo.
     fireEvent.pointerMove(getByTestId("map"));
     expect(onLeave).toHaveBeenCalledWith("opened");
   });
