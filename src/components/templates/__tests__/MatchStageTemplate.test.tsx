@@ -1189,6 +1189,42 @@ describe("MatchStageTemplate", () => {
         expect(zone().scrollTop).toBe(0);
       });
 
+      it("keeps the raised footer notched until the card finishes sliding down", () => {
+        const onCardShownChange = vi.fn();
+        const { container, rerender } = render(
+          <MatchStageTemplate {...base} panelCard onCardShownChange={onCardShownChange} />,
+        );
+        play(400);
+        const nav = container.querySelector("nav")!;
+        const background = () => lastValue(declarationsOf(nav), "background");
+        expect(background()).toBe("transparent");
+        expect(onCardShownChange).toHaveBeenLastCalledWith(true);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} onCardShownChange={onCardShownChange} />);
+        play(112);
+        expect(zone().scrollTop).toBeGreaterThan(0);
+        expect(background()).toBe("transparent");
+        expect(onCardShownChange).toHaveBeenLastCalledWith(true);
+        play(300);
+        expect(zone().scrollTop).toBe(0);
+        expect(background()).toBe(colors.surfaceNav);
+        expect(onCardShownChange).toHaveBeenLastCalledWith(false);
+      });
+
+      it("never lifts the card back up when the finger took the scroll below the start of the descent", () => {
+        const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+        play(400);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+        // O dedo ainda na tela levou a rolagem nativa para baixo do ponto lido no commit.
+        zone().scrollTop = 200;
+        const seen: number[] = [];
+        for (let i = 0; i < 20; i++) {
+          act(() => vi.advanceTimersByTime(16));
+          seen.push(zone().scrollTop);
+        }
+        expect(seen[0]).toBeLessThanOrEqual(200);
+        expect(seen.every((v, i) => i === 0 || v <= seen[i - 1])).toBe(true);
+      });
+
       it("stops where it is when the person touches the card on the way up", () => {
         render(<MatchStageTemplate {...base} panelCard />);
         play(64);

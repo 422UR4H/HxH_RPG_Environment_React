@@ -98,8 +98,12 @@ tela não remontar o painel.
   subida onde está e marcam a altura como "mexida" (a rolagem nativa segue dali). **Descida:** `useCardSheet`
   devolve `{ shown }` (`open` ou descendo); a zona fica visível com `data-closing` (superfície com
   `pointer-events: none` e zona sem rolagem: o toque é do mapa e um dedo que seguia no cartão não briga com a
-  animação), e o que fecha de verdade (zerar, `onCover(0, true)`, `onFocusLost`) vem ao fim. O botão redondo
-  volta a "Ação" no início da descida (`RailZone $notched` segue `cardOpen`); véus seguem o `open` real.
+  animação), e o que fecha de verdade (zerar, `onCover(0, true)`, `onFocusLost`) vem ao fim. O rodapé levantado, o recorte e o botão
+  redondo **ficam até o fim da descida** (`RailZone $notched` segue `card.shown`; o template avisa a página por
+  `onCardShownChange`, e o botão, inerte e `aria-disabled` na descida, não envia): baixar a barra 10 px no meio
+  dela faria aparecer 10 px a mais do cartão de uma vez. A altura visível acima do rodapé só diminui ao fechar:
+  a descida nunca escreve acima do `scrollTop` de agora (o dedo ainda na tela pode tê-lo levado abaixo do ponto
+  lido no commit). Véus seguem o `open` real.
   Reabrir no meio da descida sobe dali. Voltar de coluna para empilhado com o cartão ou a ficha abertos também sobe do rodapé, como uma abertura nova. Tocar antes de o cartão chegar a 96 px (`CARD_MIN_VISIBLE`) não o recolhe: a subida segue até lá e só então é da pessoa. Sem medida (jsdom, coluna) ou com `prefers-reduced-motion: reduce`
   nada anima.
 - **Tab:** o navegador centraliza quem ganha o foco e o cartão saltaria até o header; o `useCardSheet`

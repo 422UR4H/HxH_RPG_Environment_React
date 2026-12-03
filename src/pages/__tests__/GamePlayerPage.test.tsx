@@ -27,6 +27,19 @@ vi.setConfig({ testTimeout: 20_000 });
 const { piecesOnScreen } = vi.hoisted(() => ({ piecesOnScreen: { current: false } }));
 vi.mock("../../features/match/combat/usePiecesOnScreen", () => ({ default: () => piecesOnScreen.current }));
 
+// O jsdom mede tudo 0 e o cartão nunca "desce": este gancho o mantém à vista depois de fechado, como na descida real.
+const { cardDescending } = vi.hoisted(() => ({ cardDescending: { current: false } }));
+vi.mock("../../components/templates/useCardSheet", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../components/templates/useCardSheet")>();
+  return {
+    ...original,
+    useCardSheet: (args: Parameters<typeof original.useCardSheet>[0]) => {
+      const result = original.useCardSheet(args);
+      return !args.holdsCoast && cardDescending.current ? { shown: true } : result;
+    },
+  };
+});
+
 // Pixi não é coberto por teste (src/test/setup.ts mocka @pixi/react); o único jeito de
 // disparar cliques de peça/slot em vitest é substituir o componente inteiro por um stub
 // (R13) que expõe um botão por peça e um botão de slot vazio.
@@ -224,6 +237,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.matchMedia = originalMatchMedia;
+  cardDescending.current = false;
   piecesOnScreen.current = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -992,6 +1006,38 @@ describe("GamePlayerPage", () => {
     passSendGuard();
     act(() => targetButton.click());
     expect(sendButton()).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("keeps the round send button, inert, while the card still slides down", async () => {
+    renderPlayerPage();
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    act(() =>
+      ws.emit("map_full_state", {
+        grid: mapApiFixture.grid, bg: null,
+        pieces: [
+          { pieceId: "piece-c1", slot: { kind: "square", col: 1, row: 1 }, characterId: "c1", visible: true, z: 0 },
+          { pieceId: "piece-c2", slot: { kind: "square", col: 2, row: 2 }, characterId: "c2", visible: true, z: 0 },
+        ],
+        walls: [],
+        visiblePolygons: [],
+        fogMode: "explored",
+      }),
+    );
+    act(() => screen.getByTestId("select-actor-c2").click());
+    expect(sendButton()).toHaveAttribute("aria-disabled", "false");
+
+    // Abrir a ficha fecha o cartão; ele ainda desce: o botão fica, mas não envia.
+    cardDescending.current = true;
+    act(() => railButton("Ficha").click());
+    expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+    clickSend();
+    expect(ws.sent("enqueue_action")).toHaveLength(0);
+
+    // A descida acabou: volta o item Ação, sem botão redondo.
+    cardDescending.current = false;
+    act(() => railButton("Ficha").click());
+    expect(screen.queryByRole("button", { name: "Enviar ação" })).not.toBeInTheDocument();
   });
 
   it("passa draggablePieceIds vazio ao mapa — o servidor decide onde a peça para (I1)", async () => {

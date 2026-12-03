@@ -80,6 +80,11 @@ type Props = {
   onCollapseCard?: () => void;
   /** O cartão fechou com o foco dentro dele. */
   onCardFocusLost?: () => void;
+  /**
+   * O cartão está à vista: aberto, ou ainda descendo. O rodapé levantado, o recorte e o botão redondo duram
+   * até a descida acabar (voltar à barra plana no meio dela faria aparecer 10 px a mais do cartão de uma vez).
+   */
+  onCardShownChange?: (shown: boolean) => void;
   /** Sem `panelCard`, no empilhado: o conteúdo do painel rola por dentro (`ActionPanelFrame`), não a zona. */
   panelInnerScroll?: boolean;
   /** Com `panelInnerScroll`: o conteúdo tem uma cabeça que vaza por cima do painel, sobre o mapa. */
@@ -157,6 +162,7 @@ export default function MatchStageTemplate({
   cardCompact = false,
   onCollapseCard,
   onCardFocusLost,
+  onCardShownChange,
   panelInnerScroll = false,
   panelHead = false,
   onPanelCover,
@@ -235,6 +241,14 @@ export default function MatchStageTemplate({
   });
   // O cartão descendo ainda cobre o mapa: a medida da cabeça espera ele sumir.
   const cardShown = panelCard && !!panel && card.shown;
+  const cardShownRef = useRef(onCardShownChange);
+  useLayoutEffect(() => {
+    cardShownRef.current = onCardShownChange;
+  });
+  // Antes da pintura: o rodapé da página já nasce no estado certo no quadro em que o cartão some.
+  useLayoutEffect(() => {
+    cardShownRef.current?.(cardShown);
+  }, [cardShown]);
   // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
   // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
   const measureHead = useCallback(() => {
@@ -323,7 +337,7 @@ export default function MatchStageTemplate({
             </SheetSurface>
           </SheetZone>
         )}
-        <RailZone $card={panelCard} $notched={cardOpen}>{rail}</RailZone>
+        <RailZone $card={panelCard} $notched={cardShown}>{rail}</RailZone>
         {aside && (
           <AsideZone
             data-testid="match-aside"

@@ -189,7 +189,10 @@ export function useCardSheet({
         }
         // O alvo é relido a cada quadro: conteúdo que cresce ou cartão que encolhe durante a subida.
         const to = kind === "open" ? nextHeight(h, m) : 0;
-        const value = sheetMotionAt(from, to, elapsed, kind);
+        let value = sheetMotionAt(from, to, elapsed, kind);
+        // Descendo, a altura só diminui: o dedo ainda na tela (ou a inércia) pode ter levado a rolagem nativa
+        // abaixo do ponto de partida lido no commit, e a curva a puxaria de volta para cima.
+        if (kind === "close") value = Math.min(value, zoneRef.current?.scrollTop ?? value);
         place(value, m);
         const done = value === to;
         paint(h, m, done && kind === "open");
