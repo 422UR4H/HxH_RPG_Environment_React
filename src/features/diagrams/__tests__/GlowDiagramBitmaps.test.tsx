@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GlowDiagram from "../GlowDiagram";
 import { PHYSICAL_GEOMETRY } from "../geometry";
 import { makeGlowImages, type GlowImages, type LayerPlan } from "../glowBitmaps";
+import { SWELL_DURATION_MS, SWELL_INTERVAL_MS } from "../glowLayers";
 import { parsePaintSpec } from "../paint";
 
 // jsdom não desenha em canvas: o gerador de bitmaps é trocado por um que devolve URLs falsas, e o
@@ -130,6 +131,90 @@ describe("GlowDiagram bitmaps", () => {
       circles.forEach((circle) => expect(circle.getAnimations()[0].startTime).toBe(1234));
     } finally {
       Element.prototype.getAnimations = original;
+    }
+  });
+
+  it("keeps a bead that swelled in step at the swap after the diagram was paused offscreen", async () => {
+    // Relógio da página (document.timeline) e animações falsas: a respiração da camada começou em 100;
+    // pausada fora da tela, o navegador empurra o início de toda animação pelo tempo da pausa.
+    let clock = 0;
+    Object.defineProperty(document, "timeline", { configurable: true, get: () => ({ currentTime: clock }) });
+    type Fake = { startTime: number | null; playState: string; readonly currentTime: number | null };
+    const fakes = new WeakMap<Element, Fake[]>();
+    const original = Element.prototype.getAnimations;
+    Element.prototype.getAnimations = function (this: Element) {
+      if (!fakes.has(this))
+        fakes.set(this, [
+          {
+            startTime: this.classList.contains("layer") ? 100 : 99,
+            playState: "running",
+            get currentTime() {
+              return this.startTime === null ? null : clock - this.startTime;
+            },
+          },
+        ]);
+      return fakes.get(this) as unknown as Animation[];
+    };
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => frames.push(cb));
+    let report: (visible: boolean) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          // rolado para fora da tela: caixa de verdade, sem interseção
+          report = (visible) =>
+            act(() =>
+              callback(
+                [{ isIntersecting: visible, boundingClientRect: { width: 300, height: 300 } } as IntersectionObserverEntry],
+                this as never,
+              ),
+            );
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    // inchaços: RES (o primeiro nó), RES de novo (ainda inchado, pula) e o último nó
+    const last = PHYSICAL_GEOMETRY.nodes[PHYSICAL_GEOMETRY.nodes.length - 1].id;
+    vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(0.99);
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    const at = async (time: number) => {
+      const step = time - clock;
+      clock = time;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(step)));
+      act(() => frames.splice(0).forEach((cb) => cb(clock)));
+    };
+    let resolve: () => void = () => {};
+    make.mockImplementation((plan) => new Promise((r) => (resolve = () => r(fakeImages(plan, "a")))));
+    try {
+      const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+      report(true);
+      await at(1500); // a geração começa (pedaços montados), e espera
+      await at(SWELL_INTERVAL_MS); // RES incha
+      await at(SWELL_INTERVAL_MS + SWELL_DURATION_MS); // RES volta a respirar em 4200
+      await at(3 * SWELL_INTERVAL_MS); // o último nó incha em 5400
+      const paused = 6000;
+      await at(paused);
+      report(false); // sai da tela no meio do inchaço: ele para e a respiração recomeça
+      const pause = 10_000;
+      clock += pause;
+      container.querySelectorAll(".layer").forEach((layer) => {
+        const [breath] = layer.getAnimations();
+        breath.startTime = Number(breath.startTime) + pause;
+      });
+      report(true);
+      await act(async () => resolve());
+
+      const startOf = (node: string) =>
+        new Set(Array.from(container.querySelectorAll(`.part.bead[data-node="${node}"]`), (b) => b.getAnimations()[0].startTime));
+      expect(startOf(PHYSICAL_GEOMETRY.nodes[1].id)).toEqual(new Set([100 + pause]));
+      expect(startOf("RES")).toEqual(new Set([SWELL_INTERVAL_MS + SWELL_DURATION_MS + pause]));
+      expect(startOf(last)).toEqual(new Set([paused + pause]));
+    } finally {
+      Element.prototype.getAnimations = original;
+      Reflect.deleteProperty(document, "timeline");
     }
   });
 

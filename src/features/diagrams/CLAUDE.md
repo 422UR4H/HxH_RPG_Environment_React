@@ -51,7 +51,10 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
   animação), e daí em diante ficam sempre montados; na troca, `alignBeads` põe a
   respiração deles no passo da camada (todas nasceram juntas) e o inchaço em curso, no ponto em que
   está, antes do primeiro quadro com a imagem; o mesmo vale para a luz vetorial que volta numa
-  pintura nova. Sem isso a bolinha dava um salto ~1,5 s depois de aparecer e a cada pintura nova.
+  pintura nova. Sem isso a bolinha dava um salto ~1,5 s depois de aparecer e a cada pintura nova. A
+  respiração que recomeça depois de um inchaço (inclusive o interrompido ao sair da tela) é guardada
+  no passo da camada, não no relógio da página: pausado fora da tela, o navegador empurra o início
+  de todas as animações pelo tempo da pausa, e um tempo absoluto faria a bolinha saltar na troca.
   Medido no navegador: 0 ms de diferença de passo na troca; o inchaço entra até 2 quadros adiantado
   (≤ 0,6% de escala). Com o bitmap o pedaço é a caixa dele (camada grande dobra o custo do quadro
   parado), posicionado com `translate` em `cqw`/`cqh` (com `left`/`top` o layout arredonda ao pixel e a

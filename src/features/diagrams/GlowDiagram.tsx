@@ -139,7 +139,10 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
   const shown = useRef(true);
   const resumers = useRef<(() => void)[]>([]);
   // Quando começou o inchaço em curso de cada bolinha e quando a respiração dela recomeçou depois do
-  // último inchaço: quem entra depois (alignBeads) segue do mesmo ponto.
+  // último inchaço: quem entra depois (alignBeads) segue do mesmo ponto. O inchaço guarda o tempo da
+  // página (nunca atravessa uma pausa: sair da tela o encerra); o recomeço guarda o passo da
+  // respiração da camada naquele instante, que a pausa fora da tela não muda (o navegador empurra o
+  // início de todas as animações juntas pelo tempo da pausa).
   const swelling = useRef(new Map<string, number>());
   const rebreathed = useRef(new Map<string, number>());
 
@@ -197,7 +200,7 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
       const t = setTimeout(() => {
         // de novo pelo seletor: quem entrou no meio do inchaço (alignBeads) também sai dele
         swells.delete(node.id);
-        startsNow(rebreaths, node.id);
+        restartsNow(root, rebreaths, node.id);
         root.querySelectorAll(`.bead[data-node="${node.id}"]`).forEach((b) => b.classList.remove("swell"));
         timers.delete(t);
       }, SWELL_DURATION_MS);
@@ -206,6 +209,8 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
     return () => {
       clearInterval(interval);
       timers.forEach(clearTimeout);
+      // o inchaço interrompido (fora da tela) também faz a respiração recomeçar: guarda o recomeço
+      swells.forEach((_, node) => restartsNow(root, rebreaths, node));
       swells.clear();
       root.querySelectorAll(".swell").forEach((b) => b.classList.remove("swell"));
     };
@@ -342,10 +347,32 @@ const startsNow = (starts: Map<string, number>, key: string) => {
   });
 };
 
+// O passo da respiração da camada (o tempo dela desde que começou); pausada, o passo em que parou.
+const layerBreathTime = (root: Element) => {
+  const layer = root.querySelector(".layer");
+  if (!layer || typeof layer.getAnimations !== "function") return null;
+  const time = layer.getAnimations()[0]?.currentTime;
+  return typeof time === "number" ? time : null;
+};
+// A respiração que recomeça depois de um inchaço, como startsNow, guardada no passo da camada: o
+// navegador empurra o início de toda animação pausada fora da tela pelo tempo da pausa, e o passo
+// continua valendo depois dela. Sem o passo (camada fora do desenho), a bolinha segue a camada.
+const restartsNow = (root: Element, restarts: Map<string, number>, key: string) => {
+  const record = () => {
+    const time = layerBreathTime(root);
+    if (time === null) restarts.delete(key);
+    else restarts.set(key, time);
+  };
+  record();
+  requestAnimationFrame(() => {
+    if (restarts.has(key)) record();
+  });
+};
+
 // Respiração e inchaço das bolinhas que acabam de entrar (círculos da luz vetorial, pedaços que
 // ganham a imagem) no passo das que estavam: todas nasceram junto com a respiração da camada, que
 // nunca para, então o mesmo início dá o mesmo passo; o inchaço em curso segue de quando começou, e a
-// respiração que recomeçou depois de um inchaço, de quando recomeçou.
+// respiração que recomeçou depois de um inchaço, do passo da camada em que recomeçou.
 function alignBeads(
   layer: Element,
   beads: NodeListOf<Element>,
@@ -360,9 +387,11 @@ function alignBeads(
     const node = (bead as HTMLElement | SVGElement).dataset.node ?? "";
     const swellAt = swelling.get(node);
     if (swellAt !== undefined) bead.classList.add("swell");
+    const restartedAt = rebreathed.get(node);
+    const start = Number(breath.startTime);
     // uma animação por bolinha: a do inchaço substitui a da respiração enquanto dura
     bead.getAnimations().forEach((animation) => {
-      animation.startTime = swellAt ?? rebreathed.get(node) ?? breath.startTime;
+      animation.startTime = swellAt ?? (restartedAt === undefined ? start : start + restartedAt);
     });
   });
 }
