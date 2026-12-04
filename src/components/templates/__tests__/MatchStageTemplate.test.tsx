@@ -2090,6 +2090,36 @@ describe("MatchStageTemplate", () => {
         expect(zone().scrollTop).toBe(560);
         // A inércia nativa segue parada até a descida assumir: solta, ela andaria e a descida a puxaria de volta.
         expect(zone().style.overflowY).toBe("hidden");
+        // Quem não fechou não deixa a ficha presa.
+        act(() => vi.advanceTimersByTime(600));
+        expect(zone().style.overflowY).toBe("");
+      });
+
+      it("lets go at once a finger that stopped just under the opening height", () => {
+        const onDismissSheet = vi.fn();
+        openSheet({ onDismissSheet });
+        scrollTo(2000);
+        finger("touchStart", 0, 0);
+        scrollTo(583);
+        finger("touchMove", 500, 900);
+        finger("touchMove", 500, 1000);
+        finger("touchEnd", 0, 1100);
+        for (let i = 0; i < 10; i++) frame();
+        expect(zone().scrollTop).toBe(583);
+        expect(zone().style.overflowY).toBe("");
+        expect(onDismissSheet).not.toHaveBeenCalled();
+      });
+
+      it("ends the glide where it is when the inertia stopped less than a pixel under the opening height", () => {
+        const onDismissSheet = vi.fn();
+        openSheet({ onDismissSheet });
+        fling(2000, 584, 0.3);
+        expect(zone().style.overflowY).toBe("hidden");
+        zone().scrollTop = 583.5;
+        for (let i = 0; i < 10; i++) frame();
+        expect(zone().scrollTop).toBe(583.5);
+        expect(zone().style.overflowY).toBe("");
+        expect(onDismissSheet).not.toHaveBeenCalled();
       });
 
       it("stops the browser's inertia the moment it hands a passing coast over to the close", () => {

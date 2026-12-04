@@ -97,6 +97,8 @@ export function useCardSheet({
   const collapsedByGesture = useRef(false);
   /** A velocidade (px/ms) com que o gesto descia ao recolher: a descida parte dela. */
   const handoffVelocity = useRef<number | undefined>(undefined);
+  /** Para a rolagem nativa por um tempo (o `freeze` do efeito dos gestos, com o timer dele). */
+  const freezeZone = useRef<(ms: number) => void>(() => {});
   // `shown`: aberto, ou ainda descendo. A decisão de descer é tomada na renderização em que `open` vira falso,
   // para a zona não sumir (e perder a rolagem) nesse commit.
   const [closing, setClosing] = useState(false);
@@ -242,6 +244,8 @@ export function useCardSheet({
           // no compositor e a descida, lendo o `scrollTop` atrasado, a puxaria de volta.
           if (latest.current.onCollapse) {
             motion.current = null;
+            // Com prazo: quem não fechar não deixa a ficha presa.
+            freezeZone.current(HANDOFF_FREEZE_MS);
             collapseByGesture(speed);
           } else stopMotion();
           return;
@@ -255,7 +259,8 @@ export function useCardSheet({
             : sheetMotionAt(start, to, elapsed, kind, continuing, speed);
         const value = continuing ? Math.min(planned, top) : planned;
         place(value, m);
-        const done = value === to;
+        // Na inicial ou menos de 1 px abaixo dela (`scrollTop` fracionário): para onde está, sem voltar.
+        const done = kind === "settle" ? value <= to : value === to;
         paint(h, m, done && kind !== "close");
         // A pessoa tocou antes de o cartão chegar ao mínimo: segue até lá e só então é dela (abaixo dele, o toque
         // recolheria o cartão que acabou de abrir).
@@ -546,6 +551,7 @@ export function useCardSheet({
       window.clearTimeout(freezeTimer);
       zone.style.overflowY = "";
     };
+    freezeZone.current = freeze;
     const onKeyDown = (e: KeyboardEvent) => {
       if (scrollKeys.has(e.key)) interrupt(e);
       tabbing = e.key === "Tab";
@@ -553,7 +559,7 @@ export function useCardSheet({
       coast = null;
       if (isInside(e)) interact();
       const h = height.current;
-      if (!holdsCoast || !h || !isPlaced() || !scrollsUp(e) || e.defaultPrevented || !scrollsZone(e, zone)) return;
+      if (!holdsCoast || !h || !isPlaced() || !scrollsUp(e) || !scrollsZone(e, zone)) return;
       const m = measure();
       if (!m) return;
       // O navegador rolaria no compositor e o JS só veria depois de passar do limite: a tecla rola daqui, até ele.
@@ -720,7 +726,8 @@ const KEY_WIDGETS =
 
 /**
  * A tecla rolaria a ficha: o foco dentro dela, num lugar que não usa a tecla para si, ou em lugar nenhum (o navegador
- * rola o que foi tocado por último).
+ * rola o que foi tocado por último). Cancelar a tecla com o foco no `body` é inofensivo: com a folha aberta no
+ * empilhado, o véu cobre o resto e não há outra rolagem por trás para ela.
  */
 function scrollsZone(e: KeyboardEvent, zone: HTMLElement): boolean {
   const target = e.target;

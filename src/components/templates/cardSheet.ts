@@ -156,7 +156,7 @@ export function coastPlan({
   velocity: number;
   initial: number;
 }): CoastPlan {
-  if (start <= initial + 1 || lifted < initial - 1 || velocity < 0) return "native";
+  if (start <= initial + 1 || lifted < initial || velocity < 0) return "native";
   const lands = lifted - flingDistance(velocity);
   if (lands >= initial) return "watch";
   return lands < CARD_MIN_VISIBLE ? "close" : "settle";

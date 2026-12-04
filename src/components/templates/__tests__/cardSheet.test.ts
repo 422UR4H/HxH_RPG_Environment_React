@@ -359,6 +359,8 @@ describe("coastPlan", () => {
   it("does not rule a gesture that began at or below the opening height, nor one the finger took below it", () => {
     expect(coastPlan({ start: 584, lifted: 500, initial: 584, velocity: 4 })).toBe("native");
     expect(coastPlan({ start: 1500, lifted: 500, initial: 584, velocity: 4 })).toBe("native");
+    // Um px abaixo é abaixo: nada a frear até a inicial.
+    expect(coastPlan({ start: 1500, lifted: 583.5, initial: 584, velocity: 0 })).toBe("native");
   });
 
   it("does not rule a fling going up", () => {
