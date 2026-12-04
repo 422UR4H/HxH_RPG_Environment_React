@@ -562,6 +562,12 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
   const handlePieceHold = useLatestCallback(
     (pieceId: string) => {
+      // Ficha aberta: o véu já pega o toque, e o segurar só a fecharia (como o toque). Filtrar aqui, e
+      // não tirar o handler, poupa o mapa de re-renderizar ao abrir e fechar a ficha.
+      if (sheetOpen) {
+        setSheetOpen(false);
+        return;
+      }
       const charId = pieceCharacter(pieceId);
       if (sheetWaiting) {
         setSheetWaiting(false);
@@ -572,6 +578,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
   const handleSlotTap = useLatestCallback(
     (slot: SlotCoord) => {
+      // Ficha aberta: o véu já pega o toque; filtrar aqui (e não tirar o handler) poupa o mapa de re-renderizar.
+      if (sheetOpen) return;
       // Esperando uma peça, tocar fora de uma peça desiste.
       if (sheetWaiting) {
         setSheetWaiting(false);
@@ -1161,7 +1169,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                   onPieceSelect={
                     fallPicking || reactionPicking ? undefined : arranging ? handleArrangeSelect : handlePieceTap
                   }
-                  onPieceLongPress={boardMode === "play" && actorId && !sheetOpen ? handlePieceHold : undefined}
+                  onPieceLongPress={boardMode === "play" && actorId ? handlePieceHold : undefined}
                   selectedPieceId={
                     reactionPicking
                       ? reactionPiece?.id
@@ -1177,13 +1185,12 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                     reactionPicking ? undefined : fallPicking ? fallPreview : arranging || arrangePending ? arrangePreview : composer.preview ?? masterWallPreview
                   }
                   intentGhosts={intentGhosts}
-                  highlightHoverSlot={fallPicking || reactionPicking || (!arranging && !!actorId && !sheetOpen)}
+                  // Com a ficha aberta o ponteiro está no véu, nunca no mapa: a casa sob ele já some sozinha.
+                  highlightHoverSlot={fallPicking || reactionPicking || (!arranging && !!actorId)}
                   fitRequest={game.fitRequest}
                   fitInsetBottom={mapCover}
                   onEmptySlotClick={
-                    sheetOpen
-                      ? undefined
-                      : reactionPicking
+                    reactionPicking
                       ? handleReactionSlot
                       : fallPicking ? handleFallSlot : boardMode === "play" && (actorId || sheetWaiting) ? handleSlotTap : undefined
                   }

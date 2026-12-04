@@ -1142,20 +1142,24 @@ describe("GameMasterPage", () => {
       expect(screen.getByRole("button", { name: /declarar/i })).toBeDisabled();
     });
 
-    it("com a Ficha aberta o mapa não arma segurar nem toque em slot vazio", async () => {
+    it("with the sheet open, the scrim takes the map's touches and a stray hold or empty-slot tap targets nothing", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       act(() => screen.getByTestId("select-actor-npc1").click());
+      const preview = mapStub().getAttribute("data-intent-preview");
       await openFicha();
 
-      // Sem o handler o mapa nem arma o anel de segurar: o toque lento ainda mostra a ficha.
-      expect(mapStub()).toHaveAttribute("data-has-long-press", "false");
-      expect(mapStub()).toHaveAttribute("data-has-empty-slot-click", "false");
-
-      await openFicha();
-      expect(mapStub()).toHaveAttribute("data-has-long-press", "true");
-      expect(mapStub()).toHaveAttribute("data-has-empty-slot-click", "true");
+      // O véu cobre o mapa: o toque lento nunca chega à peça (nem arma o anel de segurar). Os handlers
+      // ficam no mapa (tirá-los re-renderizava o mapa ao abrir e fechar a ficha) e filtram a ficha
+      // aberta: tocar numa casa vazia não faz nada; segurar uma peça só fecha a ficha, como o toque.
+      expect(screen.getByTestId("sheet-scrim")).toBeInTheDocument();
+      act(() => screen.getByTestId("empty-slot").click());
+      expect(zone()).toHaveAttribute("data-open", "true");
+      expect(mapStub()).toHaveAttribute("data-intent-preview", preview ?? "");
+      fireEvent.contextMenu(screen.getByTestId("select-actor-c1"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      expect(mapStub()).toHaveAttribute("data-intent-preview", preview ?? "");
     });
   });
 
@@ -3250,6 +3254,25 @@ describe("GameMasterPage", () => {
       await settleMotion();
       await user.click(headerHistory());
       expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(mapRenders.current).toBe(before);
+    });
+
+    it("does not re-render the map when the sheet opens and closes with an NPC acting", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      await settleMotion();
+      const before = mapRenders.current;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      expect(await within(zone()).findByTestId("match-sheet")).toBeInTheDocument();
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
       await settleMotion();
 
       expect(mapRenders.current).toBe(before);
