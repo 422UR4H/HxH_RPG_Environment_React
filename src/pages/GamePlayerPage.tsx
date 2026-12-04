@@ -5,6 +5,7 @@ import { GiKnapsack } from "react-icons/gi";
 import useUser from "../hooks/useUser";
 import { useMatchParticipants } from "../hooks/useMatchParticipants";
 import { useResizeObserver } from "../hooks/useResizeObserver";
+import { useLatestCallback } from "../hooks/useLatestCallback";
 import usePointerVerb from "../hooks/usePointerVerb";
 import { useCombatCatalogue } from "../hooks/useCombatCatalogue";
 import { useMatchHistory } from "../hooks/useMatchHistory";
@@ -20,33 +21,27 @@ import RailNav from "../features/match/combat/RailNav";
 import type { RailNavItem } from "../features/match/combat/RailNav";
 import AsideTabs from "../features/match/combat/AsideTabs";
 import GeneralBar from "../features/match/combat/GeneralBar";
-import ClockPill from "../features/match/clock/ClockPill";
-import { useStoryClock } from "../features/match/clock/useStoryClock";
+import { LiveClockPill } from "../features/match/clock/ClockPill";
+import { useStoryClockStore } from "../features/match/clock/storyClockStore";
 import { isMatchOver } from "../features/match/clock/endMatch";
 import { useMatchEndedRedirect } from "../features/match/clock/useMatchEndedRedirect";
-import ActionHead from "../features/match/combat/ActionHead";
-import ActionBalances from "../features/match/combat/ActionBalances";
-import ActionPanelFrame, { FootSendButton } from "../features/match/combat/ActionPanelFrame";
+import PlayerActionPanel from "../features/match/combat/PlayerActionPanel";
 import { awaitsDestination, sendBlocked } from "../features/match/combat/actionDraft";
 import type { ActionDraft } from "../features/match/combat/actionDraft";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
 import { useFocusVitals } from "../features/match/combat/useFocusVitals";
 import { useCardDismiss } from "../features/match/combat/useCardDismiss";
 import { useSendGuard } from "../features/match/combat/useSendGuard";
-import EventStream from "../features/match/combat/EventStream";
+import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
 import { composerUnavailableReason } from "../features/match/combat/composerAvailability";
-import ActorPills from "../features/match/combat/ActorPills";
-import ActionComposer from "../features/match/combat/ActionComposer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
 import { stackedAfter } from "../features/match/combat/moveChain";
-import DeclaredActions from "../features/match/combat/DeclaredActions";
 import MatchErrorBanner from "../features/match/combat/MatchErrorBanner";
 import ClockNotice from "../features/match/clock/ClockNotice";
 import LostDeclaredNotice from "../features/match/combat/LostDeclaredNotice";
 import MatchSheetPanel from "../features/match/combat/MatchSheetPanel";
-import ReactionPanel from "../features/match/combat/ReactionPanel";
 import ReactionDialogHost from "../features/match/combat/ReactionDialogHost";
 import { useCombatAnchoredItems } from "../features/match/combat/anchoredItems";
 import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
@@ -76,6 +71,9 @@ const NO_DRAG = new Set<string>();
 
 type RailTab = "acao" | "ficha";
 
+// Sem alvo, a mesma lista vazia a cada render: o painel (memo) não re-renderiza por causa dela.
+const NO_TARGETS: string[] = [];
+
 /** Só a parede com o que fazer é tocável — terreno e parede destruída deixam o toque cair no slot. */
 const isActorWallTappable = (w: WallSegment) => actorWallVerbs(w).length > 0;
 
@@ -99,9 +97,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       : myCharacters[0]?.characterSheet.uuid;
 
   const game = useGameTable({ token, campaignId, matchId, declaredSource: "ownQueue", actorId });
-  const { combat, composer, live, map, nameOf } = game;
+  const { combat, composer, live, map, nameOf, subjectOf } = game;
   const { state } = combat;
-  const clock = useStoryClock(state.clock, { escalate: false });
+  const clockStore = useStoryClockStore(state.clock, { escalate: false }); // tique fora da página
   // O mestre encerrou a partida: a mesa sai do histórico e o jogador vai para a página dela.
   useMatchEndedRedirect({
     token,
@@ -268,7 +266,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     [actorId, composerClosed, card, reopenHeld, setPanelOpen],
   );
 
-  const handlePieceTap = useCallback(
+  const handlePieceTap = useLatestCallback(
     (pieceId: string) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -277,9 +275,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       const charId = pieceCharacter(pieceId);
       if (charId) composeFromMap(() => composer.onCharacterTap(charId));
     },
-    [sheetOpen, pieceCharacter, composeFromMap, composer, setSheetOpen],
   );
-  const handlePieceHold = useCallback(
+  const handlePieceHold = useLatestCallback(
     (pieceId: string) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -288,10 +285,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       const charId = pieceCharacter(pieceId);
       if (charId) composeFromMap(() => composer.onCharacterHold(charId));
     },
-    [sheetOpen, pieceCharacter, composeFromMap, composer, setSheetOpen],
   );
   // A parede é alvo como uma peça: o toque vai ao compositor (aproximação, verbo, arma).
-  const handleWallTap = useCallback(
+  const handleWallTap = useLatestCallback(
     (wall: WallSegment) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -299,10 +295,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       }
       composeFromMap(() => composer.onWallTap(wall));
     },
-    [sheetOpen, composeFromMap, composer, setSheetOpen],
   );
   // Segurar numa parede a junta aos alvos (com personagens e outras paredes: golpe em área).
-  const handleWallHold = useCallback(
+  const handleWallHold = useLatestCallback(
     (wall: WallSegment) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -310,24 +305,24 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       }
       composeFromMap(() => composer.onWallHold(wall));
     },
-    [sheetOpen, composeFromMap, composer, setSheetOpen],
   );
   const awaiting = awaitsDestination(composer.draft);
-  const handleSlotTap = useCallback(
+  const handleSlotTap = useLatestCallback(
     (slot: SlotCoord) => {
+      // Ficha aberta: o véu já pega o toque; filtrar aqui (e não tirar o handler) poupa o mapa de re-renderizar.
+      if (sheetOpen) return;
       // A escolha da casa da fuga vem antes do compositor: o toque é dela.
       if (onSlotForPick(slot)) return;
       // Com o cartão aberto o toque também escolhe a casa (o cartão segue aberto); tocar fora da
       // grade é que o recolhe (useCardDismiss).
       composeFromMap(() => composer.onSlotTap(slot));
     },
-    [onSlotForPick, composeFromMap, composer],
   );
   // Ligar Mover sem destino recolhe o cartão: a casa se escolhe no mapa.
-  const handleDraftChange = (next: ActionDraft) => {
+  const handleDraftChange = useLatestCallback((next: ActionDraft) => {
     composer.updateDraft(next);
     if (card && !awaiting && awaitsDestination(next)) collapseCard();
-  };
+  });
 
   // O Esc é da escolha da casa só quando não é de outra coisa: um diálogo aberto ou um campo
   // de texto com foco ficam com ele (o mesmo filtro do mestre).
@@ -379,6 +374,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
 
+  // O mapa (memo) só re-renderiza quando o tabuleiro muda: um objeto novo a cada render o derrubaria.
+  const boardMap = useMemo(() => map && { ...map, walls: live.liveWalls, pieces: game.boardPieces }, [map, live.liveWalls, game.boardPieces]);
   // Personagens: quem o mapa deste jogador mostra (o fog do servidor já recortou), mais os
   // próprios personagens mesmo antes da peça chegar.
   // Casas das peças próprias, para o enquadramento (o stage só reage à presença, não ao movimento).
@@ -395,10 +392,10 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   }, [game.participants, game.boardPieces, myCharacters]);
 
   // Quem está no círculo do painel: o alvo em foco; sem alvo, quem age.
-  const actTargets = composer.resolved.act?.targets ?? [];
+  const actTargets = composer.resolved.act?.targets ?? NO_TARGETS;
   const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
   const headId = focusedTarget ?? actorId;
-  const headSubject = headId ? game.subjectOf(headId) : undefined;
+  const headSubject = useMemo(() => (headId ? subjectOf(headId) : undefined), [headId, subjectOf]);
   const headIsMine = !!headId && myActorIds.has(headId);
   const headVitals = useFocusVitals({
     token,
@@ -419,6 +416,13 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const railItems: RailNavItem[] = card
     ? [sheetItem, actionItem, { id: "inventario", label: "Inventário", icon: <GiKnapsack />, comingSoon: true }]
     : [actionItem, sheetItem];
+
+  const cancelDeclared = useLatestCallback((id: string) => setCancelling(state.declared.find((d) => d.id === id) ?? null));
+  const selectCharacterSheet = useLatestCallback((sheetUuid: string) => {
+    setChosenActor(sheetUuid);
+    openSheet();
+    closeAsideIfDrawer();
+  });
 
   const actorChoices = useMemo(
     () => myCharacters.map((p) => ({ id: p.characterSheet.uuid, name: p.characterSheet.nickName })),
@@ -492,62 +496,32 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
           !sheetAsZone && railActive === "ficha" ? (
             <MatchSheetPanel token={token} sheetUuid={actorId} liveHp={actorId ? state.hp[actorId] : undefined} />
           ) : actorId ? (
-            <ActionPanelFrame
-              notched
-              head={
-                headSubject && (
-                  <ActionHead
-                    subject={headSubject}
-                    tag={headIsMine ? { label: "você", tone: "self" } : { label: "alvo", tone: "target" }}
-                    vitals={headVitals}
-                    targets={actTargets.map(game.subjectOf)}
-                    onFocus={focusTarget}
-                  />
-                )
-              }
-              foot={
-                !layout.stacked && (
-                  <FootSendButton
-                    stretch
-                    blockedReason={composerUnavailable}
-                    // Indisponível usa aria-disabled (o Tooltip explica); `disabled` não recebe foco nem toque.
-                    disabled={!composerUnavailable && sendBlocked(blockedInput)}
-                    onClick={game.declare}
-                  >
-                    Enviar ação
-                  </FootSendButton>
-                )
-              }
-            >
-              <ReactionPanel
-                targets={controls.targets}
-                nameOf={nameOf}
-                onQuick={controls.quick}
-                onConfigure={controls.configure}
-                pick={controls.pick}
-                pickFirst={card}
-                onCancelPick={cancelPick}
-              />
-              {actorChoices.length > 1 && (
-                <ActorPills actors={actorChoices} actorId={actorId} onChoose={setChosenActor} />
-              )}
-              <ActionComposer
-                draft={composer.draft}
-                resolved={composer.resolved}
-                verdict={composer.verdict}
-                catalogue={catalogue}
-                defaultCategory={defaultMoveCategory(state)}
-                nameOf={nameOf}
-                onDraftChange={handleDraftChange}
-                onDeclare={game.declare}
-                canDeclare={game.canDeclare}
-                blockedReason={game.blockedReason}
-                unavailableReason={composerUnavailable}
-                balances={<ActionBalances bars={state.bars} characterId={actorId} />}
-                showDeclare={false}
-                collapsible={card}
-              />
-            </ActionPanelFrame>
+            <PlayerActionPanel
+              subject={headSubject}
+              subjectIsMine={headIsMine}
+              vitals={headVitals}
+              targetIds={actTargets}
+              subjectOf={subjectOf}
+              onFocus={focusTarget}
+              showFoot={!layout.stacked}
+              unavailableReason={composerUnavailable}
+              onDeclare={game.declare}
+              canDeclare={game.canDeclare}
+              blockedReason={game.blockedReason}
+              controls={controls}
+              card={card}
+              actorChoices={actorChoices}
+              actorId={actorId}
+              onChooseActor={setChosenActor}
+              draft={composer.draft}
+              resolved={composer.resolved}
+              verdict={composer.verdict}
+              catalogue={catalogue}
+              defaultCategory={defaultMoveCategory(state)}
+              nameOf={nameOf}
+              bars={state.bars}
+              onDraftChange={handleDraftChange}
+            />
           ) : (
             <PanelMessage>Você não tem personagem nesta partida.</PanelMessage>
           )
@@ -561,9 +535,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 // O mapa está anexado, mas o tabuleiro da partida ainda não chegou: diz o porquê,
                 // sem desenhar o mapa da campanha no lugar.
                 <BoardWaitNotice boardUnavailable={game.boardUnavailable} status={combat.status} />
-              ) : map && width > 0 && height > 0 ? (
+              ) : boardMap && width > 0 && height > 0 ? (
                 <TacticalMapViewer
-                  map={{ ...map, walls: live.liveWalls, pieces: game.boardPieces }}
+                  map={boardMap}
                   fog={live.fog}
                   width={width}
                   height={height}
@@ -588,7 +562,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                   fitRequest={game.fitRequest}
                   fitFocusSlots={myPieceSlots}
                   fitInsetBottom={mapCover}
-                  onEmptySlotClick={sheetOpen ? undefined : handleSlotTap}
+                  onEmptySlotClick={handleSlotTap}
                   onViewportTransform={game.setViewport}
                 />
               ) : !map ? (
@@ -603,7 +577,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
               width={width}
               height={height}
             />
-            <ClockPill clock={clock} interactive={false} />
+            <LiveClockPill store={clockStore} interactive={false} />
             <GeneralBar
               bars={state.bars}
               roundMode={state.roundMode}
@@ -647,38 +621,23 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
           <AsideTabs
             defaultTab="historico"
             historico={
-              <EventStream
+              <HistoryTab
                 rows={rows}
                 nameOf={nameOf}
                 gridKind={map?.grid.kind ?? "square"}
                 loadFailed={historyFailed}
-                pinKey={state.declared.map((d) => `${d.id}:${d.status}`).join(",")}
-                footer={
-                  <DeclaredActions
-                    declared={state.declared}
-                    nameOf={nameOf}
-                    gridKind={map?.grid.kind ?? "square"}
-                    onCancel={(id) => setCancelling(state.declared.find((d) => d.id === id) ?? null)}
-                  />
-                }
+                declared={state.declared}
+                onCancel={cancelDeclared}
               />
             }
             personagens={
               <MatchCharactersSidebar
                 fluid
                 gameStarted
-                enrollments={[]}
                 participants={visibleParticipants}
                 isMaster={false}
-                actionLoading={{}}
-                onAccept={() => {}}
-                onReject={() => {}}
                 ownPlayerUuid={user?.uuid}
-                onSelectCharacterSheet={(sheetUuid) => {
-                  setChosenActor(sheetUuid);
-                  openSheet();
-                  closeAsideIfDrawer();
-                }}
+                onSelectCharacterSheet={selectCharacterSheet}
               />
             }
           />

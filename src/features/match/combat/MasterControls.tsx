@@ -1,6 +1,6 @@
 // Os controles que só a tela do mestre monta: regência (Round, abrir, fechar), a escolha
 // do NPC por quem agir, a ação direta numa porta/janela e o painel de arrumar o tabuleiro. Nenhum pergunta "sou mestre?" — a página é que decide montá-los.
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { ReactNode } from "react";
 import usePointerVerb from "../../../hooks/usePointerVerb";
 import styled, { css } from "styled-components";
@@ -55,8 +55,11 @@ export function RoundModeSwitch({
   );
 }
 
-/** O Round no header: rótulo + seletor Livre/Disputado. Some só no celular em pé (lá vive no topo da fila); no celular deitado fica sempre aqui. */
-export function HeaderRound({
+/**
+ * O Round no header: rótulo + seletor Livre/Disputado. Some só no celular em pé (lá vive no topo da fila); no celular deitado fica sempre aqui.
+ * `memo`: o header re-renderiza a cada abrir/fechar do Histórico; o Round, só quando o regime muda.
+ */
+export const HeaderRound = memo(function HeaderRound({
   mode,
   onModeChange,
 }: {
@@ -69,7 +72,7 @@ export function HeaderRound({
       <RoundModeSwitch mode={mode} onChange={onModeChange} placement="topbar" />
     </RoundBox>
   );
-}
+});
 
 /** Abrir a próxima ação da ordem e fechar o turno aberto — o bastão do mestre. */
 export function TurnControls({
@@ -216,12 +219,14 @@ export function AddNpcPicker({
               ? "Arraste um NPC para o mapa ou para a lista de Personagens."
               : "Arraste um NPC para a lista de Personagens."}
           </PanelHint>
-          {candidates.map((c) => (
-            <DraggableCard key={c.id} draggable onDragStart={(point) => onDragStart(c.id, point)}>
-              {/* isMaster=false: o card não clica (sem mão nem realce); só arrasta. */}
-              <CharacterSidebarItem character={toSidebarCharacter(c.sheet)} isMaster={false} onClick={noop} />
-            </DraggableCard>
-          ))}
+          {/* Os cards só existem aberta ou fechando: numa campanha grande, fechada não paga por eles. */}
+          {frame.mounted &&
+            candidates.map((c) => (
+              <DraggableCard key={c.id} draggable onDragStart={(point) => onDragStart(c.id, point)}>
+                {/* isMaster=false: o card não clica (sem mão nem realce); só arrasta. */}
+                <CharacterSidebarItem character={toSidebarCharacter(c.sheet)} isMaster={false} onClick={noop} />
+              </DraggableCard>
+            ))}
         </AddList>
       </Collapse>
     </AddBlock>
@@ -233,9 +238,9 @@ const noop = () => {};
 /**
  * O painel do modo Arrumar (F12): quem pode ir ao mapa (participante sem peça, NPC da
  * campanha fora da partida — o servidor o inscreve ao pôr) e, com uma peça selecionada,
- * tirá-la. Nada aqui envia: tudo passa pela confirmação da página.
+ * tirá-la. Nada aqui envia: tudo passa pela confirmação da página. `memo`: abrir e fechar gavetas não o refaz.
  */
-export function ArrangePanel({
+export const ArrangePanel = memo(function ArrangePanel({
   placeable,
   placingId,
   onChoosePlace,
@@ -281,7 +286,7 @@ export function ArrangePanel({
       )}
     </Picker>
   );
-}
+});
 
 /**
  * O mestre tocou numa porta ou janela sem NPC escolhido: a ação é DELE, na hora, sem turno

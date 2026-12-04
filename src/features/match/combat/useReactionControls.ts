@@ -158,24 +158,29 @@ export function useReactionControls({
     [pickArmed, boardPieces, sendReaction],
   );
 
-  return {
-    targets,
-    quick,
-    configure,
-    dialog: dialogArmed
-      ? {
-        actorId: dialogArmed.actorId,
-        initial: dialogArmed.initial,
-        losesStacked: losesStacked(dialogArmed.actorId),
-        repelWarning: repelWarningOf(dialogArmed.actorId),
-      }
-      : null,
-    closeDialog,
-    sendFromDialog,
-    pick: pickArmed
-      ? { actorId: pickArmed.actorId, kind: pickArmed.kind, losesStacked: losesStacked(pickArmed.actorId) }
-      : null,
-    cancelPick,
-    onSlotForPick,
-  };
+  const dialog = useMemo(
+    () =>
+      dialogArmed
+        ? {
+          actorId: dialogArmed.actorId,
+          initial: dialogArmed.initial,
+          losesStacked: losesStacked(dialogArmed.actorId),
+          repelWarning: repelWarningOf(dialogArmed.actorId),
+        }
+        : null,
+    [dialogArmed, losesStacked, repelWarningOf],
+  );
+  const pick = useMemo(
+    () =>
+      pickArmed
+        ? { actorId: pickArmed.actorId, kind: pickArmed.kind, losesStacked: losesStacked(pickArmed.actorId) }
+        : null,
+    [pickArmed, losesStacked],
+  );
+
+  // Um objeto estável: as páginas o passam inteiro a filhos memorizados (o painel, o diálogo, os botões no mapa).
+  return useMemo(
+    () => ({ targets, quick, configure, dialog, closeDialog, sendFromDialog, pick, cancelPick, onSlotForPick }),
+    [targets, quick, configure, dialog, closeDialog, sendFromDialog, pick, cancelPick, onSlotForPick],
+  );
 }

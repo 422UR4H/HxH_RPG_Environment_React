@@ -2,7 +2,7 @@ import type { VisibilityPolygon } from "../../../types/tacticalMap";
 import { colors } from "../../../styles/tokens";
 import { toPixi } from "../../../styles/pixi";
 
-const MASK_COLOR = toPixi(colors.mapMask);
+const MASK_COLOR = toPixi(colors.maskShow);
 
 export const FOG_COLOR = toPixi(colors.mapFog);
 export const FOG_ALPHA = 0.92;

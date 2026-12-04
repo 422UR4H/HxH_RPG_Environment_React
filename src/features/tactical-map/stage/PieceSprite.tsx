@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Assets, BlurFilter, Circle, ImageSource, Texture } from "pixi.js";
+import { Assets, Circle, ImageSource, Texture } from "pixi.js";
 import type { Container, FederatedPointerEvent } from "pixi.js";
 import type { Graphics as PixiGraphics } from "pixi.js";
 import gungiFrameUrl from "../../../assets/icons/gungi.svg";
@@ -8,6 +8,7 @@ import type { GridShape, Piece } from "../../../types/tacticalMap";
 import type { CharacterPrivateSummary } from "../../../types/characterSheet";
 import { slotToWorld, slotScreenInradius, stackOffsetToPx } from "../utils/coords";
 import { getAvatarBlobUrl, getAvatarInsetShadowTexture } from "../utils/avatarTexture";
+import PieceShadow from "./PieceShadow";
 import { colors } from "../../../styles/tokens";
 import { toPixi } from "../../../styles/pixi";
 
@@ -137,22 +138,6 @@ export default function PieceSprite({
   const shadowRadius = z > 0 ? tokenRadius + 0.1 + z * 0.1 : tokenRadius + 0.1;
   const shadowAlpha = z > 0 ? 0.5 : 0.7;
   const shadowBlurStrength = z > 0 ? 3 + z : 3;
-  const shadowFilter = useMemo(() => {
-    const f = new BlurFilter({ strength: shadowBlurStrength, quality: 4 });
-    // Fixed large padding prevents square-corner artifacts at any blur strength or zoom level.
-    f.padding = 80;
-    return f;
-  }, [shadowBlurStrength]);
-
-  const drawShadow = useCallback(
-    (g: PixiGraphics) => {
-      g.clear();
-      g.setFillStyle({ color: toPixi(colors.mapPieceShadow), alpha: shadowAlpha });
-      g.circle(0, -zOffsetPx + 2, shadowRadius);
-      g.fill();
-    },
-    [shadowRadius, shadowAlpha, zOffsetPx],
-  );
 
   const drawFallback = useCallback(
     (g: PixiGraphics) => {
@@ -170,7 +155,7 @@ export default function PieceSprite({
     (g: PixiGraphics) => {
       maskRef.current = g;
       g.clear();
-      g.setFillStyle({ color: toPixi(colors.mapMask) });
+      g.setFillStyle({ color: toPixi(colors.maskShow) });
       g.circle(0, -zOffsetPx, avatarRadius);
       g.fill();
       if (avatarGroupRef.current) avatarGroupRef.current.mask = g;
@@ -255,7 +240,8 @@ export default function PieceSprite({
       cursor={piecesInteractive ? "pointer" : "default"}
       onPointerDown={(e: FederatedPointerEvent) => onPointerDown(piece, e)}
     >
-      <pixiGraphics draw={drawShadow} filters={[shadowFilter]} />
+      {/* O borrão renderizado uma vez e reaproveitado (PieceShadow), não um filtro a cada quadro. */}
+      <PieceShadow radius={shadowRadius} alpha={shadowAlpha} blur={shadowBlurStrength} y={-zOffsetPx + 2} />
 
       {frameTexture && (
         <pixiSprite

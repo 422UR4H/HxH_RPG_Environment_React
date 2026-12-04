@@ -78,16 +78,36 @@ describe("AddNpcPicker", () => {
     render(<AddNpcPicker candidates={candidates} onDragStart={vi.fn()} />);
     const toggle = screen.getByRole("button", { name: "Adicionar à partida" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    // Fechada, a lista fica montada mas escondida (Collapse): fora da árvore de acessibilidade e inerte.
-    expect(screen.queryByText("Goblin", { ignore: "[aria-hidden=true] *" })).not.toBeInTheDocument();
-    expect(screen.getByText("Goblin").closest("[inert]")).not.toBeNull();
+    // Fechada, os cards nem existem (a campanha grande não paga por eles).
+    expect(screen.queryByText("Goblin")).not.toBeInTheDocument();
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Goblin").closest("[inert]")).toBeNull();
     expect(screen.getByTestId("character-row-n1")).toHaveTextContent("Goblin");
     expect(screen.getByTestId("character-row-n2")).toHaveTextContent("Orc");
     await user.click(toggle);
+    // Fechando, os cards ficam (inertes) até o Collapse terminar.
     expect(screen.getByText("Goblin").closest("[inert]")).not.toBeNull();
+  });
+
+  it("keeps the add-to-match cards unmounted while the list is closed", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<AddNpcPicker candidates={candidates} onDragStart={vi.fn()} />);
+    const block = container.querySelector("[data-add-npc]") as HTMLElement;
+    const toggle = screen.getByRole("button", { name: "Adicionar à partida" });
+    const cards = () => block.querySelectorAll('[data-testid^="character-row-"]');
+    expect(cards()).toHaveLength(0);
+
+    await user.click(toggle);
+    expect(cards()).toHaveLength(2);
+
+    // Fechando: os cards continuam até o fim da transição do Collapse, e então saem.
+    await user.click(toggle);
+    expect(cards()).toHaveLength(2);
+    fireEvent.transitionEnd(block, { propertyName: "color" });
+    expect(cards()).toHaveLength(2);
+    fireEvent.transitionEnd(block, { propertyName: "grid-template-rows" });
+    expect(cards()).toHaveLength(0);
   });
 
   it("shows the disclosure arrow and the frame only while open", async () => {

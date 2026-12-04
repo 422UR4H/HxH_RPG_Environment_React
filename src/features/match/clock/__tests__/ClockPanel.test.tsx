@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ClockPanel from "../ClockPanel";
-import { useStoryClock } from "../useStoryClock";
-import type { StoryClockView } from "../useStoryClock";
+import { useStoryClockStore, useStoryClockView } from "../storyClockStore";
+import type { StoryClockView } from "../storyClockStore";
 import type { RoundMode } from "../../combat/combatMessages";
 
 function view(over: Partial<StoryClockView> = {}): StoryClockView {
@@ -328,7 +328,8 @@ function Harness({ open }: { open: boolean }) {
 
 function RunningPanel({ onSet }: { onSet: (storyAt: string, confirm: boolean) => void }) {
   const [receivedAt] = useState(() => Date.now());
-  const clock = useStoryClock(
+  // O relógio vivo como na página: store da página + assinatura.
+  const clock = useStoryClockView(useStoryClockStore(
     {
       value: { storyAt: "2000-01-01T08:30:00", running: true, limitAt: null, limitReason: "", seq: 1 },
       receivedAt,
@@ -336,7 +337,7 @@ function RunningPanel({ onSet }: { onSet: (storyAt: string, confirm: boolean) =>
       changeSeq: 0,
     },
     { escalate: true },
-  );
+  ));
   return (
     <ClockPanel
       clock={clock}

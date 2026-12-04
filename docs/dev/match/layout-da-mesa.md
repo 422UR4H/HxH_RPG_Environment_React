@@ -110,6 +110,32 @@ tem X e rola por dentro.
   há gaveta, abrir a ficha fecha a gaveta e abrir a gaveta fecha a ficha (fechar nunca mexe na
   outra); fora dali não se acoplam. As duas páginas usam o hook em vez de estado próprio.
 
+## Desempenho: o que re-renderiza a mesa
+
+Regra: a página (`GameMasterPage`/`GamePlayerPage`) re-renderiza por estado da partida (reducer, WS,
+consultas) e por interação. O tique do relógio não re-renderiza a página; abrir ou fechar a ficha, o
+Histórico ou o cartão re-renderiza a página, mas não o mapa, a ficha, o Histórico nem o painel.
+
+- **Relógio:** o valor vivo mora no `storyClockStore`, fora do estado da página; a cada segundo só os
+  widgets do relógio re-renderizam (`relogio-da-historia.md`, "`storyClockStore`").
+- **`memo`:** o mapa (`TacticalMapViewer`), a ficha (`MatchSheetPanel`), o conteúdo do Histórico e da aba
+  Personagens e o painel (`MasterQueuePanel`, `MasterActPanel`, `PlayerActionPanel` e vizinhos) são `memo`.
+  Detalhes nas seções "Ficha" e "Histórico em coluna" e em `painel-de-acao.md`.
+- **Props estáveis, senão o `memo` não vale nada:** objeto e lista com `useMemo`; handler de evento (toque,
+  soltura, clique) com `useLatestCallback` (`src/hooks/useLatestCallback.ts`); função chamada **durante o
+  render** com `useCallback` e dependências completas (ali o `useLatestCallback` vê a closure do render
+  anterior). `{}`, `[]` ou `() => {}` literal, ou prop transitória de `styled-components` nova a cada render,
+  derrubam o `memo` sem erro nenhum.
+- **Por quê:** cada render da página re-renderizava o mapa e a ficha inteiros. Medido em 2026-12-04 no
+  Chrome headless com CPU 4× (1280×800, `perf.mjs`), no mestre: reabrir ou fechar a ficha custava
+  0,14–0,33 s de React, a 8–14 quadros por segundo; agora 0,02–0,05 s, a 22–50 quadros por segundo.
+- **Luz dos diagramas:** desenhada uma vez por pedaço, respiração no compositor — `src/features/diagrams/CLAUDE.md`.
+- **Como medir:** os testes de contagem nas páginas (`src/pages/__tests__/GameMasterPage.test.tsx` e
+  `GamePlayerPage.test.tsx`, blocos "sheet isolation", "panel and aside isolation", "map isolation" e "does not
+  re-render the … page while the story clock runs") contam renders do filho memorizado antes e depois da ação.
+  Passou prop nova a um deles: rode esses testes; uma prop instável faz a contagem subir. Tempo de verdade,
+  só no browser (Profiler do React DevTools, CPU 4× mais lenta no Chrome).
+
 ## Pilha de camadas (z-index)
 
 Barra geral e botão de enquadrar do mapa 30 · pílula do relógio 40 · cartão do painel do
@@ -147,6 +173,13 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
   mapa, **por cima do mapa sem deslocá-lo**, sem cantos arredondados, `border-right` e sombra à
   direita. Rola por dentro. Sem X.
 - **Movimento:** a folha sobe do rodapé ao abrir e desce ao fechar, o mesmo do cartão (`docs/dev/match/painel-de-acao.md`, "Movimento").
+- **Desempenho:** a ficha fica montada e, fechada, escondida com `display: none` (sem rebusca nem
+  montagem ao abrir). `MatchSheetPanel` é `memo` com props estáveis (`liveHp` = `state.hp[id]`, que o
+  reducer só troca quando o HP daquele personagem muda): abrir, fechar e o resto da página não a
+  re-renderizam; trocar de personagem, o HP ao vivo e a rebusca na reconexão, sim. O `display: none`
+  fica de propósito: escondida assim, a respiração dos diagramas não roda (com `visibility: hidden` ela
+  continuaria custando com a ficha fechada), e o que resta de estilo/layout ao reabrir é pequeno (medido em
+  2026-12-04, CPU 4× mais lenta: ~0,1–0,3 s no mestre e no jogador, junto do movimento).
 - **Fechar:** tocar de novo em "Ficha", tocar no mapa (fecha e NÃO seleciona nada; é o
   `SheetScrim`, transparente; o toque que a abriu não a fecha: `swallowGhostPress` a cada abertura) ou, na folha, o X e arrastá-la até o rodapé.
 - **De quem é:** jogador = sempre o próprio personagem. Mestre = o último personagem tocado no mapa,
@@ -246,6 +279,13 @@ ela não aparece. Regras (`useAsideDropPeek.ts`, ouvinte de `pointermove` na `wi
 - a aba ativa do Histórico é controlada pela página (`AsideTabs` com `tab`/`onTabChange`).
 A trava de 400 ms contra toque duplo não muda.
 
+**Desempenho:** o conteúdo do Histórico fica montado (escondido) com ele fechado, e não re-renderiza ao
+abrir/fechar o Histórico nem a ficha. Na aba Histórico, `HistoryTab` (as duas telas) memoriza o rodapé das
+declaradas e passa `pinKey` como texto ao `EventStream` (memo); na aba Personagens, `MasterCharactersTab` (mestre)
+memoriza o rodapé "Adicionar à partida" e a `MatchCharactersSidebar` é memo (os padrões do lobby são constantes).
+As páginas passam handlers estáveis (`useLatestCallback` para os de toque, `useCallback` com deps completas) e
+os mesmos refs de antes (`asideListRef`, `listShownRef`): os ouvintes de soltura não mudaram.
+
 ## Header e controles do mestre
 
 A partir de 768, e sempre no celular deitado (mesmo abaixo de 768 px, como 667×375): conexão,
@@ -323,6 +363,7 @@ a página o mantém montado durante a saída (`usePresence(clockOpen)`), e ele s
 fora, Esc e "fechar" continuam chamando `onClose`.
 
 **"Adicionar à partida" (`AddNpcPicker`):** a lista de cards abre e fecha com o `Collapse` (altura, a exceção à
-regra do `transform`/`opacity`). Fechada, a lista fica montada com `inert`/`aria-hidden`: o `DraggableCard`
-escondido não recebe toque. O espaço entre os itens mora dentro do `Collapse` para o botão fechado não
-ganhar folga.
+regra do `transform`/`opacity`). Os cards só existem aberta ou fechando (a moldura `usePresence` do bloco):
+fechada, nenhum card é montado — numa campanha grande eles custavam a cada render da aba. Fechando, ficam
+(`inert`/`aria-hidden`, sem toque) até o `Collapse` terminar (`transitionend` de `grid-template-rows`). O espaço
+entre os itens mora dentro do `Collapse` para o botão fechado não ganhar folga.

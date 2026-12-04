@@ -9,6 +9,7 @@ import { renderWithProviders } from "../../test/render";
 import { matchApiFixture } from "../../test/fixtures/match";
 import { mapApiFixture, mapWithPiecesApi } from "../../test/fixtures/map";
 import { campaignWithNpcsApi, npcFixture } from "../../test/fixtures/campaign";
+import { sheetApiFixture } from "../../test/fixtures/sheet";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import GameMasterPage from "../GameMasterPage";
 import { useLocation } from "react-router-dom";
@@ -28,8 +29,13 @@ vi.mock("../../features/match/combat/usePiecesOnScreen", () => ({ default: () =>
 
 // Pixi não é coberto por teste (src/test/setup.ts mocka @pixi/react); o stub expõe um
 // botão por peça e um botão de slot vazio (R13, mesmo padrão de GamePlayerPage.test.tsx).
-vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
-  default: (props: {
+// O viewer real é `memo`: o stub também, e conta as próprias renderizações — props instáveis
+// (objeto ou função nova a cada render da página) aparecem como renderização a mais.
+const { mapRenders } = vi.hoisted(() => ({ mapRenders: { current: 0 } }));
+vi.mock("../../features/tactical-map/TacticalMapViewer", async () => {
+  const { memo } = await import("react");
+  return {
+  default: memo(function MapStub(props: {
     map: { pieces: Array<{ id: string; characterId: string }>; walls?: Array<{ id: string }> };
     onWallClick?: (wall: { id: string }) => void;
     onWallLongPress?: (wall: { id: string }) => void;
@@ -50,7 +56,9 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
     onNpcPlacementCancel?: () => void;
     fog?: unknown;
     fitInsetBottom?: number;
-  }) => (
+  }) {
+    mapRenders.current += 1;
+    return (
     <div
       data-testid="map-stub"
       // Final review, Important 1 (mirrors GamePlayerPage.test.tsx).
@@ -133,11 +141,86 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
         </button>
       ))}
     </div>
-  ),
-}));
+    );
+  }),
+  };
+});
 
+// A ficha de verdade, embrulhada: conta as próprias renderizações e guarda a última ficha recebida.
+const { sheetRenders } = vi.hoisted(() => ({
+  sheetRenders: { count: 0, last: undefined as { uuid?: string; status?: { health?: { current: number; max: number } } } | undefined },
+}));
+vi.mock("../../features/sheet/CharacterSheetTemplate", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/sheet/CharacterSheetTemplate")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedSheet(props: Parameters<typeof Real>[0]) {
+      sheetRenders.count += 1;
+      sheetRenders.last = props.data.charSheet;
+      return <Real {...props} />;
+    },
+  };
+});
+
+// O conteúdo do painel e do Histórico, de verdade, embrulhado: conta as próprias renderizações.
+const { contentRenders } = vi.hoisted(() => ({
+  contentRenders: { queue: 0, frame: 0, history: 0, characters: 0 },
+}));
+vi.mock("../../features/match/combat/QueuePanel", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/match/combat/QueuePanel")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedQueue(props: Parameters<typeof Real>[0]) {
+      contentRenders.queue += 1;
+      return <Real {...props} />;
+    },
+  };
+});
+vi.mock("../../features/match/combat/ActionPanelFrame", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/match/combat/ActionPanelFrame")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedFrame(props: Parameters<typeof Real>[0]) {
+      contentRenders.frame += 1;
+      return <Real {...props} />;
+    },
+  };
+});
+// O histórico real é `memo`: o embrulho também (a mesma comparação rasa), e conta as próprias renderizações.
+vi.mock("../../features/match/combat/EventStream", async (importOriginal) => {
+  const { memo } = await import("react");
+  const original = await importOriginal<typeof import("../../features/match/combat/EventStream")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: memo(function CountedHistory(props: Parameters<typeof Real>[0]) {
+      contentRenders.history += 1;
+      return <Real {...props} />;
+    }),
+  };
+});
+vi.mock("../../components/organisms/CharactersSidebar", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../components/organisms/CharactersSidebar")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedCharacters(props: Parameters<typeof Real>[0]) {
+      contentRenders.characters += 1;
+      return <Real {...props} />;
+    },
+  };
+});
+
+// A medida também conta as renderizações da página (o primeiro gancho dela e do molde do palco).
+const { pageRenders } = vi.hoisted(() => ({ pageRenders: { current: 0 } }));
 vi.mock("../../hooks/useResizeObserver", () => ({
-  useResizeObserver: () => ({ width: 800, height: 600 }),
+  useResizeObserver: () => {
+    pageRenders.current += 1;
+    return { width: 800, height: 600 };
+  },
 }));
 
 // Mesmo socket falso de GamePlayerPage.test.tsx/useMatchCombat.test.ts.
@@ -1059,20 +1142,24 @@ describe("GameMasterPage", () => {
       expect(screen.getByRole("button", { name: /declarar/i })).toBeDisabled();
     });
 
-    it("com a Ficha aberta o mapa não arma segurar nem toque em slot vazio", async () => {
+    it("with the sheet open, the scrim takes the map's touches and a stray hold or empty-slot tap targets nothing", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       act(() => screen.getByTestId("select-actor-npc1").click());
+      const preview = mapStub().getAttribute("data-intent-preview");
       await openFicha();
 
-      // Sem o handler o mapa nem arma o anel de segurar: o toque lento ainda mostra a ficha.
-      expect(mapStub()).toHaveAttribute("data-has-long-press", "false");
-      expect(mapStub()).toHaveAttribute("data-has-empty-slot-click", "false");
-
-      await openFicha();
-      expect(mapStub()).toHaveAttribute("data-has-long-press", "true");
-      expect(mapStub()).toHaveAttribute("data-has-empty-slot-click", "true");
+      // O véu cobre o mapa: o toque lento nunca chega à peça (nem arma o anel de segurar). Os handlers
+      // ficam no mapa (tirá-los re-renderizava o mapa ao abrir e fechar a ficha) e filtram a ficha
+      // aberta: tocar numa casa vazia não faz nada; segurar uma peça só fecha a ficha, como o toque.
+      expect(screen.getByTestId("sheet-scrim")).toBeInTheDocument();
+      act(() => screen.getByTestId("empty-slot").click());
+      expect(zone()).toHaveAttribute("data-open", "true");
+      expect(mapStub()).toHaveAttribute("data-intent-preview", preview ?? "");
+      fireEvent.contextMenu(screen.getByTestId("select-actor-c1"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      expect(mapStub()).toHaveAttribute("data-intent-preview", preview ?? "");
     });
   });
 
@@ -1582,8 +1669,8 @@ describe("GameMasterPage", () => {
     act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
     act(() => asideTab("Personagens").click());
     const toggle = await screen.findByRole("button", { name: "Adicionar à partida" });
-    // Fechada, a lista fica montada mas inerte (Collapse): não é alvo de toque nem de leitor de tela.
-    expect(screen.getByTestId(`character-row-${npcFixture.uuid}`).closest("[inert]")).not.toBeNull();
+    // Fechada, os cards nem existem: não são alvo de toque nem de leitor de tela.
+    expect(screen.queryByTestId(`character-row-${npcFixture.uuid}`)).not.toBeInTheDocument();
     await user.click(toggle);
     const row = await screen.findByTestId(`character-row-${npcFixture.uuid}`);
     expect(row.closest("[inert]")).toBeNull();
@@ -2869,6 +2956,31 @@ describe("GameMasterPage", () => {
       }
     });
 
+    it("does not re-render the master page while the story clock runs", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
+      try {
+        renderMasterPage();
+        const ws = await waitForSocket();
+        openWithServerBoard(ws);
+        // setTimeout falso só depois de conectar (a conexão espera um tique real); o tique do
+        // relógio nasce no estado que corre, já sob o timer falso.
+        vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.now() });
+        fullState(ws, clockState({ seq: 1, storyAt: "2000-01-01T09:00:00", running: true }));
+        const pill = screen.getByRole("button", { name: "Relógio da história" });
+        expect(pill).toHaveTextContent("09:00:00");
+        // O contador não é a contagem exata de renderizações da página (o molde do palco também chama
+        // o gancho): só vale comparado com `before` — igual quer dizer zero renderizações.
+        const before = pageRenders.current;
+        // Um segundo por vez: dentro de um só act os 5 tiques viriam numa renderização só.
+        for (let i = 0; i < 5; i++) act(() => { vi.advanceTimersByTime(1000); });
+        expect(pill).toHaveTextContent("09:00:05");
+        expect(pageRenders.current).toBe(before);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("does not announce 'ligado há 0 min' when the master pauses after 5 min", async () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
@@ -2958,6 +3070,254 @@ describe("GameMasterPage", () => {
       act(() => end(ws));
       const probe = await screen.findByText("/campaigns/campaign-1/matches/match-1");
       expect(probe).toHaveAttribute("data-state", JSON.stringify({ endedByMaster: true }));
+    });
+  });
+
+  // A ficha (container queries + diagramas animados) fica montada e escondida: abrir e fechar não a
+  // re-renderiza; só a troca de personagem, o HP ao vivo e a rebusca do REST.
+  describe("sheet isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    beforeEach(() => {
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { ...sheetApiFixture, uuid: params.id } }),
+        ),
+      );
+    });
+
+    async function openSheetOn(id: string) {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId(`select-actor-${id}`).click());
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await waitFor(() => expect(sheetRenders.last?.uuid).toBe(id));
+      await settleMotion();
+      return ws;
+    }
+
+    it("opening and closing the sheet does not re-render the sheet content", async () => {
+      await openSheetOn("c1");
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      const before = sheetRenders.count;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(sheetRenders.count).toBe(before);
+      expect(sheetRenders.last?.uuid).toBe("c1");
+    });
+
+    it("switching character re-renders with the new sheet", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      await openSheetOn("c1");
+      // Na tela larga o Histórico já é coluna aberta, ao lado da ficha.
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await user.click(asideTab("Personagens"));
+      await user.click(await screen.findByTestId("character-row-npc1"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await waitFor(() => expect(sheetRenders.last?.uuid).toBe("npc1"));
+    });
+
+    it("live HP still reaches the open sheet", async () => {
+      const ws = await openSheetOn("c1");
+      act(() => ws.emit("character_hp_changed", { characterId: "c1", hp: 7, maxHp: 30, hpChange: -3 }));
+      await waitFor(() => expect(sheetRenders.last?.status?.health).toMatchObject({ current: 7, max: 30 }));
+      expect(sheetRenders.last?.uuid).toBe("c1");
+    });
+
+    it("another character's HP does not re-render the open sheet", async () => {
+      const ws = await openSheetOn("c1");
+      const before = sheetRenders.count;
+      act(() => ws.emit("character_hp_changed", { characterId: "npc1", hp: 3, maxHp: 10, hpChange: -7 }));
+      await settleMotion();
+      expect(sheetRenders.count).toBe(before);
+    });
+  });
+
+  // O painel e o Histórico só re-renderizam com os próprios dados: abrir e fechar o Histórico ou a ficha
+  // não os toca (eles ficam montados, escondidos, enquanto fechados).
+  describe("panel and aside isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    async function toggleHistory() {
+      await user.click(headerHistory());
+      await settleMotion();
+      await user.click(headerHistory());
+      await settleMotion();
+    }
+
+    it.each([
+      ["the queue", "queue", () => {}],
+      ["the act panel with an NPC acting", "frame", () => act(() => screen.getByTestId("select-actor-npc1").click())],
+    ] as const)("toggling the Histórico does not re-render the panel content (%s)", async (_what, counter, enter) => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      enter();
+      await settleMotion();
+      expect(contentRenders[counter]).toBeGreaterThan(0);
+      const before = contentRenders[counter];
+      await toggleHistory();
+      expect(contentRenders[counter]).toBe(before);
+    });
+
+    it("toggling the Histórico does not re-render its own content", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await settleMotion();
+      const history = contentRenders.history;
+      await toggleHistory();
+      expect(contentRenders.history).toBe(history);
+
+      await user.click(headerHistory());
+      await user.click(asideTab("Personagens"));
+      await screen.findByTestId("character-row-c1");
+      await settleMotion();
+      const characters = contentRenders.characters;
+      await user.click(headerHistory());
+      await settleMotion();
+      await user.click(headerHistory());
+      await settleMotion();
+      expect(contentRenders.characters).toBe(characters);
+    });
+
+    it("opening the sheet does not re-render the Histórico nor the Personagens list", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { ...sheetApiFixture, uuid: params.id } }),
+        ),
+      );
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId("select-actor-c1").click());
+      await settleMotion();
+      const history = contentRenders.history;
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      expect(contentRenders.history).toBe(history);
+
+      await user.click(asideTab("Personagens"));
+      const row = await screen.findByTestId("character-row-npc1");
+      await settleMotion();
+      const characters = contentRenders.characters;
+      await user.click(row);
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      expect(contentRenders.characters).toBe(characters);
+    });
+  });
+
+  // O mapa (Pixi) é `memo`: só re-renderiza quando o tabuleiro muda, não a cada mudança da página.
+  describe("map isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    // Todas as fases do abrir/fechar (o fallback dos timers de movimento incluído).
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+
+    it("does not re-render the map when the sheet opens or the Histórico toggles", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      // Toca num personagem de jogador: o mestre o inspeciona, e ele vira o da ficha.
+      act(() => screen.getByTestId("select-actor-c1").click());
+      await settleMotion();
+      const before = mapRenders.current;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      expect(await within(zone()).findByTestId("match-sheet")).toBeInTheDocument();
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(mapRenders.current).toBe(before);
+    });
+
+    it("does not re-render the map when the sheet opens and closes with an NPC acting", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      await settleMotion();
+      const before = mapRenders.current;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      expect(await within(zone()).findByTestId("match-sheet")).toBeInTheDocument();
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(mapRenders.current).toBe(before);
+    });
+
+    it.each([
+      ["with an NPC acting", () => act(() => screen.getByTestId("select-actor-npc1").click())],
+      ["while arranging", () => act(() => screen.getByRole("button", { name: "Arrumar" }).click())],
+    ])("does not re-render the map when the Histórico toggles %s", async (_what, enter) => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      enter();
+      await settleMotion();
+      const before = mapRenders.current;
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(headerHistory());
+      await settleMotion();
+      expect(mapRenders.current).toBe(before);
+    });
+
+    it("still re-renders the map when the board changes", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await settleMotion();
+      const before = mapRenders.current;
+      act(() =>
+        ws.emit("piece_moved", {
+          pieceId: "piece-c1", slot: { kind: "square", col: 7, row: 7 }, characterId: "c1", visible: true, z: 0,
+        }),
+      );
+      await waitFor(() => expect(mapRenders.current).toBeGreaterThan(before));
+    });
+
+    it("re-renders the map when the master picks an actor (the ring follows the selection)", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await settleMotion();
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-selected-piece-id", "piece-npc1");
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-has-long-press", "true");
     });
   });
 });

@@ -7,6 +7,7 @@ import { server } from "../../test/server";
 import { renderWithProviders } from "../../test/render";
 import { matchApiFixture } from "../../test/fixtures/match";
 import { mapApiFixture } from "../../test/fixtures/map";
+import { sheetApiFixture } from "../../test/fixtures/sheet";
 import GamePlayerPage from "../GamePlayerPage";
 import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
@@ -16,6 +17,7 @@ import type { FakeWS } from "../../test/fakeWebSocket";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import { SEND_GUARD_MS } from "../../features/match/combat/useSendGuard";
 import { freezeClock } from "../../test/frozenClock";
+import { MOTION_FALLBACK_MS, MOTION_OPEN_MS } from "../../styles/motion";
 
 const baseUrl = "http://localhost:5000";
 const user = userEvent.setup();
@@ -43,8 +45,13 @@ vi.mock("../../components/templates/useCardSheet", async (importOriginal) => {
 // Pixi não é coberto por teste (src/test/setup.ts mocka @pixi/react); o único jeito de
 // disparar cliques de peça/slot em vitest é substituir o componente inteiro por um stub
 // (R13) que expõe um botão por peça e um botão de slot vazio.
-vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
-  default: (props: {
+// O viewer real é `memo`: o stub também, e conta as próprias renderizações — props instáveis
+// (objeto ou função nova a cada render da página) aparecem como renderização a mais.
+const { mapRenders } = vi.hoisted(() => ({ mapRenders: { current: 0 } }));
+vi.mock("../../features/tactical-map/TacticalMapViewer", async () => {
+  const { memo } = await import("react");
+  return {
+  default: memo(function MapStub(props: {
     map: {
       pieces: Array<{ id: string; characterId: string; coord?: { slot?: { col?: number; row?: number } } }>;
       walls: Array<{ id: string }>;
@@ -60,7 +67,9 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
     intentGhosts?: unknown[];
     fitInsetBottom?: number;
     onViewportTransform?: (t: { x: number; y: number; scale: number }) => void;
-  }) => (
+  }) {
+    mapRenders.current += 1;
+    return (
     <div
       data-testid="map-stub"
       // Final review, Important 1: draggablePieceIds must reach PiecesLayer as an empty
@@ -108,15 +117,66 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
         empty-slot
       </button>
     </div>
-  ),
+    );
+  }),
+  };
+});
+
+// A ficha de verdade, embrulhada: conta as próprias renderizações e guarda a última ficha recebida.
+const { sheetRenders } = vi.hoisted(() => ({
+  sheetRenders: { count: 0, last: undefined as { uuid?: string; status?: { health?: { current: number; max: number } } } | undefined },
 }));
+vi.mock("../../features/sheet/CharacterSheetTemplate", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/sheet/CharacterSheetTemplate")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedSheet(props: Parameters<typeof Real>[0]) {
+      sheetRenders.count += 1;
+      sheetRenders.last = props.data.charSheet;
+      return <Real {...props} />;
+    },
+  };
+});
+
+// O conteúdo do painel e do Histórico, de verdade, embrulhado: conta as próprias renderizações.
+const { contentRenders } = vi.hoisted(() => ({ contentRenders: { frame: 0, history: 0 } }));
+vi.mock("../../features/match/combat/ActionPanelFrame", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/match/combat/ActionPanelFrame")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedFrame(props: Parameters<typeof Real>[0]) {
+      contentRenders.frame += 1;
+      return <Real {...props} />;
+    },
+  };
+});
+// O histórico real é `memo`: o embrulho também (a mesma comparação rasa), e conta as próprias renderizações.
+vi.mock("../../features/match/combat/EventStream", async (importOriginal) => {
+  const { memo } = await import("react");
+  const original = await importOriginal<typeof import("../../features/match/combat/EventStream")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: memo(function CountedHistory(props: Parameters<typeof Real>[0]) {
+      contentRenders.history += 1;
+      return <Real {...props} />;
+    }),
+  };
+});
 
 // jsdom's ResizeObserver mock always reports zero size (src/test/setup.ts), which would
 // keep GamePlayerPage's `width > 0 && height > 0` gate closed forever. The gate itself is a
 // real, production guard (never mount Pixi at 0×0) — the fix is to give the test a
 // non-zero measurement, not to remove the guard.
+// A medida também conta as renderizações da página (o primeiro gancho dela e do molde do palco).
+const { pageRenders } = vi.hoisted(() => ({ pageRenders: { current: 0 } }));
 vi.mock("../../hooks/useResizeObserver", () => ({
-  useResizeObserver: () => ({ width: 800, height: 600 }),
+  useResizeObserver: () => {
+    pageRenders.current += 1;
+    return { width: 800, height: 600 };
+  },
 }));
 
 // Same fake socket as useMatchCombat.test.ts/useMatchWs.test.ts — the hook gates sends on
@@ -2066,5 +2126,227 @@ describe("GamePlayerPage", () => {
     });
     const probe = await screen.findByText("/campaigns/campaign-1/matches/match-1");
     expect(probe).toHaveAttribute("data-state", JSON.stringify({ endedByMaster: true }));
+  });
+
+  // Não é o primeiro teste do describe de propósito: o primeiro paga a partida a frio da página
+  // e, com a máquina carregada, passou dos 20 s.
+  it("does not re-render the player page while the story clock runs", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
+    try {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      // setTimeout falso só depois de conectar (a conexão espera um tique real); o tique do
+      // relógio nasce no estado que corre, já sob o timer falso.
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.now() });
+      act(() =>
+        ws.emit("match_full_state", {
+          roundMode: "",
+          clock: { storyAt: "2000-01-01T09:00:00", running: true, limitAt: null, limitReason: "", seq: 1 },
+          bars: { seq: 0, prices: null, characters: null, order: null },
+        }),
+      );
+      const pill = screen.getByRole("status", { name: /Relógio da história/ });
+      expect(pill).toHaveTextContent("09:00:00");
+      // O contador não é a contagem exata de renderizações da página (o molde do palco também chama
+      // o gancho): só vale comparado com `before` — igual quer dizer zero renderizações.
+      const before = pageRenders.current;
+      // Um segundo por vez: dentro de um só act os 5 tiques viriam numa renderização só.
+      for (let i = 0; i < 5; i++) act(() => { vi.advanceTimersByTime(1000); });
+      expect(pill).toHaveTextContent("09:00:05");
+      expect(pageRenders.current).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A ficha (container queries + diagramas animados) fica montada e escondida: abrir e fechar não a
+  // re-renderiza; só a troca de personagem, o HP ao vivo e a rebusca do REST.
+  describe("sheet isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    beforeEach(() => {
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { ...sheetApiFixture, uuid: params.id } }),
+        ),
+      );
+    });
+
+    async function openSheet() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await waitFor(() => expect(sheetRenders.last?.uuid).toBe("c1"));
+      await settleMotion();
+      return ws;
+    }
+
+    it("opening and closing the sheet does not re-render the sheet content", async () => {
+      await openSheet();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      const before = sheetRenders.count;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(sheetRenders.count).toBe(before);
+      expect(sheetRenders.last?.uuid).toBe("c1");
+    });
+
+    it("another character's HP does not re-render the open sheet, its own HP does", async () => {
+      const ws = await openSheet();
+      const before = sheetRenders.count;
+      act(() => ws.emit("character_hp_changed", { characterId: "c2", hp: 3, maxHp: 10, hpChange: -7 }));
+      await settleMotion();
+      expect(sheetRenders.count).toBe(before);
+
+      act(() => ws.emit("character_hp_changed", { characterId: "c1", hp: 7, maxHp: 30, hpChange: -3 }));
+      await waitFor(() => expect(sheetRenders.last?.status?.health).toMatchObject({ current: 7, max: 30 }));
+    });
+  });
+
+  // O painel e o Histórico só re-renderizam com os próprios dados: abrir e fechar o Histórico ou a ficha
+  // não os toca (eles ficam montados, escondidos, enquanto fechados).
+  describe("panel and aside isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    async function openBoard() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      act(() =>
+        ws.emit("map_full_state", {
+          grid: mapApiFixture.grid, bg: null,
+          pieces: [{ pieceId: "piece-c1", slot: { kind: "square", col: 1, row: 1 }, characterId: "c1", visible: true, z: 0 }],
+          walls: [], visiblePolygons: [], fogMode: "explored",
+        }),
+      );
+      await screen.findByTestId("map-stub");
+      await settleMotion();
+      return ws;
+    }
+
+    it("toggling the Histórico does not re-render the panel content nor the Histórico", async () => {
+      await openBoard();
+      expect(contentRenders.frame).toBeGreaterThan(0);
+      const frame = contentRenders.frame;
+      const history = contentRenders.history;
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      expect(contentRenders.frame).toBe(frame);
+      expect(contentRenders.history).toBe(history);
+    });
+
+    it("toggling the Histórico before the board arrives does not re-render the panel content", async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      await settleMotion();
+      expect(contentRenders.frame).toBeGreaterThan(0);
+      const frame = contentRenders.frame;
+      await user.click(headerHistory());
+      await settleMotion();
+      await user.click(headerHistory());
+      await settleMotion();
+      expect(contentRenders.frame).toBe(frame);
+    });
+
+    it("opening and closing the sheet does not re-render the Histórico", async () => {
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { ...sheetApiFixture, uuid: params.id } }),
+        ),
+      );
+      await openBoard();
+      const history = contentRenders.history;
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      expect(contentRenders.history).toBe(history);
+    });
+  });
+
+  // O mapa (Pixi) é `memo`: só re-renderiza quando o tabuleiro muda, não a cada mudança da página.
+  describe("map isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    // Todas as fases do abrir/fechar (o fallback dos timers de movimento incluído).
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+
+    async function openBoard() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      act(() =>
+        ws.emit("map_full_state", {
+          grid: mapApiFixture.grid, bg: null,
+          pieces: [{ pieceId: "piece-c1", slot: { kind: "square", col: 1, row: 1 }, characterId: "c1", visible: true, z: 0 }],
+          walls: [], visiblePolygons: [], fogMode: "explored",
+        }),
+      );
+      await screen.findByTestId("map-stub");
+      await settleMotion();
+      return ws;
+    }
+
+    it("does not re-render the map when the sheet opens or the Histórico toggles", async () => {
+      await openBoard();
+      const before = mapRenders.current;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(mapRenders.current).toBe(before);
+    });
+
+    it("an empty-slot tap with the sheet open still does nothing", async () => {
+      await openBoard();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      act(() => emptySlot().click());
+      expect(storedDraft()).toBeNull();
+      expect(zone()).toHaveAttribute("data-open", "true");
+    });
+
+    it("still re-renders the map when the board changes", async () => {
+      const ws = await openBoard();
+      const before = mapRenders.current;
+      act(() =>
+        ws.emit("piece_moved", {
+          pieceId: "piece-c1", slot: { kind: "square", col: 7, row: 7 }, characterId: "c1", visible: true, z: 0,
+        }),
+      );
+      await waitFor(() => expect(mapRenders.current).toBeGreaterThan(before));
+      expect(screen.getByTestId("select-actor-c1")).toHaveAttribute("data-slot", JSON.stringify({ kind: "square", col: 7, row: 7 }));
+    });
   });
 });

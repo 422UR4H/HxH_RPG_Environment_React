@@ -3,6 +3,7 @@
 // opcional. Enviado, o diálogo fica de pé esperando o servidor: o `match_ended` leva todo mundo
 // para a página da partida; uma recusa aparece aqui dentro.
 import { useState } from "react";
+import type { ComponentProps } from "react";
 import styled from "styled-components";
 import ConfirmDialog from "../../../components/molecules/ConfirmDialog";
 import { ChoiceLabel } from "../combat/choiceStyles";
@@ -11,6 +12,8 @@ import type { WsError } from "../combat/combatErrorMessages";
 import { DialogHint, DialogTitle, ErrorText, Overlay, ScrollDialog } from "../combat/dialogStyles";
 import ClockEditor from "./ClockEditor";
 import FinalDescriptionField from "./FinalDescriptionField";
+import { useStoryClockView } from "./storyClockStore";
+import type { StoryClockStore } from "./storyClockStore";
 import type { EndMatchPayload, LimitReason } from "./clockMessages";
 import { LIMIT_REASON_COPY } from "./limitReasons";
 
@@ -123,6 +126,21 @@ export default function EndMatchDialog({
       </ScrollDialog>
     </Overlay>
   );
+}
+
+/**
+ * O diálogo lendo a hora viva do relógio da página. Fechado, não assina a hora que anda: não
+ * re-renderiza a cada tique só para devolver nada.
+ */
+export function LiveEndMatchDialog({
+  store,
+  open,
+  ...props
+}: Omit<ComponentProps<typeof EndMatchDialog>, "now" | "limitAt" | "limitReason"> & { store: StoryClockStore }) {
+  const now = useStoryClockView(store, (v) => (open ? v.now : null));
+  const limitAt = useStoryClockView(store, (v) => v.limitAt);
+  const limitReason = useStoryClockView(store, (v) => v.limitReason);
+  return <EndMatchDialog open={open} now={now} limitAt={limitAt} limitReason={limitReason} {...props} />;
 }
 
 const Field = styled.div`
