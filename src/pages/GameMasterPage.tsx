@@ -35,15 +35,15 @@ import { useDeferredRestore } from "../features/match/combat/useDeferredRestore"
 import AsideDropTab from "../features/match/combat/AsideDropTab";
 import { releasedOnDropTab, useAsideDropPeek } from "../features/match/combat/useAsideDropPeek";
 import GeneralBar from "../features/match/combat/GeneralBar";
-import ClockPanel from "../features/match/clock/ClockPanel";
-import ClockPill from "../features/match/clock/ClockPill";
-import ClockNotice from "../features/match/clock/ClockNotice";
+import { LiveClockPanel } from "../features/match/clock/ClockPanel";
+import { LiveClockPill } from "../features/match/clock/ClockPill";
+import { RealTimeAlertNotice } from "../features/match/clock/ClockNotice";
 import StartTimeDialog from "../features/match/clock/StartTimeDialog";
-import EndMatchDialog from "../features/match/clock/EndMatchDialog";
+import { LiveEndMatchDialog } from "../features/match/clock/EndMatchDialog";
 import { endMatchBlockReason, isMatchOver } from "../features/match/clock/endMatch";
 import { useMatchEndedRedirect } from "../features/match/clock/useMatchEndedRedirect";
 import { useMatchDetails } from "../hooks/useMatchDetails";
-import { useStoryClock } from "../features/match/clock/useStoryClock";
+import { useStoryClockStore } from "../features/match/clock/storyClockStore";
 import ActionBalances from "../features/match/combat/ActionBalances";
 import ActionHead from "../features/match/combat/ActionHead";
 import ActionPanelFrame from "../features/match/combat/ActionPanelFrame";
@@ -157,8 +157,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const game = useGameTable({ token, campaignId, matchId, declaredSource: "queue", actorId });
   const { combat, composer, live, map, nameOf, participants } = game;
   const { state } = combat;
-  // Relógio da história: só o mestre escala a atenção; a pílula abre e fecha o painel.
-  const clock = useStoryClock(state.clock, { escalate: true });
+  // Relógio da história: só o mestre escala a atenção; a pílula abre e fecha o painel. O tique
+  // vive no store: só os widgets que o assinam re-renderizam, não a página.
+  const clockStore = useStoryClockStore(state.clock, { escalate: true });
   const [clockOpen, setClockOpen] = useState(false);
   const clockPresence = usePresence(clockOpen);
   const clockAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -1283,13 +1284,13 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             />
             {/* display: contents — o invólucro só marca a pílula para o painel (clique fora e foco). */}
             <div ref={clockAnchorRef} style={{ display: "contents" }}>
-              <ClockPill clock={clock} interactive open={clockOpen} onToggle={() => setClockOpen((o) => !o)} />
+              <LiveClockPill store={clockStore} interactive open={clockOpen} onToggle={() => setClockOpen((o) => !o)} />
             </div>
             {clockPresence.mounted && (
-              <ClockPanel
+              <LiveClockPanel
                 phase={clockPresence.phase}
                 onAnimationEnd={clockPresence.onAnimationEnd}
-                clock={clock}
+                store={clockStore}
                 roundMode={state.roundMode}
                 anchorRef={clockAnchorRef}
                 onAdjust={(delta) => combat.send.adjustClock(delta)}
@@ -1324,11 +1325,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 }
                 onDismiss={combat.dismissError}
               />
-              <ClockNotice
-                // Ao pausar a chave volta a 0: isso não é um aviso novo ("ligado há 0 min").
-                text={clock.alertKey > 0 ? `Tempo real ligado há ${clock.alertKey * 5} min` : null}
-                noticeKey={clock.alertKey}
-              />
+              <RealTimeAlertNotice store={clockStore} />
               <LostDeclaredNotice
                 count={state.lostDeclared.length}
                 restoredCount={state.lostDeclared.filter((d) => d.draftRestored).length}
@@ -1452,11 +1449,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onCancel={sceneFlow.closeDialog}
         onConfirm={sceneFlow.confirm}
       />
-      <EndMatchDialog
+      <LiveEndMatchDialog
         open={endMatchOpened != null}
-        now={clock.now}
-        limitAt={clock.limitAt}
-        limitReason={clock.limitReason}
+        store={clockStore}
         error={endMatchError}
         onCancel={() => setEndMatchOpened(null)}
         onConfirm={(p) => combat.send.endMatch(p)}

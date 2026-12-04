@@ -3,7 +3,7 @@
 // o relógio na hora; 2) "Mais", mais escondido, com +1 s e os de voltar; 3) a edição direta,
 // o único lugar com "Aplicar" (junto de "Passar dias", que abre nele já com +1 dia).
 import { useEffect, useId, useRef, useState } from "react";
-import type { AnimationEventHandler, RefObject } from "react";
+import type { AnimationEventHandler, ComponentProps, RefObject } from "react";
 import styled from "styled-components";
 import Collapse from "../../../components/atoms/Collapse";
 import Tooltip from "../../../components/ions/Tooltip";
@@ -17,6 +17,8 @@ import { LIMIT_REASON_COPY } from "./limitReasons";
 import { CLOCK_PANEL_Z_INDEX, CLOCK_PILL_BOTTOM_CSS } from "./clockLayout";
 import { addSeconds, compareStory, formatDateBR, formatDelta, formatTime } from "./storyTime";
 import type { StoryClockView } from "./useStoryClock";
+import { useStoryClockView } from "./storyClockStore";
+import type { StoryClockStore } from "./storyClockStore";
 
 const DAY = 86_400;
 
@@ -235,6 +237,14 @@ export default function ClockPanel({
       )}
     </Panel>
   );
+}
+
+/** O painel assinando o relógio vivo da página: aberto no meio de uma corrida, mostra a hora da pílula. */
+export function LiveClockPanel({
+  store,
+  ...props
+}: Omit<ComponentProps<typeof ClockPanel>, "clock"> & { store: StoryClockStore }) {
+  return <ClockPanel clock={useStoryClockView(store)} {...props} />;
 }
 
 // O `transform` só existe durante a entrada/saída (`dropMotion`, sem `fill` na entrada). O diálogo de

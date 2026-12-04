@@ -20,8 +20,8 @@ import RailNav from "../features/match/combat/RailNav";
 import type { RailNavItem } from "../features/match/combat/RailNav";
 import AsideTabs from "../features/match/combat/AsideTabs";
 import GeneralBar from "../features/match/combat/GeneralBar";
-import ClockPill from "../features/match/clock/ClockPill";
-import { useStoryClock } from "../features/match/clock/useStoryClock";
+import { LiveClockPill } from "../features/match/clock/ClockPill";
+import { useStoryClockStore } from "../features/match/clock/storyClockStore";
 import { isMatchOver } from "../features/match/clock/endMatch";
 import { useMatchEndedRedirect } from "../features/match/clock/useMatchEndedRedirect";
 import ActionHead from "../features/match/combat/ActionHead";
@@ -101,7 +101,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const game = useGameTable({ token, campaignId, matchId, declaredSource: "ownQueue", actorId });
   const { combat, composer, live, map, nameOf } = game;
   const { state } = combat;
-  const clock = useStoryClock(state.clock, { escalate: false });
+  const clockStore = useStoryClockStore(state.clock, { escalate: false }); // tique fora da página
   // O mestre encerrou a partida: a mesa sai do histórico e o jogador vai para a página dela.
   useMatchEndedRedirect({
     token,
@@ -603,7 +603,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
               width={width}
               height={height}
             />
-            <ClockPill clock={clock} interactive={false} />
+            <LiveClockPill store={clockStore} interactive={false} />
             <GeneralBar
               bars={state.bars}
               roundMode={state.roundMode}

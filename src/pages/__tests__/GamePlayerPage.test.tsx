@@ -115,8 +115,13 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
 // keep GamePlayerPage's `width > 0 && height > 0` gate closed forever. The gate itself is a
 // real, production guard (never mount Pixi at 0×0) — the fix is to give the test a
 // non-zero measurement, not to remove the guard.
+// A medida também conta as renderizações da página (o primeiro gancho dela e do molde do palco).
+const { pageRenders } = vi.hoisted(() => ({ pageRenders: { current: 0 } }));
 vi.mock("../../hooks/useResizeObserver", () => ({
-  useResizeObserver: () => ({ width: 800, height: 600 }),
+  useResizeObserver: () => {
+    pageRenders.current += 1;
+    return { width: 800, height: 600 };
+  },
 }));
 
 // Same fake socket as useMatchCombat.test.ts/useMatchWs.test.ts — the hook gates sends on
@@ -2066,5 +2071,34 @@ describe("GamePlayerPage", () => {
     });
     const probe = await screen.findByText("/campaigns/campaign-1/matches/match-1");
     expect(probe).toHaveAttribute("data-state", JSON.stringify({ endedByMaster: true }));
+  });
+
+  it("does not re-render the player page while the story clock runs", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
+    try {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      // setTimeout falso só depois de conectar (a conexão espera um tique real); o tique do
+      // relógio nasce no estado que corre, já sob o timer falso.
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.now() });
+      act(() =>
+        ws.emit("match_full_state", {
+          roundMode: "",
+          clock: { storyAt: "2000-01-01T09:00:00", running: true, limitAt: null, limitReason: "", seq: 1 },
+          bars: { seq: 0, prices: null, characters: null, order: null },
+        }),
+      );
+      const pill = screen.getByRole("status", { name: /Relógio da história/ });
+      expect(pill).toHaveTextContent("09:00:00");
+      const before = pageRenders.current;
+      // Um segundo por vez: dentro de um só act os 5 tiques viriam numa renderização só.
+      for (let i = 0; i < 5; i++) act(() => { vi.advanceTimersByTime(1000); });
+      expect(pill).toHaveTextContent("09:00:05");
+      expect(pageRenders.current).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
