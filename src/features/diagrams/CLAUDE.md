@@ -14,6 +14,8 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
 - `GlowDiagram.tsx`: o desenho. Raiz `<div>` que preenche o contêiner (como o `<svg>` de antes, esticado
   a 100% pelos diagramas da ficha); dentro, um `<svg>` por pedaço de luz e o `<svg>` do núcleo, todos
   com a caixa e o viewBox do diagrama.
+- `glowBitmaps.ts`: os pedaços da luz como bitmaps (ver "Bitmaps" abaixo); `featherProfile.ts`: o perfil
+  exato da borda esfumada das máscaras (disco desfocado), usado como gradiente radial no SVG e no canvas.
 - `shapeBounds.ts`: caixa folgada de uma forma (anel, setas e arcos do Nen) para o `GlowDiagram` só
   copiar para o pedaço de uma bolinha as formas que chegam perto dela.
 
@@ -37,9 +39,31 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
   calculado em `cqw`/`cqh` (a raiz é contêiner de tamanho, então ela precisa de altura definida);
   um desfoque por camada serve a todos os pedaços e um `clip-path` em CSS limita cada pedaço ao seu
   quadrado (sem ele o navegador cria camadas do tamanho do desfoque e o custo por quadro dobra).
-  Preço conhecido: o desenho tem ~4× mais elementos, então o primeiro quadro ao (re)abrir a ficha
-  (que sai de `display: none`) custa mais (~+75 ms com CPU 4× para os três diagramas); depois disso
-  cada quadro custa bem menos.
+  A borda esfumada das máscaras é um gradiente radial com o perfil exato do disco desfocado
+  (`featherProfile`), não um `feGaussianBlur` na máscara: um desfoque a menos por pedaço.
+- **Bitmaps** (2026-12, reabrir a ficha): `display: none` apaga o que estava desenhado, e reabrir
+  refazia um desfoque por pedaço (dezenas por diagrama): o quadro de abrir ficou pior que o de antes do
+  corte. Agora, depois do primeiro desenho, `glowBitmaps` desenha cada pedaço uma vez em canvas (a luz
+  da camada pelo mesmo SVG, já desfocada, vezes a máscara do pedaço) e o pedaço vira só um `<img>`
+  (BMP em blob URL: o PNG levava segundos por pedaço). Reabrir passa a copiar imagens. Regras: até os
+  bitmaps ficarem prontos, e sempre que o desenho muda (pintura, cor), vale o vetorial, nunca bitmap
+  de desenho antigo; o tamanho guardado é o último visível, então mudança com a ficha fechada já
+  prepara os bitmaps do tamanho em que ela vai abrir; `<img>` e não `<image>` dentro de um `<svg>` por
+  pedaço (dezenas de `<svg>` custavam layout ao reabrir), do tamanho da caixa do pedaço (camada grande
+  dobra o custo do quadro parado), posicionado com `translate` em `cqw`/`cqh` (com `left`/`top` o
+  layout arredonda ao pixel e a luz desloca) e com `transform-origin` em % da caixa; os bitmaps só
+  são feitos com o desenho parado por `GLOW_BITMAP_DELAY_MS` (nem durante o abrir da ficha, nem a cada
+  clique da edição), um pedaço por tarefa, e param com o diagrama fora da tela (a ficha fechada não
+  custa nada; um diagrama abaixo da dobra fica no vetorial até aparecer). Medido com as animações
+  congeladas: diferença ≤ 12/255 contra a versão de antes do corte (a mesma que a própria versão antiga
+  tem entre dois caminhos de desenho).
+- **Reaparecer** (ficha que sai de `display: none`): o primeiro quadro já leva estilo e layout da ficha
+  inteira, então a luz fica fora dele (`data-held` → `.glow { display: none }`) e entra no quadro
+  seguinte; ela está apagada nesse começo (a ignição só a acende depois de
+  `IGNITION_GLOW_DELAY_SECONDS`), e `--late` (o tempo entre os dois quadros) é descontado dos atrasos
+  da ignição e das respirações, que acendem e respiram no mesmo tempo de antes. Na mesa (CPU 4×,
+  `perf.mjs`), maior quadro ao reabrir: mestre 117–250 ms, jogador 117–250 ms (antes do corte:
+  200–350 e 117–367).
 - **Pintado = cor, o resto = branco** (aceso, não apagado). A cor vai por cima, um pouco mais larga.
 - **Vazamento de 32% é o padrão do módulo** (`BLEED_FRACTION`): quando o progresso chega numa bolinha,
   a cor avança 32% pelas linhas vizinhas não pintadas. Não é um ajuste de um diagrama só.

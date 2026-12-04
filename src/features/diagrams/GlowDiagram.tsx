@@ -29,6 +29,8 @@ import {
   SWELL_INTERVAL_MS,
 } from "./glowLayers";
 import { resolvePaint, type PaintSpec } from "./paint";
+import { featherStops } from "./featherProfile";
+import { makeGlowImages, type Box, type Drawing, type GlowImages, type LayerPlan, type PartPlan, type Spot } from "./glowBitmaps";
 import { shapeBounds, type Bounds } from "./shapeBounds";
 
 export type DiagramColor = "physical" | "mental" | "nen";
@@ -120,12 +122,8 @@ const REGION_SIGMAS = 3;
 const BEAD_REGION_EXTRA_SIGMAS = 0.25;
 const BEAD_REGION_FEATHER_SIGMAS = 1;
 
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+// Espera do desenho parado antes de fazer os bitmaps (ver o efeito que os faz).
+const GLOW_BITMAP_DELAY_MS = 1500;
 
 const parseViewBox = (viewBox: string): Box => {
   const [x, y, w, h] = viewBox.split(/[\s,]+/).map(Number);
@@ -139,14 +137,42 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
   const rootRef = useRef<HTMLDivElement>(null);
   const [reduced] = useState(prefersReducedMotion);
   const [visible, setVisible] = useState(true);
+  // À vista (o mesmo que `visible`, sem esperar o React): os bitmaps só são feitos assim.
+  const shown = useRef(true);
+  const resumers = useRef<(() => void)[]>([]);
 
   // Fora da tela: pausa as animações CSS e o inchaço.
+  // Escondido por display: none num ancestral (a ficha fechada), a luz fica fora do desenho
+  // (data-held). Ao reaparecer, o primeiro quadro já leva a ficha inteira para estilo e layout: a luz
+  // (invisível nesse começo, a ignição a acende depois) entra no quadro seguinte, com os atrasos das
+  // animações descontados do tempo entre os dois (--late), para acender e respirar no mesmo tempo.
   useEffect(() => {
     const root = rootRef.current;
     if (!root || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    let frame = 0;
+    const observer = new IntersectionObserver(([entry]) => {
+      shown.current = entry.isIntersecting;
+      if (entry.isIntersecting) resumers.current.splice(0).forEach((resume) => resume());
+      const { width, height } = entry.boundingClientRect;
+      if (width === 0 && height === 0) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        root.setAttribute("data-held", "");
+      } else if (root.hasAttribute("data-held") && !frame) {
+        const shown = Number(document.timeline?.currentTime ?? performance.now());
+        frame = requestAnimationFrame((now) => {
+          frame = 0;
+          root.style.setProperty("--late", `${Math.max(0, now - shown) / 1000}s`);
+          root.removeAttribute("data-held");
+        });
+      }
+      setVisible(entry.isIntersecting);
+    });
     observer.observe(root);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   // A cada pouco, uma bolinha (em todas as camadas) abre o halo um pouco mais.
@@ -175,7 +201,73 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
   }, [reduced, visible, geometry]);
 
   // A ficha re-renderiza a cada tecla: o desenho só muda com geometria, pintura, cor ou id.
-  const content = useMemo(() => drawDiagram(geometry, color, paint, id, seed), [geometry, color, paint, id, seed]);
+  const vector = useMemo(() => drawDiagram(geometry, color, paint, id, seed), [geometry, color, paint, id, seed]);
+  const [bitmaps, setBitmaps] = useState<{ for: Drawing; images: GlowImages } | null>(null);
+  const images = bitmaps?.for === vector ? bitmaps.images : undefined;
+  const content = useMemo(
+    () => (images ? drawDiagram(geometry, color, paint, id, seed, images).element : vector.element),
+    [vector, images, geometry, color, paint, id, seed],
+  );
+
+  // Tamanho na tela, em pixels do aparelho (os bitmaps são desenhados nele). Escondido (0), guarda o
+  // último: o desenho que muda com a ficha fechada já ganha bitmaps no tamanho em que ela vai abrir.
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      const dpr = window.devicePixelRatio;
+      if (width > 0 && height > 0)
+        setSize((old) =>
+          old?.width === width * dpr && old.height === height * dpr ? old : { width: width * dpr, height: height * dpr },
+        );
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
+  // Cada pedaço vira um bitmap, desenhado uma vez a partir do mesmo SVG (glowBitmaps). Sem isso, abrir
+  // a ficha (display: none apaga o que estava desenhado) refazia um desfoque por pedaço. Até os
+  // bitmaps ficarem prontos (e sem canvas, nos testes), vale o desenho vetorial.
+  const source = useRef<{ for: Drawing; markup: string[]; defs: string } | null>(null);
+  const urls = useRef<string[]>([]);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !size) return;
+    if (source.current?.for !== vector) {
+      // o desenho vetorial está no DOM (ainda não há bitmaps dele): guarda o SVG de cada camada
+      const markup = Array.from(root.querySelectorAll("g[data-source]"), (g) => g.innerHTML);
+      if (markup.length !== vector.plan.length) return;
+      source.current = { for: vector, markup, defs: root.querySelector(".core defs")?.innerHTML ?? "" };
+    }
+    const { markup, defs } = source.current;
+    const view = parseViewBox(geometry.viewBox);
+    const unitPx = Math.min(size.width / view.w, size.height / view.h);
+    let cancelled = false;
+    // Só com o desenho parado um pouco: nem no meio do abrir da ficha, nem a cada clique da edição.
+    const waiting = resumers.current;
+    const whenShown = () => (shown.current ? Promise.resolve() : new Promise<void>((resume) => waiting.push(resume)));
+    const timer = setTimeout(() => void makeGlowImages(vector.plan, markup, defs, unitPx, () => cancelled, whenShown).then((made) => {
+      if (!made) return;
+      if (cancelled) {
+        made.flat().forEach((image) => URL.revokeObjectURL(image.url));
+        return;
+      }
+      const old = urls.current;
+      urls.current = made.flat().map((image) => image.url);
+      setBitmaps({ for: vector, images: made });
+      // os antigos saem depois que os novos estão na tela
+      requestAnimationFrame(() => requestAnimationFrame(() => old.forEach((u) => URL.revokeObjectURL(u))));
+    }), GLOW_BITMAP_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      // quem esperava a ficha abrir segue, vê o cancelamento e para
+      waiting.splice(0).forEach((resume) => resume());
+    };
+  }, [vector, size, geometry]);
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
   return (
     <Root
@@ -244,7 +336,9 @@ function drawDiagram(
   paint: PaintSpec,
   id: string,
   seed: number,
-): JSX.Element {
+  images?: GlowImages,
+): Drawing {
+  const plan: LayerPlan[] = [];
   const resolved = resolvePaint(geometry, paint);
   const hue = HUE[color];
   const byId = new Map(geometry.nodes.map((n) => [n.id, n]));
@@ -371,9 +465,27 @@ function drawDiagram(
     const regionOf = (b: Box) => ({ x: b.x, y: b.y, width: b.w, height: b.h });
     // Região de saída de cada bolinha: o disco dela e o começo do halo, com borda esfumada.
     const outR = (d: Disc) => d.r + BEAD_REGION_EXTRA_SIGMAS * layer.blur;
-    const featherId = `${id}-e${li}`;
-    const spot = (d: Disc, fill: string, key: string) => (
-      <circle key={key} cx={d.node.x} cy={d.node.y} r={outR(d)} fill={fill} filter={`url(#${featherId})`} />
+    // A borda esfumada: o disco desfocado por 1σ, desenhado como gradiente radial com o perfil exato
+    // (featherProfile). Um gradiente por raio e por cor (mostra/esconde), reaproveitado pelas bolinhas.
+    const radii = [...new Set(discs.map(outR))];
+    const gradientId = (d: Disc, show: boolean) => `${id}-g${li}${show ? "s" : "h"}${radii.indexOf(outR(d))}`;
+    const gradients = radii.flatMap((radius, ri) => {
+      const { stops } = featherStops(radius, feather);
+      return [true, false].map((show) => (
+        <radialGradient key={`g${show ? "s" : "h"}${ri}`} id={`${id}-g${li}${show ? "s" : "h"}${ri}`}>
+          {stops.map((stop, si) => (
+            <stop
+              key={si}
+              offset={stop.offset}
+              stopColor={show ? colors.diagramMaskShow : colors.diagramMaskHide}
+              stopOpacity={stop.opacity}
+            />
+          ))}
+        </radialGradient>
+      ));
+    });
+    const spot = (d: Disc, show: boolean, key: string) => (
+      <circle key={key} cx={d.node.x} cy={d.node.y} r={outR(d) + featherReach} fill={`url(#${gradientId(d, show)})`} />
     );
     const blurId = `${id}-f${li}`;
     // Recorte retangular em CSS (caixa de referência = viewBox): limita a camada que o navegador cria
@@ -385,15 +497,61 @@ function drawDiagram(
     // Um pedaço: a luz inteira da camada (o desfoque de todas as peças que alcançam a região, igual
     // ao de antes), recortada DEPOIS do desfoque pela máscara da região. As máscaras somam 1 em todo
     // ponto, então a soma dos pedaços é a luz de antes.
-    const part = (key: string, maskBox: Box, mask: ReactElement[], content: Piece[], extra: object = {}) => (
-      <svg key={key} className="part" viewBox={geometry.viewBox} overflow="visible" {...extra}>
-        <mask id={`${id}-m${li}${key}`} maskUnits="userSpaceOnUse" {...regionOf(maskBox)}>
-          {mask}
-        </mask>
-        <g mask={ref(`m${li}${key}`)} style={{ clipPath: clipTo(maskBox) }}>
-          <g filter={`url(#${blurId})`}>{content.map((piece) => piece.el)}</g>
-        </g>
-      </svg>
+    const layerPlan: LayerPlan = { box: { x: 0, y: 0, w: 0, h: 0 }, blur: layer.blur, parts: [] };
+    plan.push(layerPlan);
+    const spotOf = (d: Disc): Spot => ({ cx: d.node.x, cy: d.node.y, radius: outR(d), sigma: feather });
+    // Com o bitmap pronto (glowBitmaps), o pedaço é só a imagem dele (a luz já desfocada e recortada),
+    // num <img> posicionado como a caixa dele no viewBox: um <svg> por pedaço custava layout ao reabrir.
+    const part = (
+      key: string,
+      maskBox: Box,
+      mask: ReactElement[],
+      body: () => ReactElement,
+      spots: Omit<PartPlan, "box">,
+      extra: { className?: string; style?: CSSProperties; [attribute: string]: unknown } = {},
+    ) => {
+      const image = images?.[li]?.[layerPlan.parts.length];
+      layerPlan.parts.push({ box: maskBox, ...spots });
+      if (image) {
+        const { box } = image;
+        const center = spots.show && { x: spots.show.cx, y: spots.show.cy };
+        return (
+          <img
+            key={key}
+            className="part"
+            alt=""
+            draggable={false}
+            src={image.url}
+            {...extra}
+            style={{
+              ...extra.style,
+              // translate (e não left/top): o layout arredonda a posição ao pixel e desloca a luz
+              translate: `calc(50cqw + ${unit} * ${box.x - view.x - view.w / 2}) calc(50cqh + ${unit} * ${box.y - view.y - view.h / 2})`,
+              width: `calc(${unit} * ${box.w})`,
+              height: `calc(${unit} * ${box.h})`,
+              // a origem da respiração no centro da bolinha, agora relativa à caixa da imagem
+              ...(center && {
+                transformOrigin: `${((center.x - box.x) / box.w) * 100}% ${((center.y - box.y) / box.h) * 100}%`,
+              }),
+            }}
+          />
+        );
+      }
+      return (
+        <svg key={key} className="part" viewBox={geometry.viewBox} overflow="visible" {...extra}>
+          <mask id={`${id}-m${li}${key}`} maskUnits="userSpaceOnUse" {...regionOf(maskBox)}>
+            {mask}
+          </mask>
+          <g mask={ref(`m${li}${key}`)} style={{ clipPath: clipTo(maskBox) }}>
+            {body()}
+          </g>
+        </svg>
+      );
+    };
+    const blurred = (content: Piece[], extra: object = {}) => (
+      <g filter={`url(#${blurId})`} {...extra}>
+        {content.map((piece) => piece.el)}
+      </g>
     );
 
     let x0 = view.x;
@@ -407,6 +565,7 @@ function drawDiagram(
       y1 = Math.max(y1, node.y + r);
     });
     const restBox = { x: x0 - margin, y: y0 - margin, w: x1 - x0 + 2 * margin, h: y1 - y0 + 2 * margin };
+    layerPlan.box = restBox;
     const rest = part(
       "r",
       restBox,
@@ -415,15 +574,13 @@ function drawDiagram(
         <filter key="blur" id={blurId} filterUnits="userSpaceOnUse" {...regionOf(restBox)}>
           <feGaussianBlur stdDeviation={layer.blur} />
         </filter>,
-        // a borda esfumada é a mesma nas duas máscaras (mostra/esconde), então elas sempre somam 1;
-        // a região cobre 3σ além do disco até na bolinha menor da camada de fora (precisa de 128%)
-        <filter key="feather" id={featherId} x="-150%" y="-150%" width="400%" height="400%">
-          <feGaussianBlur stdDeviation={feather} />
-        </filter>,
+        // a borda esfumada é a mesma nas duas máscaras (mostra/esconde), então elas sempre somam 1
+        ...gradients,
         <rect key="all" {...regionOf(restBox)} fill={colors.diagramMaskShow} />,
-        ...discs.map((d) => spot(d, colors.diagramMaskHide, `h${d.node.id}`)),
+        ...discs.map((d) => spot(d, false, `h${d.node.id}`)),
       ],
-      ordered,
+      () => blurred(ordered, { "data-source": li }),
+      { hide: discs.map(spotOf) },
     );
 
     const beads = discs.map((disc, ni) => {
@@ -437,8 +594,9 @@ function drawDiagram(
       return part(
         `n${ni}`,
         square(n, reach),
-        [spot(disc, colors.diagramMaskShow, "show"), ...earlier.map((d) => spot(d, colors.diagramMaskHide, `h${d.node.id}`))],
-        ordered.filter((piece) => touches(piece, sources)),
+        [spot(disc, true, "show"), ...earlier.map((d) => spot(d, false, `h${d.node.id}`))],
+        () => blurred(ordered.filter((piece) => touches(piece, sources))),
+        { show: spotOf(disc), hide: earlier.map(spotOf) },
         {
           className: "part bead",
           "data-node": n.id,
@@ -478,7 +636,7 @@ function drawDiagram(
     <circle key={key} className="core-dot" cx={n.x} cy={n.y} r={r} fill={fill} style={popDelay(i)} />
   );
 
-  return (
+  const element = (
     <>
       <div className="glow">{layers}</div>
       <svg className="core" viewBox={geometry.viewBox} overflow="visible">
@@ -564,6 +722,7 @@ function drawDiagram(
       </svg>
     </>
   );
+  return { element, plan };
 }
 
 const layerBreathe = keyframes`
@@ -629,6 +788,17 @@ const Root = styled.div`
     mix-blend-mode: plus-lighter;
   }
 
+  &[data-held] .glow {
+    display: none;
+  }
+
+  img.part {
+    inset: 0 auto auto 0;
+    max-width: none;
+    user-select: none;
+    pointer-events: none;
+  }
+
   .core-dot {
     transform-box: fill-box;
     transform-origin: center;
@@ -636,10 +806,10 @@ const Root = styled.div`
 
   &[data-motion="on"] {
     .layer {
-      animation: ${layerBreathe} var(--dur) ease-in-out var(--delay) infinite;
+      animation: ${layerBreathe} var(--dur) ease-in-out calc(var(--delay) - var(--late, 0s)) infinite;
     }
     .bead {
-      animation: ${beadBreathe} var(--bdur) ease-in-out var(--bdelay) infinite;
+      animation: ${beadBreathe} var(--bdur) ease-in-out calc(var(--bdelay) - var(--late, 0s)) infinite;
     }
     .bead.swell {
       animation: ${beadSwell} ${SWELL_DURATION_MS / 1000}s ease-in-out 1;
@@ -655,7 +825,7 @@ const Root = styled.div`
     }
     .glow {
       opacity: 0;
-      animation: ${glowIn} ${IGNITION_GLOW_SECONDS}s ease-out ${IGNITION_GLOW_DELAY_SECONDS}s forwards;
+      animation: ${glowIn} ${IGNITION_GLOW_SECONDS}s ease-out calc(${IGNITION_GLOW_DELAY_SECONDS}s - var(--late, 0s)) forwards;
     }
   }
 

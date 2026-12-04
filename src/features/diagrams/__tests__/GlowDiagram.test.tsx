@@ -133,4 +133,35 @@ describe("GlowDiagram", () => {
     });
     expect(container.querySelectorAll(".swell")).toHaveLength(0);
   });
+
+  it("keeps the glow out of the frame in which a hidden diagram reappears, then lets it in on time", () => {
+    let report: (rect: { width: number; height: number }, intersecting: boolean) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          report = (rect, isIntersecting) =>
+            act(() => callback([{ boundingClientRect: rect, isIntersecting } as IntersectionObserverEntry], this as never));
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => frames.push(cb));
+    const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    const el = root(container);
+    report({ width: 400, height: 400 }, true);
+    expect(el.hasAttribute("data-held")).toBe(false);
+    // a ficha fecha (display: none num ancestral: caixa zero)
+    report({ width: 0, height: 0 }, false);
+    expect(el.hasAttribute("data-held")).toBe(true);
+    // reabre: o primeiro quadro ainda sem a luz, que entra no seguinte com o atraso descontado
+    report({ width: 400, height: 400 }, true);
+    expect(el.hasAttribute("data-held")).toBe(true);
+    act(() => frames.splice(0).forEach((cb) => cb(performance.now() + 120)));
+    expect(el.hasAttribute("data-held")).toBe(false);
+    expect(parseFloat(el.style.getPropertyValue("--late"))).toBeGreaterThan(0);
+    vi.unstubAllGlobals();
+  });
 });

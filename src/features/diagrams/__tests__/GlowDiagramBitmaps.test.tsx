@@ -1,0 +1,154 @@
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import GlowDiagram from "../GlowDiagram";
+import { PHYSICAL_GEOMETRY } from "../geometry";
+import { makeGlowImages, type GlowImages, type LayerPlan } from "../glowBitmaps";
+import { parsePaintSpec } from "../paint";
+
+// jsdom não desenha em canvas: o gerador de bitmaps é trocado por um que devolve URLs falsas, e o
+// teste confere o que o componente faz com elas.
+vi.mock("../glowBitmaps", () => ({ makeGlowImages: vi.fn() }));
+const make = vi.mocked(makeGlowImages);
+
+const fakeImages = (plan: LayerPlan[], tag: string): GlowImages =>
+  plan.map((layer, li) => layer.parts.map((part, pi) => ({ url: `blob:${tag}-${li}-${pi}`, box: part.box })));
+
+// os bitmaps só saem com o desenho parado um tempo
+const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(1500)));
+
+const parts = (container: HTMLElement) => Array.from(container.querySelectorAll(".part"));
+
+describe("GlowDiagram bitmaps", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // tamanho na tela, para o componente saber em quantos pixels desenhar
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private readonly callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          this.callback([{ target, contentRect: { width: 300, height: 300 } } as ResizeObserverEntry], this as never);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    make.mockImplementation(async (plan) => fakeImages(plan, "a"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    make.mockReset();
+  });
+
+  it("plans one part per bead plus the rest in every layer, from the drawing in the page", async () => {
+    render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    await settle();
+    expect(make).toHaveBeenCalledTimes(1);
+    const [plan, markup, defs, unitPx] = make.mock.calls[0];
+    expect(plan).toHaveLength(4);
+    plan.forEach((layer) => {
+      expect(layer.parts).toHaveLength(PHYSICAL_GEOMETRY.nodes.length + 1);
+      // o resto mostra tudo e esconde cada bolinha; cada bolinha mostra o seu disco
+      expect(layer.parts[0].show).toBeUndefined();
+      expect(layer.parts[0].hide).toHaveLength(PHYSICAL_GEOMETRY.nodes.length);
+      layer.parts.slice(1).forEach((part) => expect(part.show).toBeDefined());
+    });
+    expect(markup).toHaveLength(4);
+    markup.forEach((m) => expect(m).toContain("<circle"));
+    expect(defs).toContain("Gradient");
+    expect(unitPx).toBeGreaterThan(0);
+  });
+
+  it("swaps every part for its bitmap, with no blur or mask left in the glow", async () => {
+    const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    const before = parts(container).length;
+    await settle();
+    const after = parts(container);
+    expect(after).toHaveLength(before);
+    // cada pedaço vira um <img> com o seu bitmap (sem <svg> por pedaço)
+    after.forEach((part) => {
+      expect(part.tagName).toBe("IMG");
+      expect(part.getAttribute("src")).toMatch(/^blob:a-/);
+    });
+    container.querySelectorAll<HTMLElement>(".glow .bead").forEach((bead) => {
+      expect(bead.style.transformOrigin).toMatch(/%/);
+      expect(bead.style.getPropertyValue("--bdur")).not.toBe("");
+    });
+    expect(container.querySelector(".glow [filter], .glow mask")).toBeNull();
+    // as bolinhas continuam respirando nos seus pedaços
+    expect(container.querySelectorAll(".glow .bead")).toHaveLength(4 * PHYSICAL_GEOMETRY.nodes.length);
+  });
+
+  it("never shows the bitmaps of an older drawing", async () => {
+    const { container, rerender } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    await settle();
+    let resolve: (images: GlowImages) => void = () => {};
+    make.mockImplementation((plan) => new Promise((r) => (resolve = () => r(fakeImages(plan, "b")))));
+    const strength = parsePaintSpec("Str", PHYSICAL_GEOMETRY)!;
+    rerender(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" paint={strength} />);
+    // pintura nova: volta ao desenho vetorial até os bitmaps dela ficarem prontos
+    expect(container.querySelector(".glow img")).toBeNull();
+    expect(container.querySelector(".glow [filter]")).not.toBeNull();
+    await settle();
+    await act(async () => resolve([]));
+    container.querySelectorAll(".glow img").forEach((image) => expect(image.getAttribute("src")).toMatch(/^blob:b-/));
+    expect(container.querySelectorAll(".glow img").length).toBe(parts(container).length);
+  });
+
+  it("waits for the drawing to stay still before making bitmaps", async () => {
+    const { rerender } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    // a pintura muda antes do tempo (edição da ficha): recomeça a espera, nada é feito à toa
+    const strength = parsePaintSpec("Str", PHYSICAL_GEOMETRY)!;
+    rerender(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" paint={strength} />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    expect(make).not.toHaveBeenCalled();
+    await settle();
+    expect(make).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops making bitmaps while the diagram is hidden and resumes when it shows again", async () => {
+    let report: (visible: boolean) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          report = (visible) =>
+            act(() =>
+              callback(
+                [{ isIntersecting: visible, boundingClientRect: { width: visible ? 300 : 0, height: visible ? 300 : 0 } } as IntersectionObserverEntry],
+                this as never,
+              ),
+            );
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    report(true);
+    await settle();
+    const whenShown = make.mock.calls[0][5]!;
+    let resumed = false;
+    report(false); // a ficha fecha
+    void whenShown().then(() => (resumed = true));
+    await act(async () => {});
+    expect(resumed).toBe(false);
+    report(true);
+    await act(async () => {});
+    expect(resumed).toBe(true);
+  });
+
+  it("keeps the vector drawing when the bitmaps cannot be made", async () => {
+    make.mockResolvedValue(undefined);
+    const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    await settle();
+    expect(container.querySelector(".glow img")).toBeNull();
+    expect(container.querySelectorAll(".glow [filter]").length).toBeGreaterThan(0);
+  });
+});
