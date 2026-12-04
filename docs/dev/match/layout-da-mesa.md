@@ -124,11 +124,25 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
   cima, por trás do rodapé. A folha **inteira se arrasta**, como o cartão do jogador (dono, 2026-12-01): nada
   rola por dentro e não há barra. Abre com o topo a 20% da altura abaixo do header (carregando ou não,
   `sheetInitial`), sobe por trás do header até o fim do conteúdo + 24 px, desce e, abaixo de 96 px, **fecha**
-  (`onDismissSheet`). A inércia sozinha não a fecha (`holdsCoast`/`coastFloor`, só a ficha): solto o dedo, um
-  gesto que começou acima da altura inicial desce no máximo até ela (ou até onde o próprio dedo a levou); com o
-  dedo na tela ela desce e fecha, e um gesto que começa na inicial ou abaixo fecha com inércia e tudo. A roda
-  idem, por rajada (pausa de 250 ms = outra). O teclado (Home, PageUp, seta para cima, Shift+Espaço) também para na
-  altura inicial, ou onde ela já estava se mais baixa. Fechada com o foco dentro, ele vai para o item "Ficha"
+  (`onDismissSheet`). **A altura inicial é uma parada que nunca se passa para voltar** (`holdsCoast`, só a ficha;
+  dono, 2026-12-04: "ela não deve passar desse tamanho e voltar pra ele; se ela passar, já era, passou"). A inércia
+  de um gesto que começou acima da inicial e foi solto nela ou acima é **decidida ao soltar o dedo** (`coastPlan`),
+  pela velocidade dos últimos 100 ms do dedo (`releaseVelocity`) e pela curva da inércia do Chrome
+  (`flingDistance`, `ui::FlingCurve`): se ela pararia acima da inicial, fica com o navegador (e, se passar mesmo
+  assim, fecha dali); se pararia entre 96 px e a inicial, a rolagem nativa para no ato (`overflow-y: hidden` no
+  `touchend`) e a ficha freia até parar exatamente na inicial (`settle`, `glideAt`, partindo da velocidade do dedo);
+  se passaria de 96 px, fecha no mesmo gesto, a descida continuando na velocidade do dedo (`sheetMotionAt` com
+  `velocity`). Nada nunca a puxa de volta para cima: se a inércia já passou da inicial antes de parar, fecha; ao passar a ficha à descida, a rolagem nativa fica parada até o `data-closing` assumir, e a descida que continua um gesto nunca sobe (`min` com o `scrollTop`).
+  **Por quê:** a rolagem nativa corre no compositor e o JS só a vê depois de andar; a regra antiga
+  (`coastFloor`/`coastLands` para o dedo) a segurava na linha durante o caminho, o que só corrigia depois de passar
+  (a ficha afundava e voltava, mais visível em arrastes lentos, e o primeiro arraste forte parava na inicial, dois
+  arrastes para fechar). O `touchend` depois de uma rolagem não é cancelável no Chrome e escrever o `scrollTop` não
+  para a inércia: só o `overflow-y: hidden` para (medido no headless). Com o dedo na tela ela desce e fecha; um gesto
+  que começa na inicial ou abaixo, ou que o dedo já levou abaixo dela, segue a inércia nativa (fecha abaixo de
+  96 px). A roda para na inicial por rajada (pausa de 250 ms = outra; medido: não passa dela). O teclado (Home,
+  PageUp, seta para cima, Shift+Espaço) também para na altura inicial, ou onde ela já estava se mais baixa, e
+  passava dela e voltava como o dedo: a tecla é tratada no `keydown` (cancelado) e a ficha rola daqui com
+  `scrollTo` até o limite; campos, o Espaço de um botão e widgets compostos ficam com a tecla. Fechada com o foco dentro, ele vai para o item "Ficha"
   (`onSheetFocusLost`). A roda que começou nela segue dela sobre tudo o que está debaixo da janela (o `Middle`: no mestre, o painel também). Cada abertura volta à altura inicial. É o mesmo `useCardSheet` (ver "O cartão que se
   arrasta" em `painel-de-acao.md`): a `SheetZone` é a janela, do header ao fim da tela, sem toque; dentro dela,
   `CardSpacer` + `SheetSurface` (a folha). Uma seção que fecha com a folha no limite a faz descer até o limite
