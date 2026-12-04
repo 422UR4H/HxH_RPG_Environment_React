@@ -72,13 +72,8 @@ const Card = styled.li<{ $look: Look }>`
   ${({ $look }) =>
     $look.background !== "transparent" &&
     css`
-      box-shadow: 0 1px 3px ${colors.shadowSoft};
-    `}
-  ${({ $look }) =>
-    $look.stripe &&
-    css`
-      /* A faixa por dentro da moldura, acompanhando o raio. */
-      box-shadow: inset 3px 0 0 ${$look.stripe}, 0 1px 3px ${colors.shadowSoft};
+      /* Sombra única; a faixa (quando há) vai por dentro da moldura, acompanhando o raio. */
+      box-shadow: ${$look.stripe ? `inset 3px 0 0 ${$look.stripe}, ` : ""}0 1px 3px ${colors.shadowSoft};
     `}
   ${({ $look }) =>
     $look.marker &&
