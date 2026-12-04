@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { memo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import type { GridShape, Piece } from "../../../types/tacticalMap";
 import { pieceScreenAnchor, pieceScreenRadius } from "../../tactical-map/utils/screenAnchor";
@@ -18,8 +18,11 @@ export type PieceAnchoredItem = {
  * A camada que põe botões e balões ao lado das peças (spec §4.4). É ela — e só ela — que
  * assina o enquadramento do mapa: um pan/zoom re-renderiza esta camada, não a página.
  * Peça empilhada ancora no centro da casa (protótipo; sem o deslocamento da pilha).
+ * `memo`: abrir e fechar gavetas não a re-renderiza (os itens vêm memorizados de `useCombatAnchoredItems`).
  */
-export default function PieceAnchoredLayer({
+export default memo(PieceAnchoredLayer);
+
+function PieceAnchoredLayer({
   viewport,
   grid,
   pieces,

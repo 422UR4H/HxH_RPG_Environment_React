@@ -1,5 +1,6 @@
 // A aba "Partida" do painel do mestre: o que muda a partida inteira (cena, o que se revela,
 // configurações da mesa, encerrar). Só o mestre a monta — a página é que decide.
+import { memo } from "react";
 import styled from "styled-components";
 import ComingSoonBadge from "../../../components/ions/ComingSoonBadge";
 import { colors } from "../../../styles/tokens";
@@ -9,7 +10,9 @@ import { SmallButton } from "./MatchTopBar";
 
 const REVEAL_OPTIONS = ["De todos os personagens de jogador, para todos", "De todos os NPCs"];
 
-export default function MatchTabPanel({
+export default memo(MatchTabPanel);
+
+function MatchTabPanel({
   sceneLabel,
   onNewScene,
   canChangeScene,

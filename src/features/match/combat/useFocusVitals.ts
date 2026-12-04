@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useCharacterSheet } from "../../../hooks/useCharacterSheet";
 import type { Participant } from "../../../types/match";
 import type { FocusSubject } from "./panelFocus";
@@ -26,6 +27,27 @@ export function useFocusVitals({
   // `undefined` desliga a query: a ficha só é buscada para quem pode ver as barras.
   const { data: sheet } = useCharacterSheet(token, characterId);
 
+  const { hp, sp } = readVitals(subject, allowed, participants, liveHp, sheet);
+  // O mesmo objeto enquanto os números não mudam: a cabeça do painel (memo) não re-renderiza à toa.
+  const [hpCurrent, hpMax, spCurrent, spMax] = [hp?.current, hp?.max, sp?.current, sp?.max];
+  return useMemo(
+    () => ({
+      ...(hpCurrent !== undefined && hpMax !== undefined && { hp: { current: hpCurrent, max: hpMax } }),
+      ...(spCurrent !== undefined && spMax !== undefined && { sp: { current: spCurrent, max: spMax } }),
+    }),
+    [hpCurrent, hpMax, spCurrent, spMax],
+  );
+}
+
+type Bar = { current: number; max: number };
+
+function readVitals(
+  subject: FocusSubject | undefined,
+  allowed: boolean,
+  participants: Participant[],
+  liveHp: Record<string, { hp: number; maxHp: number }>,
+  sheet: { status?: { health?: Bar; stamina?: Bar } } | undefined,
+): { hp?: Bar; sp?: Bar } {
   if (!subject) return {};
   if (subject.kind === "wall") {
     // Indestrutível (maxHp 0) não tem barra.
@@ -39,8 +61,5 @@ export function useFocusVitals({
     ? { current: live.hp, max: live.maxHp }
     : (priv?.health ?? sheet?.status?.health);
   const sp = sheet?.status?.stamina ?? priv?.stamina;
-  return {
-    ...(hp && { hp: { current: hp.current, max: hp.max } }),
-    ...(sp && { sp: { current: sp.current, max: sp.max } }),
-  };
+  return { hp, sp };
 }

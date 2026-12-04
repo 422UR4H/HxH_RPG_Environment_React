@@ -253,6 +253,13 @@ ela não aparece. Regras (`useAsideDropPeek.ts`, ouvinte de `pointermove` na `wi
 - a aba ativa do Histórico é controlada pela página (`AsideTabs` com `tab`/`onTabChange`).
 A trava de 400 ms contra toque duplo não muda.
 
+**Desempenho:** o conteúdo do Histórico fica montado (escondido) com ele fechado, e não re-renderiza ao
+abrir/fechar o Histórico nem a ficha. Na aba Histórico, `HistoryTab` (as duas telas) memoriza o rodapé das
+declaradas e passa `pinKey` como texto ao `EventStream` (memo); na aba Personagens, `MasterCharactersTab` (mestre)
+memoriza o rodapé "Adicionar à partida" e a `MatchCharactersSidebar` é memo (os padrões do lobby são constantes).
+As páginas passam handlers estáveis (`useLatestCallback` para os de toque, `useCallback` com deps completas) e
+os mesmos refs de antes (`asideListRef`, `listShownRef`): os ouvintes de soltura não mudaram.
+
 ## Header e controles do mestre
 
 A partir de 768, e sempre no celular deitado (mesmo abaixo de 768 px, como 667×375): conexão,
@@ -330,6 +337,7 @@ a página o mantém montado durante a saída (`usePresence(clockOpen)`), e ele s
 fora, Esc e "fechar" continuam chamando `onClose`.
 
 **"Adicionar à partida" (`AddNpcPicker`):** a lista de cards abre e fecha com o `Collapse` (altura, a exceção à
-regra do `transform`/`opacity`). Fechada, a lista fica montada com `inert`/`aria-hidden`: o `DraggableCard`
-escondido não recebe toque. O espaço entre os itens mora dentro do `Collapse` para o botão fechado não
-ganhar folga.
+regra do `transform`/`opacity`). Os cards só existem aberta ou fechando (a moldura `usePresence` do bloco):
+fechada, nenhum card é montado — numa campanha grande eles custavam a cada render da aba. Fechando, ficam
+(`inert`/`aria-hidden`, sem toque) até o `Collapse` terminar (`transitionend` de `grid-template-rows`). O espaço
+entre os itens mora dentro do `Collapse` para o botão fechado não ganhar folga.

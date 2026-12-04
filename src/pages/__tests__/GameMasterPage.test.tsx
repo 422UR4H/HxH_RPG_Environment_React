@@ -163,6 +163,57 @@ vi.mock("../../features/sheet/CharacterSheetTemplate", async (importOriginal) =>
   };
 });
 
+// O conteúdo do painel e do Histórico, de verdade, embrulhado: conta as próprias renderizações.
+const { contentRenders } = vi.hoisted(() => ({
+  contentRenders: { queue: 0, frame: 0, history: 0, characters: 0 },
+}));
+vi.mock("../../features/match/combat/QueuePanel", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/match/combat/QueuePanel")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedQueue(props: Parameters<typeof Real>[0]) {
+      contentRenders.queue += 1;
+      return <Real {...props} />;
+    },
+  };
+});
+vi.mock("../../features/match/combat/ActionPanelFrame", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/match/combat/ActionPanelFrame")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedFrame(props: Parameters<typeof Real>[0]) {
+      contentRenders.frame += 1;
+      return <Real {...props} />;
+    },
+  };
+});
+// O histórico real é `memo`: o embrulho também (a mesma comparação rasa), e conta as próprias renderizações.
+vi.mock("../../features/match/combat/EventStream", async (importOriginal) => {
+  const { memo } = await import("react");
+  const original = await importOriginal<typeof import("../../features/match/combat/EventStream")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: memo(function CountedHistory(props: Parameters<typeof Real>[0]) {
+      contentRenders.history += 1;
+      return <Real {...props} />;
+    }),
+  };
+});
+vi.mock("../../components/organisms/CharactersSidebar", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../components/organisms/CharactersSidebar")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedCharacters(props: Parameters<typeof Real>[0]) {
+      contentRenders.characters += 1;
+      return <Real {...props} />;
+    },
+  };
+});
+
 // A medida também conta as renderizações da página (o primeiro gancho dela e do molde do palco).
 const { pageRenders } = vi.hoisted(() => ({ pageRenders: { current: 0 } }));
 vi.mock("../../hooks/useResizeObserver", () => ({
@@ -1614,8 +1665,8 @@ describe("GameMasterPage", () => {
     act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
     act(() => asideTab("Personagens").click());
     const toggle = await screen.findByRole("button", { name: "Adicionar à partida" });
-    // Fechada, a lista fica montada mas inerte (Collapse): não é alvo de toque nem de leitor de tela.
-    expect(screen.getByTestId(`character-row-${npcFixture.uuid}`).closest("[inert]")).not.toBeNull();
+    // Fechada, os cards nem existem: não são alvo de toque nem de leitor de tela.
+    expect(screen.queryByTestId(`character-row-${npcFixture.uuid}`)).not.toBeInTheDocument();
     await user.click(toggle);
     const row = await screen.findByTestId(`character-row-${npcFixture.uuid}`);
     expect(row.closest("[inert]")).toBeNull();
@@ -3086,6 +3137,87 @@ describe("GameMasterPage", () => {
       act(() => ws.emit("character_hp_changed", { characterId: "npc1", hp: 3, maxHp: 10, hpChange: -7 }));
       await settleMotion();
       expect(sheetRenders.count).toBe(before);
+    });
+  });
+
+  // O painel e o Histórico só re-renderizam com os próprios dados: abrir e fechar o Histórico ou a ficha
+  // não os toca (eles ficam montados, escondidos, enquanto fechados).
+  describe("panel and aside isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    async function toggleHistory() {
+      await user.click(headerHistory());
+      await settleMotion();
+      await user.click(headerHistory());
+      await settleMotion();
+    }
+
+    it.each([
+      ["the queue", "queue", () => {}],
+      ["the act panel with an NPC acting", "frame", () => act(() => screen.getByTestId("select-actor-npc1").click())],
+    ] as const)("toggling the Histórico does not re-render the panel content (%s)", async (_what, counter, enter) => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      enter();
+      await settleMotion();
+      expect(contentRenders[counter]).toBeGreaterThan(0);
+      const before = contentRenders[counter];
+      await toggleHistory();
+      expect(contentRenders[counter]).toBe(before);
+    });
+
+    it("toggling the Histórico does not re-render its own content", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await settleMotion();
+      const history = contentRenders.history;
+      await toggleHistory();
+      expect(contentRenders.history).toBe(history);
+
+      await user.click(headerHistory());
+      await user.click(asideTab("Personagens"));
+      await screen.findByTestId("character-row-c1");
+      await settleMotion();
+      const characters = contentRenders.characters;
+      await user.click(headerHistory());
+      await settleMotion();
+      await user.click(headerHistory());
+      await settleMotion();
+      expect(contentRenders.characters).toBe(characters);
+    });
+
+    it("opening the sheet does not re-render the Histórico nor the Personagens list", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { ...sheetApiFixture, uuid: params.id } }),
+        ),
+      );
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId("select-actor-c1").click());
+      await settleMotion();
+      const history = contentRenders.history;
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      expect(contentRenders.history).toBe(history);
+
+      await user.click(asideTab("Personagens"));
+      const row = await screen.findByTestId("character-row-npc1");
+      await settleMotion();
+      const characters = contentRenders.characters;
+      await user.click(row);
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      expect(contentRenders.characters).toBe(characters);
     });
   });
 

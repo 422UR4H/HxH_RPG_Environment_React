@@ -1,5 +1,6 @@
 // O que as duas telas põem ao lado das peças — um lugar só, para não divergirem: os botões de
 // reação (abaixo da peça) e os balões (acima).
+import { useMemo } from "react";
 import useMediaQuery from "../../../hooks/useMediaQuery";
 import { LANDSCAPE_PHONE_QUERY, breakpoints } from "../../../styles/breakpoints";
 import type { PieceAnchoredItem } from "./PieceAnchoredLayer";
@@ -72,8 +73,13 @@ export function useCombatAnchoredItems(
   balloons: TableBalloon[],
 ): PieceAnchoredItem[] {
   const smallScreen = useMediaQuery(`(max-width: ${breakpoints.tabletUp - 1}px), ${LANDSCAPE_PHONE_QUERY}`);
-  return [
-    ...(smallScreen && controls.pick ? [] : reactionAnchoredItems(controls, nameOf)),
-    ...balloonAnchoredItems(balloons),
-  ];
+  // Memorizado: a camada (memo) não re-renderiza a cada render da página. `controls` vem estável de
+  // `useReactionControls`; um objeto montado na hora derrubaria o memo (mas nunca leria estado velho).
+  return useMemo(
+    () => [
+      ...(smallScreen && controls.pick ? [] : reactionAnchoredItems(controls, nameOf)),
+      ...balloonAnchoredItems(balloons),
+    ],
+    [smallScreen, controls, nameOf, balloons],
+  );
 }

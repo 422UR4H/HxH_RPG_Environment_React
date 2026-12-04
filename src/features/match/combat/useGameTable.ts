@@ -10,7 +10,7 @@ import { useMatchParticipants } from "../../../hooks/useMatchParticipants";
 import { useCampaignDetails } from "../../../hooks/useCampaignDetails";
 import { isSameSlot, slotToTriple, tripleToSlot } from "../../tactical-map/utils/coords";
 import type { SlotTriple } from "../../tactical-map/utils/coords";
-import type { PieceView } from "../../../types/tacticalMap";
+import type { Piece, PieceView } from "../../../types/tacticalMap";
 import { tableMap } from "./tableMap";
 import { useLiveMapSync } from "./useLiveMapSync";
 import { useMatchCombat } from "./useMatchCombat";
@@ -29,6 +29,10 @@ import type { BalloonTone } from "./balloonText";
 import type { FocusSubject } from "./panelFocus";
 
 export type TableBalloon = { characterId: string; text: string; tone: BalloonTone };
+
+// Antes do tabuleiro chegar, a mesma lista vazia a cada render: um `[]` novo refaria a cadeia toda do compositor
+// (peças → contexto → rascunho resolvido) e derrubaria o memo do painel e do mapa.
+const NO_PIECES: Piece[] = [];
 
 export function useGameTable({
   token,
@@ -82,7 +86,7 @@ export function useGameTable({
   );
   const onBoardUnavailable = useCallback(() => setBoardUnavailable(true), []);
   // Peças só do servidor — é também o que mantém fora da vista do jogador as peças que o fog esconde.
-  const boardPieces = live.livePieces ?? [];
+  const boardPieces = live.livePieces ?? NO_PIECES;
 
   // O ack de um envio precisa limpar o rascunho, que só existe depois do socket: um ref
   // quebra o ciclo, atribuído no corpo do render antes de qualquer ack poder chegar.

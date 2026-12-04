@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useCombatCatalogue } from "../../../hooks/useCombatCatalogue";
 import { loadDraft } from "./actionDraft";
 import ReactionConfigDialog from "./ReactionConfigDialog";
@@ -8,7 +9,10 @@ import type { useReactionControls } from "./useReactionControls";
  * personagem que reage — que pode não ser o ator do compositor — e o diálogo lê a arma
  * padrão só ao abrir, então espera o catálogo chegar.
  */
-export default function ReactionDialogHost({
+export default memo(ReactionDialogHost);
+
+/** `memo`: `controls` vem estável de `useReactionControls`. */
+function ReactionDialogHost({
   token,
   matchId,
   controls,

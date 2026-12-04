@@ -23,12 +23,10 @@ import { prefersReducedMotion } from "../utils/prefersReducedMotion";
 import { useShownAsideMode } from "../components/templates/useShownAsideMode";
 import { MASTER_COLUMN_WIDTH } from "../components/templates/MatchStageTemplate.styles";
 import MatchTopBar from "../features/match/combat/MatchTopBar";
-import {
-  AddNpcPicker, ArrangePanel, HeaderRound, NpcPicker, QueueHeader, RoundModeSwitch, TurnControls, WallMasterPanel,
-} from "../features/match/combat/MasterControls";
+import { ArrangePanel, HeaderRound } from "../features/match/combat/MasterControls";
 import type { WsError } from "../features/match/combat/combatErrorMessages";
 import { actorWallVerbs } from "../features/match/combat/wallVerbs";
-import { PanelTitle } from "../features/match/combat/panelStyles";
+import type { MasterWallKind } from "../features/match/combat/wallVerbs";
 import RailNav from "../features/match/combat/RailNav";
 import type { RailNavItem } from "../features/match/combat/RailNav";
 import AsideTabs, { type AsideTab } from "../features/match/combat/AsideTabs";
@@ -45,20 +43,15 @@ import { endMatchBlockReason, isMatchOver } from "../features/match/clock/endMat
 import { useMatchEndedRedirect } from "../features/match/clock/useMatchEndedRedirect";
 import { useMatchDetails } from "../hooks/useMatchDetails";
 import { useStoryClockStore } from "../features/match/clock/storyClockStore";
-import ActionBalances from "../features/match/combat/ActionBalances";
-import ActionHead from "../features/match/combat/ActionHead";
-import ActionPanelFrame from "../features/match/combat/ActionPanelFrame";
-import type { HeadTag } from "../features/match/combat/ActionHead";
+import MasterActPanel from "../features/match/combat/MasterActPanel";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
 import { useFocusVitals } from "../features/match/combat/useFocusVitals";
-import EventStream from "../features/match/combat/EventStream";
+import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
-import ActionComposer from "../features/match/combat/ActionComposer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
 import { stackedAfter } from "../features/match/combat/moveChain";
-import DeclaredActions from "../features/match/combat/DeclaredActions";
-import QueuePanel from "../features/match/combat/QueuePanel";
+import MasterQueuePanel from "../features/match/combat/MasterQueuePanel";
 import CloseTurnRefusedDialog from "../features/match/combat/CloseTurnRefusedDialog";
 import SceneChangeDialog from "../features/match/combat/SceneChangeDialog";
 import { useSceneChangeFlow } from "../features/match/combat/useSceneChangeFlow";
@@ -72,13 +65,12 @@ import MatchTabPanel from "../features/match/combat/MatchTabPanel";
 import MatchErrorBanner from "../features/match/combat/MatchErrorBanner";
 import LostDeclaredNotice from "../features/match/combat/LostDeclaredNotice";
 import MatchSheetPanel from "../features/match/combat/MatchSheetPanel";
-import ReactionPanel from "../features/match/combat/ReactionPanel";
 import ReactionDialogHost from "../features/match/combat/ReactionDialogHost";
 import { useCombatAnchoredItems } from "../features/match/combat/anchoredItems";
 import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
 import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
-import MatchCharactersSidebar from "../features/match/MatchCharactersSidebar";
+import MasterCharactersTab from "../features/match/combat/MasterCharactersTab";
 import { BoardWaitNotice } from "../features/match/combat/BoardWaitNotice";
 import TacticalMapViewer from "../features/tactical-map/TacticalMapViewer";
 import {
@@ -134,6 +126,9 @@ function releasedOnList(list: HTMLElement | null, e: PointerEvent, listShown: bo
  */
 type BoardMode = "play" | "arrange" | "fallPick" | "reactionPick";
 
+// Sem alvo, a mesma lista vazia a cada render: o painel (memo) não re-renderiza por causa dela.
+const NO_TARGETS: string[] = [];
+
 /** O `enqueue_master_action` de peça do contrato (B9/B14): um id só, o da ficha. */
 function arrangePayload(p: ArrangePending): MasterActionPayload {
   return p.kind === "remove"
@@ -156,7 +151,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const [sheetId, setSheetId] = useState<string | undefined>(undefined);
 
   const game = useGameTable({ token, campaignId, matchId, declaredSource: "queue", actorId });
-  const { combat, composer, live, map, nameOf, participants } = game;
+  const { combat, composer, live, map, nameOf, participants, subjectOf } = game;
   const { state } = combat;
   // Relógio da história: só o mestre escala a atenção; a pílula abre e fecha o painel. O tique
   // vive no store: só os widgets que o assinam re-renderizam, não a página.
@@ -255,7 +250,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     openTurn: state.openTurn != null,
     storyAt: state.clock.value?.storyAt,
   });
-  const openEndMatch = () => setEndMatchOpened({ error: state.lastError });
+  const openEndMatch = useLatestCallback(() => setEndMatchOpened({ error: state.lastError }));
   useMatchEndedRedirect({
     token,
     campaignId,
@@ -663,10 +658,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
 
   // Quem está no círculo do painel: com ator, o alvo em foco (ou ele mesmo); sem ator, o inspecionado.
-  const actTargets = composer.resolved.act?.targets ?? [];
+  const actTargets = composer.resolved.act?.targets ?? NO_TARGETS;
   const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
   const headId = actorId ? (focusedTarget ?? actorId) : inspectedId;
-  const headSubject = headId ? game.subjectOf(headId) : undefined;
+  const headSubject = useMemo(() => (headId ? subjectOf(headId) : undefined), [headId, subjectOf]);
   const headVitals = useFocusVitals({
     token,
     subject: headSubject,
@@ -674,19 +669,12 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     participants,
     liveHp: state.hp,
   });
-  const releaseActor = () => {
+  // Desligar "agindo": solta o NPC e o deixa inspecionado.
+  const releaseActor = useLatestCallback(() => {
     const id = actorId;
     chooseActor(undefined);
     setInspectedId(id);
-  };
-  let headTag: HeadTag | undefined;
-  if (headId && actorId && headId === actorId) {
-    headTag = { label: "agindo", tone: "self", pressed: true, onToggle: releaseActor };
-  } else if (headId && actorId) {
-    headTag = { label: "alvo", tone: "target" };
-  } else if (headId && npcIds.has(headId)) {
-    headTag = { label: "agindo", tone: "self", pressed: false, onToggle: () => chooseActor(headId) };
-  }
+  });
 
   // F2: NPCs da campanha (sem jogador) que ainda não são participantes — candidatos a
   // "pôr na partida" (`add_npc`).
@@ -963,7 +951,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
 
-  const canCloseTurn = state.openTurn != null;
   // Um NPC pode reagir e nem os botões junto à peça (ela está fora da vista) nem a seção "Reagir
   // pelo NPC" (topo da Fila) estão na tela: sem isto o mestre não saberia que há o que reagir. A dica leva
   // à Fila. Fica abaixo das dicas dos modos (casa da fuga, onde cai, Arrumar) — o toque, ali,
@@ -999,125 +986,71 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // A lista de Personagens mora só na aba do Histórico. Encaixado a 200, o seletor de NPC usa os textos curtos.
   // Pelo modo desenhado, não pelo real: a coluna de 200 que sai deslizando não muda o rótulo no meio da saída.
   const asideCompact = layout.asideNarrow && shownAsideMode === "docked";
-  const renderCharactersSidebar = (compact = false) => (
-    <MatchCharactersSidebar
-      fluid
-      footer={<AddNpcPicker candidates={npcCandidates} onDragStart={startCardDrag} compact={compact} mapOnScreen={mapStageMounted} />}
-      gameStarted
-      enrollments={[]}
-      participants={participantsWithLiveHp}
-      offBoardIds={offBoardIds}
-      onCardDragStart={handleCardDragStart}
-      containerRef={asideListRef}
-      isDropTarget={(arranging && draggingPieceId != null) || candidateDragging}
-      isMaster
-      actionLoading={{}}
-      onAccept={() => {}}
-      onReject={() => {}}
-      onSelectCharacterSheet={(sheetUuid) => {
-        // Abrir a ficha é largar o tabuleiro: o Arrumar não convive com ela.
-        exitBoardMode();
-        setSheetId(sheetUuid);
-        setLastCharacterId(sheetUuid);
-        setSheetWaiting(false);
-        setSheetOpen(true);
-        closeAsideIfDrawer();
-      }}
-    />
+  const selectCharacterSheet = useLatestCallback((sheetUuid: string) => {
+    // Abrir a ficha é largar o tabuleiro: o Arrumar não convive com ela.
+    exitBoardMode();
+    setSheetId(sheetUuid);
+    setLastCharacterId(sheetUuid);
+    setSheetWaiting(false);
+    setSheetOpen(true);
+    closeAsideIfDrawer();
+  });
+  const cancelDeclared = useLatestCallback((id: string) => setCancelling(state.declared.find((d) => d.id === id) ?? null));
+  const removeArrangeSelected = useLatestCallback(() => {
+    if (arrangeSelected?.characterId) setArrangePending({ kind: "remove", characterId: arrangeSelected.characterId });
+  });
+  const interactWalls = useCallback(
+    (kind: MasterWallKind, targetIds: string[]) => combat.send.masterAction({ targetIds, interact: { kind } }),
+    [combat.send],
   );
+  const dismissWalls = useCallback(() => setMasterWallIds([]), []);
+  const toggleClock = useCallback(() => setClockOpen((o) => !o), []);
 
   // A Fila: aba do painel, ou a zona própria quando há espaço (`split`). Nunca nos dois.
   const queueContent = (
-    <>
-      <ReactionPanel
-        title="Reagir pelo NPC"
-        targets={controls.targets}
-        nameOf={nameOf}
-        onQuick={controls.quick}
-        onConfigure={controls.configure}
-        pick={controls.pick}
-        onCancelPick={cancelPick}
-      />
-      <QueueHeader
-        round={
-          <>
-            <PanelTitle>Round</PanelTitle>
-            <RoundModeSwitch mode={state.roundMode} onChange={combat.send.changeRoundMode} placement="panel" />
-          </>
-        }
-        turn={
-          <TurnControls
-            mode={state.roundMode}
-            onOpenNext={combat.send.openNextAction}
-            onCloseTurn={() => combat.send.closeTurn()}
-            canCloseTurn={canCloseTurn}
-            queueLength={state.queue.length}
-            orderLength={state.bars?.order.length ?? 0}
-            roundTurns={state.bars?.roundTurns}
-          />
-        }
-      />
-      <QueuePanel
-        queue={state.queue}
-        open={
-          state.openTurn
-            ? {
-                actorId: state.openTurn.actorId,
-                bars: state.openQueued?.bars,
-                action: state.openTurn.action ?? state.openQueued?.action,
-                resolution: state.openResolution,
-              }
-            : undefined
-        }
-        order={state.bars?.order}
-        mode={state.roundMode}
-        gridKind={gridKind}
-        nameOf={nameOf}
-        onPull={combat.send.pullAction}
-        onChooseFallSlot={chooseFallSlot}
-        onOpenReaction={combat.send.openReaction}
-        onEditAction={combat.send.editAction}
-        passiveValue={state.passiveValue}
-      />
-    </>
+    <MasterQueuePanel
+      controls={controls}
+      nameOf={nameOf}
+      gridKind={gridKind}
+      roundMode={state.roundMode}
+      queue={state.queue}
+      openTurn={state.openTurn}
+      openQueued={state.openQueued}
+      openResolution={state.openResolution}
+      bars={state.bars}
+      passiveValue={state.passiveValue}
+      send={combat.send}
+      onChooseFallSlot={chooseFallSlot}
+    />
   );
 
   const agirContent = (
-    <ActionPanelFrame
-      head={
-        headSubject && (
-          <ActionHead
-            subject={headSubject}
-            tag={headTag}
-            vitals={headVitals}
-            targets={actorId ? actTargets.map(game.subjectOf) : []}
-            onFocus={focusTarget}
-          />
-        )
-      }
-    >
-      <NpcPicker npcs={npcs} actorId={actorId} onChoose={chooseActor} />
-      <WallMasterPanel
-        walls={masterWalls}
-        onInteract={(kind, targetIds) => combat.send.masterAction({ targetIds, interact: { kind } })}
-        onDismiss={() => setMasterWallIds([])}
-      />
-      {actorId && (
-        <ActionComposer
-          balances={<ActionBalances bars={state.bars} characterId={actorId} />}
-          draft={composer.draft}
-          resolved={composer.resolved}
-          verdict={composer.verdict}
-          catalogue={catalogue}
-          defaultCategory={defaultMoveCategory(state)}
-          nameOf={nameOf}
-          onDraftChange={composer.updateDraft}
-          onDeclare={game.declare}
-          canDeclare={game.canDeclare}
-          blockedReason={game.blockedReason}
-        />
-      )}
-    </ActionPanelFrame>
+    <MasterActPanel
+      subject={headSubject}
+      vitals={headVitals}
+      actorId={actorId}
+      npcIds={npcIds}
+      targetIds={actTargets}
+      subjectOf={subjectOf}
+      onFocus={focusTarget}
+      npcs={npcs}
+      onChooseActor={chooseActor}
+      onReleaseActor={releaseActor}
+      walls={masterWalls}
+      onWallInteract={interactWalls}
+      onDismissWalls={dismissWalls}
+      draft={composer.draft}
+      resolved={composer.resolved}
+      verdict={composer.verdict}
+      catalogue={catalogue}
+      defaultCategory={defaultMoveCategory(state)}
+      nameOf={nameOf}
+      bars={state.bars}
+      onDraftChange={composer.updateDraft}
+      onDeclare={game.declare}
+      canDeclare={game.canDeclare}
+      blockedReason={game.blockedReason}
+    />
   );
 
   const inAgir = shownSection === "agir" && !arranging;
@@ -1127,11 +1060,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       placingId={placingId}
       onChoosePlace={setPlacingId}
       selectedName={arrangeSelected?.characterId ? nameOf(arrangeSelected.characterId) : undefined}
-      onRemove={() => {
-        if (arrangeSelected?.characterId) {
-          setArrangePending({ kind: "remove", characterId: arrangeSelected.characterId });
-        }
-      }}
+      onRemove={removeArrangeSelected}
     />
   ) : shownSection === "partida" ? (
     <MatchTabPanel
@@ -1282,7 +1211,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             />
             {/* display: contents — o invólucro só marca a pílula para o painel (clique fora e foco). */}
             <div ref={clockAnchorRef} style={{ display: "contents" }}>
-              <LiveClockPill store={clockStore} interactive open={clockOpen} onToggle={() => setClockOpen((o) => !o)} />
+              <LiveClockPill store={clockStore} interactive open={clockOpen} onToggle={toggleClock} />
             </div>
             {clockPresence.mounted && (
               <LiveClockPanel
@@ -1381,24 +1310,30 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             tab={asideTab}
             onTabChange={setAsideTab}
             historico={
-              <EventStream
+              <HistoryTab
                 rows={rows}
                 nameOf={nameOf}
                 gridKind={gridKind}
                 loadFailed={historyFailed}
-                pinKey={state.declared.map((d) => `${d.id}:${d.status}`).join(",")}
-                footer={
-                  <DeclaredActions
-                    declared={state.declared}
-                    nameOf={nameOf}
-                    gridKind={gridKind}
-                    showActor
-                    onCancel={(id) => setCancelling(state.declared.find((d) => d.id === id) ?? null)}
-                  />
-                }
+                declared={state.declared}
+                showActor
+                onCancel={cancelDeclared}
               />
             }
-            personagens={renderCharactersSidebar(asideCompact)}
+            personagens={
+              <MasterCharactersTab
+                participants={participantsWithLiveHp}
+                offBoardIds={offBoardIds}
+                onCardDragStart={handleCardDragStart}
+                listRef={asideListRef}
+                isDropTarget={(arranging && draggingPieceId != null) || candidateDragging}
+                onSelectCharacterSheet={selectCharacterSheet}
+                candidates={npcCandidates}
+                onCandidateDragStart={startCardDrag}
+                compact={asideCompact}
+                mapOnScreen={mapStageMounted}
+              />
+            }
           />
         }
       />

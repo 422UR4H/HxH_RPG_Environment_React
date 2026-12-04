@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import type { ComponentProps } from "react";
 import styled, { css, keyframes } from "styled-components";
 import StopwatchIcon from "../../../components/ions/StopwatchIcon";
@@ -86,13 +86,13 @@ export default function ClockPill({
   );
 }
 
-/** A pílula assinando o relógio vivo da página: só ela re-renderiza a cada tique. */
-export function LiveClockPill({
+/** A pílula assinando o relógio vivo da página: só ela re-renderiza a cada tique (`memo`: a página não a refaz). */
+export const LiveClockPill = memo(function LiveClockPill({
   store,
   ...props
 }: Omit<ComponentProps<typeof ClockPill>, "clock"> & { store: StoryClockStore }) {
   return <ClockPill clock={useStoryClockView(store)} {...props} />;
-}
+});
 
 const breathe = keyframes`
   from { opacity: 1; }

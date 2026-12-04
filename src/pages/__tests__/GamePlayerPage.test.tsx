@@ -139,6 +139,33 @@ vi.mock("../../features/sheet/CharacterSheetTemplate", async (importOriginal) =>
   };
 });
 
+// O conteúdo do painel e do Histórico, de verdade, embrulhado: conta as próprias renderizações.
+const { contentRenders } = vi.hoisted(() => ({ contentRenders: { frame: 0, history: 0 } }));
+vi.mock("../../features/match/combat/ActionPanelFrame", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/match/combat/ActionPanelFrame")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedFrame(props: Parameters<typeof Real>[0]) {
+      contentRenders.frame += 1;
+      return <Real {...props} />;
+    },
+  };
+});
+// O histórico real é `memo`: o embrulho também (a mesma comparação rasa), e conta as próprias renderizações.
+vi.mock("../../features/match/combat/EventStream", async (importOriginal) => {
+  const { memo } = await import("react");
+  const original = await importOriginal<typeof import("../../features/match/combat/EventStream")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: memo(function CountedHistory(props: Parameters<typeof Real>[0]) {
+      contentRenders.history += 1;
+      return <Real {...props} />;
+    }),
+  };
+});
+
 // jsdom's ResizeObserver mock always reports zero size (src/test/setup.ts), which would
 // keep GamePlayerPage's `width > 0 && height > 0` gate closed forever. The gate itself is a
 // real, production guard (never mount Pixi at 0×0) — the fix is to give the test a
@@ -2185,6 +2212,75 @@ describe("GamePlayerPage", () => {
 
       act(() => ws.emit("character_hp_changed", { characterId: "c1", hp: 7, maxHp: 30, hpChange: -3 }));
       await waitFor(() => expect(sheetRenders.last?.status?.health).toMatchObject({ current: 7, max: 30 }));
+    });
+  });
+
+  // O painel e o Histórico só re-renderizam com os próprios dados: abrir e fechar o Histórico ou a ficha
+  // não os toca (eles ficam montados, escondidos, enquanto fechados).
+  describe("panel and aside isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    async function openBoard() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      act(() =>
+        ws.emit("map_full_state", {
+          grid: mapApiFixture.grid, bg: null,
+          pieces: [{ pieceId: "piece-c1", slot: { kind: "square", col: 1, row: 1 }, characterId: "c1", visible: true, z: 0 }],
+          walls: [], visiblePolygons: [], fogMode: "explored",
+        }),
+      );
+      await screen.findByTestId("map-stub");
+      await settleMotion();
+      return ws;
+    }
+
+    it("toggling the Histórico does not re-render the panel content nor the Histórico", async () => {
+      await openBoard();
+      expect(contentRenders.frame).toBeGreaterThan(0);
+      const frame = contentRenders.frame;
+      const history = contentRenders.history;
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      expect(contentRenders.frame).toBe(frame);
+      expect(contentRenders.history).toBe(history);
+    });
+
+    it("toggling the Histórico before the board arrives does not re-render the panel content", async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      await settleMotion();
+      expect(contentRenders.frame).toBeGreaterThan(0);
+      const frame = contentRenders.frame;
+      await user.click(headerHistory());
+      await settleMotion();
+      await user.click(headerHistory());
+      await settleMotion();
+      expect(contentRenders.frame).toBe(frame);
+    });
+
+    it("opening and closing the sheet does not re-render the Histórico", async () => {
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { ...sheetApiFixture, uuid: params.id } }),
+        ),
+      );
+      await openBoard();
+      const history = contentRenders.history;
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      expect(contentRenders.history).toBe(history);
     });
   });
 

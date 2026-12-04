@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { useMatchWs } from "../../../hooks/useMatchWs";
 import { combatReducer, initialCombatState } from "./combatReducer";
 import type { CombatAction, DeclaredAction, DeclaredSource } from "./combatReducer";
@@ -100,6 +100,12 @@ export function useMatchCombat({
       dispatch({ type: "WS_ERROR", payload: { ...e, at: Date.now() } });
     },
   });
+  const {
+    sendEnqueueAction, sendMasterAction, sendAttachReaction, sendOpenNextAction, sendPullAction, sendCancelAction,
+    sendCloseTurn, sendChangeRoundMode, sendAddNpc, sendChangeScene, sendEditAction, sendOpenReaction,
+    sendWatchPieceView, sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock,
+    sendGetCombatSummary, sendEndMatch,
+  } = ws;
 
   useEffect(() => {
     if (!matchUuid || !userUuid) return;
@@ -110,7 +116,7 @@ export function useMatchCombat({
     (payload: EnqueueActionPayload, options?: SendOptions): boolean => {
       // Só nasce a entrada (e o fantasma) quando o envio saiu de verdade: com o socket caído
       // ela nunca ganharia ack nem erro.
-      if (!ws.sendEnqueueAction(payload)) return false;
+      if (!sendEnqueueAction(payload)) return false;
       const fromComposer = options?.fromComposer ?? true;
       localSeq += 1;
       const declared: DeclaredAction = {
@@ -129,53 +135,64 @@ export function useMatchCombat({
       dispatch({ type: "ACTION_SENT", payload: declared });
       return true;
     },
-    [ws],
+    [sendEnqueueAction],
   );
 
   const masterAction = useCallback(
-    (payload: MasterActionPayload) => ws.sendMasterAction(payload),
-    [ws],
+    (payload: MasterActionPayload) => sendMasterAction(payload),
+    [sendMasterAction],
   );
 
   const attachReaction = useCallback(
     (payload: AttachReactionPayload, turnId: string): boolean => {
       // Como no enqueue: só nasce a `sending` quando o envio saiu de verdade.
-      if (!ws.sendAttachReaction(payload)) return false;
+      if (!sendAttachReaction(payload)) return false;
       dispatch({
         type: "REACTION_SENT",
         payload: { actorId: payload.actorId, turnId, kind: payload.reactionKind, to: payload.move?.position },
       });
       return true;
     },
-    [ws],
+    [sendAttachReaction],
+  );
+
+  // Estável: o objeto `ws` é novo a cada render, as funções dele não (useCallback). Sem isto cada render
+  // da página daria um `send` novo, e todo filho memorizado que recebe um envio re-renderizaria junto.
+  const send = useMemo(
+    () => ({
+      enqueueAction,
+      openNextAction: sendOpenNextAction,
+      pullAction: sendPullAction,
+      cancelAction: sendCancelAction,
+      closeTurn: sendCloseTurn,
+      changeRoundMode: sendChangeRoundMode,
+      masterAction,
+      addNpc: sendAddNpc,
+      changeScene: sendChangeScene,
+      editAction: sendEditAction,
+      attachReaction,
+      openReaction: sendOpenReaction,
+      watchPieceView: sendWatchPieceView,
+      setClockStart: sendSetClockStart,
+      adjustClock: sendAdjustClock,
+      setClock: sendSetClock,
+      playClock: sendPlayClock,
+      pauseClock: sendPauseClock,
+      requestCombatSummary: sendGetCombatSummary,
+      endMatch: sendEndMatch,
+    }),
+    [
+      enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, sendCancelAction, sendCloseTurn,
+      sendChangeRoundMode, sendAddNpc, sendChangeScene, sendEditAction, sendOpenReaction, sendWatchPieceView,
+      sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock, sendGetCombatSummary, sendEndMatch,
+    ],
   );
 
   return {
     state,
     status: ws.status,
     reconnect: ws.reconnect,
-    send: {
-      enqueueAction,
-      openNextAction: ws.sendOpenNextAction,
-      pullAction: ws.sendPullAction,
-      cancelAction: ws.sendCancelAction,
-      closeTurn: ws.sendCloseTurn,
-      changeRoundMode: ws.sendChangeRoundMode,
-      masterAction,
-      addNpc: ws.sendAddNpc,
-      changeScene: ws.sendChangeScene,
-      editAction: ws.sendEditAction,
-      attachReaction,
-      openReaction: ws.sendOpenReaction,
-      watchPieceView: ws.sendWatchPieceView,
-      setClockStart: ws.sendSetClockStart,
-      adjustClock: ws.sendAdjustClock,
-      setClock: ws.sendSetClock,
-      playClock: ws.sendPlayClock,
-      pauseClock: ws.sendPauseClock,
-      requestCombatSummary: ws.sendGetCombatSummary,
-      endMatch: ws.sendEndMatch,
-    },
+    send,
     dismissError: useCallback(() => dispatch({ type: "ERROR_DISMISSED" }), []),
     dismissCloseTurnDialog: useCallback(() => dispatch({ type: "CLOSE_TURN_DIALOG_DISMISSED" }), []),
     dismissLostDeclared: useCallback(() => dispatch({ type: "LOST_DECLARED_DISMISSED" }), []),
