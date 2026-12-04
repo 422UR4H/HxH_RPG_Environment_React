@@ -78,10 +78,14 @@ describe("GlowDiagram", () => {
       <GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" paint={STRENGTH} />,
     );
     const layer = container.querySelector("[data-glow-layer]")!;
-    layer.querySelectorAll('circle[data-node="RES"]').forEach((c) => {
+    const painted = layer.querySelectorAll('circle[data-node="RES"]');
+    const unpainted = layer.querySelectorAll('circle[data-node="SEN"]');
+    expect(painted).not.toHaveLength(0);
+    expect(unpainted).not.toHaveLength(0);
+    painted.forEach((c) => {
       expect(c.getAttribute("fill")).toBe(colors.diagramPhysical);
     });
-    layer.querySelectorAll('circle[data-node="SEN"]').forEach((c) => {
+    unpainted.forEach((c) => {
       expect(c.getAttribute("fill")).toBe(colors.diagramLightHalo);
     });
   });
