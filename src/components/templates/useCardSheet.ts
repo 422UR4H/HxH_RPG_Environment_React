@@ -7,6 +7,7 @@ import {
   cardLimits,
   coastFloor,
   coastLands,
+  coastPlan,
   CARD_MIN_VISIBLE,
   compactVisible,
   createWheelBurst,
@@ -15,11 +16,15 @@ import {
   nearestScroll,
   nextHeight,
   refitBeforePick,
+  releaseVelocity,
+  settleDuration,
+  glideAt,
   sheetMotionAt,
   shouldCollapse,
   WHEEL_BURST_MS,
   WHEEL_GAP_MS,
   type CardHeight,
+  type CoastPlan,
   type CardLimits,
   type InitialHeight,
 } from "./cardSheet";
@@ -30,12 +35,18 @@ const SETTLE_MS = 120;
 const COAST_END_MS = 1000;
 /** A zona sem rolagem por este tempo: é o que faz o navegador largar uma inércia em curso. */
 const FREEZE_MS = 100;
+/** A rolagem nativa parada enquanto a descida não assume (o commit que fecha a ficha a mantém parada pelo CSS). */
+const HANDOFF_FREEZE_MS = 500;
 /** Um quadro a 60 Hz: o que a descida de um gesto já avança no primeiro quadro. */
 const FIRST_FRAME_MS = 16;
 /** O mais que um quadro adianta o movimento: o que ficou parado numa trava longa não pula. */
 const MAX_FRAME_MS = 34;
 /** Uma linha da roda, nos navegadores que contam em linhas. */
 const WHEEL_LINE_PX = 16;
+/** O passo da seta do teclado no Chrome. */
+const KEY_LINE_PX = 40;
+/** Quanto da janela uma página do teclado rola no Chrome. */
+const KEY_PAGE_RATIO = 0.875;
 
 /**
  * O cartão do painel e a ficha se arrastam pela rolagem nativa da zona (espaçador transparente + cartão). Aqui:
@@ -61,7 +72,10 @@ export function useCardSheet({
   compact?: boolean;
   /** Estável entre renders. */
   initialHeight?: InitialHeight;
-  /** A inércia de um gesto que começou acima da altura inicial, ou o teclado, para nela: só o dedo fecha. */
+  /**
+   * A altura inicial é uma parada: a inércia de um gesto que começou acima dela é decidida ao soltar o dedo (para nela
+   * sem passar, ou fecha de uma vez; ver `coastPlan`), e a roda e o teclado param nela. Com o dedo na tela, desce e fecha.
+   */
   holdsCoast?: boolean;
   zoneRef: RefObject<HTMLElement | null>;
   /** O que fica debaixo da janela: no cartão, o palco (o mapa e o que flutua nele); na ficha, tudo entre o header e o fim da tela. */
@@ -76,11 +90,13 @@ export function useCardSheet({
 }): { shown: boolean } {
   const height = useRef<CardHeight | null>(null);
   /** A subida ou a descida em curso: quem escreve o `scrollTop` enquanto ela dura. */
-  const motion = useRef<{ kind: "open" | "close"; frame: number; takeOver?: boolean } | null>(null);
+  const motion = useRef<{ kind: MotionKind; frame: number; takeOver?: boolean; frozen?: boolean } | null>(null);
   /** Desmontando: nada começa nem termina animação (o `onCover`/`onFocusLost` cairiam numa página que sai). */
   const unmounting = useRef(false);
   /** O recolher veio do gesto da pessoa: a descida o continua, sem hesitar. */
   const collapsedByGesture = useRef(false);
+  /** A velocidade (px/ms) com que o gesto descia ao recolher: a descida parte dela. */
+  const handoffVelocity = useRef<number | undefined>(undefined);
   // `shown`: aberto, ou ainda descendo. A decisão de descer é tomada na renderização em que `open` vira falso,
   // para a zona não sumir (e perder a rolagem) nesse commit.
   const [closing, setClosing] = useState(false);
@@ -144,9 +160,16 @@ export function useCardSheet({
 
   const stopMotion = useCallback(() => {
     if (motion.current) cancelAnimationFrame(motion.current.frame);
-    if (motion.current?.takeOver) zoneRef.current?.style.removeProperty("overflow-y");
+    if (motion.current?.takeOver || motion.current?.frozen) zoneRef.current?.style.removeProperty("overflow-y");
     motion.current = null;
   }, [zoneRef]);
+
+  /** Recolhe pelo gesto: a descida continua dali, na velocidade que ele tinha (se se sabe). */
+  const collapseByGesture = useCallback((velocity?: number) => {
+    collapsedByGesture.current = true;
+    handoffVelocity.current = velocity;
+    latest.current.onCollapse?.();
+  }, []);
 
   const syncRef = useRef<() => void>(() => {});
   const hadFocus = useRef(false);
@@ -166,14 +189,23 @@ export function useCardSheet({
   // A altura é o `scrollTop`: animar é escrevê-lo a cada quadro, com `place` e `paint` como a rolagem do dedo,
   // para `isUserMove` não contar o movimento como gesto e a cobertura (dicas, círculo) subir junto. O relógio só
   // começa no primeiro quadro: o que se vê antes dele é a altura de partida, sem tranco.
+  // `settle`: a inércia de um gesto, freando até parar na altura inicial (a rolagem nativa fica parada enquanto dura).
   const startMotion = useCallback(
-    (kind: "open" | "close", h: CardHeight, from: number) => {
+    (kind: MotionKind, h: CardHeight, from: number, velocity?: number) => {
       cancelAnimationFrame(motion.current?.frame ?? 0);
       const current: NonNullable<typeof motion.current> = { kind, frame: 0 };
-      const continuing = kind === "close" && collapsedByGesture.current;
+      const continuing = kind === "settle" || (kind === "close" && collapsedByGesture.current);
+      const speed = kind === "close" ? (continuing ? handoffVelocity.current : undefined) : velocity;
       collapsedByGesture.current = false;
+      handoffVelocity.current = undefined;
       let start = from;
+      let duration = 0;
       motion.current = current;
+      if (kind === "settle" && zoneRef.current) {
+        // Para a inércia nativa já: daqui em diante só esta animação mexe na rolagem.
+        zoneRef.current.style.overflowY = "hidden";
+        current.frozen = true;
+      }
       let elapsed = 0;
       let last: number | undefined;
       let lastMeasure: (CardLimits & { width: number }) | null = measure();
@@ -185,13 +217,6 @@ export function useCardSheet({
         }
         // Um quadro longo (o conteúdo do cartão montando) não engole a subida: avança no máximo isto.
         elapsed += Math.min(now - (last ?? now), MAX_FRAME_MS);
-        // O dedo ainda na tela já levou a rolagem além do ponto lido no commit: parte do que se vê agora.
-        if (continuing && last === undefined) {
-          start = zoneRef.current?.scrollTop ?? start;
-          // O gesto já estava em movimento: o primeiro quadro conta como um quadro de descida, não como parado.
-          elapsed = FIRST_FRAME_MS;
-        }
-        last = now;
         // Descendo, o conteúdo pode ter mudado no mesmo commit que fechou (rascunho enviado): sem medida nova, vale a última.
         const m = measure() ?? (kind === "close" ? lastMeasure : null);
         lastMeasure = m;
@@ -200,12 +225,38 @@ export function useCardSheet({
           else stopMotion();
           return;
         }
+        const first = last === undefined;
+        last = now;
+        const top = zoneRef.current?.scrollTop ?? start;
+        // O dedo ainda na tela (ou a inércia, até parar) já levou a rolagem além do ponto lido: parte do que se vê agora.
+        if (continuing && first) {
+          start = top;
+          // O gesto já estava em movimento: o primeiro quadro conta como um quadro de descida, não como parado.
+          elapsed = FIRST_FRAME_MS;
+          if (kind === "settle") duration = settleDuration(Math.max(0, start - m.initial), speed ?? 0);
+        }
+        // Passou da inicial antes de a inércia nativa parar: já era, fecha dali (nunca a puxa de volta).
+        if (kind === "settle" && top < m.initial - 1) {
+          h.moved = true;
+          // A rolagem nativa continua parada até a descida assumir (o `data-closing`): solta, a inércia andaria
+          // no compositor e a descida, lendo o `scrollTop` atrasado, a puxaria de volta.
+          if (latest.current.onCollapse) {
+            motion.current = null;
+            collapseByGesture(speed);
+          } else stopMotion();
+          return;
+        }
         // O alvo é relido a cada quadro: conteúdo que cresce ou cartão que encolhe durante a subida.
-        const to = kind === "open" ? nextHeight(h, m) : 0;
-        const value = sheetMotionAt(start, to, elapsed, kind, continuing);
+        const to = kind === "open" ? nextHeight(h, m) : kind === "settle" ? m.initial : 0;
+        // Continuando um gesto, o que a inércia nativa ainda andou além do previsto não volta.
+        const planned =
+          kind === "settle"
+            ? glideAt(start, to, elapsed, speed ?? 0, duration)
+            : sheetMotionAt(start, to, elapsed, kind, continuing, speed);
+        const value = continuing ? Math.min(planned, top) : planned;
         place(value, m);
         const done = value === to;
-        paint(h, m, done && kind === "open");
+        paint(h, m, done && kind !== "close");
         // A pessoa tocou antes de o cartão chegar ao mínimo: segue até lá e só então é dela (abaixo dele, o toque
         // recolheria o cartão que acabou de abrir).
         if (current.takeOver && value >= CARD_MIN_VISIBLE) {
@@ -220,13 +271,14 @@ export function useCardSheet({
         } else if (kind === "close") {
           endClosing();
         } else {
+          if (kind === "settle") h.moved = true;
           stopMotion();
           syncRef.current();
         }
       };
       current.frame = requestAnimationFrame(tick);
     },
-    [measure, place, paint, endClosing, stopMotion, zoneRef],
+    [measure, place, paint, endClosing, stopMotion, collapseByGesture, zoneRef],
   );
 
   // Na fase de layout de todo commit e quando o conteúdo ou o palco mudam de tamanho: ao girar, o mapa
@@ -278,6 +330,7 @@ export function useCardSheet({
       return;
     }
     collapsedByGesture.current = false;
+    handoffVelocity.current = undefined;
     const zone = zoneRef.current;
     const content = contentRef.current;
     const sliding = height.current;
@@ -342,7 +395,11 @@ export function useCardSheet({
     let pressedInside = false;
     let tabbing = false;
     const wheelBurst = createWheelBurst();
+    /** A rajada da roda em curso: começou em `start`. */
     let gesture: { start: number; lifted: number | null } | null = null;
+    /** O toque em curso ou a inércia dele: onde começou, os pontos do dedo, onde soltou e o que se decidiu. */
+    let coast: { start: number; samples: { t: number; y: number }[]; lifted: number | null; plan: CoastPlan } | null =
+      null;
     let lastCoast = 0;
     let wheelGesture = { start: 0, last: -Infinity };
     let freezeTimer: number | undefined;
@@ -355,7 +412,13 @@ export function useCardSheet({
     // A pessoa pôs a mão no cartão que sobe: a animação para onde está e a rolagem nativa segue dela.
     const interrupt = (e: Event) => {
       const h = height.current;
-      if (motion.current?.kind !== "open" || !h || !isInside(e)) return;
+      if (!h || !isInside(e)) return;
+      // A ficha freando até a inicial: a mão a segura onde está.
+      if (motion.current?.kind === "settle") {
+        stopMotion();
+        return;
+      }
+      if (motion.current?.kind !== "open") return;
       if (h.visible < CARD_MIN_VISIBLE) {
         motion.current.takeOver = true;
         // Até lá o dedo não rola nada: a animação ainda escreve a rolagem.
@@ -417,8 +480,10 @@ export function useCardSheet({
       interrupt(e);
       if (!isInside(e)) return;
       unfreeze();
+      gesture = null;
+      coast = null;
       if (e.touches.length !== 1) return;
-      gesture = { start: zone.scrollTop, lifted: null };
+      coast = { start: zone.scrollTop, samples: [{ t: e.timeStamp, y: e.touches[0].clientY }], lifted: null, plan: "native" };
       stopListeningTouched();
       const touched = e.target as Node;
       touched.addEventListener("touchend", onTouchEnd, passive);
@@ -428,13 +493,45 @@ export function useCardSheet({
         touched.removeEventListener("touchcancel", onTouchEnd);
       };
     };
+    // Os pontos do dedo: a velocidade ao soltar diz até onde a inércia iria.
+    const onTouchMove = (e: TouchEvent) => {
+      if (!coast || coast.lifted !== null || e.touches.length !== 1) return;
+      const samples = coast.samples;
+      samples.push({ t: e.timeStamp, y: e.touches[0].clientY });
+      while (samples.length > 2 && e.timeStamp - samples[1].t > RELEASE_HISTORY_MS) samples.shift();
+    };
+    // A rolagem nativa corre no compositor: o JS só a vê depois de andar. Por isso a inércia é decidida aqui, antes de
+    // ela andar, e nunca corrigida depois (corrigir era puxar de volta o que já tinha passado da inicial).
     const onTouchEnd = (e: Event) => {
       if ((e as TouchEvent).touches.length > 0) return;
       stopListeningTouched();
-      if (gesture?.lifted !== null) return;
-      gesture.lifted = zone.scrollTop;
+      if (!coast || coast.lifted !== null) return;
+      coast.lifted = zone.scrollTop;
       lastCoast = performance.now();
+      const h = height.current;
+      const m = measure();
+      if (!holdsCoast || !h || !m) return;
+      // O navegador não lança inércia de um toque cancelado.
+      const velocity = e.type === "touchcancel" ? 0 : releaseVelocity(coast.samples, e.timeStamp);
+      const plan = coastPlan({ start: coast.start, lifted: coast.lifted, velocity, initial: m.initial });
+      // Sem quem feche, a ficha para na inicial.
+      coast.plan = plan === "close" && !latest.current.onCollapse ? "settle" : plan;
+      if (coast.plan === "close") {
+        freeze(HANDOFF_FREEZE_MS);
+        collapseByGesture(velocity);
+      } else if (coast.plan === "settle") {
+        h.moved = true;
+        h.beforePick = null;
+        if (!prefersReducedMotion()) {
+          startMotion("settle", h, coast.lifted, velocity);
+          return;
+        }
+        freeze(FREEZE_MS);
+        place(m.initial, m);
+        paint(h, m, false);
+      }
     };
+    // Só a roda: o dedo é decidido ao soltar, e a tecla rola daqui.
     const floorNow = (m?: CardLimits | null) => {
       if (!holdsCoast || !gesture) return null;
       const limits = m ?? measure();
@@ -453,14 +550,18 @@ export function useCardSheet({
       if (scrollKeys.has(e.key)) interrupt(e);
       tabbing = e.key === "Tab";
       gesture = null;
+      coast = null;
       if (isInside(e)) interact();
-      // Com o foco no body o navegador também rola a janela: vale a tecla onde quer que caia.
       const h = height.current;
-      if (!holdsCoast || !h || !isPlaced() || !scrollsUp(e)) return;
-      gesture = { start: Infinity, lifted: h.visible };
-      lastCoast = performance.now();
-      const floor = floorNow();
-      if (floor !== null && zone.scrollTop <= floor + 1) freeze(FREEZE_MS);
+      if (!holdsCoast || !h || !isPlaced() || !scrollsUp(e) || e.defaultPrevented || !scrollsZone(e, zone)) return;
+      const m = measure();
+      if (!m) return;
+      // O navegador rolaria no compositor e o JS só veria depois de passar do limite: a tecla rola daqui, até ele.
+      // O limite é a altura inicial, ou onde a ficha já estava, se mais baixa.
+      const floor = coastFloor({ start: Infinity, lifted: h.visible, initial: m.initial }) ?? 0;
+      e.preventDefault();
+      const target = Math.max(floor, zone.scrollTop - keyStep(e, zone));
+      if (target < zone.scrollTop - 1) scrollZone(zone, target);
     };
     // Tab: o navegador centraliza quem ganha o foco, e o cartão saltaria até o header.
     const onFocusIn = (e: FocusEvent) => {
@@ -487,7 +588,11 @@ export function useCardSheet({
       frame = 0;
       // O que rolar depois da inércia (leitor de tela) não é dela.
       const now = performance.now();
-      if (gesture && gesture.lifted !== null && now - lastCoast > COAST_END_MS) gesture = null;
+      if (now - lastCoast > COAST_END_MS) {
+        if (gesture && gesture.lifted !== null) gesture = null;
+        if (coast && coast.lifted !== null) coast = null;
+      }
+      const since = Math.max(1, now - lastCoast);
       lastCoast = now;
       const m = measure();
       const h = height.current;
@@ -501,7 +606,14 @@ export function useCardSheet({
       const floor = floorNow(m);
       if (floor !== null && coastLands({ visible: h.visible, previous, floor })) {
         place(floor, m);
-        freeze(gesture?.lifted === Infinity ? WHEEL_GAP_MS : FREEZE_MS);
+        freeze(WHEEL_GAP_MS);
+      }
+      // A inércia deixada ao navegador passou da inicial mesmo assim: já era, fecha dali, na velocidade em que descia.
+      if (coast?.plan === "watch" && !motion.current && h.visible < m.initial - 1) {
+        coast = null;
+        freeze(HANDOFF_FREEZE_MS);
+        collapseByGesture(Math.max(0, (previous - h.visible) / since));
+        return;
       }
       // Um commit entre a rolagem e este quadro já pode tê-la anotado: vale o `moved`.
       if (h.moved && h.beforePick === null && shouldCollapse({ visible: h.visible, interacted })) {
@@ -528,10 +640,11 @@ export function useCardSheet({
     zone.addEventListener("scroll", onScroll, passive);
     window.addEventListener("wheel", onWheel, { capture: true, passive: false });
     zone.addEventListener("focusin", onFocusIn);
-    window.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
+    window.addEventListener("keydown", onKeyDown, { capture: true });
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
     window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
     if (holdsCoast) {
+      window.addEventListener("touchmove", onTouchMove, { capture: true, passive: true });
       window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
       window.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
     }
@@ -545,15 +658,35 @@ export function useCardSheet({
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
       window.removeEventListener("touchend", onTouchEnd, true);
       window.removeEventListener("touchcancel", onTouchEnd, true);
       stopListeningTouched();
       unfreeze();
       stopListeningPress();
     };
-  }, [open, holdsCoast, zoneRef, underRef, contentRef, measure, noteUserMove, paint, place, sync, stopMotion]);
+  }, [
+    open,
+    holdsCoast,
+    zoneRef,
+    underRef,
+    contentRef,
+    measure,
+    noteUserMove,
+    paint,
+    place,
+    sync,
+    stopMotion,
+    startMotion,
+    collapseByGesture,
+  ]);
   return { shown: open || closing };
 }
+
+type MotionKind = "open" | "close" | "settle";
+
+/** Até onde do fim do arraste os pontos do dedo ficam guardados (a velocidade usa os últimos 100 ms). */
+const RELEASE_HISTORY_MS = 150;
 
 const scrollKeys = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -578,6 +711,37 @@ function setHeadTuck(content: HTMLElement | null, px: number) {
 /** Enter, letras e o resto não rolam; Tab rola pelo foco. */
 const scrollsUp = (e: KeyboardEvent): boolean =>
   e.key === "Home" || e.key === "PageUp" || e.key === "ArrowUp" || (e.key === " " && e.shiftKey);
+
+/** Quem já usa a tecla para si: campos, o Espaço de um controle, as setas e o Home de um widget composto. */
+const KEY_FIELDS = "input, textarea, select, [contenteditable]:not([contenteditable=false])";
+const SPACE_CONTROLS = "button, a[href], summary, [role=button], [role=checkbox], [role=switch], [role=tab], [role=option]";
+const KEY_WIDGETS =
+  "[role=listbox], [role=menu], [role=radiogroup], [role=slider], [role=spinbutton], [role=tablist], [role=tree], [role=grid], [role=combobox]";
+
+/**
+ * A tecla rolaria a ficha: o foco dentro dela, num lugar que não usa a tecla para si, ou em lugar nenhum (o navegador
+ * rola o que foi tocado por último).
+ */
+function scrollsZone(e: KeyboardEvent, zone: HTMLElement): boolean {
+  const target = e.target;
+  if (target === document.body || target === document.documentElement) return true;
+  if (!(target instanceof HTMLElement) || !zone.contains(target)) return false;
+  if (target.closest(KEY_FIELDS) || target.closest(KEY_WIDGETS)) return false;
+  return !(e.key === " " && target.closest(SPACE_CONTROLS));
+}
+
+/** Quanto a tecla desce a ficha, nos passos do Chrome. */
+const keyStep = (e: KeyboardEvent, zone: HTMLElement): number =>
+  e.key === "Home" ? Infinity : e.key === "ArrowUp" ? KEY_LINE_PX : zone.clientHeight * KEY_PAGE_RATIO;
+
+/** Rola a ficha até `top`, macio como a tecla rolaria (o compositor anima até o alvo exato, sem passar dele). */
+function scrollZone(zone: HTMLElement, top: number) {
+  if (typeof zone.scrollTo !== "function") {
+    zone.scrollTop = top;
+    return;
+  }
+  zone.scrollTo({ top, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+}
 
 const wheelPx = (e: WheelEvent, zone: HTMLElement) => {
   if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) return e.deltaY * WHEEL_LINE_PX;
