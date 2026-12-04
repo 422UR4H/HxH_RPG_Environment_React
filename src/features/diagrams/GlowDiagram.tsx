@@ -500,8 +500,9 @@ function drawDiagram(
     const layerPlan: LayerPlan = { box: { x: 0, y: 0, w: 0, h: 0 }, blur: layer.blur, parts: [] };
     plan.push(layerPlan);
     const spotOf = (d: Disc): Spot => ({ cx: d.node.x, cy: d.node.y, radius: outR(d), sigma: feather });
-    // Com o bitmap pronto (glowBitmaps), o pedaço é só a imagem dele (a luz já desfocada e recortada),
-    // num <img> posicionado como a caixa dele no viewBox: um <svg> por pedaço custava layout ao reabrir.
+    // O pedaço é sempre o mesmo <div> (a respiração e o inchaço ficam nele e não recomeçam na troca).
+    // Vetorial: o <svg> do diagrama inteiro dentro dele. Com o bitmap pronto (glowBitmaps): só a imagem
+    // (a luz já desfocada e recortada) no fundo do <div>, do tamanho da caixa do pedaço no viewBox.
     const part = (
       key: string,
       maskBox: Box,
@@ -516,15 +517,14 @@ function drawDiagram(
         const { box } = image;
         const center = spots.show && { x: spots.show.cx, y: spots.show.cy };
         return (
-          <img
+          <div
             key={key}
             className="part"
-            alt=""
-            draggable={false}
-            src={image.url}
+            data-image=""
             {...extra}
             style={{
               ...extra.style,
+              backgroundImage: `url(${image.url})`,
               // translate (e não left/top): o layout arredonda a posição ao pixel e desloca a luz
               translate: `calc(50cqw + ${unit} * ${box.x - view.x - view.w / 2}) calc(50cqh + ${unit} * ${box.y - view.y - view.h / 2})`,
               width: `calc(${unit} * ${box.w})`,
@@ -538,14 +538,16 @@ function drawDiagram(
         );
       }
       return (
-        <svg key={key} className="part" viewBox={geometry.viewBox} overflow="visible" {...extra}>
-          <mask id={`${id}-m${li}${key}`} maskUnits="userSpaceOnUse" {...regionOf(maskBox)}>
-            {mask}
-          </mask>
-          <g mask={ref(`m${li}${key}`)} style={{ clipPath: clipTo(maskBox) }}>
-            {body()}
-          </g>
-        </svg>
+        <div key={key} className="part" {...extra}>
+          <svg viewBox={geometry.viewBox} overflow="visible">
+            <mask id={`${id}-m${li}${key}`} maskUnits="userSpaceOnUse" {...regionOf(maskBox)}>
+              {mask}
+            </mask>
+            <g mask={ref(`m${li}${key}`)} style={{ clipPath: clipTo(maskBox) }}>
+              {body()}
+            </g>
+          </svg>
+        </div>
       );
     };
     const blurred = (content: Piece[], extra: object = {}) => (
@@ -775,6 +777,7 @@ const Root = styled.div`
   }
 
   .part,
+  .part > svg,
   .core {
     position: absolute;
     inset: 0;
@@ -792,11 +795,10 @@ const Root = styled.div`
     display: none;
   }
 
-  img.part {
+  .part[data-image] {
     inset: 0 auto auto 0;
-    max-width: none;
-    user-select: none;
-    pointer-events: none;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
   }
 
   .core-dot {

@@ -45,6 +45,8 @@ export interface Drawing {
 export type GlowImages = readonly (readonly { url: string; box: Box }[])[];
 
 const FEATHER_REACH_SIGMAS = 3;
+// Pixels por σ do desfoque da camada, no máximo (ver makeGlowImages).
+export const PIXELS_PER_SIGMA = 4;
 
 /**
  * Desenha os bitmaps. `markup`: as peças de cada camada (SVG), `defs`: os gradientes que elas usam,
@@ -61,16 +63,22 @@ export async function makeGlowImages(
 ): Promise<GlowImages | undefined> {
   if (!(unitPx > 0) || typeof document === "undefined") return undefined;
   const made: { url: string; box: Box }[][] = [];
+  // tudo o que foi criado: sem chegar ao fim (cancelado, erro), nada fica preso na memória
+  const created: string[] = [];
+  let finished = false;
   try {
     for (const [li, layer] of plan.entries()) {
       await whenShown();
       if (cancelled()) return undefined;
+      // A luz desfocada não tem detalhe menor que uma fração do σ: as camadas largas são desenhadas
+      // com menos pixels e o navegador as estica (a memória cai com o quadrado).
+      const px = Math.min(unitPx, PIXELS_PER_SIGMA / layer.blur);
       const lb = layer.box;
-      const lw = Math.ceil(lb.w * unitPx);
-      const lh = Math.ceil(lb.h * unitPx);
+      const lw = Math.ceil(lb.w * px);
+      const lh = Math.ceil(lb.h * px);
       // a camada inteira desfocada, pelo mesmo SVG (o desfoque em linearRGB do navegador)
       const svg =
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${lb.x} ${lb.y} ${lw / unitPx} ${lh / unitPx}" width="${lw}" height="${lh}">` +
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${lb.x} ${lb.y} ${lw / px} ${lh / px}" width="${lw}" height="${lh}">` +
         `<style>line{stroke-linecap:round;fill:none}</style><defs>${defs}</defs>` +
         `<filter id="b" filterUnits="userSpaceOnUse" x="${lb.x}" y="${lb.y}" width="${lb.w}" height="${lb.h}"><feGaussianBlur stdDeviation="${layer.blur}"/></filter>` +
         `<g filter="url(#b)">${markup[li]}</g></svg>`;
@@ -79,11 +87,11 @@ export async function makeGlowImages(
       const parts: { url: string; box: Box }[] = [];
       for (const part of layer.parts) {
         // a caixa do pedaço na grade de pixels do bitmap da camada: copiar não reamostra
-        const px0 = Math.floor((part.box.x - lb.x) * unitPx);
-        const py0 = Math.floor((part.box.y - lb.y) * unitPx);
-        const pw = Math.ceil((part.box.x + part.box.w - lb.x) * unitPx) - px0;
-        const ph = Math.ceil((part.box.y + part.box.h - lb.y) * unitPx) - py0;
-        const box = { x: lb.x + px0 / unitPx, y: lb.y + py0 / unitPx, w: pw / unitPx, h: ph / unitPx };
+        const px0 = Math.floor((part.box.x - lb.x) * px);
+        const py0 = Math.floor((part.box.y - lb.y) * px);
+        const pw = Math.ceil((part.box.x + part.box.w - lb.x) * px) - px0;
+        const ph = Math.ceil((part.box.y + part.box.h - lb.y) * px) - py0;
+        const box = { x: lb.x + px0 / px, y: lb.y + py0 / px, w: pw / px, h: ph / px };
         const canvas = createCanvas(pw, ph);
         const mask = createCanvas(pw, ph);
         const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -92,20 +100,18 @@ export async function makeGlowImages(
         context.drawImage(light, -px0, -py0);
         // a máscara em alfa: mostra o disco (ou tudo, no resto) e tira os escondidos; as mesmas contas da
         // máscara SVG, então os pedaços continuam somando a luz inteira
-        if (part.show) paintSpot(maskContext, part.show, box, unitPx, "source-over");
+        if (part.show) paintSpot(maskContext, part.show, box, px, "source-over");
         else {
           maskContext.fillStyle = colors.diagramMaskShow;
           maskContext.fillRect(0, 0, pw, ph);
         }
-        part.hide.forEach((spot) => paintSpot(maskContext, spot, box, unitPx, "destination-out"));
+        part.hide.forEach((spot) => paintSpot(maskContext, spot, box, px, "destination-out"));
         context.globalCompositeOperation = "destination-in";
         context.drawImage(mask, 0, 0);
         const url = toBmpUrl(context.getImageData(0, 0, pw, ph));
-        if (cancelled()) {
-          URL.revokeObjectURL(url);
-          return undefined;
-        }
+        created.push(url);
         parts.push({ url, box });
+        if (cancelled()) return undefined;
         // um respiro entre os pedaços: o trabalho não vira uma tarefa longa só
         await nextTask();
         await whenShown();
@@ -113,12 +119,14 @@ export async function makeGlowImages(
       made.push(parts);
     }
     // decodificadas antes de entrar: a troca não pisca
-    await Promise.all(made.flat().map(({ url }) => decoded(url)));
-    if (cancelled()) throw new Error("cancelled");
+    await Promise.all(created.map(decoded));
+    if (cancelled()) return undefined;
+    finished = true;
     return made;
   } catch {
-    made.flat().forEach(({ url }) => URL.revokeObjectURL(url));
     return undefined;
+  } finally {
+    if (!finished) created.forEach((url) => URL.revokeObjectURL(url));
   }
 }
 

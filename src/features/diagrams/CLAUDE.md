@@ -12,8 +12,8 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
 - `glowLayers.ts`: as quatro camadas e os tempos da animação. Os números vieram da referência
   aprovada; mexer neles é mudar o visual aprovado.
 - `GlowDiagram.tsx`: o desenho. Raiz `<div>` que preenche o contêiner (como o `<svg>` de antes, esticado
-  a 100% pelos diagramas da ficha); dentro, um `<svg>` por pedaço de luz e o `<svg>` do núcleo, todos
-  com a caixa e o viewBox do diagrama.
+  a 100% pelos diagramas da ficha); dentro, um `<div class="part">` por pedaço de luz (com o `<svg>` do
+  diagrama inteiro, ou só o bitmap no fundo) e o `<svg>` do núcleo.
 - `glowBitmaps.ts`: os pedaços da luz como bitmaps (ver "Bitmaps" abaixo); `featherProfile.ts`: o perfil
   exato da borda esfumada das máscaras (disco desfocado), usado como gradiente radial no SVG e no canvas.
 - `shapeBounds.ts`: caixa folgada de uma forma (anel, setas e arcos do Nen) para o `GlowDiagram` só
@@ -44,19 +44,28 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
 - **Bitmaps** (2026-12, reabrir a ficha): `display: none` apaga o que estava desenhado, e reabrir
   refazia um desfoque por pedaço (dezenas por diagrama): o quadro de abrir ficou pior que o de antes do
   corte. Agora, depois do primeiro desenho, `glowBitmaps` desenha cada pedaço uma vez em canvas (a luz
-  da camada pelo mesmo SVG, já desfocada, vezes a máscara do pedaço) e o pedaço vira só um `<img>`
-  (BMP em blob URL: o PNG levava segundos por pedaço). Reabrir passa a copiar imagens. Regras: até os
+  da camada pelo mesmo SVG, já desfocada, vezes a máscara do pedaço) e o pedaço passa a mostrar só a
+  imagem no fundo (BMP em blob URL: o PNG levava segundos por pedaço). Reabrir passa a copiar imagens. Regras: até os
   bitmaps ficarem prontos, e sempre que o desenho muda (pintura, cor), vale o vetorial, nunca bitmap
   de desenho antigo; o tamanho guardado é o último visível, então mudança com a ficha fechada já
-  prepara os bitmaps do tamanho em que ela vai abrir; `<img>` e não `<image>` dentro de um `<svg>` por
-  pedaço (dezenas de `<svg>` custavam layout ao reabrir), do tamanho da caixa do pedaço (camada grande
-  dobra o custo do quadro parado), posicionado com `translate` em `cqw`/`cqh` (com `left`/`top` o
-  layout arredonda ao pixel e a luz desloca) e com `transform-origin` em % da caixa; os bitmaps só
+  prepara os bitmaps do tamanho em que ela vai abrir; o `<div>` do pedaço é o **mesmo** nos dois modos
+  (trocar de elemento remontava a bolinha: a respiração recomeçava e o inchaço caía, um salto visível
+  ~1,5 s depois de aparecer e a cada pintura nova); com o bitmap ele vira a caixa do pedaço (camada
+  grande dobra o custo do quadro parado; dezenas de `<svg>` custavam layout ao reabrir), posicionado
+  com `translate` em `cqw`/`cqh` (com `left`/`top` o layout arredonda ao pixel e a luz desloca) e com
+  `transform-origin` em % da caixa. **Memória:** cada camada é desenhada com no máximo
+  `PIXELS_PER_SIGMA` pixels por σ do desfoque (a luz desfocada não tem detalhe menor) e o navegador
+  estica; a ficha do jogador na mesa em DPR 2 caiu de 21 MB de bitmaps (+175 MB no Chrome) para 4 MB
+  (+87, contra +34 da versão antiga). Tudo o que uma geração cria é revogado se ela não chega ao fim
+  (cancelada por pintura nova, tamanho novo ou desmontagem). Os bitmaps só
   são feitos com o desenho parado por `GLOW_BITMAP_DELAY_MS` (nem durante o abrir da ficha, nem a cada
   clique da edição), um pedaço por tarefa, e param com o diagrama fora da tela (a ficha fechada não
   custa nada; um diagrama abaixo da dobra fica no vetorial até aparecer). Medido com as animações
   congeladas: diferença ≤ 12/255 contra a versão de antes do corte (a mesma que a própria versão antiga
-  tem entre dois caminhos de desenho).
+  tem entre dois caminhos de desenho). Exceção conhecida: no pico do inchaço (×1,13) chega a 16–17/255
+  na borda do halo da bolinha que incha, porque escalar o pedaço já desfocado alarga o desfoque junto
+  (a versão antiga desfocava a bolinha maior com o mesmo σ); é do corte depois do desfoque, não dos
+  bitmaps (sem o limite de resolução: 16).
 - **Reaparecer** (ficha que sai de `display: none`): o primeiro quadro já leva estilo e layout da ficha
   inteira, então a luz fica fora dele (`data-held` → `.glow { display: none }`) e entra no quadro
   seguinte; ela está apagada nesse começo (a ignição só a acende depois de

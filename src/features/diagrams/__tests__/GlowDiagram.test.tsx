@@ -61,10 +61,11 @@ describe("GlowDiagram", () => {
     container.querySelectorAll("[data-glow-layer]").forEach((layer) => {
       // A opacidade respira no grupo da camada; o desfoque fica dentro das peças, que não mudam.
       expect(layer.hasAttribute("filter")).toBe(false);
-      const parts = layer.querySelectorAll(":scope > svg");
+      const parts = layer.querySelectorAll(":scope > .part");
       expect(parts).toHaveLength(NEN_PRINCIPLES_GEOMETRY.nodes.length + 1);
       parts.forEach((part) => {
         expect(part.hasAttribute("filter")).toBe(false);
+        expect(part.querySelector(":scope > svg")!.hasAttribute("filter")).toBe(false);
         // Recorte depois do desfoque: a máscara envolve o grupo desfocado, nunca o contrário.
         const blurred = part.querySelectorAll("g[filter]");
         expect(blurred).toHaveLength(1);

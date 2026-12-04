@@ -70,10 +70,10 @@ describe("GlowDiagram bitmaps", () => {
     await settle();
     const after = parts(container);
     expect(after).toHaveLength(before);
-    // cada pedaço vira um <img> com o seu bitmap (sem <svg> por pedaço)
+    // cada pedaço mostra o seu bitmap no fundo, sem <svg> dentro
     after.forEach((part) => {
-      expect(part.tagName).toBe("IMG");
-      expect(part.getAttribute("src")).toMatch(/^blob:a-/);
+      expect((part as HTMLElement).style.backgroundImage).toMatch(/^url\("?blob:a-/);
+      expect(part.children).toHaveLength(0);
     });
     container.querySelectorAll<HTMLElement>(".glow .bead").forEach((bead) => {
       expect(bead.style.transformOrigin).toMatch(/%/);
@@ -84,6 +84,18 @@ describe("GlowDiagram bitmaps", () => {
     expect(container.querySelectorAll(".glow .bead")).toHaveLength(4 * PHYSICAL_GEOMETRY.nodes.length);
   });
 
+  it("keeps every bead element (and its swell) through the swap, so the breathing does not restart", async () => {
+    const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    const before = Array.from(container.querySelectorAll(".glow .bead"));
+    before[0].classList.add("swell");
+    await settle();
+    expect(container.querySelector(".glow [data-image]")).not.toBeNull();
+    const after = Array.from(container.querySelectorAll(".glow .bead"));
+    expect(after).toHaveLength(before.length);
+    after.forEach((bead, i) => expect(bead).toBe(before[i]));
+    expect(after[0].classList.contains("swell")).toBe(true);
+  });
+
   it("never shows the bitmaps of an older drawing", async () => {
     const { container, rerender } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
     await settle();
@@ -92,12 +104,14 @@ describe("GlowDiagram bitmaps", () => {
     const strength = parsePaintSpec("Str", PHYSICAL_GEOMETRY)!;
     rerender(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" paint={strength} />);
     // pintura nova: volta ao desenho vetorial até os bitmaps dela ficarem prontos
-    expect(container.querySelector(".glow img")).toBeNull();
+    expect(container.querySelector(".glow [data-image]")).toBeNull();
     expect(container.querySelector(".glow [filter]")).not.toBeNull();
     await settle();
     await act(async () => resolve([]));
-    container.querySelectorAll(".glow img").forEach((image) => expect(image.getAttribute("src")).toMatch(/^blob:b-/));
-    expect(container.querySelectorAll(".glow img").length).toBe(parts(container).length);
+    container
+      .querySelectorAll<HTMLElement>(".glow [data-image]")
+      .forEach((part) => expect(part.style.backgroundImage).toMatch(/blob:b-/));
+    expect(container.querySelectorAll(".glow [data-image]").length).toBe(parts(container).length);
   });
 
   it("waits for the drawing to stay still before making bitmaps", async () => {
@@ -148,7 +162,7 @@ describe("GlowDiagram bitmaps", () => {
     make.mockResolvedValue(undefined);
     const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
     await settle();
-    expect(container.querySelector(".glow img")).toBeNull();
+    expect(container.querySelector(".glow [data-image]")).toBeNull();
     expect(container.querySelectorAll(".glow [filter]").length).toBeGreaterThan(0);
   });
 });
