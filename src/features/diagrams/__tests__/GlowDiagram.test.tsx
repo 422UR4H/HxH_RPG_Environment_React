@@ -3,10 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { colors } from "../../../styles/tokens";
 import { mockReducedMotion } from "../../../test/reducedMotion";
 import GlowDiagram from "../GlowDiagram";
-import { PHYSICAL_GEOMETRY } from "../geometry";
+import { NEN_PRINCIPLES_GEOMETRY, PHYSICAL_GEOMETRY } from "../geometry";
+import { BEAD_BREATH_GROW, BEAD_BREATH_SECONDS, BEAD_REFERENCE_RADIUS, SWELL_DURATION_MS, SWELL_INTERVAL_MS } from "../glowLayers";
 import { parsePaintSpec } from "../paint";
 
 const STRENGTH = parsePaintSpec("RES,AGI,Str,AGI-Str,Str-RES", PHYSICAL_GEOMETRY)!;
+
+const root = (container: HTMLElement) => container.firstElementChild as HTMLElement;
+const uniqueAttr = (el: Element, attr: string) =>
+  new Set(Array.from(el.querySelectorAll(`[${attr}]`)).map((e) => e.getAttribute(attr)));
 
 describe("GlowDiagram", () => {
   let restore: (() => void) | undefined;
@@ -15,6 +20,7 @@ describe("GlowDiagram", () => {
     restore?.();
     restore = undefined;
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("renders four glow layers holding every node and segment", () => {
@@ -22,8 +28,48 @@ describe("GlowDiagram", () => {
     const layers = container.querySelectorAll("[data-glow-layer]");
     expect(layers).toHaveLength(4);
     layers.forEach((layer) => {
-      expect(layer.querySelectorAll("circle")).toHaveLength(8);
-      expect(layer.querySelectorAll("line")).toHaveLength(8);
+      expect(uniqueAttr(layer, "data-node")).toEqual(new Set(PHYSICAL_GEOMETRY.nodes.map((n) => n.id)));
+      expect(uniqueAttr(layer, "data-segment")).toEqual(new Set(PHYSICAL_GEOMETRY.segments.map(([a, b]) => `${a}-${b}`)));
+    });
+  });
+
+  it("gives every bead of every layer its own breathing", () => {
+    const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    const [minDur, maxDur] = BEAD_BREATH_SECONDS;
+    const durations = new Set<string>();
+    container.querySelectorAll("[data-glow-layer]").forEach((layer) => {
+      const beads = layer.querySelectorAll<HTMLElement>(".bead");
+      expect(beads).toHaveLength(PHYSICAL_GEOMETRY.nodes.length);
+      beads.forEach((bead) => {
+        const node = PHYSICAL_GEOMETRY.nodes.find((n) => n.id === bead.dataset.node)!;
+        const dur = parseFloat(bead.style.getPropertyValue("--bdur"));
+        expect(dur).toBeGreaterThanOrEqual(minDur);
+        expect(dur).toBeLessThanOrEqual(maxDur);
+        expect(parseFloat(bead.style.getPropertyValue("--bdelay"))).toBeLessThanOrEqual(0);
+        expect(Number(bead.style.getPropertyValue("--bgrow"))).toBeCloseTo(
+          1 + (BEAD_BREATH_GROW * node.r) / BEAD_REFERENCE_RADIUS,
+        );
+        durations.add(bead.style.getPropertyValue("--bdur"));
+      });
+    });
+    // Cada bolinha tem o seu ritmo: nada de respiração única para o diagrama inteiro.
+    expect(durations.size).toBe(4 * PHYSICAL_GEOMETRY.nodes.length);
+  });
+
+  it("bakes the blur inside each part and never filters an animated element", () => {
+    const { container } = render(<GlowDiagram geometry={NEN_PRINCIPLES_GEOMETRY} color="nen" />);
+    container.querySelectorAll("[data-glow-layer]").forEach((layer) => {
+      // A opacidade respira no grupo da camada; o desfoque fica dentro das peças, que não mudam.
+      expect(layer.hasAttribute("filter")).toBe(false);
+      const parts = layer.querySelectorAll(":scope > svg");
+      expect(parts).toHaveLength(NEN_PRINCIPLES_GEOMETRY.nodes.length + 1);
+      parts.forEach((part) => {
+        expect(part.hasAttribute("filter")).toBe(false);
+        // Recorte depois do desfoque: a máscara envolve o grupo desfocado, nunca o contrário.
+        const blurred = part.querySelectorAll("g[filter]");
+        expect(blurred).toHaveLength(1);
+        expect(blurred[0].parentElement!.hasAttribute("mask")).toBe(true);
+      });
     });
   });
 
@@ -32,8 +78,12 @@ describe("GlowDiagram", () => {
       <GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" paint={STRENGTH} />,
     );
     const layer = container.querySelector("[data-glow-layer]")!;
-    expect(layer.querySelector('circle[data-node="RES"]')!.getAttribute("fill")).toBe(colors.diagramPhysical);
-    expect(layer.querySelector('circle[data-node="SEN"]')!.getAttribute("fill")).toBe(colors.diagramLightHalo);
+    layer.querySelectorAll('circle[data-node="RES"]').forEach((c) => {
+      expect(c.getAttribute("fill")).toBe(colors.diagramPhysical);
+    });
+    layer.querySelectorAll('circle[data-node="SEN"]').forEach((c) => {
+      expect(c.getAttribute("fill")).toBe(colors.diagramLightHalo);
+    });
   });
 
   it("draws one bleed gradient per bleed", () => {
@@ -46,22 +96,38 @@ describe("GlowDiagram", () => {
 
   it("is decorative without a label and an img with one", () => {
     const { container, rerender } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
-    const svg = container.querySelector("svg")!;
-    expect(svg.getAttribute("aria-hidden")).toBe("true");
-    expect(svg.getAttribute("role")).toBeNull();
+    expect(root(container).getAttribute("aria-hidden")).toBe("true");
+    expect(root(container).getAttribute("role")).toBeNull();
 
     rerender(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" label="Losango físico" />);
-    const labelled = container.querySelector("svg")!;
+    const labelled = root(container);
     expect(labelled.getAttribute("role")).toBe("img");
     expect(labelled.getAttribute("aria-label")).toBe("Losango físico");
     expect(labelled.getAttribute("aria-hidden")).toBeNull();
+  });
+
+  it("swells one node in every layer and lets it go", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0); // primeiro nó: RES
+    const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    expect(root(container).getAttribute("data-motion")).toBe("on");
+    act(() => {
+      vi.advanceTimersByTime(SWELL_INTERVAL_MS);
+    });
+    const swelling = container.querySelectorAll(".bead.swell");
+    expect(swelling).toHaveLength(4);
+    swelling.forEach((b) => expect(b.getAttribute("data-node")).toBe("RES"));
+    act(() => {
+      vi.advanceTimersByTime(SWELL_DURATION_MS);
+    });
+    expect(container.querySelectorAll(".bead.swell")).toHaveLength(0);
   });
 
   it("turns motion off under prefers-reduced-motion", () => {
     restore = mockReducedMotion(true);
     vi.useFakeTimers();
     const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
-    expect(container.querySelector("svg")!.getAttribute("data-motion")).toBe("off");
+    expect(root(container).getAttribute("data-motion")).toBe("off");
     act(() => {
       vi.advanceTimersByTime(5000);
     });

@@ -204,6 +204,8 @@ export const colors = {
   diagramLightHalo: palette.neutral300, // halo das peças não pintadas
   diagramLightFadeNear: palette.neutral100, // degradê da bolinha branca, 2ª parada
   diagramLightFadeFar: palette.neutral200, // degradê da bolinha branca, 3ª parada
+  diagramMaskShow: palette.neutral0, // cor técnica da máscara que recorta as peças da luz (nunca aparece)
+  diagramMaskHide: palette.neutral1000, // idem, a parte que a máscara esconde (nunca aparece)
 
   // overlay
   overlay: alpha(palette.neutral1000, 0.7),

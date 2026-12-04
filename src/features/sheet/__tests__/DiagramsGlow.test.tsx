@@ -21,13 +21,14 @@ describe("sheet diagrams with the glow", () => {
     ];
     for (const ui of cases) {
       const { container, unmount } = render(ui);
-      expect(container.querySelectorAll("svg")).toHaveLength(1);
+      const glows = container.querySelectorAll("[data-motion]");
+      expect(glows).toHaveLength(1);
       // O contêiner do diagrama (onde ficava a imagem) só tem o desenho; os "+" ficam fora dele.
-      const diagram = container.querySelector("svg")!.parentElement!;
+      const diagram = glows[0].parentElement!;
       expect(diagram.querySelector("img")).toBeNull();
       expect(diagram.children).toHaveLength(1);
       expect(container.querySelectorAll("[data-glow-layer]")).toHaveLength(4);
-      expect(container.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+      expect(glows[0].getAttribute("aria-hidden")).toBe("true");
       unmount();
     }
   });
@@ -35,7 +36,7 @@ describe("sheet diagrams with the glow", () => {
   it("mental diagram has no edge beads", () => {
     const { container } = render(<MentalsDiagram mode="view" attributes={mental()} />);
     const layer = container.querySelector("[data-glow-layer]")!;
-    expect(layer.querySelectorAll("circle")).toHaveLength(4);
+    expect(layer.querySelectorAll(".bead")).toHaveLength(4);
   });
 
   it("rules variant shows labels without numbers or buttons", () => {
