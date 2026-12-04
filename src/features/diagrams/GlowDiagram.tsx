@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactElement } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactElement } from "react";
 import styled, { keyframes } from "styled-components";
 import { colors } from "../../styles/tokens";
 import { prefersReducedMotion } from "../../utils/prefersReducedMotion";
@@ -29,9 +29,7 @@ import {
   SWELL_INTERVAL_MS,
 } from "./glowLayers";
 import { resolvePaint, type PaintSpec } from "./paint";
-import { featherStops } from "./featherProfile";
-import { makeGlowImages, type Box, type Drawing, type GlowImages, type LayerPlan, type PartPlan, type Spot } from "./glowBitmaps";
-import { shapeBounds, type Bounds } from "./shapeBounds";
+import { makeGlowImages, type Box, type Drawing, type GlowImages, type LayerPlan, type Spot } from "./glowBitmaps";
 
 export type DiagramColor = "physical" | "mental" | "nen";
 
@@ -140,6 +138,10 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
   // À vista (o mesmo que `visible`, sem esperar o React): os bitmaps só são feitos assim.
   const shown = useRef(true);
   const resumers = useRef<(() => void)[]>([]);
+  // Quando começou o inchaço em curso de cada bolinha e quando a respiração dela recomeçou depois do
+  // último inchaço: quem entra depois (alignBeads) segue do mesmo ponto.
+  const swelling = useRef(new Map<string, number>());
+  const rebreathed = useRef(new Map<string, number>());
 
   // Fora da tela: pausa as animações CSS e o inchaço.
   // Escondido por display: none num ancestral (a ficha fechada), a luz fica fora do desenho
@@ -158,6 +160,8 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
         cancelAnimationFrame(frame);
         frame = 0;
         root.setAttribute("data-held", "");
+        // escondida, a luz recomeça tudo junto ao voltar
+        rebreathed.current.clear();
       } else if (root.hasAttribute("data-held") && !frame) {
         const shown = Number(document.timeline?.currentTime ?? performance.now());
         frame = requestAnimationFrame((now) => {
@@ -180,6 +184,8 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
     const root = rootRef.current;
     if (!root || reduced || !visible) return;
     const timers = new Set<ReturnType<typeof setTimeout>>();
+    const swells = swelling.current;
+    const rebreaths = rebreathed.current;
     const interval = setInterval(() => {
       if (prefersReducedMotion()) return;
       const node = geometry.nodes[Math.floor(Math.random() * geometry.nodes.length)];
@@ -187,8 +193,12 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
       const beads = root.querySelectorAll(`.bead[data-node="${node.id}"]`);
       if (Array.from(beads).some((b) => b.classList.contains("swell"))) return;
       beads.forEach((b) => b.classList.add("swell"));
+      startsNow(swells, node.id);
       const t = setTimeout(() => {
-        beads.forEach((b) => b.classList.remove("swell"));
+        // de novo pelo seletor: quem entrou no meio do inchaço (alignBeads) também sai dele
+        swells.delete(node.id);
+        startsNow(rebreaths, node.id);
+        root.querySelectorAll(`.bead[data-node="${node.id}"]`).forEach((b) => b.classList.remove("swell"));
         timers.delete(t);
       }, SWELL_DURATION_MS);
       timers.add(t);
@@ -196,17 +206,48 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
     return () => {
       clearInterval(interval);
       timers.forEach(clearTimeout);
+      swells.clear();
       root.querySelectorAll(".swell").forEach((b) => b.classList.remove("swell"));
     };
   }, [reduced, visible, geometry]);
 
+  // A luz vetorial que volta (desenho novo depois dos bitmaps): as bolinhas dela entram no passo de
+  // antes. Na primeira montagem tudo nasce junto e não há o que acertar (nem estilo para forçar no
+  // meio do abrir da ficha).
+  const hadImages = useRef(false);
+  const alignVector = useCallback((svg: SVGSVGElement | null) => {
+    const layer = svg?.parentElement;
+    if (layer && hadImages.current) alignBeads(layer, svg.querySelectorAll(".bead"), swelling.current, rebreathed.current);
+  }, []);
+
   // A ficha re-renderiza a cada tecla: o desenho só muda com geometria, pintura, cor ou id.
-  const vector = useMemo(() => drawDiagram(geometry, color, paint, id, seed), [geometry, color, paint, id, seed]);
+  const vector = useMemo(
+    () => drawDiagram(geometry, color, paint, id, seed, undefined, alignVector),
+    [geometry, color, paint, id, seed, alignVector],
+  );
   const [bitmaps, setBitmaps] = useState<{ for: Drawing; images: GlowImages } | null>(null);
   const images = bitmaps?.for === vector ? bitmaps.images : undefined;
+  // A troca pelos bitmaps: os pedaços das bolinhas (sem animação enquanto vazios) entram no passo
+  // em que as bolinhas da luz vetorial estavam, antes do primeiro quadro com a imagem.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!images || !root) return;
+    hadImages.current = true;
+    root.querySelectorAll(".layer").forEach((layer) => {
+      alignBeads(layer, layer.querySelectorAll(".part.bead"), swelling.current, rebreathed.current);
+    });
+  }, [images]);
+  // Os pedaços (vazios) das bolinhas entram quando começa a primeira geração de bitmaps, não no quadro
+  // em que a ficha abre: esse quadro monta só a luz de antes. Dali em diante ficam sempre montados.
+  const [partsMounted, setPartsMounted] = useState(false);
   const content = useMemo(
-    () => (images ? drawDiagram(geometry, color, paint, id, seed, images).element : vector.element),
-    [vector, images, geometry, color, paint, id, seed],
+    () =>
+      images
+        ? drawDiagram(geometry, color, paint, id, seed, images).element
+        : partsMounted
+          ? drawDiagram(geometry, color, paint, id, seed, undefined, alignVector, true).element
+          : vector.element,
+    [vector, images, partsMounted, alignVector, geometry, color, paint, id, seed],
   );
 
   // Tamanho na tela, em pixels do aparelho (os bitmaps são desenhados nele). Escondido (0), guarda o
@@ -235,20 +276,23 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
   useEffect(() => {
     const root = rootRef.current;
     if (!root || !size) return;
-    if (source.current?.for !== vector) {
-      // o desenho vetorial está no DOM (ainda não há bitmaps dele): guarda o SVG de cada camada
-      const markup = Array.from(root.querySelectorAll("g[data-source]"), (g) => g.innerHTML);
-      if (markup.length !== vector.plan.length) return;
-      source.current = { for: vector, markup, defs: root.querySelector(".core defs")?.innerHTML ?? "" };
-    }
-    const { markup, defs } = source.current;
     const view = parseViewBox(geometry.viewBox);
     const unitPx = Math.min(size.width / view.w, size.height / view.h);
     let cancelled = false;
     // Só com o desenho parado um pouco: nem no meio do abrir da ficha, nem a cada clique da edição.
     const waiting = resumers.current;
     const whenShown = () => (shown.current ? Promise.resolve() : new Promise<void>((resume) => waiting.push(resume)));
-    const timer = setTimeout(() => void makeGlowImages(vector.plan, markup, defs, unitPx, () => cancelled, whenShown).then((made) => {
+    const timer = setTimeout(() => {
+      setPartsMounted(true);
+      // Lido só agora (ler o SVG custa, e não no quadro em que a ficha abre). Sem bitmaps deste
+      // desenho, o vetorial dele é o que está no DOM: guarda o SVG de cada camada.
+      if (source.current?.for !== vector) {
+        const markup = Array.from(root.querySelectorAll("g[data-source]"), (g) => g.innerHTML);
+        if (markup.length !== vector.plan.length) return;
+        source.current = { for: vector, markup, defs: root.querySelector(".core defs")?.innerHTML ?? "" };
+      }
+      const { markup, defs } = source.current;
+      void makeGlowImages(vector.plan, markup, defs, unitPx, () => cancelled, whenShown).then((made) => {
       if (!made) return;
       if (cancelled) {
         made.flat().forEach((image) => URL.revokeObjectURL(image.url));
@@ -259,7 +303,8 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
       setBitmaps({ for: vector, images: made });
       // os antigos saem depois que os novos estão na tela
       requestAnimationFrame(() => requestAnimationFrame(() => old.forEach((u) => URL.revokeObjectURL(u))));
-    }), GLOW_BITMAP_DELAY_MS);
+      });
+    }, GLOW_BITMAP_DELAY_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -283,52 +328,55 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
 
 export default memo(GlowDiagram);
 
-// Peça de uma camada de luz: o elemento e o bastante da geometria para saber se ela toca uma bolinha.
-type Piece =
-  | { kind: "shape"; el: ReactElement; shape: DiagramShape; bounds: Bounds; pad: number }
-  | { kind: "line"; el: ReactElement; x1: number; y1: number; x2: number; y2: number; width: number }
-  | { kind: "bead"; el: ReactElement; cx: number; cy: number; r: number };
-
 interface Disc {
   node: DiagramNode;
   r: number;
 }
 
-function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len2 = dx * dx + dy * dy;
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
-  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
-}
+const timelineNow = () => Number(document.timeline?.currentTime ?? performance.now());
+// A animação que entra por uma classe começa no quadro seguinte: guarda o tempo dele.
+const startsNow = (starts: Map<string, number>, key: string) => {
+  starts.set(key, timelineNow());
+  requestAnimationFrame(() => {
+    if (starts.has(key)) starts.set(key, timelineNow());
+  });
+};
 
-// A peça alcança o disco? Folgado de propósito: peça a mais só custa desenho; a menos mudaria a luz.
-function touches(piece: Piece, disc: Disc) {
-  const { x, y } = disc.node;
-  if (piece.kind === "shape") {
-    const { bounds: b, pad, shape } = piece;
-    const dx = Math.max(b.x0 - pad - x, 0, x - b.x1 - pad);
-    const dy = Math.max(b.y0 - pad - y, 0, y - b.y1 - pad);
-    if (Math.hypot(dx, dy) >= disc.r) return false;
-    if (shape.kind !== "ellipse") return true;
-    // disco inteiro dentro do vão do anel: não toca o traço
-    const rx = shape.rx - pad - disc.r;
-    const ry = shape.ry - pad - disc.r;
-    return !(rx > 0 && ry > 0 && ((x - shape.cx) / rx) ** 2 + ((y - shape.cy) / ry) ** 2 < 1);
-  }
-  if (piece.kind === "bead") return Math.hypot(piece.cx - x, piece.cy - y) < piece.r + disc.r;
-  return distanceToSegment(x, y, piece.x1, piece.y1, piece.x2, piece.y2) < disc.r + piece.width / 2;
+// Respiração e inchaço das bolinhas que acabam de entrar (círculos da luz vetorial, pedaços que
+// ganham a imagem) no passo das que estavam: todas nasceram junto com a respiração da camada, que
+// nunca para, então o mesmo início dá o mesmo passo; o inchaço em curso segue de quando começou, e a
+// respiração que recomeçou depois de um inchaço, de quando recomeçou.
+function alignBeads(
+  layer: Element,
+  beads: NodeListOf<Element>,
+  swelling: Map<string, number>,
+  rebreathed: Map<string, number>,
+) {
+  if (typeof layer.getAnimations !== "function") return;
+  const [breath] = layer.getAnimations();
+  // pausada (fora da tela), a respiração não diz o passo, e mexer no início a soltaria da pausa
+  if (!breath || breath.startTime === null || breath.playState === "paused") return;
+  beads.forEach((bead) => {
+    const node = (bead as HTMLElement | SVGElement).dataset.node ?? "";
+    const swellAt = swelling.get(node);
+    if (swellAt !== undefined) bead.classList.add("swell");
+    // uma animação por bolinha: a do inchaço substitui a da respiração enquanto dura
+    bead.getAnimations().forEach((animation) => {
+      animation.startTime = swellAt ?? rebreathed.get(node) ?? breath.startTime;
+    });
+  });
 }
 
 // Desenho puro do diagrama (camadas de luz, defs e núcleo); memorizado no componente.
 //
-// Por que pedaços: a luz de antes era um grupo desfocado com as bolinhas respirando DENTRO dele, e
-// qualquer mudança lá dentro obriga o navegador a desfocar a camada de novo a cada quadro. Agora cada
-// camada é a mesma luz (o desfoque de todas as peças juntas, no mesmo espaço de cor de antes),
-// cortada DEPOIS do desfoque em pedaços por máscaras que somam 1 em todo ponto: um pedaço por bolinha
-// (o disco dela e o começo do halo, borda esfumada) e o resto. Os pedaços se somam (`plus-lighter`),
-// então parados eles refazem a luz de antes. Cada pedaço é desfocado uma vez; a respiração da bolinha
-// vira `transform` no pedaço dela e a da camada, `opacity` no grupo, as duas no compositor.
+// Sem os bitmaps (`images`), cada camada é a luz de antes: um grupo desfocado com todas as peças e as
+// bolinhas respirando dentro dele. Barato de montar (a ficha abre como antes), caro por quadro (o
+// navegador desfoca a camada de novo a cada passo da respiração). Com os bitmaps (glowBitmaps), a
+// mesma luz vem cortada depois do desfoque em pedaços que somam 1 (um por bolinha e o resto), cada um
+// uma imagem; a respiração da bolinha é `transform` no pedaço dela e a da camada, `opacity` no grupo,
+// as duas no compositor. `withParts`: os pedaços das bolinhas já montados (vazios, fora do desenho)
+// antes da imagem, para a troca só pôr a imagem neles (ver alignBeads no componente).
+// `onVector`: chamado com o <svg> de cada camada vetorial que entra (ver alignVector no componente).
 // Ver src/features/diagrams/CLAUDE.md (o que foi medido e por que cada escolha).
 function drawDiagram(
   geometry: DiagramGeometry,
@@ -337,6 +385,8 @@ function drawDiagram(
   id: string,
   seed: number,
   images?: GlowImages,
+  onVector?: (svg: SVGSVGElement | null) => void,
+  withParts = !!images,
 ): Drawing {
   const plan: LayerPlan[] = [];
   const resolved = resolvePaint(geometry, paint);
@@ -347,11 +397,9 @@ function drawDiagram(
 
   const ref = (name: string) => `url(#${id}-${name})`;
   const beadFill = (painted: boolean) => (painted ? ref("bead") : ref("bead-light"));
-  // Centro da bolinha na caixa do <svg> (viewBox com "meet": escala = a menor das duas, centrado),
-  // em unidades da raiz, que é contêiner de tamanho: origem da escala da respiração.
+  // Unidade do viewBox em unidades da raiz (contêiner de tamanho), com o "meet" do <svg>: escala = a
+  // menor das duas, centrado. Posiciona os pedaços com imagem exatamente onde o <svg> os desenharia.
   const unit = `min(100cqw, ${(view.w / view.h) * 100}cqh) / ${view.w}`;
-  const origin = (n: DiagramNode) =>
-    `calc(50cqw + ${unit} * ${n.x - view.x - view.w / 2}) calc(50cqh + ${unit} * ${n.y - view.y - view.h / 2})`;
 
   const shapeHalo = (s: DiagramShape, width: number, stroke: string, key: string) =>
     s.kind === "ellipse" ? (
@@ -369,193 +417,79 @@ function drawDiagram(
 
   const layers = GLOW_LAYERS.map((layer, li) => {
     // A figura da camada, na ordem de pintura de sempre.
-    const pieces: [boolean, Piece][] = [];
+    const pieces: [boolean, ReactElement][] = [];
     const discs: Disc[] = [];
     geometry.shapes.forEach((s, si) => {
       const p = resolved.all;
-      pieces.push([
-        p,
-        {
-          kind: "shape",
-          el: shapeHalo(s, layer.line, p ? hue : HALO, `s${si}`),
-          shape: s,
-          bounds: shapeBounds(s),
-          pad: (s.kind === "ellipse" ? layer.line : layer.line * SHAPE_STROKE_SCALE) / 2,
-        },
-      ]);
+      pieces.push([p, shapeHalo(s, layer.line, p ? hue : HALO, `s${si}`)]);
     });
     geometry.segments.forEach(([a, b]) => {
       const A = byId.get(a)!;
       const B = byId.get(b)!;
       const p = resolved.isSegmentPainted(a, b);
-      const width = layer.line * (p && widen ? PAINTED_LINE_SCALE : 1);
       pieces.push([
         p,
-        {
-          kind: "line",
-          x1: A.x,
-          y1: A.y,
-          x2: B.x,
-          y2: B.y,
-          width,
-          el: (
-            <line
-              key={`l${a}-${b}`}
-              data-segment={`${a}-${b}`}
-              x1={A.x}
-              y1={A.y}
-              x2={B.x}
-              y2={B.y}
-              stroke={p ? hue : HALO}
-              strokeWidth={width}
-              strokeLinecap="round"
-            />
-          ),
-        },
+        <line
+          key={`l${a}-${b}`}
+          data-segment={`${a}-${b}`}
+          x1={A.x}
+          y1={A.y}
+          x2={B.x}
+          y2={B.y}
+          stroke={p ? hue : HALO}
+          strokeWidth={layer.line * (p && widen ? PAINTED_LINE_SCALE : 1)}
+          strokeLinecap="round"
+        />,
       ]);
     });
-    geometry.nodes.forEach((n) => {
+    // A respiração de cada bolinha (a mesma no círculo do grupo e no pedaço dela).
+    const breath = (n: DiagramNode, ni: number) => {
+      const s = n.r / BEAD_REFERENCE_RADIUS;
+      const k = li * 100 + ni * 3;
+      const [minDur, maxDur] = BEAD_BREATH_SECONDS;
+      return vars({
+        "--bdur": `${minDur + noise(seed, k) * (maxDur - minDur)}s`,
+        "--bdelay": `${-noise(seed, k + 1) * BEAD_BREATH_MAX_DELAY}s`,
+        "--bgrow": 1 + BEAD_BREATH_GROW * s,
+        "--sgrow": 1 + SWELL_GROW * s,
+      });
+    };
+    geometry.nodes.forEach((n, ni) => {
       const p = resolved.isNodePainted(n.id);
       const r = n.r * layer.ring * (p && widen ? PAINTED_BEAD_SCALE : 1);
       discs.push({ node: n, r });
       pieces.push([
         p,
-        {
-          kind: "bead",
-          cx: n.x,
-          cy: n.y,
-          r,
-          el: <circle key={`c${n.id}`} data-node={n.id} cx={n.x} cy={n.y} r={r} fill={p ? hue : HALO} />,
-        },
+        <circle key={`c${n.id}`} className="bead" data-node={n.id} cx={n.x} cy={n.y} r={r} fill={p ? hue : HALO} style={breath(n, ni)} />,
       ]);
     });
-    const bleedWidth = layer.line * BLEED_LINE_SCALE;
-    const ordered: Piece[] = [
+    const ordered = [
       // branco primeiro, colorido por cima, e o vazamento por último
-      ...pieces.filter(([p]) => !p).map(([, piece]) => piece),
-      ...pieces.filter(([p]) => p).map(([, piece]) => piece),
-      ...resolved.bleeds.map(
-        (bl, bi): Piece => ({
-          kind: "line",
-          x1: bl.from.x,
-          y1: bl.from.y,
-          x2: bl.to.x,
-          y2: bl.to.y,
-          width: bleedWidth,
-          el: (
-            <line
-              key={`b${bi}`}
-              x1={bl.from.x}
-              y1={bl.from.y}
-              x2={bl.to.x}
-              y2={bl.to.y}
-              stroke={ref(`bleed${bi}`)}
-              strokeWidth={bleedWidth}
-              strokeLinecap="round"
-            />
-          ),
-        }),
-      ),
+      ...pieces.filter(([p]) => !p).map(([, el]) => el),
+      ...pieces.filter(([p]) => p).map(([, el]) => el),
+      ...resolved.bleeds.map((bl, bi) => (
+        <line
+          key={`b${bi}`}
+          x1={bl.from.x}
+          y1={bl.from.y}
+          x2={bl.to.x}
+          y2={bl.to.y}
+          stroke={ref(`bleed${bi}`)}
+          strokeWidth={layer.line * BLEED_LINE_SCALE}
+          strokeLinecap="round"
+        />
+      )),
     ];
 
     const margin = REGION_SIGMAS * layer.blur;
     const feather = BEAD_REGION_FEATHER_SIGMAS * layer.blur;
     const featherReach = REGION_SIGMAS * feather;
     const square = (n: DiagramNode, half: number): Box => ({ x: n.x - half, y: n.y - half, w: 2 * half, h: 2 * half });
-    const regionOf = (b: Box) => ({ x: b.x, y: b.y, width: b.w, height: b.h });
-    // Região de saída de cada bolinha: o disco dela e o começo do halo, com borda esfumada.
+    // Região de saída de cada bolinha: o disco dela e o começo do halo, com borda esfumada (o perfil
+    // exato do disco desfocado por 1σ, featherProfile). As máscaras somam 1: o resto mostra tudo menos
+    // os discos; cada bolinha mostra o seu menos os das bolinhas anteriores que encostam nele.
     const outR = (d: Disc) => d.r + BEAD_REGION_EXTRA_SIGMAS * layer.blur;
-    // A borda esfumada: o disco desfocado por 1σ, desenhado como gradiente radial com o perfil exato
-    // (featherProfile). Um gradiente por raio e por cor (mostra/esconde), reaproveitado pelas bolinhas.
-    const radii = [...new Set(discs.map(outR))];
-    const gradientId = (d: Disc, show: boolean) => `${id}-g${li}${show ? "s" : "h"}${radii.indexOf(outR(d))}`;
-    const gradients = radii.flatMap((radius, ri) => {
-      const { stops } = featherStops(radius, feather);
-      return [true, false].map((show) => (
-        <radialGradient key={`g${show ? "s" : "h"}${ri}`} id={`${id}-g${li}${show ? "s" : "h"}${ri}`}>
-          {stops.map((stop, si) => (
-            <stop
-              key={si}
-              offset={stop.offset}
-              stopColor={show ? colors.diagramMaskShow : colors.diagramMaskHide}
-              stopOpacity={stop.opacity}
-            />
-          ))}
-        </radialGradient>
-      ));
-    });
-    const spot = (d: Disc, show: boolean, key: string) => (
-      <circle key={key} cx={d.node.x} cy={d.node.y} r={outR(d) + featherReach} fill={`url(#${gradientId(d, show)})`} />
-    );
-    const blurId = `${id}-f${li}`;
-    // Recorte retangular em CSS (caixa de referência = viewBox): limita a camada que o navegador cria
-    // para o pedaço, senão ela teria o tamanho da região do desfoque.
-    const clipTo = (b: Box) => {
-      const [x0, y0, x1, y1] = [b.x - view.x, b.y - view.y, b.x + b.w - view.x, b.y + b.h - view.y];
-      return `polygon(${x0}px ${y0}px, ${x1}px ${y0}px, ${x1}px ${y1}px, ${x0}px ${y1}px) view-box`;
-    };
-    // Um pedaço: a luz inteira da camada (o desfoque de todas as peças que alcançam a região, igual
-    // ao de antes), recortada DEPOIS do desfoque pela máscara da região. As máscaras somam 1 em todo
-    // ponto, então a soma dos pedaços é a luz de antes.
-    const layerPlan: LayerPlan = { box: { x: 0, y: 0, w: 0, h: 0 }, blur: layer.blur, parts: [] };
-    plan.push(layerPlan);
     const spotOf = (d: Disc): Spot => ({ cx: d.node.x, cy: d.node.y, radius: outR(d), sigma: feather });
-    // O pedaço é sempre o mesmo <div> (a respiração e o inchaço ficam nele e não recomeçam na troca).
-    // Vetorial: o <svg> do diagrama inteiro dentro dele. Com o bitmap pronto (glowBitmaps): só a imagem
-    // (a luz já desfocada e recortada) no fundo do <div>, do tamanho da caixa do pedaço no viewBox.
-    const part = (
-      key: string,
-      maskBox: Box,
-      mask: ReactElement[],
-      body: () => ReactElement,
-      spots: Omit<PartPlan, "box">,
-      extra: { className?: string; style?: CSSProperties; [attribute: string]: unknown } = {},
-    ) => {
-      const image = images?.[li]?.[layerPlan.parts.length];
-      layerPlan.parts.push({ box: maskBox, ...spots });
-      if (image) {
-        const { box } = image;
-        const center = spots.show && { x: spots.show.cx, y: spots.show.cy };
-        return (
-          <div
-            key={key}
-            className="part"
-            data-image=""
-            {...extra}
-            style={{
-              ...extra.style,
-              backgroundImage: `url(${image.url})`,
-              // translate (e não left/top): o layout arredonda a posição ao pixel e desloca a luz
-              translate: `calc(50cqw + ${unit} * ${box.x - view.x - view.w / 2}) calc(50cqh + ${unit} * ${box.y - view.y - view.h / 2})`,
-              width: `calc(${unit} * ${box.w})`,
-              height: `calc(${unit} * ${box.h})`,
-              // a origem da respiração no centro da bolinha, agora relativa à caixa da imagem
-              ...(center && {
-                transformOrigin: `${((center.x - box.x) / box.w) * 100}% ${((center.y - box.y) / box.h) * 100}%`,
-              }),
-            }}
-          />
-        );
-      }
-      return (
-        <div key={key} className="part" {...extra}>
-          <svg viewBox={geometry.viewBox} overflow="visible">
-            <mask id={`${id}-m${li}${key}`} maskUnits="userSpaceOnUse" {...regionOf(maskBox)}>
-              {mask}
-            </mask>
-            <g mask={ref(`m${li}${key}`)} style={{ clipPath: clipTo(maskBox) }}>
-              {body()}
-            </g>
-          </svg>
-        </div>
-      );
-    };
-    const blurred = (content: Piece[], extra: object = {}) => (
-      <g filter={`url(#${blurId})`} {...extra}>
-        {content.map((piece) => piece.el)}
-      </g>
-    );
-
     let x0 = view.x;
     let y0 = view.y;
     let x1 = view.x + view.w;
@@ -567,53 +501,40 @@ function drawDiagram(
       y1 = Math.max(y1, node.y + r);
     });
     const restBox = { x: x0 - margin, y: y0 - margin, w: x1 - x0 + 2 * margin, h: y1 - y0 + 2 * margin };
-    layerPlan.box = restBox;
-    const rest = part(
-      "r",
-      restBox,
-      [
-        // um desfoque por camada, para todos os pedaços (cada um recorta o seu pedaço depois)
-        <filter key="blur" id={blurId} filterUnits="userSpaceOnUse" {...regionOf(restBox)}>
-          <feGaussianBlur stdDeviation={layer.blur} />
-        </filter>,
-        // a borda esfumada é a mesma nas duas máscaras (mostra/esconde), então elas sempre somam 1
-        ...gradients,
-        <rect key="all" {...regionOf(restBox)} fill={colors.diagramMaskShow} />,
-        ...discs.map((d) => spot(d, false, `h${d.node.id}`)),
+    const layerPlan: LayerPlan = {
+      box: restBox,
+      blur: layer.blur,
+      parts: [
+        { box: restBox, hide: discs.map(spotOf) },
+        ...discs.map((disc, ni) => {
+          const reach = outR(disc) + featherReach;
+          const earlier = discs
+            .slice(0, ni)
+            .filter((d) => Math.hypot(d.node.x - disc.node.x, d.node.y - disc.node.y) < outR(d) + featherReach + reach);
+          return { box: square(disc.node, reach), show: spotOf(disc), hide: earlier.map(spotOf) };
+        }),
       ],
-      () => blurred(ordered, { "data-source": li }),
-      { hide: discs.map(spotOf) },
-    );
+    };
+    plan.push(layerPlan);
+    const layerImages = images?.[li];
 
-    const beads = discs.map((disc, ni) => {
-      const { node: n } = disc;
-      const reach = outR(disc) + featherReach;
-      const s = n.r / BEAD_REFERENCE_RADIUS;
-      const k = li * 100 + ni * 3;
-      const [minDur, maxDur] = BEAD_BREATH_SECONDS;
-      const earlier = discs.slice(0, ni).filter((d) => Math.hypot(d.node.x - n.x, d.node.y - n.y) < outR(d) + featherReach + reach);
-      const sources: Disc = { node: n, r: reach + margin };
-      return part(
-        `n${ni}`,
-        square(n, reach),
-        [spot(disc, true, "show"), ...earlier.map((d) => spot(d, false, `h${d.node.id}`))],
-        () => blurred(ordered.filter((piece) => touches(piece, sources))),
-        { show: spotOf(disc), hide: earlier.map(spotOf) },
-        {
-          className: "part bead",
-          "data-node": n.id,
-          style: {
-            transformOrigin: origin(n),
-            ...vars({
-              "--bdur": `${minDur + noise(seed, k) * (maxDur - minDur)}s`,
-              "--bdelay": `${-noise(seed, k + 1) * BEAD_BREATH_MAX_DELAY}s`,
-              "--bgrow": 1 + BEAD_BREATH_GROW * s,
-              "--sgrow": 1 + SWELL_GROW * s,
-            }),
-          },
-        },
-      );
-    });
+    // O pedaço com a imagem: a caixa dele no viewBox, posta com translate (left/top arredondariam ao
+    // pixel e deslocariam a luz) e a origem da respiração em % da caixa.
+    const placed = (pi: number, center?: DiagramNode): CSSProperties => {
+      const image = layerImages?.[pi];
+      if (!image) return {};
+      const { box } = image;
+      return {
+        backgroundImage: `url(${image.url})`,
+        translate: `calc(50cqw + ${unit} * ${box.x - view.x - view.w / 2}) calc(50cqh + ${unit} * ${box.y - view.y - view.h / 2})`,
+        width: `calc(${unit} * ${box.w})`,
+        height: `calc(${unit} * ${box.h})`,
+        ...(center && {
+          transformOrigin: `${((center.x - box.x) / box.w) * 100}% ${((center.y - box.y) / box.h) * 100}%`,
+        }),
+      };
+    };
+    const imageFlag = layerImages ? { "data-image": "" } : {};
 
     return (
       <div
@@ -627,8 +548,29 @@ function drawDiagram(
           "--delay": `${-noise(seed, 1000 + li) * layer.breathSeconds}s`,
         })}
       >
-        {rest}
-        {beads}
+        {layerImages ? (
+          <div key="r" className="part" {...imageFlag} style={placed(0)} />
+        ) : (
+          <svg key="v" className="vector" viewBox={geometry.viewBox} overflow="visible" ref={onVector}>
+            <filter id={`${id}-f${li}`} filterUnits="userSpaceOnUse" x={restBox.x} y={restBox.y} width={restBox.w} height={restBox.h}>
+              <feGaussianBlur stdDeviation={layer.blur} />
+            </filter>
+            <g filter={`url(#${id}-f${li})`} data-source={li}>
+              {ordered}
+            </g>
+          </svg>
+        )}
+        {/* um pedaço por bolinha: vazio até a imagem chegar */}
+        {withParts &&
+          discs.map(({ node: n }, ni) => (
+            <div
+              key={`n${ni}`}
+              className="part bead"
+              data-node={n.id}
+              {...imageFlag}
+              style={{ ...breath(n, ni), ...placed(ni + 1, n) }}
+            />
+          ))}
       </div>
     );
   });
@@ -784,7 +726,7 @@ const Root = styled.div`
   }
 
   .part,
-  .part > svg,
+  .vector,
   .core {
     position: absolute;
     inset: 0;
@@ -808,6 +750,13 @@ const Root = styled.div`
     background-repeat: no-repeat;
   }
 
+  /* sem a imagem, o pedaço fica fora do desenho (nem estilo nem animação ao abrir a ficha): a luz é
+     a do grupo vetorial, e a troca acerta o passo dele (alignBeads) */
+  .part:not([data-image]) {
+    display: none;
+  }
+
+  circle.bead,
   .core-dot {
     transform-box: fill-box;
     transform-origin: center;

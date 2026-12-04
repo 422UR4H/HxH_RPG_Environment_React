@@ -66,10 +66,9 @@ describe("GlowDiagram bitmaps", () => {
 
   it("swaps every part for its bitmap, with no blur or mask left in the glow", async () => {
     const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
-    const before = parts(container).length;
     await settle();
     const after = parts(container);
-    expect(after).toHaveLength(before);
+    expect(after).toHaveLength(4 * (PHYSICAL_GEOMETRY.nodes.length + 1));
     // cada pedaço mostra o seu bitmap no fundo, sem <svg> dentro
     after.forEach((part) => {
       expect((part as HTMLElement).style.backgroundImage).toMatch(/^url\("?blob:a-/);
@@ -85,15 +84,53 @@ describe("GlowDiagram bitmaps", () => {
   });
 
   it("keeps every bead element (and its swell) through the swap, so the breathing does not restart", async () => {
+    let resolve: () => void = () => {};
+    make.mockImplementation((plan) => new Promise((r) => (resolve = () => r(fakeImages(plan, "a")))));
     const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
-    const before = Array.from(container.querySelectorAll(".glow .bead"));
-    before[0].classList.add("swell");
+    // os pedaços das bolinhas entram (vazios, com a luz vetorial à vista) quando a geração começa,
+    // com o mesmo ritmo das bolinhas da luz vetorial
     await settle();
+    const before = Array.from(container.querySelectorAll<HTMLElement>(".glow .part.bead"));
+    expect(before).toHaveLength(4 * PHYSICAL_GEOMETRY.nodes.length);
+    expect(container.querySelector(".glow [data-image]")).toBeNull();
+    before.forEach((part) => {
+      const circle = part.parentElement!.querySelector<SVGCircleElement>(`circle.bead[data-node="${part.dataset.node}"]`)!;
+      expect(part.style.getPropertyValue("--bdur")).toBe(circle.style.getPropertyValue("--bdur"));
+      expect(part.style.getPropertyValue("--bdelay")).toBe(circle.style.getPropertyValue("--bdelay"));
+    });
+    before[0].classList.add("swell");
+    await act(async () => resolve());
     expect(container.querySelector(".glow [data-image]")).not.toBeNull();
-    const after = Array.from(container.querySelectorAll(".glow .bead"));
+    const after = Array.from(container.querySelectorAll(".glow .part.bead"));
     expect(after).toHaveLength(before.length);
     after.forEach((bead, i) => expect(bead).toBe(before[i]));
     expect(after[0].classList.contains("swell")).toBe(true);
+  });
+
+  it("starts the bead parts, and the vector light of a new paint, in step with the layer breathing", async () => {
+    // jsdom não anima: cada elemento ganha uma animação falsa; a da camada começou em 1234
+    type Fake = { startTime: number | null; playState: string };
+    const fakes = new WeakMap<Element, Fake[]>();
+    const original = Element.prototype.getAnimations;
+    Element.prototype.getAnimations = function (this: Element) {
+      if (!fakes.has(this))
+        fakes.set(this, [{ startTime: this.classList.contains("layer") ? 1234 : 99, playState: "running" }]);
+      return fakes.get(this) as unknown as Animation[];
+    };
+    try {
+      const { container, rerender } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+      await settle();
+      const beadParts = container.querySelectorAll(".glow .part.bead[data-image]");
+      expect(beadParts).toHaveLength(4 * PHYSICAL_GEOMETRY.nodes.length);
+      beadParts.forEach((part) => expect(part.getAnimations()[0].startTime).toBe(1234));
+      // pintura nova: a luz vetorial volta, e as bolinhas dela seguem o mesmo passo
+      rerender(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" paint={parsePaintSpec("Str", PHYSICAL_GEOMETRY)!} />);
+      const circles = container.querySelectorAll(".glow circle.bead");
+      expect(circles).toHaveLength(4 * PHYSICAL_GEOMETRY.nodes.length);
+      circles.forEach((circle) => expect(circle.getAnimations()[0].startTime).toBe(1234));
+    } finally {
+      Element.prototype.getAnimations = original;
+    }
   });
 
   it("lets clicks and text selection go through the glow to what is around the diagram", async () => {

@@ -38,7 +38,7 @@ describe("GlowDiagram", () => {
     const [minDur, maxDur] = BEAD_BREATH_SECONDS;
     const durations = new Set<string>();
     container.querySelectorAll("[data-glow-layer]").forEach((layer) => {
-      const beads = layer.querySelectorAll<HTMLElement>(".bead");
+      const beads = layer.querySelectorAll<SVGCircleElement>("circle.bead");
       expect(beads).toHaveLength(PHYSICAL_GEOMETRY.nodes.length);
       beads.forEach((bead) => {
         const node = PHYSICAL_GEOMETRY.nodes.find((n) => n.id === bead.dataset.node)!;
@@ -56,21 +56,20 @@ describe("GlowDiagram", () => {
     expect(durations.size).toBe(4 * PHYSICAL_GEOMETRY.nodes.length);
   });
 
-  it("bakes the blur inside each part and never filters an animated element", () => {
+  it("draws each layer as one blurred group, and nothing else, when the sheet opens", () => {
     const { container } = render(<GlowDiagram geometry={NEN_PRINCIPLES_GEOMETRY} color="nen" />);
     container.querySelectorAll("[data-glow-layer]").forEach((layer) => {
-      // A opacidade respira no grupo da camada; o desfoque fica dentro das peças, que não mudam.
+      // A opacidade respira no grupo da camada (nunca por peça, senão aparecem emendas).
       expect(layer.hasAttribute("filter")).toBe(false);
-      const parts = layer.querySelectorAll(":scope > .part");
-      expect(parts).toHaveLength(NEN_PRINCIPLES_GEOMETRY.nodes.length + 1);
-      parts.forEach((part) => {
-        expect(part.hasAttribute("filter")).toBe(false);
-        expect(part.querySelector(":scope > svg")!.hasAttribute("filter")).toBe(false);
-        // Recorte depois do desfoque: a máscara envolve o grupo desfocado, nunca o contrário.
-        const blurred = part.querySelectorAll("g[filter]");
-        expect(blurred).toHaveLength(1);
-        expect(blurred[0].parentElement!.hasAttribute("mask")).toBe(true);
-      });
+      // Antes dos bitmaps: a luz de antes do corte, um desfoque só com todas as peças, e nenhuma
+      // máscara (montar a ficha custa o mesmo que antes). Sem filtro e sem máscara depois: ver
+      // GlowDiagramBitmaps.
+      const blurred = layer.querySelectorAll("g[filter]");
+      expect(blurred).toHaveLength(1);
+      expect(blurred[0].querySelectorAll("circle.bead")).toHaveLength(NEN_PRINCIPLES_GEOMETRY.nodes.length);
+      expect(layer.querySelector("mask")).toBeNull();
+      // os pedaços das bolinhas só entram com a geração dos bitmaps (ver GlowDiagramBitmaps)
+      expect(layer.querySelectorAll(".part")).toHaveLength(0);
     });
   });
 

@@ -12,12 +12,10 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
 - `glowLayers.ts`: as quatro camadas e os tempos da animação. Os números vieram da referência
   aprovada; mexer neles é mudar o visual aprovado.
 - `GlowDiagram.tsx`: o desenho. Raiz `<div>` que preenche o contêiner (como o `<svg>` de antes, esticado
-  a 100% pelos diagramas da ficha); dentro, um `<div class="part">` por pedaço de luz (com o `<svg>` do
-  diagrama inteiro, ou só o bitmap no fundo) e o `<svg>` do núcleo.
+  a 100% pelos diagramas da ficha); dentro, um `<div class="layer">` por camada de luz (com o `<svg>` da
+  luz vetorial, ou os pedaços com bitmap no fundo) e o `<svg>` do núcleo.
 - `glowBitmaps.ts`: os pedaços da luz como bitmaps (ver "Bitmaps" abaixo); `featherProfile.ts`: o perfil
-  exato da borda esfumada das máscaras (disco desfocado), usado como gradiente radial no SVG e no canvas.
-- `shapeBounds.ts`: caixa folgada de uma forma (anel, setas e arcos do Nen) para o `GlowDiagram` só
-  copiar para o pedaço de uma bolinha as formas que chegam perto dela.
+  exato da borda esfumada das máscaras (disco desfocado), usado como gradiente radial no canvas.
 
 ## Regras curtas
 
@@ -25,7 +23,8 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
   (nunca por peça), senão aparecem emendas.
 - **Nada muda dentro de um desfoque** (2026-12, desempenho): bolinha respirando dentro do grupo borrado
   obrigava o navegador a desfocar a camada de novo a cada quadro (ficha aberta na mesa a 7–16 fps com
-  CPU 4×). Agora a luz da camada é cortada **depois** do desfoque em pedaços por máscaras que somam 1
+  CPU 4×). Agora (com os bitmaps prontos, ver abaixo; antes deles vale a luz de antes) a luz da camada
+  é cortada **depois** do desfoque em pedaços por máscaras que somam 1
   (um por bolinha, com borda esfumada, e o resto), somados com `plus-lighter`: cada pedaço é desfocado
   uma vez, a respiração da bolinha é `transform` no pedaço dela e a da camada é `opacity` no grupo,
   as duas no compositor. Parado, refaz a luz de antes; respirando, a diferença medida contra a versão
@@ -34,13 +33,9 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
   antiga × nova, em DPR 1 e 2. Ganho na mesa com a ficha aberta parada (CPU 4×): mestre 11–12 → 24–27 fps,
   jogador 18–19 → 46–50 fps.
   Por isso: o corte é **depois** do desfoque (cortar antes muda a cor onde branco e cor se misturam,
-  porque o desfoque é em linearRGB); todo pedaço usa a caixa e o viewBox do diagrama inteiro (caixa
-  menor em posição quebrada é arredondada ao pixel e desloca a luz); `transform-origin` da bolinha é
-  calculado em `cqw`/`cqh` (a raiz é contêiner de tamanho, então ela precisa de altura definida);
-  um desfoque por camada serve a todos os pedaços e um `clip-path` em CSS limita cada pedaço ao seu
-  quadrado (sem ele o navegador cria camadas do tamanho do desfoque e o custo por quadro dobra).
-  A borda esfumada das máscaras é um gradiente radial com o perfil exato do disco desfocado
-  (`featherProfile`), não um `feGaussianBlur` na máscara: um desfoque a menos por pedaço.
+  porque o desfoque é em linearRGB); a posição do pedaço é calculada em `cqw`/`cqh` (a raiz é
+  contêiner de tamanho, então ela precisa de altura definida). A borda esfumada das máscaras é um
+  gradiente radial com o perfil exato do disco desfocado (`featherProfile`), não um desfoque da máscara.
 - **Bitmaps** (2026-12, reabrir a ficha): `display: none` apaga o que estava desenhado, e reabrir
   refazia um desfoque por pedaço (dezenas por diagrama): o quadro de abrir ficou pior que o de antes do
   corte. Agora, depois do primeiro desenho, `glowBitmaps` desenha cada pedaço uma vez em canvas (a luz
@@ -48,12 +43,20 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
   imagem no fundo (BMP em blob URL: o PNG levava segundos por pedaço). Reabrir passa a copiar imagens. Regras: até os
   bitmaps ficarem prontos, e sempre que o desenho muda (pintura, cor), vale o vetorial, nunca bitmap
   de desenho antigo; o tamanho guardado é o último visível, então mudança com a ficha fechada já
-  prepara os bitmaps do tamanho em que ela vai abrir; o `<div>` do pedaço é o **mesmo** nos dois modos
-  (trocar de elemento remontava a bolinha: a respiração recomeçava e o inchaço caía, um salto visível
-  ~1,5 s depois de aparecer e a cada pintura nova); com o bitmap ele vira a caixa do pedaço (camada
-  grande dobra o custo do quadro parado; dezenas de `<svg>` custavam layout ao reabrir), posicionado
-  com `translate` em `cqw`/`cqh` (com `left`/`top` o layout arredonda ao pixel e a luz desloca) e com
-  `transform-origin` em % da caixa. **Memória:** cada camada é desenhada com no máximo
+  prepara os bitmaps do tamanho em que ela vai abrir. **O vetorial é a luz de antes do corte** (um
+  grupo desfocado por camada, bolinhas respirando dentro, sem máscara): o primeiro abrir da ficha monta
+  o mesmo que antes (montar os pedaços mascarados ali, 4× o DOM e um desfoque por pedaço, deixou o
+  primeiro abrir ~700 ms pior que o main). Os `<div>` das bolinhas entram quando a primeira geração
+  começa (não no quadro em que a ficha abre), vazios e fora do desenho (`display: none`: nem estilo nem
+  animação), e daí em diante ficam sempre montados; na troca, `alignBeads` põe a
+  respiração deles no passo da camada (todas nasceram juntas) e o inchaço em curso, no ponto em que
+  está, antes do primeiro quadro com a imagem; o mesmo vale para a luz vetorial que volta numa
+  pintura nova. Sem isso a bolinha dava um salto ~1,5 s depois de aparecer e a cada pintura nova.
+  Medido no navegador: 0 ms de diferença de passo na troca; o inchaço entra até 2 quadros adiantado
+  (≤ 0,6% de escala). Com o bitmap o pedaço é a caixa dele (camada grande dobra o custo do quadro
+  parado), posicionado com `translate` em `cqw`/`cqh` (com `left`/`top` o layout arredonda ao pixel e a
+  luz desloca) e com `transform-origin` em % da caixa. O SVG de cada camada só é lido para os bitmaps
+  depois da espera, nunca no quadro em que a ficha abre. **Memória:** cada camada é desenhada com no máximo
   `PIXELS_PER_SIGMA` pixels por σ do desfoque (a luz desfocada não tem detalhe menor) e o navegador
   estica; a ficha do jogador na mesa em DPR 2 caiu de 21 MB de bitmaps (+175 MB no Chrome) para 4 MB
   (+87, contra +34 da versão antiga). Tudo o que uma geração cria é revogado se ela não chega ao fim
