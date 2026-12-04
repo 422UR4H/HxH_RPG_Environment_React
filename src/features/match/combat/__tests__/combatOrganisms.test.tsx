@@ -999,6 +999,53 @@ describe("EventStream", () => {
     expect(screen.getByTestId("event-row")).toHaveTextContent("Killua ficou a salvo");
   });
 
+  describe("cards", () => {
+    // Um de cada: turno aberto, turno fechado, dano, cura, HP sem mudança, regime.
+    const mixed: TableEvent[] = [
+      { kind: "turn_opened", at: 1, receivedAt: 1, turnId: "t1", actorId: "c1" },
+      { kind: "turn_closed", at: 2, receivedAt: 2, turnId: "t0", actorId: "c2" },
+      { kind: "hp_changed", at: 3, receivedAt: 3, characterId: "n1", hp: 13, maxHp: 20, hpChange: -7 },
+      { kind: "hp_changed", at: 4, receivedAt: 4, characterId: "n1", hp: 15, maxHp: 20, hpChange: 2 },
+      { kind: "hp_changed", at: 5, receivedAt: 5, characterId: "n1", hp: 15, maxHp: 20, hpChange: 0 },
+      { kind: "round_mode_changed", at: 6, receivedAt: 6, mode: "Race" },
+    ];
+    const renderMixed = () =>
+      render(<EventStream rows={historyRows(undefined, mixed, undefined, "t1")} nameOf={nameOf} gridKind="square" />);
+
+    it("renders each row as a card tagged with its kind", () => {
+      renderMixed();
+      const kinds = screen.getAllByTestId("event-row").map((r) => r.getAttribute("data-kind"));
+      expect(kinds).toEqual(["turnOpened", "turn", "damage", "heal", "hp", "system"]);
+    });
+
+    it("shows no glyph bullets", () => {
+      const { container } = renderMixed();
+      expect(container.textContent).not.toMatch(/[▶■♥↻⇄✦◷⚑✕]/);
+    });
+
+    it("keeps master actions inside the turn card", () => {
+      const turn: HistoryTurn = {
+        uuid: "t1", createdAt: "2026-01-01T00:01:00Z", finishedAt: "2026-01-01T00:01:30Z",
+        action: { uuid: "a1", actorId: "c1", reactionKind: "" },
+        masterActions: [{
+          uuid: "ma0", happenedAt: "2026-01-01T00:01:10Z", turnId: "t1",
+          kind: "removePiece", content: { characterId: "n1", pieceId: "p1", from: [1, 1, 0] },
+        } as HistoryMasterAction],
+      };
+      const history: MatchHistory = {
+        scenes: [{
+          uuid: "s1", category: "battle", briefDesc: "", createdAt: "2026-01-01T00:00:00Z",
+          rounds: [{ uuid: "r1", mode: "Race", createdAt: "2026-01-01T00:00:00Z", turns: [turn], events: [] }],
+        }],
+      };
+      render(<EventStream rows={historyRows(history, [], 0, undefined)} nameOf={nameOf} gridKind="square" />);
+      const card = screen.getAllByTestId("event-row")[1];
+      expect(card).toHaveAttribute("data-kind", "turn");
+      expect(within(card).getByText("Mestre tirou Hisoka do mapa")).toBeInTheDocument();
+      expect(screen.getAllByTestId("event-row")).toHaveLength(2);
+    });
+  });
+
   it("sem eventos, explica o que vai aparecer", () => {
     render(<EventStream rows={[]} nameOf={nameOf} gridKind="square" />);
     expect(screen.getByText(/Nada aconteceu ainda/)).toBeInTheDocument();

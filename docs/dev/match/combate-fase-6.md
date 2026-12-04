@@ -75,6 +75,7 @@ mais abaixo.
 | `src/features/match/combat/ActionBalances.tsx` | o saldo das duas barras do próprio personagem/ator (ao vivo) |
 | `src/features/match/combat/ActionHead.tsx` | a cabeça do painel de ação: o círculo de quem está em foco, com vida e stamina |
 | `src/features/match/combat/EventStream.tsx` | a aba Histórico |
+| `src/features/match/combat/HistoryCard.tsx` | um card do Histórico: o tipo (`HistoryCardKind`, de `historyLines.ts`) se lê pelo marrom do fundo e pela faixa da esquerda, sem glifo; as master actions de dentro de um turno vão no card dele |
 | `src/features/match/combat/QueuePanel.tsx` | a fila do mestre (um separador `Próximo round` para as adiadas) |
 | `src/features/match/combat/CloseTurnRefusedDialog.tsx` | o diálogo de `close_turn_refused` |
 | `src/features/match/combat/MatchErrorBanner.tsx` | a superfície de `error` (toast, some em 6s) |
