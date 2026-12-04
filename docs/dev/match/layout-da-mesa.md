@@ -110,6 +110,33 @@ tem X e rola por dentro.
   há gaveta, abrir a ficha fecha a gaveta e abrir a gaveta fecha a ficha (fechar nunca mexe na
   outra); fora dali não se acoplam. As duas páginas usam o hook em vez de estado próprio.
 
+## Desempenho: o que re-renderiza a mesa
+
+Regra: a página (`GameMasterPage`/`GamePlayerPage`) re-renderiza por estado da partida (reducer, WS,
+consultas) e por interação. O tique do relógio não re-renderiza a página; abrir ou fechar a ficha, o
+Histórico ou o cartão re-renderiza a página, mas não o mapa, a ficha, o Histórico nem o painel.
+
+- **Relógio:** o valor vivo mora no `storyClockStore`, fora do estado da página; a cada segundo só os
+  widgets do relógio re-renderizam (`relogio-da-historia.md`, "`storyClockStore`").
+- **`memo`:** o mapa (`TacticalMapViewer`), a ficha (`MatchSheetPanel`), o conteúdo do Histórico e da aba
+  Personagens e o painel (`MasterQueuePanel`, `MasterActPanel`, `PlayerActionPanel` e vizinhos) são `memo`.
+  Detalhes nas seções "Ficha" e "Histórico em coluna" e em `painel-de-acao.md`.
+- **Props estáveis, senão o `memo` não vale nada:** objeto e lista com `useMemo`; handler de evento (toque,
+  soltura, clique) com `useLatestCallback` (`src/hooks/useLatestCallback.ts`); função chamada **durante o
+  render** com `useCallback` e dependências completas (ali o `useLatestCallback` vê a closure do render
+  anterior). `{}`, `[]` ou `() => {}` literal, ou prop transitória de `styled-components` nova a cada render,
+  derrubam o `memo` sem erro nenhum.
+- **Por quê:** cada render da página re-renderizava o mapa e a ficha inteiros. Com CPU 4× mais lenta
+  (medido em 2026-12-04, 1280×800), abrir ou fechar a ficha custava ~0,2–0,3 s de React e o movimento caía
+  para 7–12 quadros por segundo no mestre; depois, 0,04–0,09 s de React ao reabrir ou fechar (19–45 quadros
+  por segundo no mestre).
+- **Luz dos diagramas:** desenhada uma vez por pedaço, respiração no compositor — `src/features/diagrams/CLAUDE.md`.
+- **Como medir:** os testes de contagem nas páginas (`src/pages/__tests__/GameMasterPage.test.tsx` e
+  `GamePlayerPage.test.tsx`, blocos "sheet isolation", "panel and aside isolation", "map isolation" e "does not
+  re-render the … page while the story clock runs") contam renders do filho memorizado antes e depois da ação.
+  Passou prop nova a um deles: rode esses testes; uma prop instável faz a contagem subir. Tempo de verdade,
+  só no browser (Profiler do React DevTools, CPU 4× mais lenta no Chrome).
+
 ## Pilha de camadas (z-index)
 
 Barra geral e botão de enquadrar do mapa 30 · pílula do relógio 40 · cartão do painel do
