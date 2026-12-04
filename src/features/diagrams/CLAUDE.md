@@ -84,9 +84,8 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
 - **Pintado = cor, o resto = branco** (aceso, não apagado). A cor vai por cima, um pouco mais larga.
 - **Vazamento de 32% é o padrão do módulo** (`BLEED_FRACTION`): quando o progresso chega numa bolinha,
   a cor avança 32% pelas linhas vizinhas não pintadas. Não é um ajuste de um diagrama só.
-- **Cores só pelos aliases `diagram*`** de `tokens.ts` (8 de cor, mais
-  `diagramMaskShow`/`diagramMaskHide`, cores técnicas das máscaras que nunca aparecem; todos apontando
-  para a palette existente).
+- **Cores só pelos aliases `diagram*`** de `tokens.ts` (8 de cor, mais `diagramMaskShow`, a cor
+  técnica das máscaras que nunca aparece; todos apontando para a palette existente).
   Nada de hex aqui nem cor nova na palette.
 - **`paint` precisa ser referência estável:** o componente é memoizado por referência; um objeto novo
   a cada render (literal inline no JSX) recalcula a pintura e redesenha o SVG à toa.
