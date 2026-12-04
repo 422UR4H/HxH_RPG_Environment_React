@@ -96,6 +96,15 @@ describe("GlowDiagram bitmaps", () => {
     expect(after[0].classList.contains("swell")).toBe(true);
   });
 
+  it("lets clicks and text selection go through the glow to what is around the diagram", async () => {
+    const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    await settle();
+    // a caixa do pedaço do resto passa ~3σ dos discos: sem isto ela roubaria cliques dos vizinhos
+    const glow = container.querySelector<HTMLElement>(".glow")!;
+    expect(getComputedStyle(glow).pointerEvents).toBe("none");
+    expect(getComputedStyle(glow).userSelect).toBe("none");
+  });
+
   it("never shows the bitmaps of an older drawing", async () => {
     const { container, rerender } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
     await settle();

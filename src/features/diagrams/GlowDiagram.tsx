@@ -770,6 +770,13 @@ const Root = styled.div`
     inset: 0;
   }
 
+  /* a luz passa da caixa do diagrama (o pedaço do resto vai ~3σ além dos discos): não pega clique nem
+     seleção do que está em volta */
+  .glow {
+    pointer-events: none;
+    user-select: none;
+  }
+
   /* a soma dos pedaços acontece dentro da camada, nunca com o que está atrás dela */
   .layer {
     opacity: var(--hi);
