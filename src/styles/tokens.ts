@@ -180,7 +180,7 @@ export const colors = {
   mapSlotInvalid: palette.red600, // casa ocupada ou fora do tabuleiro
   mapStageBg: palette.navy950, // fundo do palco Pixi
   mapFog: palette.neutral1000, // névoa
-  mapMask: palette.neutral0, // cor técnica de máscara/stencil (nunca aparece)
+  maskShow: palette.neutral0, // cor técnica de máscara/stencil: o branco é o que a máscara deixa aparecer (nunca aparece na tela); mapa e diagramas
   mapHandleFill: palette.neutral0, // alças de redimensionar e bordas do fundo
   mapHandleStroke: palette.neutral800, // contorno das alças
   mapHandleRotate: palette.gold400, // alça de rotação
@@ -204,7 +204,6 @@ export const colors = {
   diagramLightHalo: palette.neutral300, // halo das peças não pintadas
   diagramLightFadeNear: palette.neutral100, // degradê da bolinha branca, 2ª parada
   diagramLightFadeFar: palette.neutral200, // degradê da bolinha branca, 3ª parada
-  diagramMaskShow: palette.neutral0, // cor técnica da máscara que recorta as peças da luz (nunca aparece)
 
   // overlay
   overlay: alpha(palette.neutral1000, 0.7),

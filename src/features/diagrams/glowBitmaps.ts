@@ -102,7 +102,7 @@ export async function makeGlowImages(
         // máscara SVG, então os pedaços continuam somando a luz inteira
         if (part.show) paintSpot(maskContext, part.show, box, px, "source-over");
         else {
-          maskContext.fillStyle = colors.diagramMaskShow;
+          maskContext.fillStyle = colors.maskShow;
           maskContext.fillRect(0, 0, pw, ph);
         }
         part.hide.forEach((spot) => paintSpot(maskContext, spot, box, px, "destination-out"));
@@ -138,7 +138,7 @@ function paintSpot(context: CanvasRenderingContext2D, spot: Spot, box: Box, unit
   const cy = (spot.cy - box.y) * unitPx;
   const outer = (spot.radius + FEATHER_REACH_SIGMAS * spot.sigma) * unitPx;
   const gradient = context.createRadialGradient(cx, cy, 0, cx, cy, outer);
-  stops.forEach((stop) => gradient.addColorStop(Math.min(1, stop.offset), alpha(colors.diagramMaskShow, stop.opacity)));
+  stops.forEach((stop) => gradient.addColorStop(Math.min(1, stop.offset), alpha(colors.maskShow, stop.opacity)));
   context.globalCompositeOperation = mode;
   context.fillStyle = gradient;
   context.beginPath();

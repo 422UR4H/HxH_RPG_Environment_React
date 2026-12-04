@@ -36,8 +36,8 @@ Prefixo novo não entra sem decisão do usuário: um grupo aberto vira a bagunç
 `diagram` entrou na feature das regras da ficha (2026-11), com a nomeação delegada pelo usuário: são 8
 aliases (`diagramPhysical`, `diagramPhysicalWarm`, `diagramMental`, `diagramNen`, `diagramLight`,
 `diagramLightHalo`, `diagramLightFadeNear`, `diagramLightFadeFar`), todos para cores que já estavam na
-`palette`. Depois (2026-12, desempenho do brilho) entrou `diagramMaskShow` (o branco das máscaras que
-cortam a luz em pedaços; técnica, nunca aparece, como `mapMask`).
+`palette`. Depois (2026-12, desempenho do brilho) entrou `maskShow` (o branco das máscaras do mapa e dos
+diagramas; cor técnica de stencil, o branco é o que a máscara deixa aparecer, nunca aparece na tela).
 Na mesma feature das regras entrou `actionCurrent` (o chip do capítulo atual no painel de regras).
 
 As cores de intenção do combate (`mapAttackIntent` = ataque/ação, `mapMoveIntent` = movimento) valem para a mesa toda, não só para o mapa: a faixa de barras usa as mesmas. Variação (fundo, escurecido) é `alpha`/overlay, nunca token novo.

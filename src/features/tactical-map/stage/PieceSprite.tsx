@@ -155,7 +155,7 @@ export default function PieceSprite({
     (g: PixiGraphics) => {
       maskRef.current = g;
       g.clear();
-      g.setFillStyle({ color: toPixi(colors.mapMask) });
+      g.setFillStyle({ color: toPixi(colors.maskShow) });
       g.circle(0, -zOffsetPx, avatarRadius);
       g.fill();
       if (avatarGroupRef.current) avatarGroupRef.current.mask = g;
