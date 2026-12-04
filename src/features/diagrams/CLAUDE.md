@@ -45,8 +45,13 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
   de desenho antigo; o tamanho guardado é o último visível, então mudança com a ficha fechada já
   prepara os bitmaps do tamanho em que ela vai abrir. **O vetorial é a luz de antes do corte** (um
   grupo desfocado por camada, bolinhas respirando dentro, sem máscara): o primeiro abrir da ficha monta
-  o mesmo que antes (montar os pedaços mascarados ali, 4× o DOM e um desfoque por pedaço, deixou o
-  primeiro abrir ~700 ms pior que o main). Os `<div>` das bolinhas entram quando a primeira geração
+  quase o mesmo que antes (montar os pedaços mascarados ali, 4× o DOM e um desfoque por pedaço, deixou o
+  primeiro abrir ~700 ms pior que o main). "Quase": cada camada ganha um `<div>` e um `<svg>` próprios
+  e o CSS tem 7 regras a mais, ~100 ms a mais de render do React no dev (CPU 4×), quase tudo do
+  styled-components de dev, que reanalisa a `<style>` inteira a cada regra nova; em produção ele usa
+  `insertRule`. Na mesa isso não aparece: o mestre vê a ficha pintada ~600 ms antes que no main, porque
+  o clique não re-renderiza mais a página nem o mapa (A/B sem perfilador, 2026-12-04, em
+  `.superpowers/perf/before-after.md`). Os `<div>` das bolinhas entram quando a primeira geração
   começa (não no quadro em que a ficha abre), vazios e fora do desenho (`display: none`: nem estilo nem
   animação), e daí em diante ficam sempre montados; na troca, `alignBeads` põe a
   respiração deles no passo da camada (todas nasceram juntas) e o inchaço em curso, no ponto em que
