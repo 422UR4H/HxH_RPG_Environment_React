@@ -126,10 +126,9 @@ Histórico ou o cartão re-renderiza a página, mas não o mapa, a ficha, o Hist
   render** com `useCallback` e dependências completas (ali o `useLatestCallback` vê a closure do render
   anterior). `{}`, `[]` ou `() => {}` literal, ou prop transitória de `styled-components` nova a cada render,
   derrubam o `memo` sem erro nenhum.
-- **Por quê:** cada render da página re-renderizava o mapa e a ficha inteiros. Com CPU 4× mais lenta
-  (medido em 2026-12-04, 1280×800), abrir ou fechar a ficha custava ~0,2–0,3 s de React e o movimento caía
-  para 7–12 quadros por segundo no mestre; depois, 0,04–0,09 s de React ao reabrir ou fechar (19–45 quadros
-  por segundo no mestre).
+- **Por quê:** cada render da página re-renderizava o mapa e a ficha inteiros. Medido em 2026-12-04 no
+  Chrome headless com CPU 4× (1280×800, `perf.mjs`), no mestre: reabrir ou fechar a ficha custava
+  0,14–0,33 s de React, a 8–14 quadros por segundo; agora 0,02–0,05 s, a 22–50 quadros por segundo.
 - **Luz dos diagramas:** desenhada uma vez por pedaço, respiração no compositor — `src/features/diagrams/CLAUDE.md`.
 - **Como medir:** os testes de contagem nas páginas (`src/pages/__tests__/GameMasterPage.test.tsx` e
   `GamePlayerPage.test.tsx`, blocos "sheet isolation", "panel and aside isolation", "map isolation" e "does not
