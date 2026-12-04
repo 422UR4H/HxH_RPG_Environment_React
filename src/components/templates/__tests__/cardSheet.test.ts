@@ -9,11 +9,12 @@ import {
   cardLimits,
   coastFloor,
   coastLands,
-  coastPlan,
+  coastAction,
+  coastVelocity,
   flingDistance,
   glideAt,
+  glideDuration,
   releaseVelocity,
-  settleDuration,
   isUserMove,
   nearestScroll,
   nextHeight,
@@ -23,6 +24,10 @@ import {
   SHEET_CLOSE_MS,
   SHEET_OPEN_MS,
   shouldCollapse,
+  SHEET_CLOSE_SNAP,
+  SHEET_GLIDE_MAX_MS,
+  SHEET_SNAP_ABOVE,
+  SHEET_SNAP_BELOW,
 } from "../cardSheet";
 import { CIRCLE_RISE, headCircleSize, headOverhang } from "../matchHeadGeometry";
 
@@ -339,38 +344,87 @@ describe("releaseVelocity", () => {
   });
 });
 
-describe("coastPlan", () => {
-  const above = { start: 1500, lifted: 1000, initial: 584 };
-
-  it("leaves to the browser the inertia that stops above the opening height, watching it", () => {
-    expect(coastPlan({ ...above, velocity: 1 })).toBe("watch");
-    expect(coastPlan({ ...above, velocity: 0 })).toBe("watch");
+describe("coastVelocity", () => {
+  it("is the speed of the last frames of the inertia, positive going down", () => {
+    // O salto do primeiro quadro (o dedo ainda chegando) fica fora da janela.
+    const frames = [
+      { t: 0, top: 950 },
+      { t: 16, top: 884 },
+      { t: 32, top: 868 },
+      { t: 48, top: 852 },
+    ];
+    expect(coastVelocity(frames)).toBe(1);
   });
 
-  it("stops at the opening height a weak fling that would not close the sheet", () => {
-    // Pararia entre o mínimo e a inicial: nunca passa dela para voltar.
-    expect(coastPlan({ ...above, velocity: 2.2 })).toBe("settle");
+  it("spans at least the last two frames, however far apart", () => {
+    expect(coastVelocity([{ t: 0, top: 900 }, { t: 100, top: 850 }])).toBe(0.5);
   });
 
-  it("closes in one gesture a fling that would go past the minimum", () => {
-    expect(coastPlan({ ...above, velocity: 4 })).toBe("close");
+  it("is unknown with fewer than two frames", () => {
+    expect(coastVelocity([{ t: 0, top: 900 }])).toBeNull();
+    expect(coastVelocity([])).toBeNull();
+  });
+});
+
+describe("coastAction", () => {
+  // A inércia solta, vista a cada quadro: onde a ficha está agora e a que velocidade desce (px/ms).
+  const coast = { start: 1500, initial: 584 };
+
+  it("names the bands the owner tunes: a magnet around the opening height and one that closes", () => {
+    expect(SHEET_SNAP_ABOVE).toBe(80);
+    expect(SHEET_SNAP_BELOW).toBe(60);
+    expect(SHEET_CLOSE_SNAP).toBe(160);
+    expect(SHEET_CLOSE_SNAP).toBeGreaterThanOrEqual(CARD_MIN_VISIBLE);
   });
 
-  it("does not rule a gesture that began at or below the opening height, nor one the finger took below it", () => {
-    expect(coastPlan({ start: 584, lifted: 500, initial: 584, velocity: 4 })).toBe("native");
-    expect(coastPlan({ start: 1500, lifted: 500, initial: 584, velocity: 4 })).toBe("native");
-    // Um px abaixo é abaixo: nada a frear até a inicial.
-    expect(coastPlan({ start: 1500, lifted: 583.5, initial: 584, velocity: 0 })).toBe("native");
+  it("leaves the inertia to the browser until the sheet enters the magnet band", () => {
+    // Pararia na inicial, mas ainda está acima da faixa: nada a fazer por enquanto.
+    expect(coastAction({ ...coast, top: 700, velocity: 0.6 })).toBe("native");
   });
 
-  it("does not rule a fling going up", () => {
-    expect(coastPlan({ ...above, velocity: -4 })).toBe("native");
+  it("ends on the opening height an inertia that would stop a little above it", () => {
+    // 0,1 px/ms anda ~6 px: pararia em ~644.
+    expect(coastAction({ ...coast, top: 650, velocity: 0.1 })).toBe("settle");
+    // Parada dentro da faixa: o ímã a puxa.
+    expect(coastAction({ ...coast, top: 620, velocity: 0 })).toBe("settle");
+  });
+
+  it("stops on the opening height an inertia that would pass it by a little", () => {
+    // 0,7 px/ms anda ~114 px: pararia ~48 px abaixo da inicial.
+    expect(coastAction({ ...coast, top: 650, velocity: 0.7 })).toBe("settle");
+  });
+
+  it("lets a fling that would go well past the opening height stop wherever it stops", () => {
+    // 1 px/ms anda ~180 px: pararia ~110 px abaixo, longe da faixa.
+    expect(coastAction({ ...coast, top: 650, velocity: 1 })).toBe("native");
+  });
+
+  it("does not brake harder than the inertia would: too close to the line for what is left, it lets it go", () => {
+    // 0,4 px/ms anda ~52 px: passaria ~36 px, mais do que os 16 px que faltam até a linha.
+    expect(coastAction({ ...coast, top: 600, velocity: 0.4 })).toBe("native");
+  });
+
+  it("never pulls up what is already under the opening height, nor rules a gesture that began at or below it", () => {
+    expect(coastAction({ ...coast, top: 583.5, velocity: 0 })).toBe("native");
+    expect(coastAction({ ...coast, top: 560, velocity: 0.1 })).toBe("native");
+    expect(coastAction({ start: 585, initial: 584, top: 584, velocity: 0 })).toBe("native");
+  });
+
+  it("closes a sheet that gets under the closing magnet, whatever the gesture", () => {
+    expect(coastAction({ ...coast, top: 159, velocity: 0 })).toBe("close");
+    expect(coastAction({ start: 300, initial: 584, top: 150, velocity: 2 })).toBe("close");
+    expect(coastAction({ ...coast, top: 160, velocity: 0 })).toBe("native");
+  });
+
+  it("does not rule an inertia going up", () => {
+    expect(coastAction({ ...coast, top: 620, velocity: -0.5 })).toBe("native");
+    expect(coastAction({ ...coast, top: 150, velocity: -0.5 })).toBe("native");
   });
 });
 
 describe("glideAt", () => {
   it("starts at the given speed, never passes the target and ends exactly on it", () => {
-    const duration = settleDuration(400, 2);
+    const duration = glideDuration(400, 2);
     expect(duration).toBe(400);
     expect(glideAt(1000, 600, 0, 2, duration)).toBe(1000);
     // O primeiro quadro anda o que o dedo andava.
@@ -387,32 +441,46 @@ describe("glideAt", () => {
     expect(glideAt(1000, 600, duration * 2, 2, duration)).toBe(600);
   });
 
-  it("decelerates to a stop when the duration is the settle one", () => {
-    const duration = settleDuration(400, 2);
+  it("decelerates to a stop when the duration is the glide one", () => {
+    const duration = glideDuration(400, 2);
     const step = (ms: number) => glideAt(1000, 600, ms, 2, duration) - glideAt(1000, 600, ms + 16, 2, duration);
     expect(step(0)).toBeGreaterThan(step(200));
     expect(step(200)).toBeGreaterThan(step(380));
   });
 });
 
+describe("glideDuration", () => {
+  it("brakes evenly from the speed it had to a stop at the target", () => {
+    expect(glideDuration(80, 0.8)).toBe(200);
+  });
+
+  it("takes at most the longest glide, from a slow speed or from rest", () => {
+    expect(SHEET_GLIDE_MAX_MS).toBe(450);
+    expect(glideDuration(80, 0.1)).toBe(SHEET_GLIDE_MAX_MS);
+    expect(glideDuration(80, 0)).toBe(SHEET_GLIDE_MAX_MS);
+  });
+});
+
 describe("sheetMotionAt with the speed of the gesture", () => {
-  it("continues a close at the speed it had, without a jump, down to 0", () => {
-    // Devagar (0,5 px/ms): o primeiro quadro anda ~17 px, não os ~150 da curva sem velocidade.
-    const first = 800 - sheetMotionAt(800, 0, 16, "close", true, 0.5);
-    expect(first).toBeGreaterThan(5);
-    expect(first).toBeLessThan(25);
-    expect(sheetMotionAt(800, 0, SHEET_CLOSE_MS, "close", true, 0.5)).toBe(0);
-    let last = 800;
-    for (let ms = 16; ms < SHEET_CLOSE_MS; ms += 16) {
-      const v = sheetMotionAt(800, 0, ms, "close", true, 0.5);
+  it("continues a close at the speed it had, without a jump, braking down to 0", () => {
+    // Devagar (0,6 px/ms) a 150 px do fim: o primeiro quadro anda ~9 px e a descida leva o tempo da física, não os 240 ms.
+    const first = 150 - sheetMotionAt(150, 0, 16, "close", true, 0.6);
+    expect(first).toBeGreaterThan(7);
+    expect(first).toBeLessThan(11);
+    expect(sheetMotionAt(150, 0, SHEET_CLOSE_MS, "close", true, 0.6)).toBeGreaterThan(0);
+    expect(sheetMotionAt(150, 0, SHEET_GLIDE_MAX_MS, "close", true, 0.6)).toBe(0);
+    let last = 150;
+    for (let ms = 16; ms < SHEET_GLIDE_MAX_MS; ms += 16) {
+      const v = sheetMotionAt(150, 0, ms, "close", true, 0.6);
       expect(v).toBeLessThan(last);
       last = v;
     }
   });
 
-  it("is quicker than the close when the gesture is faster than it", () => {
-    // 10 px/ms a 300 px do fim: acaba em 90 ms, sem frear antes.
-    expect(sheetMotionAt(300, 0, 90, "close", true, 10)).toBe(0);
+  it("brakes evenly a fast gesture, ending at rest exactly when it reaches 0", () => {
+    // 10 px/ms a 300 px do fim: freando por igual, chega em 60 ms.
+    expect(sheetMotionAt(300, 0, 59, "close", true, 10)).toBeGreaterThan(0);
+    expect(sheetMotionAt(300, 0, 60, "close", true, 10)).toBe(0);
     // O primeiro quadro anda quase os 160 px que o gesto andaria, já freando.
     const first = 300 - sheetMotionAt(300, 0, 16, "close", true, 10);
     expect(first).toBeGreaterThan(120);

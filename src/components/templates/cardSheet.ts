@@ -68,13 +68,15 @@ export function sheetMotionAt(
   kind: "open" | "close",
   /** Fechar que continua o gesto da pessoa (arraste, roda): desacelera em vez de acelerar, sem parar o que já descia. */
   continuing = false,
-  /** A velocidade (px/ms) com que o gesto descia: a continuação parte dela, sem tranco. Sem ela, a curva de sempre. */
+  /**
+   * A velocidade (px/ms) com que o gesto descia: a continuação parte dela e freia por igual até parar no fim, como a
+   * inércia faria (`glideDuration`). Sem ela, a curva de sempre.
+   */
   velocity?: number,
 ): number {
   if (kind === "close" && continuing && velocity !== undefined && velocity > 0) {
-    // Mais rápido que a curva de sempre no começo (3 × distância / duração): acaba antes, sem frear à toa.
-    const duration = Math.min(SHEET_CLOSE_MS, (3 * Math.abs(from - to)) / velocity);
-    return glideAt(from, to, elapsed, velocity, duration);
+    const distance = Math.abs(from - to);
+    return glideAt(from, to, elapsed, velocity, glideDuration(distance, velocity));
   }
   const duration = kind === "open" ? SHEET_OPEN_MS : SHEET_CLOSE_MS;
   if (elapsed >= duration) return to;
@@ -98,9 +100,18 @@ export function glideAt(from: number, to: number, elapsed: number, velocity: num
   return from + (to - from) * eased;
 }
 
-/** Quanto leva para parar em `distance` px partindo a `velocity` px/ms, freando por igual. */
-export const settleDuration = (distance: number, velocity: number): number =>
-  velocity > 0 ? (2 * distance) / velocity : 0;
+/**
+ * O deslize mais longo que o código faz (ms): o ímã puxando a ficha parada até a altura inicial, ou o fechar que
+ * continua um gesto lento. Mais rápido que isto, quem manda é a velocidade do gesto. Ajuste fino: maior = mais lento.
+ */
+export const SHEET_GLIDE_MAX_MS = 450;
+
+/**
+ * Quanto leva para parar em `distance` px partindo a `velocity` px/ms, freando por igual (a física da inércia), no
+ * máximo `SHEET_GLIDE_MAX_MS`: devagar ou parada, a ficha vai até lá nesse tempo.
+ */
+export const glideDuration = (distance: number, velocity: number): number =>
+  velocity > 0 ? Math.min(SHEET_GLIDE_MAX_MS, (2 * distance) / velocity) : SHEET_GLIDE_MAX_MS;
 
 /*
  * A inércia nativa do toque no Chrome (`ui::FlingCurve`): posição(t) = α·e^(−γt) − β·t − α, em px e segundos. Partindo
@@ -133,33 +144,68 @@ export function releaseVelocity(samples: readonly { t: number; y: number }[], en
   return (last.y - first.y) / (last.t - first.t);
 }
 
-/**
- * O que fazer com a inércia ao soltar o dedo, decidido antes de ela andar: a rolagem nativa corre no compositor e o
- * JS só a vê depois, então segurá-la numa linha durante o caminho só corrige depois de passar (a ficha afundava e
- * voltava). Só vale para o gesto que começou acima da altura inicial e foi solto nela ou acima:
- * - `watch`: a inércia para acima da inicial sozinha; se passar dela mesmo assim, fecha (passou, já era).
- * - `settle`: pararia entre o mínimo e a inicial: a ficha desacelera e para na inicial, sem passar.
- * - `close`: passaria do mínimo: fecha no mesmo gesto.
- * - `native`: nada a decidir (o gesto começou na inicial ou abaixo, o dedo já a levou abaixo dela, ou sobe).
- */
-export type CoastPlan = "native" | "watch" | "settle" | "close";
+/** Os quadros da inércia que contam na velocidade dela: os dois últimos a 60 Hz (ela freia, então janela curta). */
+const COAST_VELOCITY_MS = 34;
 
-export function coastPlan({
+/**
+ * A velocidade da inércia (px/ms, positiva descendo) pelos quadros dela dos últimos `COAST_VELOCITY_MS`, no mínimo os
+ * dois últimos (quadros espaçados não a zeram). `null` com menos de dois: quem pergunta usa a do dedo.
+ */
+export function coastVelocity(frames: readonly { t: number; top: number }[]): number | null {
+  const n = frames.length;
+  if (n < 2) return null;
+  const last = frames[n - 1];
+  const inWindow = frames.find((f) => last.t - f.t <= COAST_VELOCITY_MS) ?? last;
+  const first = inWindow === last ? frames[n - 2] : inWindow;
+  if (last.t === first.t) return null;
+  return (first.top - last.top) / (last.t - first.t);
+}
+
+/*
+ * Os ímãs da ficha, em px de altura visível (o dono pede ajuste fino por aqui). A inércia do dedo é do navegador; o
+ * código só entra quando a ficha chega a uma faixa:
+ * - perto da altura inicial (de `SHEET_SNAP_ABOVE` px acima dela até a linha), se a inércia fosse parar até
+ *   `SHEET_SNAP_ABOVE` px acima ou até `SHEET_SNAP_BELOW` px abaixo dela: a ficha termina exatamente na inicial;
+ * - abaixo de `SHEET_CLOSE_SNAP`: fecha, continuando o movimento.
+ */
+/** Ímã da altura inicial, por cima: a inércia que pararia até aqui acima dela termina nela. Também é onde o ímã começa. */
+export const SHEET_SNAP_ABOVE = 80;
+/** Ímã da altura inicial, por baixo: a inércia que passaria dela até isto para nela, sem passar. */
+export const SHEET_SNAP_BELOW = 60;
+/** Ímã do fechar: solta, a ficha que chega abaixo disto fecha, continuando o movimento (nunca menor que `CARD_MIN_VISIBLE`). */
+export const SHEET_CLOSE_SNAP = 160;
+
+/**
+ * O que fazer com a inércia do dedo, no soltar e a cada quadro em que ela anda. A rolagem nativa corre no compositor e
+ * o JS só a vê depois, então o código não a segura no caminho (corrigir era puxar de volta o que já tinha passado):
+ * - `close`: a ficha chegou abaixo de `SHEET_CLOSE_SNAP` descendo (ou parada): fecha dali, continuando o movimento.
+ * - `settle`: o gesto começou acima da inicial, a ficha entrou na faixa do ímã (até `SHEET_SNAP_ABOVE` acima dela) e a
+ *   inércia pararia na faixa: ela para de vez e a ficha desliza até parar exatamente na inicial. Só se frear até a
+ *   linha não for mais brusco que a inércia (passaria da linha no máximo o que ainda falta até ela).
+ * - `native`: o resto, inclusive a inércia que vai bem além da inicial: para onde parar.
+ */
+export type CoastAction = "native" | "settle" | "close";
+
+export function coastAction({
   start,
-  lifted,
+  top,
   velocity,
   initial,
 }: {
+  /** A altura em que o dedo tocou. */
   start: number;
-  lifted: number;
+  /** A altura agora. */
+  top: number;
   /** px/ms, positiva descendo. */
   velocity: number;
   initial: number;
-}): CoastPlan {
-  if (start <= initial + 1 || lifted < initial || velocity < 0) return "native";
-  const lands = lifted - flingDistance(velocity);
-  if (lands >= initial) return "watch";
-  return lands < CARD_MIN_VISIBLE ? "close" : "settle";
+}): CoastAction {
+  if (velocity < 0) return "native";
+  if (top < SHEET_CLOSE_SNAP) return "close";
+  if (start <= initial + 1 || top < initial || top > initial + SHEET_SNAP_ABOVE) return "native";
+  const toLine = top - initial;
+  const overshoot = initial - (top - flingDistance(velocity));
+  return overshoot <= Math.min(SHEET_SNAP_BELOW, toLine) ? "settle" : "native";
 }
 
 /** A altura em que algo abre, antes de presa entre a mínima e o palco. */
@@ -199,8 +245,8 @@ const fitStage = (visible: number, fromStage: number, stage: number): number =>
 
 /**
  * Até onde a roda e o teclado podem descer a ficha: a altura em que ela abre ou, se ela já estava mais abaixo, ali.
- * `null`: nada a segura (gesto que não veio de cima). O dedo não passa por aqui: a inércia dele é decidida ao soltar
- * (`coastPlan`).
+ * `null`: nada a segura (gesto que não veio de cima). O dedo não passa por aqui: a inércia dele é regida pelos ímãs
+ * (`coastAction`).
  */
 export function coastFloor({
   start,
