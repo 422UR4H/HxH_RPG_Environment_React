@@ -1,5 +1,5 @@
 import styled from "styled-components";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import CharacterSheetTemplate from "../../sheet/CharacterSheetTemplate";
 import { MATCH_SHEET_MODE } from "../../sheet/types/sheetMode";
 import { useCharacterSheet } from "../../../hooks/useCharacterSheet";
@@ -10,8 +10,15 @@ import { PanelHint } from "./panelStyles";
  * A ficha dentro da partida (F3), na zona `panel`. Só leitura. O HP é o ao vivo
  * (`character_hp_changed`) sobre o REST; o REST é rebuscado a cada reconexão
  * (`match_full_state` invalida a query `["characterSheet", token]`).
+ *
+ * `memo`: a ficha é cara (container queries, diagramas animados) e fica montada escondida; abrir,
+ * fechar ou qualquer outra mudança da página não a re-renderiza. As props são estáveis: `liveHp` é
+ * `state.hp[id]`, que o reducer só troca quando o HP daquele personagem muda. A rebusca do REST
+ * chega pela query, por dentro do memo.
  */
-export default function MatchSheetPanel({
+export default memo(MatchSheetPanel);
+
+function MatchSheetPanel({
   token,
   sheetUuid,
   liveHp,

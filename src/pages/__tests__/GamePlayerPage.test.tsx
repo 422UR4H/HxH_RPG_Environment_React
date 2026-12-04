@@ -7,6 +7,7 @@ import { server } from "../../test/server";
 import { renderWithProviders } from "../../test/render";
 import { matchApiFixture } from "../../test/fixtures/match";
 import { mapApiFixture } from "../../test/fixtures/map";
+import { sheetApiFixture } from "../../test/fixtures/sheet";
 import GamePlayerPage from "../GamePlayerPage";
 import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
@@ -118,6 +119,23 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", async () => {
     </div>
     );
   }),
+  };
+});
+
+// A ficha de verdade, embrulhada: conta as próprias renderizações e guarda a última ficha recebida.
+const { sheetRenders } = vi.hoisted(() => ({
+  sheetRenders: { count: 0, last: undefined as { uuid?: string; status?: { health?: { current: number; max: number } } } | undefined },
+}));
+vi.mock("../../features/sheet/CharacterSheetTemplate", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/sheet/CharacterSheetTemplate")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedSheet(props: Parameters<typeof Real>[0]) {
+      sheetRenders.count += 1;
+      sheetRenders.last = props.data.charSheet;
+      return <Real {...props} />;
+    },
   };
 });
 
@@ -2114,6 +2132,60 @@ describe("GamePlayerPage", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // A ficha (container queries + diagramas animados) fica montada e escondida: abrir e fechar não a
+  // re-renderiza; só a troca de personagem, o HP ao vivo e a rebusca do REST.
+  describe("sheet isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    beforeEach(() => {
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { ...sheetApiFixture, uuid: params.id } }),
+        ),
+      );
+    });
+
+    async function openSheet() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await waitFor(() => expect(sheetRenders.last?.uuid).toBe("c1"));
+      await settleMotion();
+      return ws;
+    }
+
+    it("opening and closing the sheet does not re-render the sheet content", async () => {
+      await openSheet();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      const before = sheetRenders.count;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(sheetRenders.count).toBe(before);
+      expect(sheetRenders.last?.uuid).toBe("c1");
+    });
+
+    it("another character's HP does not re-render the open sheet, its own HP does", async () => {
+      const ws = await openSheet();
+      const before = sheetRenders.count;
+      act(() => ws.emit("character_hp_changed", { characterId: "c2", hp: 3, maxHp: 10, hpChange: -7 }));
+      await settleMotion();
+      expect(sheetRenders.count).toBe(before);
+
+      act(() => ws.emit("character_hp_changed", { characterId: "c1", hp: 7, maxHp: 30, hpChange: -3 }));
+      await waitFor(() => expect(sheetRenders.last?.status?.health).toMatchObject({ current: 7, max: 30 }));
+    });
   });
 
   // O mapa (Pixi) é `memo`: só re-renderiza quando o tabuleiro muda, não a cada mudança da página.

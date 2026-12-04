@@ -9,6 +9,7 @@ import { renderWithProviders } from "../../test/render";
 import { matchApiFixture } from "../../test/fixtures/match";
 import { mapApiFixture, mapWithPiecesApi } from "../../test/fixtures/map";
 import { campaignWithNpcsApi, npcFixture } from "../../test/fixtures/campaign";
+import { sheetApiFixture } from "../../test/fixtures/sheet";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import GameMasterPage from "../GameMasterPage";
 import { useLocation } from "react-router-dom";
@@ -142,6 +143,23 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", async () => {
     </div>
     );
   }),
+  };
+});
+
+// A ficha de verdade, embrulhada: conta as próprias renderizações e guarda a última ficha recebida.
+const { sheetRenders } = vi.hoisted(() => ({
+  sheetRenders: { count: 0, last: undefined as { uuid?: string; status?: { health?: { current: number; max: number } } } | undefined },
+}));
+vi.mock("../../features/sheet/CharacterSheetTemplate", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../features/sheet/CharacterSheetTemplate")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedSheet(props: Parameters<typeof Real>[0]) {
+      sheetRenders.count += 1;
+      sheetRenders.last = props.data.charSheet;
+      return <Real {...props} />;
+    },
   };
 });
 
@@ -2997,6 +3015,77 @@ describe("GameMasterPage", () => {
       act(() => end(ws));
       const probe = await screen.findByText("/campaigns/campaign-1/matches/match-1");
       expect(probe).toHaveAttribute("data-state", JSON.stringify({ endedByMaster: true }));
+    });
+  });
+
+  // A ficha (container queries + diagramas animados) fica montada e escondida: abrir e fechar não a
+  // re-renderiza; só a troca de personagem, o HP ao vivo e a rebusca do REST.
+  describe("sheet isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    beforeEach(() => {
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { ...sheetApiFixture, uuid: params.id } }),
+        ),
+      );
+    });
+
+    async function openSheetOn(id: string) {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId(`select-actor-${id}`).click());
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await waitFor(() => expect(sheetRenders.last?.uuid).toBe(id));
+      await settleMotion();
+      return ws;
+    }
+
+    it("opening and closing the sheet does not re-render the sheet content", async () => {
+      await openSheetOn("c1");
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+      const before = sheetRenders.count;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(sheetRenders.count).toBe(before);
+      expect(sheetRenders.last?.uuid).toBe("c1");
+    });
+
+    it("switching character re-renders with the new sheet", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      await openSheetOn("c1");
+      // Na tela larga o Histórico já é coluna aberta, ao lado da ficha.
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await user.click(asideTab("Personagens"));
+      await user.click(await screen.findByTestId("character-row-npc1"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await waitFor(() => expect(sheetRenders.last?.uuid).toBe("npc1"));
+    });
+
+    it("live HP still reaches the open sheet", async () => {
+      const ws = await openSheetOn("c1");
+      act(() => ws.emit("character_hp_changed", { characterId: "c1", hp: 7, maxHp: 30, hpChange: -3 }));
+      await waitFor(() => expect(sheetRenders.last?.status?.health).toMatchObject({ current: 7, max: 30 }));
+      expect(sheetRenders.last?.uuid).toBe("c1");
+    });
+
+    it("another character's HP does not re-render the open sheet", async () => {
+      const ws = await openSheetOn("c1");
+      const before = sheetRenders.count;
+      act(() => ws.emit("character_hp_changed", { characterId: "npc1", hp: 3, maxHp: 10, hpChange: -7 }));
+      await settleMotion();
+      expect(sheetRenders.count).toBe(before);
     });
   });
 

@@ -147,6 +147,13 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
   mapa, **por cima do mapa sem deslocá-lo**, sem cantos arredondados, `border-right` e sombra à
   direita. Rola por dentro. Sem X.
 - **Movimento:** a folha sobe do rodapé ao abrir e desce ao fechar, o mesmo do cartão (`docs/dev/match/painel-de-acao.md`, "Movimento").
+- **Desempenho:** a ficha fica montada e, fechada, escondida com `display: none` (sem rebusca nem
+  montagem ao abrir). `MatchSheetPanel` é `memo` com props estáveis (`liveHp` = `state.hp[id]`, que o
+  reducer só troca quando o HP daquele personagem muda): abrir, fechar e o resto da página não a
+  re-renderizam; trocar de personagem, o HP ao vivo e a rebusca na reconexão, sim. O `display: none`
+  fica de propósito: escondida assim, a respiração dos diagramas não roda (com `visibility: hidden` ela
+  continuaria custando com a ficha fechada), e o que resta de estilo/layout ao reabrir é pequeno (medido em
+  2026-12-04, CPU 4× mais lenta: ~0,1–0,3 s no mestre e no jogador, junto do movimento).
 - **Fechar:** tocar de novo em "Ficha", tocar no mapa (fecha e NÃO seleciona nada; é o
   `SheetScrim`, transparente; o toque que a abriu não a fecha: `swallowGhostPress` a cada abertura) ou, na folha, o X e arrastá-la até o rodapé.
 - **De quem é:** jogador = sempre o próprio personagem. Mestre = o último personagem tocado no mapa,
