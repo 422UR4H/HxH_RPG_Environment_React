@@ -1,7 +1,8 @@
 // src/pages/__tests__/GameMasterPage.test.tsx
+import { MOTION_FALLBACK_MS, MOTION_OPEN_MS } from "../../styles/motion";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { http, HttpResponse } from "msw";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { server } from "../../test/server";
 import { renderWithProviders } from "../../test/render";
@@ -368,28 +369,30 @@ describe("GameMasterPage", () => {
     expect(screen.queryByTestId("queue-open")).not.toBeInTheDocument();
   });
 
-  it("lists Fila, Ficha, Agir, Personagens and Partida in the phone navigation", async () => {
+  it("lists Fila, Ficha, Agir and Partida in the phone navigation, without Personagens", async () => {
     renderMasterPage();
     const ws = await waitForSocket();
     openWithServerBoard(ws);
     const items = Array.from(railButton(/^Fila/).parentElement!.querySelectorAll("button"));
-    const labels = ["Fila", "Ficha", "Agir", "Personagens", "Partida"];
-    const icons = ["☰", "📜", "⚔", "👥", "🎲"];
-    expect(items).toHaveLength(5);
+    const labels = ["Fila", "Ficha", "Agir", "Partida"];
+    const icons = ["☰", "📜", "⚔", "🎲"];
+    expect(items).toHaveLength(4);
     items.forEach((b, i) => {
       expect(b.textContent).toContain(labels[i]);
       expect(b.textContent).toContain(icons[i]);
     });
   });
 
-  it("shows the characters list in the Personagens section", async () => {
+  it("keeps the characters list reachable only through the Histórico Personagens tab", async () => {
     renderMasterPage();
     const ws = await waitForSocket();
     openWithServerBoard(ws);
-    await user.click(railButton("Personagens"));
-    const panel = screen.getByTestId("match-panel");
-    expect(await within(panel).findByTestId("character-row-c1")).toBeInTheDocument();
-    expect(within(panel).queryByRole("button", { name: "Abrir próxima" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Personagens" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
+    await user.click(asideTab("Personagens"));
+    const aside = screen.getByTestId("match-aside");
+    expect(await within(aside).findByTestId("character-row-c1")).toBeInTheDocument();
+    expect(within(screen.getByTestId("match-panel")).queryByTestId("character-row-c1")).not.toBeInTheDocument();
   });
 
   describe("the sheet of the master", () => {
@@ -538,6 +541,19 @@ describe("GameMasterPage", () => {
       expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
     });
 
+    it("in the compact two columns the Histórico opens over the map with no width button, next to the always visible queue", async () => {
+      mockScreen({ width: 907, height: 303 });
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      expect(screen.getByTestId("match-queue")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ }));
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-aside-mode", "expanded");
+      expect(screen.queryByRole("button", { name: /(Ampliar|Reduzir) o Histórico/ })).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("aside-expand-scrim"));
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-aside-mode", "closed");
+    });
+
     it("on a narrow landscape screen the Histórico opens expanded and a tap outside closes it", async () => {
       mockScreen({ width: 907, height: 427 });
       renderMasterPage();
@@ -549,13 +565,13 @@ describe("GameMasterPage", () => {
       expect(screen.getByTestId("match-aside")).toHaveAttribute("data-aside-mode", "closed");
     });
 
-    it("the NPC picker uses the short placeholder only in the docked 200 px Histórico", async () => {
+    it("the add-to-match button uses the short label only in the docked 200 px Histórico", async () => {
       server.use(
         http.get(`${baseUrl}/campaigns/:id`, () =>
           HttpResponse.json({ campaign: campaignWithNpcsApi([npcFixture]) }),
         ),
       );
-      mockScreen({ width: 907, height: 427 });
+      mockScreen({ width: 844, height: 427 });
       renderWithProviders(
         <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
       );
@@ -564,12 +580,10 @@ describe("GameMasterPage", () => {
       await user.click(screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ }));
       await user.click(asideTab("Personagens"));
       // Ampliado (280): o texto completo.
-      await screen.findByText("Adicionar à partida");
-      expect(screen.getAllByText("Escolha um NPC da campanha").length).toBeGreaterThan(0);
+      expect(await screen.findByRole("button", { name: "Adicionar à partida" })).toHaveTextContent("Adicionar à partida");
       await user.click(screen.getByRole("button", { name: "Reduzir o Histórico" }));
       expect(screen.getByTestId("match-aside")).toHaveAttribute("data-aside-mode", "docked");
-      expect((await screen.findAllByText("Escolha um NPC")).length).toBeGreaterThan(0);
-      expect(screen.queryByText("Escolha um NPC da campanha")).not.toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Adicionar à partida" })).toHaveTextContent(/^Adicionar$/);
     });
 
     it("on a portrait phone, opening the Histórico drawer closes the sheet and vice versa", async () => {
@@ -642,7 +656,7 @@ describe("GameMasterPage", () => {
       await user.click(railButton("Ficha"));
       expect(zone()).toHaveAttribute("data-open", "true");
 
-      await user.click(railButton("Personagens"));
+      await user.click(railButton("Partida"));
       expect(zone()).toHaveAttribute("data-open", "false");
     });
 
@@ -678,13 +692,13 @@ describe("GameMasterPage", () => {
       expect(screen.getByTestId("match-queue")).toBeInTheDocument();
     });
 
-    it("stacks a portrait tablet like the phone: five nav items and no split queue", async () => {
+    it("stacks a portrait tablet like the phone: four nav items and no split queue", async () => {
       mockScreen({ width: 753, height: 1205 });
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       expect(screen.queryByTestId("match-queue")).not.toBeInTheDocument();
-      expect(railButton(/^Fila/).parentElement!.querySelectorAll("button")).toHaveLength(5);
+      expect(railButton(/^Fila/).parentElement!.querySelectorAll("button")).toHaveLength(4);
     });
 
     it("keeps the Histórico column and the sheet open together on a portrait tablet", async () => {
@@ -717,7 +731,7 @@ describe("GameMasterPage", () => {
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       expect(screen.queryByTestId("match-queue")).not.toBeInTheDocument();
-      expect(railButton(/^Fila/).parentElement!.querySelectorAll("button")).toHaveLength(5);
+      expect(railButton(/^Fila/).parentElement!.querySelectorAll("button")).toHaveLength(4);
       expect(screen.getByRole("button", { name: "Abrir próxima" })).toBeInTheDocument();
     });
 
@@ -1351,7 +1365,7 @@ describe("GameMasterPage", () => {
     // Continua mostrando os participantes normais.
     expect(await screen.findByText("Gon")).toBeInTheDocument();
     // Só como candidato do "Adicionar à partida" (lista fechada) — nunca como card de personagem.
-    expect(screen.queryByText("NPC Só no Mapa")).not.toBeInTheDocument();
+    expect(screen.queryByText("NPC Só no Mapa", { ignore: "[aria-hidden=true] *" })).not.toBeInTheDocument();
   });
 
   it("F11: inspecionar uma peça que o mestre não controla não troca a aba da direita", async () => {
@@ -1461,25 +1475,195 @@ describe("GameMasterPage", () => {
     expect(screen.queryByRole("button", { name: /declarar/i })).not.toBeInTheDocument();
   });
 
-  it("F2: pôr um NPC da campanha na partida manda add_npc", async () => {
+  // Abre "Adicionar à partida" na aba Personagens e arrasta o card do NPC; devolve o card.
+  const openCandidates = async () => {
+    act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
+    act(() => asideTab("Personagens").click());
+    await user.click(await screen.findByRole("button", { name: "Adicionar à partida" }));
+    return screen.findByTestId(`character-row-${npcFixture.uuid}`);
+  };
+  const dragCandidate = (row: HTMLElement) => {
+    fireEvent.pointerDown(row, { pointerId: 1, button: 0, pointerType: "mouse", clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, pointerType: "mouse", clientX: 40, clientY: 40 });
+  };
+  const withCampaignNpc = () =>
     server.use(
       http.get(`${baseUrl}/campaigns/:id`, () =>
         HttpResponse.json({ campaign: campaignWithNpcsApi([npcFixture]) }),
       ),
     );
+
+  describe("the drop tab on the stage edge during a drag", () => {
+    const dropTabName = "Soltar em Personagens";
+
+    it("shows while a candidate card is dragged with the aside closed, and drops on it send add_npc", async () => {
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+      dragCandidate(await openCandidates());
+      const tab = await screen.findByRole("button", { name: dropTabName });
+      fireEvent.pointerUp(tab);
+      expect(ws.sent("add_npc")).toEqual([{ characterSheetUuid: npcFixture.uuid }]);
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+    });
+
+    it("slides out when the drag ends: still mounted, but no longer a drop target, until animationend", async () => {
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      dragCandidate(await openCandidates());
+      expect(await screen.findByRole("button", { name: dropTabName })).toBeInTheDocument();
+      fireEvent.pointerCancel(window);
+      const leaving = document.querySelector("button[data-closing]") as HTMLElement;
+      expect(leaving).toHaveTextContent("👥");
+      expect(leaving).not.toHaveAttribute("data-aside-drop-tab");
+      expect(leaving).toHaveAttribute("inert");
+      fireEvent.animationEnd(leaving);
+      expect(document.querySelector("button[data-closing]")).toBeNull();
+      expect(ws.sent("add_npc")).toEqual([]);
+    });
+
+    it("hides on pointercancel and sends nothing", async () => {
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      dragCandidate(await openCandidates());
+      expect(await screen.findByRole("button", { name: dropTabName })).toBeInTheDocument();
+      fireEvent.pointerCancel(window);
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+      expect(ws.sent("add_npc")).toEqual([]);
+    });
+
+    it("dwelling on the tab opens the Personagens list and moving off it closes it again", async () => {
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      dragCandidate(await openCandidates());
+      const tab = await screen.findByRole("button", { name: dropTabName });
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+      fireEvent.pointerMove(tab, { pointerId: 1, pointerType: "mouse", clientX: 380, clientY: 400 });
+      await waitFor(() => expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true"));
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+      // Dentro da carência de abertura, sair do alvo não fecha (a tremida do dedo não pode desfazer o peek).
+      fireEvent.pointerMove(screen.getByRole("banner"), { pointerId: 1, pointerType: "mouse", clientX: 100, clientY: 10 });
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await new Promise((r) => setTimeout(r, MOTION_OPEN_MS + 2 * MOTION_FALLBACK_MS + 20));
+      fireEvent.pointerMove(screen.getByRole("banner"), { pointerId: 1, pointerType: "mouse", clientX: 101, clientY: 10 });
+      await waitFor(() => expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false"));
+      expect(await screen.findByRole("button", { name: dropTabName })).toBeInTheDocument();
+    });
+
+    it("does not show with the Personagens list already on screen", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      withCampaignNpc();
+      renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />);
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => asideTab("Personagens").click());
+      await user.click(await screen.findByRole("button", { name: "Adicionar à partida" }));
+      dragCandidate(await screen.findByTestId(`character-row-${npcFixture.uuid}`));
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", npcFixture.uuid);
+      expect(screen.queryByRole("button", { name: dropTabName })).not.toBeInTheDocument();
+    });
+  });
+
+  it("add-to-match button reveals campaign NPC cards", async () => {
+    withCampaignNpc();
     renderWithProviders(
       <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
     );
     const ws = await waitForSocket();
     openWithServerBoard(ws);
-
-    // "Adicionar à partida" mora no fim da aba Personagens.
     act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
     act(() => asideTab("Personagens").click());
-    await user.click(await screen.findByRole("combobox", { name: "Adicionar à partida" }));
-    await user.click(await screen.findByRole("option", { name: npcFixture.nickName }));
-    await user.click(screen.getByRole("button", { name: "Adicionar" }));
+    const toggle = await screen.findByRole("button", { name: "Adicionar à partida" });
+    // Fechada, a lista fica montada mas inerte (Collapse): não é alvo de toque nem de leitor de tela.
+    expect(screen.getByTestId(`character-row-${npcFixture.uuid}`).closest("[inert]")).not.toBeNull();
+    await user.click(toggle);
+    const row = await screen.findByTestId(`character-row-${npcFixture.uuid}`);
+    expect(row.closest("[inert]")).toBeNull();
+    expect(row).toHaveTextContent(npcFixture.nickName);
+  });
+
+  it("dropping a candidate card on the characters list sends add_npc", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    openWithServerBoard(ws);
+    const row = await openCandidates();
+    dragCandidate(row);
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", npcFixture.uuid);
+    // Soltar sobre a lista: o card de um participante dela marca "sobre a lista".
+    fireEvent.pointerUp(await screen.findByTestId("character-row-c1"));
     expect(ws.sent("add_npc")).toEqual([{ characterSheetUuid: npcFixture.uuid }]);
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", "");
+  });
+
+  it("dropping a candidate card elsewhere sends nothing", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    openWithServerBoard(ws);
+    dragCandidate(await openCandidates());
+    fireEvent.pointerUp(screen.getByRole("banner"));
+    expect(ws.sent("add_npc")).toEqual([]);
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", "");
+  });
+
+  it("clears a candidate drag released with no map stage mounted and a later list click sends nothing", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    // Sem map_full_state: o tabuleiro não chegou, nenhum placer montado.
+    act(() => ws.onopen?.());
+    expect(screen.queryByTestId("map-stub")).not.toBeInTheDocument();
+    const row = await openCandidates();
+    dragCandidate(row);
+    // Solta sobre o aviso do tabuleiro (dentro do canvas, onde não há placer).
+    const notice = (await screen.findAllByText(/tabuleiro|conect|Carregando/i)).find((el) => el.closest("main, [class]") && !el.closest("[data-add-npc]") && !el.closest("header"));
+    fireEvent.pointerUp(notice!);
+    // Uma segunda soltura sobre a lista não pode achar o ouvinte ainda armado.
+    fireEvent.pointerUp(await screen.findByTestId("character-row-c1"));
+    expect(ws.sent("add_npc")).toEqual([]);
+  });
+
+  it("clears a candidate drag on pointercancel", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    openWithServerBoard(ws);
+    dragCandidate(await openCandidates());
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", npcFixture.uuid);
+    fireEvent.pointerCancel(window);
+    expect(screen.getByTestId("map-stub")).toHaveAttribute("data-placing-npc-id", "");
+  });
+
+  it("releasing a candidate drag on the add-to-match block does not send add_npc", async () => {
+    withCampaignNpc();
+    renderWithProviders(
+      <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+    );
+    const ws = await waitForSocket();
+    openWithServerBoard(ws);
+    const row = await openCandidates();
+    const addButton = screen.getByRole("button", { name: "Adicionar à partida" });
+    dragCandidate(row);
+    // jsdom não tem elementFromPoint: o alvo do evento conta como o ponto da soltura.
+    fireEvent.pointerUp(addButton);
+    expect(ws.sent("add_npc")).toEqual([]);
   });
 
   it("F2: npc_added rebusca os participantes", async () => {
@@ -1537,12 +1721,8 @@ describe("GameMasterPage", () => {
     const ws = await waitForSocket();
     openWithServerBoard(ws);
 
-    // "Adicionar à partida" mora no fim da aba Personagens.
-    act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
-    act(() => asideTab("Personagens").click());
-    await user.click(await screen.findByRole("combobox", { name: "Adicionar à partida" }));
-    await user.click(await screen.findByRole("option", { name: npcFixture.nickName }));
-    await user.click(screen.getByRole("button", { name: "Adicionar" }));
+    dragCandidate(await openCandidates());
+    fireEvent.pointerUp(await screen.findByTestId("character-row-c1"));
     act(() => { ws.emit("error", { code: "npc_already_in_match", message: "npc already in match" }); });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -1952,6 +2132,30 @@ describe("GameMasterPage", () => {
         expect(ws.sent("enqueue_master_action")).toEqual([{ targetIds: ["npc1"], move: { position: [3, 5, 0] } }]);
       });
 
+      it("dropping a campaign NPC candidate on the map asks to place it", async () => {
+        server.use(
+          http.get(`${baseUrl}/campaigns/:id`, () =>
+            HttpResponse.json({ campaign: campaignWithNpcsApi([npcFixture]) }),
+          ),
+        );
+        renderWithProviders(
+          <GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="campaign-1" />,
+        );
+        const ws = await waitForSocket();
+        openWithServerBoard(ws, [piecesFixture[0]]);
+        await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
+        await user.click(asideTab("Personagens"));
+        await user.click(await screen.findByRole("button", { name: "Adicionar à partida" }));
+        dragCard(npcFixture.uuid);
+        expect(mapStub()).toHaveAttribute("data-placing-npc-id", npcFixture.uuid);
+        await user.click(screen.getByTestId("place-slot"));
+        expect(dialog()).toHaveTextContent(`Pôr ${npcFixture.nickName} em coluna 4, linha 6?`);
+        await user.click(screen.getByRole("button", { name: "Confirmar" }));
+        expect(ws.sent("enqueue_master_action")).toEqual([
+          { targetIds: [npcFixture.uuid], move: { position: [3, 5, 0] } },
+        ]);
+      });
+
       it("soltar sobre um controle por cima do mapa não vira pôr", async () => {
         renderMasterPage();
         const ws = await waitForSocket();
@@ -2119,15 +2323,12 @@ describe("GameMasterPage", () => {
       expect(dialog()).not.toBeInTheDocument();
     });
 
-    it("dropping a piece on the aside list removes it even with the same list open in the panel", async () => {
+    it("dropping a piece on the aside list removes it", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
-      // A lista nos dois lugares: seção Personagens do painel e aba Personagens do Histórico.
-      await user.click(railButton("Personagens"));
       await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
       await user.click(asideTab("Personagens"));
-      // Entrar no Arrumar troca o painel pelo ArrangePanel e desmonta a cópia do painel.
       await user.click(screen.getByRole("button", { name: "Arrumar" }));
       act(() => screen.getByTestId("drag-start-piece-c1").click());
       const asideList = await within(screen.getByTestId("match-aside")).findByTestId("character-row-c1");
@@ -2135,6 +2336,56 @@ describe("GameMasterPage", () => {
       act(() => screen.getByTestId("drag-to-roster-piece-c1").click());
       // A confirmação de tirar do mapa abriu: a soltura contou como sobre a lista.
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    });
+
+    async function dragPieceOverOpenList() {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
+      await user.click(asideTab("Personagens"));
+      await user.click(screen.getByRole("button", { name: "Arrumar" }));
+      act(() => screen.getByTestId("drag-start-piece-c1").click());
+      fireEvent.pointerUp(await within(screen.getByTestId("match-aside")).findByTestId("character-row-c1"));
+      return ws;
+    }
+
+    it("dropping a piece on the open list opens the remove confirmation when the map reports a move", async () => {
+      const ws = await dragPieceOverOpenList();
+      act(() => screen.getByTestId("move-piece-piece-c1").click());
+      expect(await screen.findByRole("dialog")).toHaveTextContent(/Tirar .* do mapa/);
+      expect(ws.sent("enqueue_master_action")).toEqual([]);
+    });
+
+    it("dropping a piece on the open list opens the remove confirmation when the map reports nothing", async () => {
+      const ws = await dragPieceOverOpenList();
+      expect(await screen.findByRole("dialog")).toHaveTextContent(/Tirar .* do mapa/);
+      expect(ws.sent("enqueue_master_action")).toEqual([]);
+    });
+
+    it("dropping a piece on the drop tab opens the remove confirmation even if the map reports a move", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await user.click(screen.getByRole("button", { name: "Arrumar" }));
+      act(() => screen.getByTestId("drag-start-piece-c1").click());
+      fireEvent.pointerUp(await screen.findByRole("button", { name: "Soltar em Personagens" }));
+      // O Pixi só chama o "mover" com a casa livre e dentro da grade; quando chama, a soltura na aba vence.
+      act(() => screen.getByTestId("move-piece-piece-c1").click());
+      const confirm = await screen.findByRole("dialog");
+      expect(confirm).toHaveTextContent(/Tirar .* do mapa/);
+      expect(ws.sent("enqueue_master_action")).toEqual([]);
+    });
+
+    it("dropping a piece on the drop tab opens the remove confirmation when the map reports nothing", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await user.click(screen.getByRole("button", { name: "Arrumar" }));
+      act(() => screen.getByTestId("drag-start-piece-c1").click());
+      fireEvent.pointerUp(await screen.findByRole("button", { name: "Soltar em Personagens" }));
+      expect(await screen.findByRole("dialog")).toHaveTextContent(/Tirar .* do mapa/);
+      expect(ws.sent("enqueue_master_action")).toEqual([]);
     });
 
     it("tocar de novo na peça selecionada a solta", async () => {

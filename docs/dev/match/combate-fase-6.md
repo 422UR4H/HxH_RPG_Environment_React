@@ -240,7 +240,7 @@ participante da partida vira `inspectedId`, força a aba Personagens e abre a ga
 painel explica que um NPC não-participante não está inscrito na partida).
 
 > **Superado no fechamento:** inspecionar só marca o anel e não troca a aba (F11), e o NPC
-> não-participante entra por "Pôr na partida" (F2). Ver `combate-fechamento-fase-6.md`.
+> não-participante entra por "Adicionar à partida" (F2). Ver `combate-fechamento-fase-6.md`.
 
 **Por quê.** Virar ator produziria `action actor does not match player` na primeira
 tentativa de declarar — o servidor só deixa o mestre agir por NPC. E não fazer nada

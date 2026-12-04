@@ -324,3 +324,125 @@ describe("useStageOverlays aside width modes", () => {
     expect(result.current.asideMode).toBe("docked");
   });
 });
+
+describe("useStageOverlays in the compact two columns (master, 907×427)", () => {
+  const MASTER_OPTS = { columnWidth: 320, queue: true, panelFixed: true };
+  const COMPACT = { width: 907, height: 427 };
+
+  it("opens as expanded, over the map", () => {
+    mockScreen(COMPACT);
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.setAsideOpen(true));
+    expect(result.current.asideMode).toBe("expanded");
+  });
+
+  it("has no docked mode: the width button does nothing", () => {
+    mockScreen(COMPACT);
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.toggleAsideWidth());
+    expect(result.current.asideMode).toBe("closed");
+    act(() => result.current.setAsideOpen(true));
+    act(() => result.current.toggleAsideWidth());
+    expect(result.current.asideMode).toBe("expanded");
+  });
+
+  it("closes when touching outside", () => {
+    mockScreen(COMPACT);
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.setAsideOpen(true));
+    act(() => result.current.dismissExpandedAside());
+    expect(result.current.asideMode).toBe("closed");
+  });
+
+  it("reads a docked aside as expanded when the screen turns compact (rotation, resize)", () => {
+    const screen = mockScreen({ width: 1200, height: 380 });
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.setAsideOpen(true));
+    act(() => result.current.toggleAsideWidth());
+    expect(result.current.asideMode).toBe("docked");
+    screen.resize(COMPACT);
+    expect(result.current.asideMode).toBe("expanded");
+    act(() => result.current.dismissExpandedAside());
+    expect(result.current.asideMode).toBe("closed");
+  });
+
+  it("the drop tab peek opens it over the map", () => {
+    mockScreen({ width: 907, height: 303 });
+    const { result } = renderHook(() => useStageOverlays(MASTER_OPTS));
+    act(() => result.current.peekAside(true));
+    expect(result.current.asideMode).toBe("expanded");
+    act(() => result.current.peekAside(false));
+    expect(result.current.asideMode).toBe("closed");
+  });
+});
+
+describe("useStageOverlays on rotation", () => {
+  it("closes the open aside when it turns into a drawer (landscape -> portrait phone)", () => {
+    const screen = mockScreen({ width: 907, height: 427 });
+    const { result } = renderHook(() => useStageOverlays(OPTS));
+    act(() => result.current.setAsideOpen(true));
+    expect(result.current.asideOpen).toBe(true);
+    screen.resize({ width: 412, height: 915 });
+    expect(result.current.asideOpen).toBe(false);
+    expect(result.current.asideMode).toBe("closed");
+  });
+
+  it("flags the rotation close as instant for exactly one commit, then clears it", () => {
+    const screen = mockScreen({ width: 907, height: 427 });
+    const seen: boolean[] = [];
+    const { result } = renderHook(() => {
+      const o = useStageOverlays(OPTS);
+      seen.push(o.asideOpen === false && o.asideCloseInstant);
+      return o;
+    });
+    act(() => result.current.setAsideOpen(true));
+    expect(result.current.asideCloseInstant).toBe(false);
+    screen.resize({ width: 412, height: 915 });
+    expect(seen).toContain(true);
+    expect(result.current.asideCloseInstant).toBe(false);
+    // Um fechar comum depois não herda a bandeira.
+    act(() => result.current.setAsideOpen(true));
+    act(() => result.current.setAsideOpen(false));
+    expect(seen.slice(-2).every((v) => v === false)).toBe(true);
+  });
+
+  it("keeps the open drawer open as a column when the phone goes landscape", () => {
+    const screen = mockScreen({ width: 412, height: 915 });
+    const { result } = renderHook(() => useStageOverlays(OPTS));
+    act(() => result.current.setAsideOpen(true));
+    expect(result.current.asideOpen).toBe(true);
+    screen.resize({ width: 907, height: 427 });
+    expect(result.current.asideOpen).toBe(true);
+  });
+
+  it("leaves a closed aside closed when it turns into a drawer", () => {
+    const screen = mockScreen({ width: 907, height: 427 });
+    const { result } = renderHook(() => useStageOverlays(OPTS));
+    screen.resize({ width: 412, height: 915 });
+    expect(result.current.asideOpen).toBe(false);
+  });
+});
+
+describe("useStageOverlays peekAside", () => {
+  it("opens a closed aside on a drawer without closing the panel or the sheet", () => {
+    mockScreen({ width: 412, height: 915 });
+    const { result } = renderHook(() => useStageOverlays({ ...OPTS, queue: true, panelFixed: true }));
+    act(() => result.current.setSheetOpen(true));
+    act(() => result.current.peekAside(true));
+    expect(result.current.asideOpen).toBe(true);
+    expect(result.current.sheetOpen).toBe(true);
+    act(() => result.current.peekAside(false));
+    expect(result.current.asideOpen).toBe(false);
+    expect(result.current.sheetOpen).toBe(true);
+  });
+
+  it("opens as expanded on a narrow screen and leaves a shown aside alone", () => {
+    mockScreen({ width: 907, height: 427 });
+    const { result } = renderHook(() => useStageOverlays(OPTS));
+    act(() => result.current.peekAside(true));
+    expect(result.current.asideMode).toBe("expanded");
+    act(() => result.current.toggleAsideWidth());
+    act(() => result.current.peekAside(true));
+    expect(result.current.asideMode).toBe("docked");
+  });
+});

@@ -5,7 +5,11 @@ import { matchesMediaQuery, mockScreen, type TestScreen } from "../../../../test
 import { MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../../../../components/templates/MatchStageTemplate.styles";
 import {
   asideNarrowQuery,
+  COMPACT_MASTER_COLUMN_WIDTH,
+  COMPACT_QUEUE_COLUMN_WIDTH,
   LANDSCAPE_PHONE_QUERY,
+  LANDSCAPE_SPLIT_MIN_HEIGHT,
+  LANDSCAPE_TWO_COLUMN_COMPACT_QUERY,
   LANDSCAPE_TWO_COLUMN_QUERY,
   QUEUE_COLUMN_WIDTH,
   STACKED_WIDE_QUERY,
@@ -39,6 +43,7 @@ describe("useMatchLayout", () => {
       asideIsDrawer: true,
       sheetReplacesColumn: false,
       twoColumns: false,
+      twoColumnsCompact: false,
       stackedWide: false,
       asideNarrow: false,
     });
@@ -53,6 +58,7 @@ describe("useMatchLayout", () => {
       asideIsDrawer: true,
       sheetReplacesColumn: false,
       twoColumns: false,
+      twoColumnsCompact: false,
       stackedWide: false,
       asideNarrow: false,
     });
@@ -99,7 +105,7 @@ describe("useMatchLayout", () => {
   });
 
   it("reports a landscape phone tall enough to split", () => {
-    expect(layoutAt({ width: 844, height: 427 })).toEqual({
+    expect(layoutAt({ width: 1024, height: 520 })).toEqual({
       stacked: false,
       landscape: true,
       landscapeSplit: true,
@@ -107,13 +113,14 @@ describe("useMatchLayout", () => {
       asideIsDrawer: false,
       sheetReplacesColumn: true,
       twoColumns: false,
+      twoColumnsCompact: false,
       stackedWide: false,
-      asideNarrow: true,
+      asideNarrow: false,
     });
   });
 
   it("reports a short landscape phone that cannot split", () => {
-    const layout = layoutAt({ width: 907, height: 303 });
+    const layout = layoutAt({ width: 844, height: 390 });
     expect(layout.landscape).toBe(true);
     expect(layout.landscapeSplit).toBe(false);
     expect(queueIsSplit(layout)).toBe(false);
@@ -141,15 +148,42 @@ describe("space-based rules", () => {
     expect(layout.asideNarrow).toBe(true);
   });
 
-  it("splits the owner's phone in fullscreen (907×427), with the narrow Histórico", () => {
-    const layout = layoutAt({ width: 907, height: 427 });
-    expect(layout.landscapeSplit).toBe(true);
-    expect(layout.asideNarrow).toBe(true);
+  it("uses compact two columns on the owner's phone, in fullscreen (907×427) and in the browser (907×303)", () => {
+    for (const s of [{ width: 907, height: 427 }, { width: 907, height: 303 }]) {
+      const layout = layoutAt(s);
+      expect(layout.landscapeSplit).toBe(false);
+      expect(layout.twoColumns).toBe(false);
+      expect(layout.twoColumnsCompact).toBe(true);
+      expect(layout.asideNarrow).toBe(true);
+      expect(queueIsSplit(layout)).toBe(true);
+    }
   });
 
-  it("splits from 400 px of height, not 399", () => {
-    expect(layoutAt({ width: 844, height: 399 }).landscapeSplit).toBe(false);
-    expect(layoutAt({ width: 844, height: 400 }).landscapeSplit).toBe(true);
+  it("splits from 500 px of height, not 499", () => {
+    expect(layoutAt({ width: 844, height: 499 }).landscapeSplit).toBe(false);
+    expect(layoutAt({ width: 844, height: 500 }).landscapeSplit).toBe(true);
+    expect(layoutAt({ width: 1024, height: 520 }).landscapeSplit).toBe(true);
+  });
+
+  it("uses neither the split nor two columns on a narrow landscape phone (844×390): one section at a time", () => {
+    const layout = layoutAt({ width: 844, height: 390 });
+    expect(layout.landscapeSplit).toBe(false);
+    expect(layout.twoColumns).toBe(false);
+    expect(layout.twoColumnsCompact).toBe(false);
+    expect(queueIsSplit(layout)).toBe(false);
+  });
+
+  it("uses compact two columns from 872 to 1151 px and regular ones from 1152", () => {
+    expect(layoutAt({ width: 871, height: 380 }).twoColumnsCompact).toBe(false);
+    expect(layoutAt({ width: 872, height: 380 }).twoColumnsCompact).toBe(true);
+    const edge = layoutAt({ width: 1151, height: 380 });
+    expect(edge.twoColumnsCompact).toBe(true);
+    expect(edge.twoColumns).toBe(false);
+    expect(layoutAt({ width: 1152, height: 380 }).twoColumnsCompact).toBe(false);
+  });
+
+  it("never uses compact two columns for the player (no queue)", () => {
+    expect(layoutAt({ width: 907, height: 427 }, PLAYER).twoColumnsCompact).toBe(false);
   });
 
   it("uses two columns on a low, wide landscape phone and narrows the Histórico by the 560 px on the left", () => {
@@ -162,10 +196,9 @@ describe("space-based rules", () => {
     expect(wide.asideNarrow).toBe(false);
   });
 
-  it("does not use two columns below 1152 px", () => {
+  it("does not use the regular two columns below 1152 px", () => {
     const layout = layoutAt({ width: 1100, height: 380 });
     expect(layout.twoColumns).toBe(false);
-    expect(layout.asideNarrow).toBe(false);
     expect(layoutAt({ width: 1151, height: 380 }).twoColumns).toBe(false);
     expect(layoutAt({ width: 1152, height: 380 }).twoColumns).toBe(true);
   });
@@ -221,6 +254,7 @@ describe("queueIsSplit", () => {
     asideIsDrawer: false,
     sheetReplacesColumn: false,
     twoColumns: false,
+    twoColumnsCompact: false,
     stackedWide: false,
     asideNarrow: false,
     ...over,
@@ -241,6 +275,7 @@ describe("queueIsSplit", () => {
 
   it("is true in two columns and in the wide stack", () => {
     expect(queueIsSplit(layout({ landscape: true, twoColumns: true }))).toBe(true);
+    expect(queueIsSplit(layout({ landscape: true, twoColumnsCompact: true }))).toBe(true);
     expect(queueIsSplit(layout({ stacked: true, stackedWide: true }))).toBe(true);
   });
 
@@ -267,8 +302,12 @@ describe("the template's CSS queries agree with the hook", () => {
     { width: 1400, height: 900 },
     { width: 1920, height: 1080 },
     { width: 907, height: 427 },
-    { width: 844, height: 399 },
-    { width: 844, height: 400 },
+    { width: 844, height: 499 },
+    { width: 844, height: 500 },
+    { width: 1024, height: 520 },
+    { width: 872, height: 380 },
+    { width: 871, height: 380 },
+    { width: 1151, height: 427 },
     { width: 1100, height: 380 },
     { width: 1151.5, height: 380 },
     { width: 1200, height: 380 },
@@ -285,11 +324,17 @@ describe("the template's CSS queries agree with the hook", () => {
     const layout = layoutAt(s);
     const matchesAt = (query: string) => matchesMediaQuery(query, s);
     expect(matchesAt(LANDSCAPE_TWO_COLUMN_QUERY)).toBe(layout.twoColumns);
+    expect(matchesAt(LANDSCAPE_TWO_COLUMN_COMPACT_QUERY)).toBe(layout.twoColumnsCompact);
     // O template declara 200 em `asideNarrow(320)` e, em duas colunas, em `asideNarrow(560)`.
-    const narrowQuery = asideNarrowQuery(layout.twoColumns ? QUEUE_COLUMN_WIDTH + MASTER_COLUMN_WIDTH : MASTER_COLUMN_WIDTH);
-    expect(matchesAt(narrowQuery)).toBe(layout.asideNarrow);
+    // No compacto a fila (200) e o painel (280) ficam à esquerda do mapa.
+    const left = layout.twoColumnsCompact
+      ? COMPACT_QUEUE_COLUMN_WIDTH + COMPACT_MASTER_COLUMN_WIDTH
+      : layout.twoColumns
+        ? QUEUE_COLUMN_WIDTH + MASTER_COLUMN_WIDTH
+        : MASTER_COLUMN_WIDTH;
+    expect(matchesAt(asideNarrowQuery(left))).toBe(layout.asideNarrow);
     expect(matchesAt(STACKED_WIDE_QUERY)).toBe(layout.stackedWide);
-    expect(matchesAt(LANDSCAPE_PHONE_QUERY) && s.height >= 400).toBe(layout.landscapeSplit);
+    expect(matchesAt(LANDSCAPE_PHONE_QUERY) && s.height >= LANDSCAPE_SPLIT_MIN_HEIGHT).toBe(layout.landscapeSplit);
     const matches = (query: string) => matchesMediaQuery(query, s);
     const side = matches(SIDE_LAYOUT_QUERY);
     const tabletPortrait = matches(TABLET_PORTRAIT_QUERY);

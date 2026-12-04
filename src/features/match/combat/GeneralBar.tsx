@@ -142,6 +142,8 @@ const Scroll = styled.div`
   flex: 1;
   min-width: 0;
   overflow-x: auto;
+  /* Sem overflow-y definido ele resolveria para "auto" (BF2): a faixa só desliza de lado. */
+  overflow-y: hidden;
   white-space: nowrap;
   scrollbar-width: none;
 `;

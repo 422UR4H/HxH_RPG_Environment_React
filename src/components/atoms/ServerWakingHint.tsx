@@ -13,14 +13,10 @@ export default function ServerWakingHint() {
 
 const StyledHint = styled.p`
   box-sizing: border-box;
-  width: 429px;
+  width: 100%;
   margin: 0;
   font-size: min(16px, 4.2vw);
   line-height: 1.35;
   text-align: center;
   color: ${colors.textOnLight};
-
-  @media (max-width: 580px) {
-    width: 100%;
-  }
 `;

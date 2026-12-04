@@ -1,6 +1,6 @@
 // A tela do jogador. Orquestra: dados e socket vêm de `useGameTable`; aqui fica só o que é
 // do jogador — o ator é o próprio personagem, e um toque no mapa compõe a ação dele.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GiKnapsack } from "react-icons/gi";
 import useUser from "../hooks/useUser";
 import { useMatchParticipants } from "../hooks/useMatchParticipants";
@@ -141,7 +141,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const cancelPending =
     cancelling && state.declared.some((d) => d.id === cancelling.id && d.status === "queued") ? cancelling : null;
   const {
-    panelOpen, setPanelOpen, asideOpen, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen,
+    panelOpen, setPanelOpen, asideOpen, asideCloseInstant, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen,
     closeAsideIfDrawer,
   } =
     useStageOverlays({ columnWidth: PLAYER_COLUMN_WIDTH, queue: false });
@@ -154,6 +154,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Empilhado, o painel de ação é um cartão por cima do mapa; com colunas, o painel lateral de sempre.
   const card = layout.stacked && !!actorId;
   const cardOpen = card && panelOpen;
+  // O cartão ainda aparece descendo: o rodapé levantado e o botão redondo ficam até ele sumir (inertes).
+  const [cardShown, setCardShown] = useState(false);
   const [mapCover, setMapCover] = useState(0);
   const { sendHeld, markClosed, reopenHeld } = useSendGuard(cardOpen);
   const closePanel = useCallback(() => setPanelOpen(false), [setPanelOpen]);
@@ -164,7 +166,18 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     setPanelOpen(false);
   }, [markClosed, setPanelOpen]);
   const actionItemRef = useRef<HTMLButtonElement>(null);
-  const focusActionItem = useCallback(() => actionItemRef.current?.focus({ preventScroll: true }), []);
+  // O cartão fecha com o foco dentro no mesmo commit em que o botão redondo ainda ocupa o lugar do item "Ação":
+  // o foco espera o item voltar (o template avisa por `onCardShownChange`).
+  const focusPending = useRef(false);
+  const focusActionItem = useCallback(() => {
+    focusPending.current = !actionItemRef.current;
+    actionItemRef.current?.focus({ preventScroll: true });
+  }, []);
+  useLayoutEffect(() => {
+    if (!focusPending.current || !actionItemRef.current) return;
+    focusPending.current = false;
+    actionItemRef.current.focus({ preventScroll: true });
+  });
   const sheetItemRef = useRef<HTMLButtonElement>(null);
   const focusSheetItem = useCallback(() => sheetItemRef.current?.focus({ preventScroll: true }), []);
 
@@ -304,15 +317,11 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     (slot: SlotCoord) => {
       // A escolha da casa da fuga vem antes do compositor: o toque é dela.
       if (onSlotForPick(slot)) return;
-      // Cartão aberto: tocar fora dele o recolhe — a não ser que a ação espere um destino (com a
-      // sala fechada não há destino a escolher).
-      if (cardOpen && (composerClosed || !awaiting)) {
-        setPanelOpen(false);
-        return;
-      }
+      // Com o cartão aberto o toque também escolhe a casa (o cartão segue aberto); tocar fora da
+      // grade é que o recolhe (useCardDismiss).
       composeFromMap(() => composer.onSlotTap(slot));
     },
-    [onSlotForPick, cardOpen, awaiting, composerClosed, composeFromMap, composer, setPanelOpen],
+    [onSlotForPick, composeFromMap, composer],
   );
   // Ligar Mover sem destino recolhe o cartão: a casa se escolhe no mapa.
   const handleDraftChange = (next: ActionDraft) => {
@@ -421,6 +430,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       <MatchStageTemplate
         panelOpen={panelOpen}
         asideMode={asideMode}
+        asideCloseInstant={asideCloseInstant}
         panelWide={!sheetAsZone && railActive === "ficha" && !!actorId}
         columnWidth={PLAYER_COLUMN_WIDTH}
         // Spec §4: véu só quando o painel não pede toque no mapa (regra em playerPanelDismissible).
@@ -431,6 +441,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         cardCompact={picking}
         onCollapseCard={collapseCard}
         onCardFocusLost={focusActionItem}
+        onCardShownChange={setCardShown}
         onPanelCover={setMapCover}
         sheet={
           sheetAsZone ? (
@@ -460,13 +471,14 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
             panelOpen={panelOpen}
             onSelect={handleRailSelect}
             send={
-              cardOpen
+              cardOpen || (card && cardShown)
                 ? {
                     itemId: "acao",
                     label: "Enviar ação",
-                    disabled: sendBlocked({ ...blockedInput, unavailableReason: composerUnavailable }),
+                    // Descendo, o botão mantém o aspecto normal (a pessoa não o tocou); só o envio é ignorado (`onSend`).
+                    disabled: cardOpen && sendBlocked({ ...blockedInput, unavailableReason: composerUnavailable }),
                     onSend: () => {
-                      if (sendHeld()) return;
+                      if (!cardOpen || sendHeld()) return;
                       game.declare();
                       markClosed();
                       setPanelOpen(false);

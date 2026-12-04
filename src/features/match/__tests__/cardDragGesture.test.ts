@@ -62,6 +62,34 @@ describe("createCardDragTracker", () => {
     expect(t.end()).toBe(false);
   });
 
+  it("touch: a sideways pull past the tolerance starts the drag at once", () => {
+    const onStart = vi.fn();
+    const t = createCardDragTracker({ onStart });
+    t.down(touch(0, 0));
+    t.move(touch(10, 2));
+    expect(onStart).toHaveBeenCalledWith({ x: 10, y: 2 }, "touch");
+    expect(t.isStarted()).toBe(true);
+  });
+
+  it("touch: a vertical pull past the tolerance is scrolling, even after the hold time", () => {
+    const onStart = vi.fn();
+    const t = createCardDragTracker({ onStart });
+    t.down(touch(0, 0));
+    t.move(touch(2, 10));
+    vi.advanceTimersByTime(HOLD_MS * 2);
+    expect(onStart).not.toHaveBeenCalled();
+    expect(t.isStarted()).toBe(false);
+  });
+
+  it("touch: holding still keeps starting after the hold time", () => {
+    const onStart = vi.fn();
+    const t = createCardDragTracker({ onStart });
+    t.down(touch(0, 0));
+    t.move(touch(2, 1));
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
   it("touch: releasing before the hold cancels the timer", () => {
     const onStart = vi.fn();
     const t = createCardDragTracker({ onStart });

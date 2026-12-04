@@ -9,6 +9,7 @@ import RisingClouds from "../components/atoms/RisingClouds";
 import space from "../assets/images/space.png";
 import worldMap from "../assets/images/worldmap.png";
 import { colors, gradients } from "../styles/tokens";
+import { SkyPageScrollbar } from "../styles/scrollbar";
 
 function HomePage() {
   const { token } = useToken();
@@ -19,6 +20,7 @@ function HomePage() {
 
   return (
     <PageContainer>
+      <SkyPageScrollbar />
       <RisingClouds />
       <PageHeader
         backgroundColor={colors.surfaceHeaderDark}
@@ -63,6 +65,8 @@ const PageContainer = styled.div`
   background: ${gradients.signBg};
   /* Contexto de empilhamento: as nuvens (z-index -1) ficam entre o fundo e o conteúdo. */
   isolation: isolate;
+  /* Âncora do invólucro das nuvens (área do conteúdo, sem a barra do #root). */
+  position: relative;
 `;
 
 // Os dois cards cabem inteiros na tela sem rolar: em pé, empilhados e limitados pela

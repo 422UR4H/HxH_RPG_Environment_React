@@ -11,6 +11,7 @@ import GamePlayerPage from "../GamePlayerPage";
 import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
 import { mockScreen } from "../../test/mockScreen";
+import { mockReducedMotion } from "../../test/reducedMotion";
 import type { FakeWS } from "../../test/fakeWebSocket";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import { SEND_GUARD_MS } from "../../features/match/combat/useSendGuard";
@@ -25,6 +26,19 @@ vi.setConfig({ testTimeout: 20_000 });
 // O canvas mede 0 no jsdom: se os botões de reação estão à vista, dizem os testes.
 const { piecesOnScreen } = vi.hoisted(() => ({ piecesOnScreen: { current: false } }));
 vi.mock("../../features/match/combat/usePiecesOnScreen", () => ({ default: () => piecesOnScreen.current }));
+
+// O jsdom mede tudo 0 e o cartão nunca "desce": este gancho o mantém à vista depois de fechado, como na descida real.
+const { cardDescending } = vi.hoisted(() => ({ cardDescending: { current: false } }));
+vi.mock("../../components/templates/useCardSheet", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../components/templates/useCardSheet")>();
+  return {
+    ...original,
+    useCardSheet: (args: Parameters<typeof original.useCardSheet>[0]) => {
+      const result = original.useCardSheet(args);
+      return !args.holdsCoast && cardDescending.current ? { shown: true } : result;
+    },
+  };
+});
 
 // Pixi não é coberto por teste (src/test/setup.ts mocka @pixi/react); o único jeito de
 // disparar cliques de peça/slot em vitest é substituir o componente inteiro por um stub
@@ -223,6 +237,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.matchMedia = originalMatchMedia;
+  cardDescending.current = false;
   piecesOnScreen.current = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -717,9 +732,7 @@ describe("GamePlayerPage", () => {
     );
 
     act(() => screen.getByTestId("select-actor-c2").click());
-    // Com o cartão aberto a casa vazia só o fecha; com ele fechado, escolhe o destino.
-    act(() => emptySlot().click());
-    expect(storedDraft().to).toBeUndefined();
+    // Com o cartão aberto a casa vazia escolhe o destino sem fechá-lo.
     act(() => emptySlot().click());
 
     await waitFor(() => {
@@ -993,6 +1006,38 @@ describe("GamePlayerPage", () => {
     passSendGuard();
     act(() => targetButton.click());
     expect(sendButton()).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("keeps the round send button looking normal, but sends nothing, while the card still slides down", async () => {
+    renderPlayerPage();
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    act(() =>
+      ws.emit("map_full_state", {
+        grid: mapApiFixture.grid, bg: null,
+        pieces: [
+          { pieceId: "piece-c1", slot: { kind: "square", col: 1, row: 1 }, characterId: "c1", visible: true, z: 0 },
+          { pieceId: "piece-c2", slot: { kind: "square", col: 2, row: 2 }, characterId: "c2", visible: true, z: 0 },
+        ],
+        walls: [],
+        visiblePolygons: [],
+        fogMode: "explored",
+      }),
+    );
+    act(() => screen.getByTestId("select-actor-c2").click());
+    expect(sendButton()).toHaveAttribute("aria-disabled", "false");
+
+    // Abrir a ficha fecha o cartão; ele ainda desce: o botão fica com o aspecto normal, mas não envia.
+    cardDescending.current = true;
+    act(() => railButton("Ficha").click());
+    expect(sendButton()).toHaveAttribute("aria-disabled", "false");
+    clickSend();
+    expect(ws.sent("enqueue_action")).toHaveLength(0);
+
+    // A descida acabou: volta o item Ação, sem botão redondo.
+    cardDescending.current = false;
+    act(() => railButton("Ficha").click());
+    expect(screen.queryByRole("button", { name: "Enviar ação" })).not.toBeInTheDocument();
   });
 
   it("passa draggablePieceIds vazio ao mapa — o servidor decide onde a peça para (I1)", async () => {
@@ -1444,15 +1489,15 @@ describe("GamePlayerPage", () => {
       expect(reactionGroup()).toBeInTheDocument();
       expect(hint()).not.toBeInTheDocument();
 
-      // Painel fechado (a casa vazia recolhe o cartão) também esconde a seção.
-      act(() => emptySlot().click());
+      // Painel fechado (a ficha por cima do cartão) também esconde a seção.
+      await user.click(screen.getByRole("button", { name: /Ficha/ }));
       expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "false");
       act(() => hint()!.click());
       expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "true");
 
       // Reagiu: não há mais o que avisar.
       quick("Esquivar");
-      act(() => emptySlot().click());
+      await user.click(screen.getByRole("button", { name: /Ficha/ }));
       expect(panelIsOpen()).toBe(false);
       expect(hint()).not.toBeInTheDocument();
     });
@@ -1514,6 +1559,12 @@ describe("GamePlayerPage", () => {
     });
   });
   describe("the action panel", () => {
+    // O jsdom não tem quadros: o cartão abre e fecha de uma vez (o movimento tem teste próprio, no template).
+    let restoreMotion = () => {};
+    beforeEach(() => {
+      restoreMotion = mockReducedMotion(true);
+    });
+    afterEach(() => restoreMotion());
     const door = {
       id: "wall-1", p1: [0, 0], p2: [1, 0], wallType: "door", material: "wood",
       move: false, sense: "none", direction: "both", open: false, locked: false,
@@ -1648,7 +1699,7 @@ describe("GamePlayerPage", () => {
     it("a double tap on Ação never sends: the round button waits a moment", async () => {
       const ws = await openBoard();
       tapPiece("c2");
-      tapEmpty();
+      act(() => railButton("Ficha").click());
       expect(panelIsOpen()).toBe(false);
 
       fireEvent.click(railButton("Ação"));
@@ -1685,14 +1736,18 @@ describe("GamePlayerPage", () => {
       expect(sendButton()).not.toBeDisabled();
     });
 
-    it("tapping an empty square with the card open only closes it", async () => {
+    it("tapping an empty slot with the card open sets the destination without closing it", async () => {
       await openBoard();
       tapPiece("c2");
-      const before = storedDraft();
+      act(() => composerToggle(/Mover/).click());
+      passSendGuard();
       tapEmpty();
-      expect(panelIsOpen()).toBe(false);
-      expect(storedDraft()).toEqual(before);
-      expect(storedDraft().to).toBeUndefined();
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft().to).toEqual([9, 9, 0]);
+      // Já com destino e o cartão aberto: o toque numa casa nova só troca o destino.
+      act(() => screen.getByTestId("empty-slot").click());
+      expect(panelIsOpen()).toBe(true);
+      expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
     });
 
     it("tapping an empty square with the card closed picks the destination and opens the card", async () => {
@@ -1829,7 +1884,7 @@ describe("GamePlayerPage", () => {
     it("keeps the draft when the card closes", async () => {
       await openBoard();
       tapPiece("c2");
-      tapEmpty();
+      act(() => railButton("Ficha").click());
       act(() => railButton("Ação").click());
       expect(within(screen.getByLabelText("Alvos")).getByText("Killua")).toBeInTheDocument();
       expect(headNick("Killua")).toBeInTheDocument();

@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import MatchStageTemplate from "../MatchStageTemplate";
 import { headOverhang } from "../matchHeadGeometry";
 import { scrollbarPalettes } from "../../../styles/scrollbar";
 import { PANEL_CARD_MARGIN, RAIL_RAISE, MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
 import { colors } from "../../../styles/tokens";
+import { mockReducedMotion } from "../../../test/reducedMotion";
 import {
   asideNarrowQuery,
   LANDSCAPE_TWO_COLUMN_QUERY,
@@ -122,6 +123,328 @@ describe("MatchStageTemplate", () => {
     );
     expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "false");
     expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+  });
+
+  describe("the Histórico motion", () => {
+    const withAside = (mode: "docked" | "closed" | "expanded" | "expandedOverDocked", extra = {}) => (
+      <MatchStageTemplate
+        columnWidth={MASTER_COLUMN_WIDTH}
+        topbar={<div />}
+        rail={<div />}
+        stage={<div />}
+        aside={<div>aside-zone</div>}
+        asideMode={mode}
+        onDismissAside={() => {}}
+        {...extra}
+      />
+    );
+    const zone = () => screen.getByTestId("match-aside");
+
+    it("stays in the layout, marked closing and off the drop zones, until the exit ends", () => {
+      const { rerender } = render(withAside("docked"));
+      expect(zone()).toHaveAttribute("data-aside-zone");
+      rerender(withAside("closed"));
+      expect(zone()).toHaveAttribute("data-closing", "true");
+      expect(zone()).not.toHaveAttribute("data-aside-zone");
+      expect(zone()).toHaveAttribute("data-open", "false");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("block");
+      expect(lastValue(declarationsOf(zone()), "pointer-events")).toBe("none");
+      expect(zone()).toHaveAttribute("inert");
+      fireEvent.animationEnd(zone());
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+    });
+
+    it("keeps drawing the last open mode while it leaves, and reopening mid-exit cancels it", () => {
+      const toggle = { onToggleAsideWidth: () => {} };
+      const { rerender } = render(withAside("expanded", toggle));
+      rerender(withAside("closed", toggle));
+      // O modo ampliado ainda vale na saída: o botão de largura continua "Reduzir".
+      expect(screen.getByRole("button", { name: "Reduzir o Histórico", hidden: true })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Ampliar o Histórico", hidden: true })).toBeNull();
+      rerender(withAside("docked"));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(zone()).toHaveAttribute("data-aside-zone");
+      expect(zone()).toHaveAttribute("data-open", "true");
+    });
+
+    it("fades the drawer veil with the exit and takes its touch away", () => {
+      const { rerender } = render(withAside("docked"));
+      rerender(withAside("closed"));
+      const veil = screen.getByTestId("aside-scrim");
+      expect(veil).toHaveAttribute("data-closing", "true");
+      expect(lastValue(declarationsOf(veil), "pointer-events")).toBe("none");
+      fireEvent.animationEnd(zone());
+      expect(screen.queryByTestId("aside-scrim")).toBeNull();
+    });
+
+    it("does not replay the entrance when the mode changes while open", () => {
+      const { rerender } = render(withAside("docked"));
+      rerender(withAside("expandedOverDocked"));
+      expect(declarationsOf(zone())).not.toContain("animation");
+    });
+
+    describe("a docked column slides over the map instead of holding its place", () => {
+      const toggle = { onToggleAsideWidth: () => {} };
+      const surface = () => zone().firstElementChild as HTMLElement;
+      const surfaceWidth = () => lastValue(declarationsOf(surface()), "width");
+      const surfaceAnimation = () => declarationsOf(surface());
+
+      it("is marked sliding only while it enters or leaves", () => {
+        const { rerender } = render(withAside("closed"));
+        rerender(withAside("docked"));
+        expect(zone()).toHaveAttribute("data-sliding", "true");
+        fireEvent.animationEnd(zone());
+        expect(zone()).not.toHaveAttribute("data-sliding");
+        rerender(withAside("closed"));
+        expect(zone()).toHaveAttribute("data-sliding", "true");
+        fireEvent.animationEnd(zone());
+      });
+
+      it("leaves the grid track below the sheet and without shadow, in every column media, only while it exits", () => {
+        const { rerender } = render(withAside("docked"));
+        rerender(withAside("closed"));
+        const cls = Array.from(zone().classList).find((c) => emittedCss().includes(`.${c}.${c}{position:absolute`));
+        expect(cls).toBeDefined();
+        for (const atMedia of [media.tabletPortrait, media.side, media.landscapePhone]) {
+          const rule = new RegExp(`${emitted(atMedia).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{[^@]*?\\.${cls}\\.${cls}\\{([^}]*)\\}`);
+          const found = emittedCss().match(rule)?.[1] ?? "";
+          expect(found).toContain("position:absolute");
+          expect(found).toContain("z-index:53");
+          expect(found).toContain("box-shadow:none");
+        }
+      });
+
+      it("keeps its grid cell and normal layer while entering (the map is extended under it instead)", () => {
+        const { rerender } = render(withAside("closed"));
+        rerender(withAside("docked"));
+        const entering = Array.from(zone().classList);
+        const hasSliding = entering.some((c) => emittedCss().includes(`.${c}.${c}{position:absolute`));
+        expect(hasSliding).toBe(false);
+      });
+
+      describe("the stage under an entering column", () => {
+        const stage = () => screen.getByRole("main");
+        afterEach(() => vi.restoreAllMocks());
+        const asColumn = () => {
+          vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(280);
+          const real = window.getComputedStyle.bind(window);
+          vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+            const style = real(el, pseudo);
+            return el.getAttribute("data-testid") === "match-aside"
+              ? ({ ...style, position: "relative" } as CSSStyleDeclaration)
+              : style;
+          });
+        };
+
+        it("carries the cover while the entrance lasts and clears it at the end", () => {
+          asColumn();
+          const { rerender } = render(withAside("closed"));
+          expect(stage()).not.toHaveAttribute("data-aside-cover");
+          rerender(withAside("docked"));
+          expect(stage()).toHaveAttribute("data-aside-cover");
+          expect(stage().style.getPropertyValue("--aside-cover")).toBe("280px");
+          fireEvent.animationEnd(zone());
+          expect(stage()).not.toHaveAttribute("data-aside-cover");
+          expect(stage().style.getPropertyValue("--aside-cover")).toBe("0px");
+        });
+
+        it("does not carry a cover when the zone is not a column (drawer) or on exit", () => {
+          const { rerender } = render(withAside("closed"));
+          rerender(withAside("docked"));
+          expect(stage()).not.toHaveAttribute("data-aside-cover");
+          fireEvent.animationEnd(zone());
+          asColumn();
+          rerender(withAside("closed"));
+          expect(stage()).not.toHaveAttribute("data-aside-cover");
+        });
+      });
+
+      /** Dona do modo, como a página: o botão de largura e o toque fora mudam o modo pelo próprio estado. */
+      function Harness({ initial }: { initial: "docked" | "expanded" | "expandedOverDocked" }) {
+        const [mode, setMode] = useState(initial);
+        return withAside(mode, {
+          onToggleAsideWidth: () => setMode((m) => (m === "docked" ? "expandedOverDocked" : "docked")),
+          onDismissExpandedAside: () => setMode("docked"),
+        });
+      }
+      const pressWidth = () =>
+        fireEvent.click(screen.getByRole("button", { name: /(Ampliar|Reduzir) o Histórico/ }));
+
+      it("slides the surface in when widening and keeps the 280 surface until the narrowing ends", () => {
+        render(<Harness initial="docked" />);
+        expect(surfaceWidth()).toBe("100%");
+        pressWidth();
+        expect(surfaceWidth()).toBe("280px");
+        expect(surfaceAnimation()).toContain("animation:");
+        fireEvent.animationEnd(surface());
+        expect(surfaceAnimation()).not.toContain("animation:");
+
+        pressWidth();
+        // Reduzindo: a superfície segue de 280 e desliza; a coluna é de 200 desde o começo.
+        expect(surfaceWidth()).toBe("280px");
+        expect(surfaceAnimation()).toContain("animation:");
+        expect(surfaceAnimation()).toContain("forwards");
+        fireEvent.animationEnd(surface());
+        expect(surfaceWidth()).toBe("100%");
+        expect(surfaceAnimation()).not.toContain("animation:");
+      });
+
+      it("takes the 200 column in at the start when the expanded veil is tapped", () => {
+        render(<Harness initial="expanded" />);
+        fireEvent.click(screen.getByTestId("aside-expand-scrim"));
+        expect(zone()).toHaveAttribute("data-aside-mode", "docked");
+        expect(surfaceWidth()).toBe("280px");
+        expect(surfaceAnimation()).toContain("animation:");
+        fireEvent.animationEnd(surface());
+        expect(surfaceWidth()).toBe("100%");
+      });
+
+      it("does not strand the surface when the width is toggled again mid-motion", () => {
+        render(<Harness initial="expandedOverDocked" />);
+        pressWidth();
+        pressWidth();
+        expect(surfaceWidth()).toBe("280px");
+        expect(surfaceAnimation()).not.toContain("animation:");
+        pressWidth();
+        expect(surfaceAnimation()).toContain("animation:");
+        fireEvent.animationEnd(surface());
+        expect(surfaceWidth()).toBe("100%");
+      });
+
+      it("changes at once when the mode is normalised by rotating, not by the button", () => {
+        const { rerender } = render(withAside("expandedOverDocked", toggle));
+        rerender(withAside("docked", toggle));
+        expect(surfaceWidth()).toBe("100%");
+        expect(surfaceAnimation()).not.toContain("animation:");
+      });
+
+      it("has no width phase when it reopens in another mode after a change while closed", () => {
+        const { rerender } = render(withAside("expanded", toggle));
+        rerender(withAside("closed", toggle));
+        fireEvent.animationEnd(zone());
+        rerender(withAside("docked", toggle));
+        expect(surfaceWidth()).toBe("100%");
+        expect(surfaceAnimation()).not.toContain("animation:");
+      });
+
+      it("settles by the fallback when it closes during a narrowing, leaving the surface in place", () => {
+        vi.useFakeTimers();
+        try {
+          render(<Harness initial="expandedOverDocked" />);
+          pressWidth();
+          expect(surfaceWidth()).toBe("280px");
+          // Fecha no meio (o pai some com o Histórico): a coluna sai do layout e o animationend nunca chega.
+          act(() => {
+            vi.advanceTimersByTime(1000);
+          });
+          expect(surfaceWidth()).toBe("100%");
+          expect(surfaceAnimation()).not.toContain("animation:");
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("changes the width at once with reduced motion", () => {
+        const restore = mockReducedMotion(true);
+        render(<Harness initial="docked" />);
+        pressWidth();
+        expect(surfaceAnimation()).not.toContain("animation:");
+        pressWidth();
+        expect(surfaceWidth()).toBe("100%");
+        expect(surfaceAnimation()).not.toContain("animation:");
+        restore();
+      });
+
+      it("centres the width button without transform, so the slide can use it", () => {
+        render(withAside("docked", toggle));
+        const button = screen.getByRole("button", { name: "Ampliar o Histórico" });
+        expect(declarationsOf(button)).not.toContain("transform:translateY");
+        expect(lastValue(declarationsOf(button), "top")).toBe("calc(50% - 28px)");
+      });
+    });
+
+    it.each(["expanded", "expandedOverDocked"] as const)(
+      "drops the transparent expand veil the moment %s closes, so the map takes touch again",
+      (mode) => {
+        const { rerender } = render(withAside(mode, { onDismissExpandedAside: () => {} }));
+        expect(screen.getByTestId("aside-expand-scrim")).toBeInTheDocument();
+        rerender(withAside("closed", { onDismissExpandedAside: () => {} }));
+        expect(screen.queryByTestId("aside-expand-scrim")).toBeNull();
+        fireEvent.animationEnd(zone());
+        expect(screen.queryByTestId("aside-expand-scrim")).toBeNull();
+      },
+    );
+
+    it("closes at once, with no exit, when the close comes from rotating to the drawer", () => {
+      const { rerender } = render(withAside("docked"));
+      rerender(withAside("closed", { asideCloseInstant: true }));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(screen.queryByTestId("aside-scrim")).toBeNull();
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+      // O próximo fechar comum volta a animar.
+      rerender(withAside("docked"));
+      rerender(withAside("closed"));
+      expect(zone()).toHaveAttribute("data-closing", "true");
+    });
+
+    it("leaves at once with reduced motion", () => {
+      const restore = mockReducedMotion(true);
+      const { rerender } = render(withAside("docked"));
+      rerender(withAside("closed"));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+      restore();
+    });
+  });
+
+  describe("the master's panel motion (no card)", () => {
+    const withPanel = (open: boolean, card = false) => (
+      <MatchStageTemplate
+        columnWidth={MASTER_COLUMN_WIDTH}
+        topbar={<div />}
+        rail={<div />}
+        stage={<div />}
+        panel={<div>panel-zone</div>}
+        panelOpen={open}
+        panelCard={card}
+      />
+    );
+    const zone = () => screen.getByTestId("match-panel");
+
+    it("stays in the layout, inert and without touch, until the exit ends", () => {
+      const { rerender } = render(withPanel(true));
+      rerender(withPanel(false));
+      expect(zone()).toHaveAttribute("data-closing", "true");
+      expect(zone()).toHaveAttribute("inert");
+      expect(lastValue(declarationsOf(zone()), "pointer-events")).toBe("none");
+      expect(lastValue(declarationsOf(zone()), "animation")).toContain("240ms");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("block");
+      fireEvent.animationEnd(zone());
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+    });
+
+    it("does not animate on mount already open", () => {
+      render(withPanel(true));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "animation")).toBeUndefined();
+    });
+
+    it("leaves the card path to useCardSheet", () => {
+      const { rerender } = render(withPanel(true, true));
+      rerender(withPanel(false, true));
+      expect(zone()).not.toHaveAttribute("inert");
+    });
+
+    it("closes at once with reduced motion", () => {
+      const restore = mockReducedMotion(true);
+      const { rerender } = render(withPanel(true));
+      rerender(withPanel(false));
+      expect(zone()).not.toHaveAttribute("data-closing");
+      expect(lastValue(declarationsOf(zone()), "display")).toBe("none");
+      restore();
+    });
   });
 
   // O painel nunca pode cobrir o mapa nem o rail no celular: é uma linha da grade entre os
@@ -429,6 +752,25 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(declarationsOf(screen.getByTestId("match-queue"), media.landscapePhone), "display")).toBe("none");
     });
 
+    it("lays a 200 px fila and a 280 px painel side by side in the compact two columns", () => {
+      render(<MatchStageTemplate {...base} panel={<div />} queue={<div />} aside={<div />} sheet={<div />} sheetOpen />);
+      const middle = screen.getByTestId("match-panel").parentElement!;
+      const rules = declarationsOf(middle, media.landscapeTwoColumnsCompact);
+      expect(rules).toContain('"rail queue panel stage aside"');
+      expect(lastValue(rules, "grid-template-columns")).toBe("72px 200px auto minmax(0, 1fr) auto");
+      const queue = declarationsOf(screen.getByTestId("match-queue"), media.landscapeTwoColumnsCompact);
+      expect(lastValue(queue, "width")).toBe("200px");
+      expect(lastValue(queue, "display")).toBe("block");
+      expect(lastValue(queue, "border-top")).toBe("none");
+      expect(lastValue(declarationsOf(screen.getByTestId("match-panel"), media.landscapeTwoColumnsCompact), "width")).toBe("280px");
+    });
+
+    it("keeps the width button rendered and visible for the player (no queue) at the compact size", () => {
+      render(<MatchStageTemplate {...base} panel={<div />} aside={<div />} asideMode="expanded" onToggleAsideWidth={() => {}} columnWidth={PLAYER_COLUMN_WIDTH} />);
+      const button = screen.getByRole("button", { name: "Reduzir o Histórico" });
+      expect(declarationsOf(button, media.landscapeTwoColumnsCompact)).toBe("");
+    });
+
     it("keeps the player's grid out of the two-column rule", () => {
       render(<MatchStageTemplate {...base} panel={<div />} aside={<div />} columnWidth={PLAYER_COLUMN_WIDTH} />);
       const middle = screen.getByTestId("match-panel").parentElement!;
@@ -517,6 +859,13 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(declarationsOf(screen.getByTestId("match-queue"), media.landscapePhone), "display")).toBe("block");
     });
 
+    it("takes only the panel column (3) in the compact two columns too", () => {
+      render(<MatchStageTemplate {...base} sheetOpen />);
+      const rules = declarationsOf(screen.getByTestId("match-sheet-zone"), media.landscapeTwoColumnsCompact);
+      expect(lastValue(rules, "grid-column")).toBe("3");
+      expect(lastValue(rules, "width")).toBe("340px");
+    });
+
     it("takes only the panel column (3) in two columns, keeping the queue", () => {
       render(<MatchStageTemplate {...base} sheetOpen />);
       const rules = declarationsOf(screen.getByTestId("match-sheet-zone"), media.landscapeTwoColumns);
@@ -590,6 +939,7 @@ describe("MatchStageTemplate", () => {
     let content = 300;
     let stage = 600;
     let width = 350;
+    let restoreMotion = () => {};
     /** Onde começa o que fica abaixo da dobra, em px do topo do conteúdo. */
     let fold = 0;
     beforeEach(() => {
@@ -601,8 +951,11 @@ describe("MatchStageTemplate", () => {
         return this === spacer() ? stage : content;
       });
       vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => width);
+      // O jsdom não tem quadros: fora do bloco de movimento, o cartão abre e fecha de uma vez.
+      restoreMotion = mockReducedMotion(true);
     });
     afterEach(() => {
+      restoreMotion();
       vi.useRealTimers();
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
@@ -659,6 +1012,19 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(declarationsOf(panel), "display")).toBe("none");
       expect(lastValue(declarationsOf(panel, media.side), "display")).toBe("none");
       expect(lastValue(declarationsOf(panel, media.landscapePhone), "display")).toBe("none");
+    });
+
+    it("panel zone is hidden right after closing when nothing is measured", () => {
+      // O jsdom sem medida (`offsetHeight` 0) e com movimento permitido: não há o que animar.
+      vi.restoreAllMocks();
+      const restore = mockReducedMotion(false);
+      const { rerender } = render(<MatchStageTemplate {...base} panelCard panelOpen />);
+      expect(screen.getByTestId("match-panel")).toHaveAttribute("data-open", "true");
+      rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+      const panel = screen.getByTestId("match-panel");
+      expect(panel).toHaveAttribute("data-open", "false");
+      expect(panel).not.toHaveAttribute("data-closing");
+      restore();
     });
 
     it("puts the card panel back in its column under media.side", () => {
@@ -821,6 +1187,150 @@ describe("MatchStageTemplate", () => {
     };
     const settle = () => act(() => vi.advanceTimersByTime(200));
     const fakeTimers = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+
+    describe("open and close motion", () => {
+      const frame = (ms = 16) => act(() => vi.advanceTimersByTime(ms));
+      const play = (ms: number) => {
+        for (let t = 0; t < ms; t += 16) frame();
+      };
+      beforeEach(() => {
+        fakeTimers();
+        restoreMotion();
+        restoreMotion = mockReducedMotion(false);
+      });
+
+      it("slides up from the footer, decelerating, to the initial height", () => {
+        render(<MatchStageTemplate {...base} panelCard />);
+        expect(zone().scrollTop).toBe(0);
+        const seen = [0];
+        for (let i = 0; i < 12; i++) {
+          frame();
+          seen.push(zone().scrollTop);
+        }
+        expect(seen.every((v, i) => i === 0 || v >= seen[i - 1])).toBe(true);
+        // Rápida no começo: o primeiro passo é maior que o último antes de parar.
+        expect(seen[2] - seen[1]).toBeGreaterThan(seen[10] - seen[9]);
+        play(400);
+        expect(zone().scrollTop).toBe(300);
+      });
+
+      it("keeps the zone shown while it slides down and hides it at the end", () => {
+        const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+        play(400);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+        expect(zone()).toHaveAttribute("data-open", "true");
+        expect(zone()).toHaveAttribute("data-closing", "true");
+        play(112);
+        expect(zone().scrollTop).toBeGreaterThan(0);
+        expect(zone().scrollTop).toBeLessThan(300);
+        play(300);
+        expect(zone()).toHaveAttribute("data-open", "false");
+        expect(zone()).not.toHaveAttribute("data-closing");
+        expect(zone().scrollTop).toBe(0);
+      });
+
+      it("keeps the raised footer notched until the card finishes sliding down", () => {
+        const onCardShownChange = vi.fn();
+        const { container, rerender } = render(
+          <MatchStageTemplate {...base} panelCard onCardShownChange={onCardShownChange} />,
+        );
+        play(400);
+        const nav = container.querySelector("nav")!;
+        const background = () => lastValue(declarationsOf(nav), "background");
+        expect(background()).toBe("transparent");
+        expect(onCardShownChange).toHaveBeenLastCalledWith(true);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} onCardShownChange={onCardShownChange} />);
+        play(112);
+        expect(zone().scrollTop).toBeGreaterThan(0);
+        expect(background()).toBe("transparent");
+        expect(onCardShownChange).toHaveBeenLastCalledWith(true);
+        play(300);
+        expect(zone().scrollTop).toBe(0);
+        expect(background()).toBe(colors.surfaceNav);
+        expect(onCardShownChange).toHaveBeenLastCalledWith(false);
+      });
+
+      it("continues a drag collapse from where the finger left the card, strictly going down", () => {
+        const onCollapseCard = vi.fn();
+        const { rerender } = render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+        play(400);
+        scrollTo(40);
+        expect(onCollapseCard).toHaveBeenCalled();
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} onCollapseCard={onCollapseCard} />);
+        // O dedo ainda na tela levou a rolagem nativa para baixo do ponto lido no commit.
+        zone().scrollTop = 30;
+        const seen: number[] = [];
+        for (let i = 0; i < 6; i++) {
+          act(() => vi.advanceTimersByTime(16));
+          seen.push(zone().scrollTop);
+        }
+        expect(seen[0]).toBeLessThan(30);
+        expect(seen.every((v, i) => i === 0 || v < seen[i - 1])).toBe(true);
+      });
+
+      it("stops where it is when the person touches the card on the way up", () => {
+        render(<MatchStageTemplate {...base} panelCard />);
+        play(64);
+        const reached = zone().scrollTop;
+        expect(reached).toBeGreaterThan(0);
+        expect(reached).toBeLessThan(300);
+        fireEvent.pointerDown(surface());
+        play(400);
+        expect(zone().scrollTop).toBe(reached);
+      });
+
+      it("keeps rising to the minimum when touched below it, and does not collapse the card", () => {
+        const onCollapseCard = vi.fn();
+        render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+        frame();
+        frame();
+        expect(zone().scrollTop).toBeLessThan(96);
+        fireEvent.pointerDown(surface());
+        act(() => {
+          fireEvent.scroll(zone());
+        });
+        play(400);
+        expect(zone().scrollTop).toBeGreaterThanOrEqual(96);
+        expect(onCollapseCard).not.toHaveBeenCalled();
+        // Dali é da pessoa: a animação não segue até a altura inicial.
+        expect(zone().scrollTop).toBeLessThan(300);
+        expect(zone().style.overflowY).toBe("");
+      });
+
+      it("does not report a cover or lose focus on a page that unmounts while open", () => {
+        const onPanelCover = vi.fn();
+        const { unmount } = render(<MatchStageTemplate {...base} panelCard onPanelCover={onPanelCover} />);
+        play(400);
+        onPanelCover.mockClear();
+        unmount();
+        play(400);
+        expect(onPanelCover).not.toHaveBeenCalled();
+      });
+
+      it("climbs again from the current height when reopened on the way down", () => {
+        const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+        play(400);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+        play(112);
+        const reached = zone().scrollTop;
+        rerender(<MatchStageTemplate {...base} panelCard />);
+        expect(zone()).not.toHaveAttribute("data-closing");
+        frame();
+        expect(zone().scrollTop).toBeGreaterThanOrEqual(reached);
+        play(400);
+        // `place` só escreve a rolagem com mais de 1 px de diferença.
+        expect(zone().scrollTop).toBeGreaterThan(299);
+      });
+
+      it("does not animate with prefers-reduced-motion", () => {
+        restoreMotion();
+        restoreMotion = mockReducedMotion(true);
+        const { rerender } = render(<MatchStageTemplate {...base} panelCard />);
+        expect(zone().scrollTop).toBe(300);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} />);
+        expect(zone()).toHaveAttribute("data-open", "false");
+      });
+    });
 
     it("opens at the content height, up to 46% of the window, and follows it until the person moves it", () => {
       fakeTimers();
@@ -1280,6 +1790,7 @@ describe("MatchStageTemplate", () => {
 
     let content = 300;
     let stage = 744;
+    let restoreMotion = () => {};
     beforeEach(() => {
       content = 300;
       stage = 744;
@@ -1287,8 +1798,10 @@ describe("MatchStageTemplate", () => {
       vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
         return this === spacer() ? stage : this === body() ? content : 0;
       });
+      restoreMotion = mockReducedMotion(true);
     });
     afterEach(() => {
+      restoreMotion();
       vi.useRealTimers();
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
@@ -1741,17 +2254,19 @@ describe("MatchStageTemplate", () => {
       expect(lastValue(declarationsOf(stageZone()), "--stage-bottom-inset")).toBe("0px");
     });
 
-    it("ends the docked Histórico above the head", () => {
+    it("leaves the room under the head to the end of the scrolling lists, not as padding", () => {
       const surface = () => screen.getByTestId("aside-content").parentElement!;
+      const room = (at?: string) => lastValue(declarationsOf(surface(), at), "--aside-end-room");
       const padding = (at?: string) => lastValue(declarationsOf(surface(), at), "padding-bottom");
       const aside = <div data-testid="aside-content" />;
       const { rerender } = render(<MatchStageTemplate {...base} panelHead aside={aside} />);
-      expect(padding(media.tabletPortrait)).toBe("var(--panel-cover, 0px)");
-      expect(surface().style.getPropertyValue("--panel-cover")).toBe(`${headOverhang(753)}px`);
-      expect(padding()).toBeUndefined();
-      expect(padding(media.side)).toBeUndefined();
-      rerender(<MatchStageTemplate {...base} aside={aside} />);
+      expect(room(media.tabletPortrait)).toBe("var(--panel-cover, 0px)");
       expect(padding(media.tabletPortrait)).toBeUndefined();
+      expect(surface().style.getPropertyValue("--panel-cover")).toBe(`${headOverhang(753)}px`);
+      expect(room()).toBeUndefined();
+      expect(room(media.side)).toBeUndefined();
+      rerender(<MatchStageTemplate {...base} aside={aside} />);
+      expect(room(media.tabletPortrait)).toBeUndefined();
     });
   });
 });

@@ -3,6 +3,7 @@
  * O `useCardSheet` mede e rola; a conta mora aqui. O espaçador que vem antes do cartão tem a altura do palco
  * (na ficha, a de tudo que há entre o header e o rodapé), então a altura visível É o `scrollTop` da zona.
  */
+import { MOTION_CLOSE_MS, MOTION_OPEN_MS } from "../../styles/motion";
 import { CIRCLE_RISE, CIRCLE_SHADOW, headCircleSize, headOverhang } from "./matchHeadGeometry";
 
 /** Altura do rodapé: o rail deita no empilhado (em pé até 1279 px); com colunas laterais (`media.side`) ele é coluna. */
@@ -51,6 +52,30 @@ export type CardHeight = {
   /** Durante a escolha no mapa, encolhido: a altura a devolver. */
   beforePick: number | null;
 };
+
+/** Subir é mais longo que descer: a folha chega devagar e sai logo. */
+export const SHEET_OPEN_MS = MOTION_OPEN_MS;
+export const SHEET_CLOSE_MS = MOTION_CLOSE_MS;
+
+/**
+ * A altura visível `elapsed` ms depois de começar a abrir (`open`: rápida no começo, assentando no fim, como a
+ * folha nativa) ou fechar (`close`: acelera, como algo que se solta). Passada a duração, o alvo exato.
+ */
+export function sheetMotionAt(
+  from: number,
+  to: number,
+  elapsed: number,
+  kind: "open" | "close",
+  /** Fechar que continua o gesto da pessoa (arraste, roda): desacelera em vez de acelerar, sem parar o que já descia. */
+  continuing = false,
+): number {
+  const duration = kind === "open" ? SHEET_OPEN_MS : SHEET_CLOSE_MS;
+  if (elapsed >= duration) return to;
+  if (elapsed <= 0) return from;
+  const t = elapsed / duration;
+  const eased = kind === "open" || continuing ? 1 - (1 - t) ** 3 : t ** 3;
+  return from + (to - from) * eased;
+}
 
 /** A altura em que algo abre, antes de presa entre a mínima e o palco. */
 export type InitialHeight = (m: CardMeasures) => number;

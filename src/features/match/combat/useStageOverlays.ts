@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import useMediaQuery from "../../../hooks/useMediaQuery";
 import { breakpoints } from "../../../styles/breakpoints";
 import type { AsideMode } from "../../../components/templates/MatchStageTemplate.types";
@@ -26,6 +26,8 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
   panelOpen: boolean;
   setPanelOpen: Setter;
   asideOpen: boolean;
+  /** O Histórico acabou de fechar por girar para a gaveta: fechar no ato, sem saída animada. */
+  asideCloseInstant: boolean;
   setAsideOpen: Setter;
   asideMode: AsideMode;
   /** O botão de largura: encaixado vira ampliado sobre o encaixado; qualquer ampliado vira encaixado (200). */
@@ -36,9 +38,14 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
   setSheetOpen: Setter;
   /** Só onde é gaveta (celular em pé) ela cobre o mapa: escolher algo nela que abre outra coisa a fecha. */
   closeAsideIfDrawer: () => void;
+  /**
+   * A aba de soltura abre/recolhe o Histórico durante um arraste sem mexer em painel nem ficha (o
+   * "abre um, fecha o outro" é do toque nos botões). Abrir só vale com o Histórico fechado.
+   */
+  peekAside: (open: boolean) => void;
 } {
   const panelFixed = options.panelFixed ?? false;
-  const { stacked, landscape, asideIsDrawer, asideNarrow } = useMatchLayout({
+  const { stacked, landscape, asideIsDrawer, asideNarrow, twoColumnsCompact } = useMatchLayout({
     columnWidth: options.columnWidth,
     queue: options.queue,
   });
@@ -51,7 +58,24 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
     sheet: false,
   }));
 
-  const asideMode = normalizeAside(open.aside, asideNarrow);
+  // Girar para em pé no celular faz do Histórico uma gaveta que cobre o mapa: aberta, ela fecha (sem
+  // piscar aberta: o ajuste acontece durante a renderização). Gaveta aberta girada para deitado vira coluna.
+  const [prevAsideIsDrawer, setPrevAsideIsDrawer] = useState(asideIsDrawer);
+  // Esse fechamento é no ato (o dono quer o Histórico já fechado ao girar, sem gaveta deslizando): a
+  // bandeira vale só por um commit, para o template pular a saída animada e não afetar o próximo fechar.
+  const [closedByRotation, setClosedByRotation] = useState(false);
+  if (prevAsideIsDrawer !== asideIsDrawer) {
+    setPrevAsideIsDrawer(asideIsDrawer);
+    if (asideIsDrawer && open.aside !== "closed") {
+      setOpen({ ...open, aside: "closed" });
+      setClosedByRotation(true);
+    }
+  }
+  useEffect(() => {
+    if (closedByRotation) setClosedByRotation(false);
+  }, [closedByRotation]);
+
+  const asideMode = normalizeAside(open.aside, asideNarrow, twoColumnsCompact);
 
   const setPanelOpen = useCallback<Setter>(
     (next) => {
@@ -67,7 +91,7 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
   const setAsideOpen = useCallback<Setter>(
     (next) =>
       setOpen((s) => {
-        const current = normalizeAside(s.aside, asideNarrow);
+        const current = normalizeAside(s.aside, asideNarrow, twoColumnsCompact);
         const wanted = typeof next === "function" ? next(current !== "closed") : next;
         // Já à mostra, abrir não muda o modo; fechado, abre ampliado só onde o Histórico é estreito.
         const aside: AsideMode = !wanted ? "closed" : current !== "closed" ? current : asideNarrow ? "expanded" : "docked";
@@ -78,26 +102,27 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
           sheet: wanted && asideIsDrawer ? false : s.sheet,
         };
       }),
-    [asideIsDrawer, panelFixed, asideNarrow],
+    [asideIsDrawer, panelFixed, asideNarrow, twoColumnsCompact],
   );
 
   const toggleAsideWidth = useCallback(() => {
-    if (!asideNarrow) return;
+    // Nas duas colunas compactas o Histórico só existe por cima do mapa: não há largura a alternar.
+    if (!asideNarrow || twoColumnsCompact) return;
     setOpen((s) => {
-      const current = normalizeAside(s.aside, true);
+      const current = normalizeAside(s.aside, true, false);
       if (current === "closed") return s;
       return { ...s, aside: current === "docked" ? "expandedOverDocked" : "docked" };
     });
-  }, [asideNarrow]);
+  }, [asideNarrow, twoColumnsCompact]);
 
   const dismissExpandedAside = useCallback(() => {
     setOpen((s) => {
-      const current = normalizeAside(s.aside, asideNarrow);
+      const current = normalizeAside(s.aside, asideNarrow, twoColumnsCompact);
       if (current === "expanded") return { ...s, aside: "closed" };
       if (current === "expandedOverDocked") return { ...s, aside: "docked" };
       return s;
     });
-  }, [asideNarrow]);
+  }, [asideNarrow, twoColumnsCompact]);
 
   const setSheetOpen = useCallback<Setter>(
     (next) =>
@@ -113,17 +138,29 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
   const closeAsideIfDrawer = useCallback(() => {
     setOpen((s) => {
       if (asideIsDrawer) return { ...s, aside: "closed" };
-      const current = normalizeAside(s.aside, asideNarrow);
+      const current = normalizeAside(s.aside, asideNarrow, twoColumnsCompact);
       if (current === "expanded") return { ...s, aside: "closed" };
       if (current === "expandedOverDocked") return { ...s, aside: "docked" };
       return s;
     });
-  }, [asideIsDrawer, asideNarrow]);
+  }, [asideIsDrawer, asideNarrow, twoColumnsCompact]);
+
+  const peekAside = useCallback(
+    (wanted: boolean) =>
+      setOpen((s) => {
+        const current = normalizeAside(s.aside, asideNarrow, twoColumnsCompact);
+        if (!wanted) return current === "closed" ? s : { ...s, aside: "closed" };
+        if (current !== "closed") return s;
+        return { ...s, aside: asideNarrow ? "expanded" : "docked" };
+      }),
+    [asideNarrow, twoColumnsCompact],
+  );
 
   return {
     panelOpen: panelFixed || open.panel,
     setPanelOpen,
     asideOpen: asideMode !== "closed",
+    asideCloseInstant: closedByRotation,
     setAsideOpen,
     asideMode,
     toggleAsideWidth,
@@ -131,11 +168,16 @@ export function useStageOverlays(options: MatchLayoutOptions & { panelFixed?: bo
     sheetOpen: open.sheet,
     setSheetOpen,
     closeAsideIfDrawer,
+    peekAside,
   };
 }
 
-/** Fora da tela estreita não há modo ampliado: vale encaixado (normaliza na leitura, sem efeito). */
-function normalizeAside(mode: AsideMode, narrow: boolean): AsideMode {
+/**
+ * Fora da tela estreita não há modo ampliado: vale encaixado. Nas duas colunas compactas é o
+ * contrário: não há coluna encaixada, só o ampliado por cima do mapa. Normaliza na leitura, sem efeito.
+ */
+function normalizeAside(mode: AsideMode, narrow: boolean, overlayOnly: boolean): AsideMode {
+  if (overlayOnly) return mode === "closed" ? "closed" : "expanded";
   return !narrow && (mode === "expanded" || mode === "expandedOverDocked") ? "docked" : mode;
 }
 

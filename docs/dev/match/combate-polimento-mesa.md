@@ -339,8 +339,13 @@ movimento não entra na cadeia nem a quebra. O servidor não abre um empilhado a
   não seja `Fist`; entra na resolução do rascunho (`resolveDraft`, 4º arg opcional, alimentado
   por `useGameTable`). No `ReactionConfigDialog`: arma do rascunho (se no catálogo) > padrão > `Fist`.
 - **"Barras"** saiu da linha que rola de lado da `GeneralBar` (novo wrapper `Scroll`).
-- **"Adicionar à partida"** (antes "Pôr na partida"), com o botão "Adicionar" abaixo do seletor,
-  alinhado aos cards.
+- **"Adicionar à partida"** (antes "Pôr na partida"): desde 2026-12 não é mais um seletor, e sim um
+  botão (`SmallButton`; "Adicionar" no Histórico encaixado a 200) que abre os NPCs da campanha fora
+  da partida como `CharacterSidebarItem`s arrastáveis (`DraggableCard`, compartilhado com os cards
+  "Fora do mapa"). Soltar no mapa passa pelo mesmo caminho do pôr (`cardDrag` → `handleCardPlaced`
+  → diálogo; o servidor inscreve ao pôr); soltar sobre a lista de Personagens manda `add_npc`
+  (ouvinte de captura em `GameMasterPage`, `releasedInside` nas duas listas). O card do candidato
+  não abre ficha. O fantasma acha o avatar também em `live.npcMap`.
 
 ## Limites conhecidos
 

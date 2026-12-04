@@ -14,7 +14,7 @@ describe("CharactersSidebar", () => {
     render(<CharactersSidebar items={["a"]} renderItem={(i) => <p key={i}>{i}</p>} />);
     const css = emittedCss();
     expect(css).toContain("width:280px;");
-    expect(css).toContain("padding:20px 8px;");
+    expect(css).toContain("padding:20px 8px calc(20px + var(--aside-end-room, 0px));");
   });
 
   it("paints the two 8 px side gutters with an inset box-shadow in surfaceSidebarGutter", () => {
@@ -26,7 +26,7 @@ describe("CharactersSidebar", () => {
     render(<CharactersSidebar items={["a"]} renderItem={(i) => <p key={i}>{i}</p>} fluid />);
     const css = emittedCss();
     expect(css).toContain("width:100%;");
-    expect(css).toContain("padding:20px 8px;");
+    expect(css).toContain("padding:20px 8px calc(20px + var(--aside-end-room, 0px));");
     expect(css).toContain(gutterShadow);
   });
 });

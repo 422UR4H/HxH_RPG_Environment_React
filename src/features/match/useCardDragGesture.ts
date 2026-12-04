@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type MouseEve
 import { createCardDragTracker, type CardDragPoint } from "./cardDragGesture";
 
 /**
- * Enquanto um arraste por toque está ativo, a página não pode rolar (o dedo está levando o
- * card ao mapa). O `touchmove` precisa ser não passivo para o `preventDefault` valer. Os
- * ouvintes de soltura saem sozinhos no fim do gesto — independem do card continuar montado
- * (a gaveta fecha ao começar o arraste).
+ * Rede de segurança para quando o card desmonta no meio do gesto (a gaveta fecha ao começar o
+ * arraste): o ouvinte do próprio wrapper some junto, então o do `document` segura a rolagem até
+ * soltar. O `touchmove` precisa ser não passivo para o `preventDefault` valer. Os ouvintes de
+ * soltura saem sozinhos no fim do gesto.
  */
 function blockPageScrollUntilRelease() {
   const block = (e: TouchEvent) => {
@@ -40,6 +40,7 @@ export function useCardDragGesture({
   const swallowClick = useRef(false);
   const touching = useRef(false);
   const cleanup = useRef<(() => void) | null>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
 
   const [tracker] = useState(() =>
     createCardDragTracker({
@@ -58,12 +59,30 @@ export function useCardDragGesture({
 
   useEffect(() => stop, [stop]);
 
+  // O Chrome decide no toque inicial se o gesto pode virar rolagem, olhando os ouvintes que já
+  // existem: um `touchmove` não passivo ligado só depois do segurar chega tarde e os eventos
+  // vêm não canceláveis (a lista rola e o gesto morre em `pointercancel`). Por isso o ouvinte
+  // vive no wrapper desde a montagem e só previne com o arraste já começado.
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!enabled || !el) return;
+    const onTouchMove = (e: TouchEvent) => {
+      if (tracker.isStarted() && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => el.removeEventListener("touchmove", onTouchMove);
+  }, [enabled, tracker]);
+
   const handlePointerDown = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
       if (!enabled) return;
       stop();
       swallowClick.current = false;
       touching.current = e.pointerType === "touch";
+      // No toque o navegador prende o ponteiro ao elemento tocado; sem soltar, os eventos do
+      // dedo não seguem o caminho normal até o canvas do mapa.
+      const el = e.target as Element;
+      if (touching.current && el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
       tracker.down(e);
       const onMove = (ev: PointerEvent) => tracker.move(ev);
       const onEnd = () => {
@@ -101,6 +120,7 @@ export function useCardDragGesture({
 
   if (!enabled) return {};
   return {
+    ref: wrapperRef,
     onPointerDown: handlePointerDown,
     onClickCapture: handleClickCapture,
     onContextMenu: handleContextMenu,

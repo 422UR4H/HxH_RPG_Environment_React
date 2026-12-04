@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { claimEvent, listenPress } from "../../utils/ghostPress";
+import { prefersReducedMotion } from "../../utils/prefersReducedMotion";
 import {
   afterPick,
   cardCover,
@@ -14,6 +15,7 @@ import {
   nearestScroll,
   nextHeight,
   refitBeforePick,
+  sheetMotionAt,
   shouldCollapse,
   WHEEL_BURST_MS,
   WHEEL_GAP_MS,
@@ -28,6 +30,10 @@ const SETTLE_MS = 120;
 const COAST_END_MS = 1000;
 /** A zona sem rolagem por este tempo: é o que faz o navegador largar uma inércia em curso. */
 const FREEZE_MS = 100;
+/** Um quadro a 60 Hz: o que a descida de um gesto já avança no primeiro quadro. */
+const FIRST_FRAME_MS = 16;
+/** O mais que um quadro adianta o movimento: o que ficou parado numa trava longa não pula. */
+const MAX_FRAME_MS = 34;
 /** Uma linha da roda, nos navegadores que contam em linhas. */
 const WHEEL_LINE_PX = 16;
 
@@ -67,8 +73,22 @@ export function useCardSheet({
   /** Fechou com o foco dentro. */
   onFocusLost?: () => void;
   onCover?: (px: number, settled: boolean) => void;
-}): void {
+}): { shown: boolean } {
   const height = useRef<CardHeight | null>(null);
+  /** A subida ou a descida em curso: quem escreve o `scrollTop` enquanto ela dura. */
+  const motion = useRef<{ kind: "open" | "close"; frame: number; takeOver?: boolean } | null>(null);
+  /** Desmontando: nada começa nem termina animação (o `onCover`/`onFocusLost` cairiam numa página que sai). */
+  const unmounting = useRef(false);
+  /** O recolher veio do gesto da pessoa: a descida o continua, sem hesitar. */
+  const collapsedByGesture = useRef(false);
+  // `shown`: aberto, ou ainda descendo. A decisão de descer é tomada na renderização em que `open` vira falso,
+  // para a zona não sumir (e perder a rolagem) nesse commit.
+  const [closing, setClosing] = useState(false);
+  const [previousOpen, setPreviousOpen] = useState(open);
+  if (previousOpen !== open) {
+    setPreviousOpen(open);
+    setClosing(!open && (height.current?.visible ?? 0) > 0 && !prefersReducedMotion());
+  }
   const settleTimer = useRef<number | undefined>(undefined);
   const latest = useRef({ onCollapse, onFocusLost, onCover });
 
@@ -122,11 +142,98 @@ export function useCardSheet({
     [contentRef],
   );
 
+  const stopMotion = useCallback(() => {
+    if (motion.current) cancelAnimationFrame(motion.current.frame);
+    if (motion.current?.takeOver) zoneRef.current?.style.removeProperty("overflow-y");
+    motion.current = null;
+  }, [zoneRef]);
+
+  const syncRef = useRef<() => void>(() => {});
+  const hadFocus = useRef(false);
+  const endClosing = useCallback(() => {
+    motion.current = null;
+    height.current = null;
+    window.clearTimeout(settleTimer.current);
+    settleTimer.current = undefined;
+    if (zoneRef.current) zoneRef.current.scrollTop = 0;
+    setHeadTuck(contentRef.current, 0);
+    latest.current.onCover?.(0, true);
+    setClosing(false);
+    if (hadFocus.current) latest.current.onFocusLost?.();
+    hadFocus.current = false;
+  }, [zoneRef, contentRef]);
+
+  // A altura é o `scrollTop`: animar é escrevê-lo a cada quadro, com `place` e `paint` como a rolagem do dedo,
+  // para `isUserMove` não contar o movimento como gesto e a cobertura (dicas, círculo) subir junto. O relógio só
+  // começa no primeiro quadro: o que se vê antes dele é a altura de partida, sem tranco.
+  const startMotion = useCallback(
+    (kind: "open" | "close", h: CardHeight, from: number) => {
+      cancelAnimationFrame(motion.current?.frame ?? 0);
+      const current: NonNullable<typeof motion.current> = { kind, frame: 0 };
+      const continuing = kind === "close" && collapsedByGesture.current;
+      collapsedByGesture.current = false;
+      let start = from;
+      motion.current = current;
+      let elapsed = 0;
+      let last: number | undefined;
+      let lastMeasure: (CardLimits & { width: number }) | null = measure();
+      const tick = (now: number) => {
+        if (motion.current !== current) return;
+        if (unmounting.current) {
+          motion.current = null;
+          return;
+        }
+        // Um quadro longo (o conteúdo do cartão montando) não engole a subida: avança no máximo isto.
+        elapsed += Math.min(now - (last ?? now), MAX_FRAME_MS);
+        // O dedo ainda na tela já levou a rolagem além do ponto lido no commit: parte do que se vê agora.
+        if (continuing && last === undefined) {
+          start = zoneRef.current?.scrollTop ?? start;
+          // O gesto já estava em movimento: o primeiro quadro conta como um quadro de descida, não como parado.
+          elapsed = FIRST_FRAME_MS;
+        }
+        last = now;
+        // Descendo, o conteúdo pode ter mudado no mesmo commit que fechou (rascunho enviado): sem medida nova, vale a última.
+        const m = measure() ?? (kind === "close" ? lastMeasure : null);
+        lastMeasure = m;
+        if (!m || height.current !== h) {
+          if (kind === "close") endClosing();
+          else stopMotion();
+          return;
+        }
+        // O alvo é relido a cada quadro: conteúdo que cresce ou cartão que encolhe durante a subida.
+        const to = kind === "open" ? nextHeight(h, m) : 0;
+        const value = sheetMotionAt(start, to, elapsed, kind, continuing);
+        place(value, m);
+        const done = value === to;
+        paint(h, m, done && kind === "open");
+        // A pessoa tocou antes de o cartão chegar ao mínimo: segue até lá e só então é dela (abaixo dele, o toque
+        // recolheria o cartão que acabou de abrir).
+        if (current.takeOver && value >= CARD_MIN_VISIBLE) {
+          motion.current = null;
+          h.moved = true;
+          h.beforePick = null;
+          zoneRef.current?.style.removeProperty("overflow-y");
+          return;
+        }
+        if (!done) {
+          current.frame = requestAnimationFrame(tick);
+        } else if (kind === "close") {
+          endClosing();
+        } else {
+          stopMotion();
+          syncRef.current();
+        }
+      };
+      current.frame = requestAnimationFrame(tick);
+    },
+    [measure, place, paint, endClosing, stopMotion, zoneRef],
+  );
+
   // Na fase de layout de todo commit e quando o conteúdo ou o palco mudam de tamanho: ao girar, o mapa
   // se enquadra junto com o canvas e já precisa saber quanto está coberto.
   const sync = useCallback(() => {
     const h = height.current;
-    if (!h) return;
+    if (!h || motion.current) return;
     const m = measure();
     if (!m) {
       // A ficha vira coluna sem fechar: de volta, é como se abrisse de novo.
@@ -135,39 +242,74 @@ export function useCardSheet({
       latest.current.onCover?.(0, true);
       return;
     }
+    // A primeira posição de uma abertura sobe do rodapé em vez de aparecer.
+    if (h.stage === 0 && !prefersReducedMotion()) {
+      place(0, m);
+      paint(h, m, false);
+      startMotion("open", h, 0);
+      return;
+    }
     const resized = m.stage !== h.stage;
     noteUserMove(m);
     if (resized) h.beforePick = refitBeforePick(h, m.stage);
     place(nextHeight(h, m), m);
     const settled = resized || settleTimer.current === undefined;
     paint(h, m, settled);
-  }, [measure, noteUserMove, paint, place, contentRef]);
+  }, [measure, noteUserMove, paint, place, contentRef, startMotion]);
 
   useLayoutEffect(() => {
     latest.current = { onCollapse, onFocusLost, onCover };
+    syncRef.current = sync;
   });
 
-  const hadFocus = useRef(false);
+  useLayoutEffect(() => {
+    unmounting.current = false;
+    return () => {
+      unmounting.current = true;
+    };
+  }, []);
+
   useLayoutEffect(() => {
     if (!open) {
+      // Descendo, o foco só se perde no fim da descida.
+      if (motion.current?.kind === "close") return;
       if (hadFocus.current) latest.current.onFocusLost?.();
       hadFocus.current = false;
       return;
     }
+    collapsedByGesture.current = false;
     const zone = zoneRef.current;
     const content = contentRef.current;
-    height.current = unplaced();
+    const sliding = height.current;
+    if (sliding) {
+      // Reaberto no meio da descida: sobe dali, como uma abertura nova.
+      stopMotion();
+      sliding.moved = false;
+      sliding.beforePick = null;
+      if (!prefersReducedMotion()) startMotion("open", sliding, zone?.scrollTop ?? 0);
+    } else {
+      height.current = unplaced();
+    }
     return () => {
       // Ainda nesta fase: escondido o cartão, o navegador só solta o foco no quadro seguinte.
       hadFocus.current = !!zone?.contains(document.activeElement);
-      height.current = null;
+      stopMotion();
       window.clearTimeout(settleTimer.current);
       settleTimer.current = undefined;
+      const h = height.current;
+      if (zone && h && h.visible > 0 && !unmounting.current && !prefersReducedMotion()) {
+        startMotion("close", h, zone.scrollTop);
+        return;
+      }
+      height.current = null;
       // A coluna em que o painel pode virar começa do topo.
       if (zone) zone.scrollTop = 0;
       setHeadTuck(content, 0);
     };
-  }, [open, zoneRef, contentRef]);
+  }, [open, zoneRef, contentRef, stopMotion, startMotion]);
+
+  // Desmontado no meio do movimento, nada mais escreve.
+  useEffect(() => stopMotion, [stopMotion]);
 
   const wasCompact = useRef(compact);
   useLayoutEffect(() => {
@@ -210,7 +352,22 @@ export function useCardSheet({
     const interact = () => {
       interacted = true;
     };
+    // A pessoa pôs a mão no cartão que sobe: a animação para onde está e a rolagem nativa segue dela.
+    const interrupt = (e: Event) => {
+      const h = height.current;
+      if (motion.current?.kind !== "open" || !h || !isInside(e)) return;
+      if (h.visible < CARD_MIN_VISIBLE) {
+        motion.current.takeOver = true;
+        // Até lá o dedo não rola nada: a animação ainda escreve a rolagem.
+        zone.style.overflowY = "hidden";
+        return;
+      }
+      stopMotion();
+      h.moved = true;
+      h.beforePick = null;
+    };
     const onPointerDown = (e: Event) => {
+      interrupt(e);
       tabbing = false;
       pressedInside = isInside(e);
       if (pressedInside) interact();
@@ -224,6 +381,7 @@ export function useCardSheet({
     // O cartão desce de baixo do ponteiro e o resto do gesto da roda cairia no canvas, dando zoom: o
     // gesto que começou no cartão segue sendo dele.
     const onWheel = (e: WheelEvent) => {
+      interrupt(e);
       if (!isPlaced()) return;
       const px = wheelPx(e, zone);
       if (isInside(e)) {
@@ -256,6 +414,7 @@ export function useCardSheet({
     // O nó tocado pode sair da página no meio do gesto, e aí o fim do toque só chega nele.
     let stopListeningTouched = () => {};
     const onTouchStart = (e: TouchEvent) => {
+      interrupt(e);
       if (!isInside(e)) return;
       unfreeze();
       if (e.touches.length !== 1) return;
@@ -291,6 +450,7 @@ export function useCardSheet({
       zone.style.overflowY = "";
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if (scrollKeys.has(e.key)) interrupt(e);
       tabbing = e.key === "Tab";
       gesture = null;
       if (isInside(e)) interact();
@@ -346,6 +506,7 @@ export function useCardSheet({
       // Um commit entre a rolagem e este quadro já pode tê-la anotado: vale o `moved`.
       if (h.moved && h.beforePick === null && shouldCollapse({ visible: h.visible, interacted })) {
         swallowWheelBurst(wheelBurst, zone, isUnder);
+        collapsedByGesture.current = true;
         latest.current.onCollapse?.();
         return;
       }
@@ -369,8 +530,8 @@ export function useCardSheet({
     zone.addEventListener("focusin", onFocusIn);
     window.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+    window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
     if (holdsCoast) {
-      window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
       window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
       window.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
     }
@@ -390,8 +551,11 @@ export function useCardSheet({
       unfreeze();
       stopListeningPress();
     };
-  }, [open, holdsCoast, zoneRef, underRef, contentRef, measure, noteUserMove, paint, place, sync]);
+  }, [open, holdsCoast, zoneRef, underRef, contentRef, measure, noteUserMove, paint, place, sync, stopMotion]);
+  return { shown: open || closing };
 }
+
+const scrollKeys = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
 const unplaced = (): CardHeight => ({ visible: 0, stage: 0, moved: false, beforePick: null });
 

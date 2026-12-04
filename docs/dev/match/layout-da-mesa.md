@@ -21,7 +21,8 @@ Tab S9, mede 753 px CSS em pé).
 | Colunas laterais | `SIDE_LAYOUT_QUERY` = `(orientation: landscape), (min-width: 1280px)` (`media.side`) |
 | Colunas abaixo de 1280 | `SIDE_BELOW_ASIDE_UP_QUERY` (`media.sideBelowAsideUp`): onde, com o celular deitado, a ficha do mestre toma o lugar da coluna |
 | Celular deitado | `(orientation: landscape) and (max-height: 540px)` — também é `side`; vale sobre os outros |
-| Duas colunas (mestre) | `LANDSCAPE_TWO_COLUMN_QUERY` (`media.landscapeTwoColumns`): celular deitado sem altura para dividir (< 400) e com ≥ 1152 de largura |
+| Duas colunas (mestre) | `LANDSCAPE_TWO_COLUMN_QUERY` (`media.landscapeTwoColumns`): celular deitado sem altura para dividir (< 500) e com ≥ 1152 de largura |
+| Duas colunas compactas (mestre) | `LANDSCAPE_TWO_COLUMN_COMPACT_QUERY` (`media.landscapeTwoColumnsCompact`): celular deitado sem altura para dividir (< 500) e de 872 a 1151.98 de largura |
 | Empilhado largo (mestre) | `STACKED_WIDE_QUERY` (`media.stackedWide`): em pé, 900–1279.98 |
 | Computador | `side`, 1280–1599 (`asideUp`) |
 | Widescreen | `side`, ≥ 1600 (`wideUp`) |
@@ -45,35 +46,43 @@ mais alta que isso, mesmo estreita (ex.: 900 × 700), usa as regras de `side`.
 As colunas têm as medidas do computador em todo tamanho com colunas laterais: não encolhem no
 tablet deitado nem no celular deitado. Os números moram em `breakpoints.ts` (`MASTER_COLUMN_WIDTH`
 320, `ASIDE_WIDTH` 280, `ASIDE_NARROW_WIDTH` 200, `RAIL_WIDTH` 72, `QUEUE_COLUMN_WIDTH` 240,
-`MAP_MIN_WIDTH` 320) e em `MatchStageTemplate.styles.ts` (`PLAYER_COLUMN_WIDTH` 340,
+`MAP_MIN_WIDTH` 320, `COMPACT_QUEUE_COLUMN_WIDTH` 200, `COMPACT_MASTER_COLUMN_WIDTH` 280) e em `MatchStageTemplate.styles.ts` (`PLAYER_COLUMN_WIDTH` 340,
 `SHEET_COLUMN_WIDTH` 340); a página passa a largura da coluna da esquerda ao template pela prop
 `columnWidth` e ao `useMatchLayout({ columnWidth, queue })`.
 
 **A largura do Histórico sai do espaço do mapa** (dono, 2026-11-28): 280, a menos que, descontados a
 navegação (72), as colunas à esquerda e os 280, sobrem menos de `MAP_MIN_WIDTH` (320) de mapa; aí
 200. A query é `asideNarrowQuery(colunasÀEsquerda)` (só deitado): mestre abaixo de 992, jogador
-abaixo de 1012, mestre em duas colunas abaixo de 1232. Exemplos: o celular do dono deitado (907)
-fica com 200; 1024×768, o Tab S9 em pé, o monitor em pé e o computador ficam com 280.
+abaixo de 1012, mestre em duas colunas regulares abaixo de 1232 (nas compactas o Histórico nem tem coluna, ver abaixo). Exemplos: o celular do dono deitado (907)
+fica com 200 (por cima do mapa); 1024×768, o Tab S9 em pé, o monitor em pé e o computador ficam com 280.
 
 | Zona | Celular em pé | Tablet em pé | Celular deitado | Deitado < 1280 (tablet, janela) | Computador | Widescreen |
 |---|---|---|---|---|---|---|
 | Navegação | rodapé 56 | rodapé 56 | coluna 72 | coluna 72 | coluna 72 | coluna 72 |
-| Painel do mestre | metade da altura, fixo | idem | coluna 320 | coluna 320, metade de cima | coluna 320, metade de cima | coluna 320 |
-| Fila do mestre | aba do painel | aba do painel; a partir de 900, coluna 320 à esquerda do painel de baixo | metade de baixo (320) se dividir; senão coluna 240 em duas colunas se couber; senão aba | metade de baixo (320) | metade de baixo (320) | coluna 240, à esquerda do painel |
+| Painel do mestre | metade da altura, fixo | idem | coluna 320 (280 nas compactas) | coluna 320, metade de cima | coluna 320, metade de cima | coluna 320 |
+| Fila do mestre | aba do painel | aba do painel; a partir de 900, coluna 320 à esquerda do painel de baixo | metade de baixo (320) se dividir (≥ 500 de altura); senão coluna 240 em duas colunas (≥ 1152); senão coluna 200 nas compactas (872–1151); senão aba | metade de baixo (320) | metade de baixo (320) | coluna 240, à esquerda do painel |
 | Painel do jogador | cartão por cima do mapa | cartão por cima do mapa | coluna 340 | coluna 340 | coluna 340 | coluna 340 |
 | Ficha do mestre | folha | folha | no lugar da coluna, 340 | no lugar da coluna, 340 | caixa `clamp(340px, 100% − 300px, 420px)` | idem |
 | Ficha do jogador | folha | folha | no painel (340) | no painel (340) | no painel, 420 | caixa `clamp(…)` |
 | Histórico | gaveta `min(86%, 280px)` | coluna 280 na faixa do mapa | 280 ou 200 (pelo mapa) | 280 ou 200 (pelo mapa) | coluna 280 | coluna 280 |
 
-**Dividir no celular deitado (mestre):** só com altura ≥ 400 px (`LANDSCAPE_SPLIT_MIN_HEIGHT`). O
-celular do dono tem 427 de altura em tela cheia e no web app (manifest `display: "fullscreen"`) e
-303 no navegador: em tela cheia divide, com 27 px de margem. Sem altura, se a largura dá para a fila
-e o painel lado a lado (≥ 1152), são **duas colunas** como no widescreen (fila 240, painel em coluna
-`auto`: a ficha de 340 alarga a própria coluna em vez de cobrir o mapa, e a fila continua à mostra
-com ela aberta). Sem nenhum dos dois, uma seção por vez, com os 5 itens na navegação.
+**Dividir no celular deitado (mestre):** só com altura ≥ 500 px (`LANDSCAPE_SPLIT_MIN_HEIGHT`, era
+400): a metade de baixo precisa de altura para a lista da fila, e o celular do dono (427 em tela
+cheia, no web app com manifest `display: "fullscreen"`; 303 no navegador) não a tem. Sem altura:
+- de **872 a 1151 px** (o celular do dono, 907), **duas colunas compactas** (experimento do dono,
+  2026-12-02): fila de 200 à esquerda, sempre à mostra, e painel de 280 ao lado, com o mapa de pelo
+  menos 320 (72 + 200 + 280 + 320 = 872). O Histórico **não tem coluna** nesse modo: só abre por cima
+  do mapa (`expanded`), sem botão de largura, e tocar fora fecha. A ficha abre na coluna do painel
+  (340; o mapa fica então com 295 em 907). O topo da fila quebra linha (`Turn` com `flex-wrap`): os
+  dois botões não cabem lado a lado em 176 px. A cabeça do painel (círculo e barras de vida) cabe
+  em 280 sem ajuste;
+- a partir de **1152 px**, **duas colunas regulares** como no widescreen (fila 240, painel em coluna
+  `auto`: a ficha de 340 alarga a própria coluna em vez de cobrir o mapa, e a fila continua à mostra
+  com ela aberta);
+- abaixo de 872, uma seção por vez, com 4 itens na navegação (Fila · Ficha · Agir · Partida).
 
 **Empilhado largo (mestre, em pé de 900 a 1279 px, como um monitor em pé):** a fila mora à esquerda
-do painel de baixo (coluna 320), sem cobrir o mapa; Fila e Personagens saem da navegação, como com
+do painel de baixo (coluna 320), sem cobrir o mapa; a Fila sai da navegação, como com
 a fila fixa.
 
 **Empilhado, mestre:** mapa e painel com a mesma altura (`panelHalf`); o painel nunca fecha, não
@@ -85,11 +94,11 @@ tem X e rola por dentro.
   media query). Rodapé e coluna são o mesmo `rail`: quem o deita é o CSS, não um ramo de JS.
   `RAIL_BAR_HEIGHT` (56) vem de `MatchStageTemplate.styles.ts`.
 - **`useMatchLayout({ columnWidth, queue })`** decide O QUE vai em cada zona: `stacked` (empilhado:
-  `!side`), `landscape` (celular deitado), `landscapeSplit`, `twoColumns`, `stackedWide`, `wide`,
+  `!side`), `landscape` (celular deitado), `landscapeSplit`, `twoColumns`, `twoColumnsCompact`, `stackedWide`, `wide`,
   `asideNarrow` (o Histórico de 200), `asideIsDrawer` (`stacked && !tabletPortrait`),
   `sheetReplacesColumn` (a ficha do mestre toma o lugar da coluna: `side && (landscape || !asideUp)`).
   `queueIsSplit(layout)` diz se a fila do mestre é fixa
-  (`(!stacked && (!landscape || landscapeSplit || twoColumns)) || stackedWide`).
+  (`(!stacked && (!landscape || landscapeSplit || twoColumns || twoColumnsCompact)) || stackedWide`).
 - **Páginas** (`GameMasterPage`, `GamePlayerPage`) escolhem os itens da navegação, o conteúdo do
   painel e a seção ativa a partir do layout.
 - **`useStageOverlays({ columnWidth, queue, panelFixed })`** guarda `panelOpen` e o modo do
@@ -137,10 +146,11 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
 - **Caixa (a partir de 1280 px, fora do celular deitado):** altura do palco, colada à esquerda do
   mapa, **por cima do mapa sem deslocá-lo**, sem cantos arredondados, `border-right` e sombra à
   direita. Rola por dentro. Sem X.
+- **Movimento:** a folha sobe do rodapé ao abrir e desce ao fechar, o mesmo do cartão (`docs/dev/match/painel-de-acao.md`, "Movimento").
 - **Fechar:** tocar de novo em "Ficha", tocar no mapa (fecha e NÃO seleciona nada; é o
   `SheetScrim`, transparente; o toque que a abriu não a fecha: `swallowGhostPress` a cada abertura) ou, na folha, o X e arrastá-la até o rodapé.
 - **De quem é:** jogador = sempre o próprio personagem. Mestre = o último personagem tocado no mapa,
-  escolhido no "Agir por" ou aberto pelo card de Personagens.
+  escolhido no "Agir por" ou aberto pelo card da aba Personagens do Histórico.
 - **Espera (mestre sem personagem):** tocar em "Ficha" não abre nada; o item fica marcado e a dica
   `${verb} numa peça para ver a ficha.` substitui as dicas do mapa (`MapHint`). A peça tocada abre a
   ficha (e só isso). Tocar no mapa fora de uma peça, numa parede ou de novo em "Ficha" desiste.
@@ -164,8 +174,10 @@ O painel do mestre continua empurrando o mapa (`panelHalf`); só a cabeça do Ag
 
 ## Navegação do mestre
 
-Sem fila fixa: `Fila · Ficha · Agir · Personagens · Partida` (inicial: Fila). Com fila fixa:
-`Agir · Ficha · Partida` (inicial: Agir). Tocar no item ativo não fecha nada.
+Sem fila fixa: `Fila · Ficha · Agir · Partida` (inicial: Fila). Com fila fixa (inclusive nas duas
+colunas compactas): `Agir · Ficha · Partida` (inicial: Agir). Tocar no item ativo não fecha nada. "Personagens" não é
+item de navegação: a lista de personagens existe uma vez só, na aba Personagens do Histórico (um só
+`asideListRef` recebe as soltaduras do Arrumar e do "Adicionar à partida").
 
 ## Histórico em coluna
 
@@ -186,9 +198,18 @@ Com colunas laterais, coluna de 280 px, ou 200 onde o mapa ficaria com menos de 
 - saindo da tela estreita (girou, redimensionou), os modos ampliados valem `docked` na leitura.
 O CSS dos modos ampliados usa `&&`: o styled-components escreve as declarações soltas antes dos
 blocos `@media`, e sem a especificidade dobrada a largura 0 e o z-index perdiam para a regra da
-coluna. Na aba Personagens a 200 o seletor diz "Escolha um NPC" (`AddNpcPicker compact`), o
+coluna. Na aba Personagens a 200 o botão "Adicionar à partida" fica "Adicionar" (`AddNpcPicker compact`; ele é um disclosure: seta que
+gira com `aria-expanded` depois do rótulo, e aberto, botão + dica + cards ficam numa moldura de 1 px
+`borderDivider` sobre `surfaceSidebar`, `data-add-npc` no contêiner), o
 título "PERSONAGENS" encolhe por container query (`min(32px, 12.13cqi)`, 32 a 280) e o selo "Fora do
 mapa" sobe para a linha do "NPC" (`@container (max-width: 239px)` no card).
+
+**Duas colunas compactas (mestre, 872–1151 px, altura < 500):** o Histórico só existe por cima do mapa.
+`useStageOverlays` lê qualquer modo aberto como `expanded` (`normalizeAside` com `overlayOnly`, sem
+efeito; vale também ao girar a tela), `toggleAsideWidth` não faz nada, a página não passa o botão de
+largura ao template e a célula da grade fica com 0. O botão
+"Histórico" abre `expanded`; tocar fora (véu `aside-expand-scrim`) fecha. A aba de soltura continua
+abrindo o Histórico por cima do mapa durante os arrastes (verificado em 907×303).
 
 **Tablet em pé (empilhado, ≥ 600 px):** coluna encaixada de 280 px à direita (era 200; com a regra do
 mapa sobra 473 no Tab S9), **só na faixa do
@@ -201,6 +222,29 @@ auto`).
 coluna) não tem sombra. Sombra é só de quem abre por cima: a gaveta do celular em pé, a folha e a
 caixa da ficha a partir de 1280 px. A coluna do Histórico também não tem véu, então tocar fora não a
 fecha; a ficha mantém a regra dela (tocar no mapa fecha, em qualquer tamanho).
+
+**Ao girar a tela:** o Histórico que passa a ser gaveta (`asideIsDrawer` de falso para verdadeiro: celular
+deitado → em pé) e estava aberto **fecha** (`useStageOverlays`, ajuste durante a renderização, sem piscar a
+gaveta aberta). Gaveta aberta girada para deitado vira coluna aberta, como antes.
+
+**A aba de soltura (mestre, durante arrastes).** Em todo arraste do mestre (card "Fora do mapa", card de
+"Adicionar à partida", peça no Arrumar) em que a lista de Personagens não está à mostra (Histórico fechado em
+qualquer layout, gaveta recolhida, ou aberto na aba Histórico) aparece o botão `AsideDropTab`
+(`aria-label="Soltar em Personagens"`, 👥, 40 × 96 na borda direita do palco, `z-index` 20 dentro do `StageZone`,
+sem mexer no mapa; entra pelo slot `asideDropTab` do template). Onde a lista está à mostra (Personagens aberta)
+ela não aparece. Regras (`useAsideDropPeek.ts`, ouvinte de `pointermove` na `window` enquanto o arraste dura):
+- o arraste que começa na gaveta (ou no modo ampliado) a recolhe (`closeAsideIfDrawer`); a coluna encaixada fica;
+- parar ~250 ms (`DROP_PEEK_DWELL_MS`) sobre a aba abre o Histórico na aba Personagens (`peekAside(true)`: não
+  fecha painel nem ficha; estreito abre `expanded`, o resto `docked`); com o Histórico aberto na aba Histórico,
+  parar ~250 ms sobre ele troca para Personagens;
+- voltar ao mapa (ou acabar o arraste fora dele) desfaz: recolhe o que a aba abriu e devolve a aba anterior;
+  soltar dentro do Histórico o deixa aberto;
+- soltar sobre a aba, sobre a lista ou, com Personagens aberta, em qualquer ponto do Histórico = soltar na
+  lista: card de candidato → `add_npc`; peça do Arrumar → o fluxo de tirar do mapa, **com a confirmação**
+  (o ouvinte de captura de `pointerup` da página abre o "tirar do mapa" em toda soltura que conta como sobre a lista, sem depender do Pixi, que pode ler a soltura como "mover" ou como nada; `handleArrangeMove` ignora o "mover" dessa soltura e `handlePieceDragToRoster` é idempotente);
+  card "Fora do mapa" → nada;
+- a aba ativa do Histórico é controlada pela página (`AsideTabs` com `tab`/`onTabChange`).
+A trava de 400 ms contra toque duplo não muda.
 
 ## Header e controles do mestre
 
@@ -223,3 +267,62 @@ aparelho) ou a **largura da janela** (encolher a janela, encaixá-la em meia tel
 ao lado): aí não foi uma coluna, e o mapa parado podia ficar fora da tela. O botão Enquadrar e a abertura da mesa enquadram sempre. Vale onde há
 enquadramento automático (`fitRequest`: mesa, editor e posicionador de mapa). A camada Pixi não tem
 teste; só a função `resizeShift` tem.
+
+## Movimento
+
+Tudo o que abre e fecha na mesa usa o mesmo movimento (`src/styles/motion.ts`): desliza da borda de onde
+vem; abrir 320 ms em desaceleração cúbica (`MOTION_OPEN_*`), fechar 240 ms em aceleração cúbica
+(`MOTION_CLOSE_*`). A folha e o cartão (`cardSheet.ts`) só compartilham os números (a curva deles é JS,
+`sheetMotionAt`). Regras para qualquer painel novo:
+
+- **Só `transform` e `opacity`**, por `keyframes` (`slideRightMotion`, `fadeMotion`); nenhum React por
+  quadro, e o mapa (Pixi) nunca muda de tamanho durante o movimento.
+- **Sai antes de desmontar:** `usePresence(open)` (`src/hooks/usePresence.ts`) devolve
+  `{ mounted, closing, phase, onAnimationEnd }`. `phase` é `"enter"` só depois de abrir (nunca na montagem
+  já aberta, nem ao trocar de modo com ele aberto), `"exit"` ao fechar, `null` parado. O elemento fica no
+  layout até `animationend` (rede: duração + 100 ms, `useClosingFallback`). Fechar e reabrir no meio
+  cancela a saída (a entrada recomeça da borda).
+- **Saindo não é alvo:** sem `pointer-events`, `inert`, e fora das zonas de soltura (o Histórico perde
+  `data-aside-zone` e a aba perde `data-aside-drop-tab` durante a saída, e ganham `data-closing`).
+- **`prefers-reduced-motion`:** sem animação; `phase` nunca é `"exit"`, fechar desmonta no ato.
+
+**Histórico (`MatchStageTemplate`):** a própria célula (`AsideZone`) desliza da borda direita em todo modo
+(gaveta, ampliado, coluna encaixada); a distância vem de `--slide-from` (a largura + 40 da sombra; nos modos
+ampliados, 320, porque a célula tem largura 0 e a superfície vaza). **Em coluna, entrar e sair são diferentes.**
+**Entrando**, a célula é tomada no clique (o palco encolhe e tudo o que flutua nele, como pílula do relógio, dicas,
+Arrumar/Enquadrar e o cartão do jogador, já vai para o lugar final) e o Histórico desliza dentro da própria célula,
+na camada normal (z auto: a ficha e a cabeça do painel ficam na frente). Só o canvas do mapa mantém a largura
+antiga: o template mede a célula num `useLayoutEffect` e escreve `--aside-cover` + `data-aside-cover` no palco; o
+`CanvasWrapper` usa `right: calc(-1 * var(--aside-cover))` e o palco, com `overflow: visible` e
+`clip-path: inset(0 calc(-1 * var(--aside-cover)) 0 0)` (não `overflow-x: visible`, que viraria rolável), deixa o
+mapa vazar só para a direita. O `clip-path` também cria o contexto de empilhamento que mantém o mapa por baixo do
+Histórico. No fim da entrada a variável vai a 0 e o canvas encolhe uma vez, escondido sob o Histórico parado.
+Gaveta (celular em pé) e ampliado (célula de 0) não estendem nada. **Saindo**, a célula se solta no clique
+(`position: absolute`, `data-sliding`, sem sombra; a faixa `auto` colapsa a 0, então não sobra célula vazia
+mostrando o fundo marrom), o palco e o canvas crescem por baixo e o Histórico sai por cima do mapa em `z-index` 53,
+abaixo da ficha (54). O mapa muda de tamanho uma vez em cada sentido. **Largura (200 <-> 280)** também anima (`useAsideWidthMotion`): a
+superfície, com o botão de largura na borda dela (centrado por `top: calc(50% - 28px)`, sem `transform`),
+desliza os 80 px de diferença (`slideRightMotion`, abrir 320 ms para ampliar, fechar 240 ms para reduzir).
+Reduzir (e `expanded` -> `docked`) segura o modo desenhado em `expandedOverDocked` (célula de 200 já ocupada,
+superfície de 280 por cima) até o `animationend` e só então vira `docked`; outro clique no meio do movimento
+vai direto ao fim. Com `prefers-reduced-motion` tudo é no ato. O véu da gaveta (`AsideScrim`) aparece e some junto (opacidade). Saindo, a célula continua desenhada no
+último modo aberto (`data-aside-mode` já diz `closed`). A aba 👥 (`AsideDropTab`, sempre montada pela
+página, `open` a liga) entra em 320 ms e sai deslizando em 240 ms.
+
+**`PanelZone` sem cartão, empilhado:** qualquer `PanelZone` sem `panelCard` que alterne `panelOpen` (hoje, o
+jogador sem personagem) abre e fecha deslizando de baixo (`slideBottomMotion`, `usePresence(panelOpen)` no
+template). **O painel do mestre é sempre aberto** (`panelOpen` fixo): o rodapé dele só troca de seção, então
+ele não tem esse movimento. A zona ocupa o lugar no começo e o devolve ao fim da saída (o mapa muda de
+tamanho uma vez, nunca durante). Trocar de seção com o painel aberto não anima (`phase` só muda em
+aberto↔fechado). Nas colunas laterais (`side`, `asideUp`, celular deitado) não há movimento: `animation:
+none` e, saindo, `display: none` no ato. O cartão do jogador (`panelCard`) segue com o movimento próprio
+(`useCardSheet`).
+
+**Painel do relógio (`ClockPanel`):** `dropMotion`, um deslocamento curto de 12 px para baixo mais opacidade;
+a página o mantém montado durante a saída (`usePresence(clockOpen)`), e ele sai `inert` e sem toque. Clique
+fora, Esc e "fechar" continuam chamando `onClose`.
+
+**"Adicionar à partida" (`AddNpcPicker`):** a lista de cards abre e fecha com o `Collapse` (altura, a exceção à
+regra do `transform`/`opacity`). Fechada, a lista fica montada com `inert`/`aria-hidden`: o `DraggableCard`
+escondido não recebe toque. O espaço entre os itens mora dentro do `Collapse` para o botão fechado não
+ganhar folga.

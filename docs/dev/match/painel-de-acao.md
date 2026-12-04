@@ -15,7 +15,7 @@ o foco). Trocar o foco muda só o que está acima do cartão, não a ação nem 
 Geometria (`matchHeadGeometry.ts` + `ActionHead.styles`): tudo é relativo à **largura do painel** (o
 `Root` da cabeça é um contêiner). Círculo `clamp(104px, 24cqi, 148px)`, com 58/104 dele acima da linha
 do painel; cada barra vai de 12 px da lateral até 26 px do centro, por trás do círculo, com a base 3 px
-acima da linha; número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
+acima da linha; os avatares da fila de alvos medem `--head-circle * 48 / 104` (48 px no círculo mínimo, ~68 no máximo) e a fila fica a 6 px do círculo (a ordem esquerda/direita não muda); número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
 Com colunas a cabeça guarda a própria folga e o círculo cabe dentro
 do painel. A peça (`PieceIcon`) usa as camadas de relevo do tabuleiro (`styles/pieceRelief.ts`, fonte
 única do Pixi e do CSS) e a mesma sombra (`shadow={false}` na peça erguida do arraste, que já tem a dela).
@@ -37,12 +37,18 @@ Mestre" e o compositor vêm abaixo e rolam por dentro (`panelInnerScroll`, com o
 é sempre o mesmo e escolher uma pílula não perde a posição da lista). No empilhado, com alguém no círculo
 (`panelHead` no template), a cabeça fica fixa no topo e vaza sobre o mapa como a do jogador, mas o
 painel não sai da linha dele: o mapa não muda de tamanho e só a altura da cabeça (`headOverhang`)
-entra em `onPanelCover`. No tablet em pé o painel passa por baixo do Histórico, então o conteúdo da
-coluna acaba acima da cabeça. Fila, Personagens, Partida e Arrumar não têm cabeça. Com colunas ela é
+entra em `onPanelCover`. No tablet em pé o painel passa por baixo do Histórico: a lista vai até o fim da
+coluna, por trás da cabeça, e o vão (`--aside-end-room`, igual a `--panel-cover`) fica no fim do que rola
+(Histórico e Personagens), não como padding da coluna, que pintaria uma faixa. Rolando até o fim, o último item
+fica acima da cabeça. Fila, Partida e Arrumar não têm cabeça. Com colunas ela é
 o primeiro item da coluna e rola com ela. A etiqueta do
 círculo (`headTag` em `GameMasterPage`): "agindo" ligada em quem age (tocar desliga e a peça passa a
 ser só vista), "alvo" nos alvos, "agindo" desligada num NPC visto (tocar liga). Personagem de jogador
 **nunca** recebe a etiqueta de ligar: o mestre só o vê.
+
+A lista de Personagens (única alvo de soltura dos arrastes do mestre: a seção dela saiu do painel) mora só na
+aba do Histórico; quando ela não está à mostra, a aba de soltura da borda do palco faz o papel dela durante o
+arraste (ver "Histórico em coluna" em `layout-da-mesa.md`).
 
 ## O cartão que se arrasta (jogador, empilhado)
 
@@ -81,6 +87,27 @@ tela não remontar o painel.
   abertura nem o elástico do iOS recolhem sozinhos. Arma a trava de 400 ms (`collapseCard`) e guarda o
   rascunho. Se o foco estava dentro do cartão, vai para o item "Ação" (`onCardFocusLost`; vale para
   qualquer jeito de fechar).
+- **Movimento** (2026-12-01; a ficha usa o mesmo hook): ao abrir, o cartão **sobe de trás do rodapé** até a
+  altura inicial (`SHEET_OPEN_MS` 320 ms, `easeOutCubic`: rápido no começo, assentando no fim); ao fechar, por
+  qualquer caminho, **desce** (`SHEET_CLOSE_MS` 240 ms, `easeInCubic`) e só então some. A animação é a própria
+  rolagem: um `requestAnimationFrame` escreve o `scrollTop` por `place` + `paint` (`sheetMotionAt`, em
+  `cardSheet.ts`), então `isUserMove` não a conta como gesto e `--panel-cover`, as dicas e o círculo andam junto.
+  O relógio começa no primeiro quadro (a altura de partida aparece sem tranco) e um quadro longo adianta no
+  máximo 34 ms (o conteúdo montando não engole a subida). O alvo é relido a cada quadro (conteúdo que cresce,
+  `compact`). **Interrupção:** `pointerdown`, `touchstart`, roda ou tecla de rolagem dentro da zona param a
+  subida onde está e marcam a altura como "mexida" (a rolagem nativa segue dali). **Descida:** `useCardSheet`
+  devolve `{ shown }` (`open` ou descendo); a zona fica visível com `data-closing` (superfície com
+  `pointer-events: none` e zona sem rolagem: o toque é do mapa e um dedo que seguia no cartão não briga com a
+  animação), e o que fecha de verdade (zerar, `onCover(0, true)`, `onFocusLost`) vem ao fim. O rodapé levantado, o recorte e o botão
+  redondo **ficam até o fim da descida** (`RailZone $notched` segue `card.shown`; o template avisa a página por
+  `onCardShownChange`, e o botão, inerte e `aria-disabled` na descida, não envia): baixar a barra 10 px no meio
+  dela faria aparecer 10 px a mais do cartão de uma vez. A altura visível acima do rodapé só diminui ao fechar.
+  Recolhido pelo gesto (arraste, roda), a descida **continua o gesto**: parte do `scrollTop` de agora no primeiro
+  quadro (o dedo ainda na tela pode tê-lo levado abaixo do ponto lido no commit) e desacelera (`continuing` em
+  `sheetMotionAt`, mesma curva da subida), em vez de parar e acelerar; fechar por botão ou toque segue com a
+  curva que acelera. Véus seguem o `open` real.
+  Reabrir no meio da descida sobe dali. Voltar de coluna para empilhado com o cartão ou a ficha abertos também sobe do rodapé, como uma abertura nova. Tocar antes de o cartão chegar a 96 px (`CARD_MIN_VISIBLE`) não o recolhe: a subida segue até lá e só então é da pessoa. Sem medida (jsdom, coluna) ou com `prefers-reduced-motion: reduce`
+  nada anima.
 - **Tab:** o navegador centraliza quem ganha o foco e o cartão saltaria até o header; o `useCardSheet`
   rola só o mínimo para o controle aparecer (`nearestScroll`).
 - **Escolha da casa da fuga** (`cardCompact`): encolhe para `min(atual, 150, 25% do palco)`, nunca menos
@@ -110,8 +137,8 @@ cima do mapa e:
 
 - **Recolhe:** arrastá-lo até o rodapé (acima); tocar no mapa **fora da grade** (`useCardDismiss`, ouve na `window`, depois do canvas;
   sem mapa na tela, qualquer toque no palco); abrir a Ficha; abrir o Histórico, só onde ele é gaveta; tocar
-  numa casa vazia com o cartão aberto, a menos que a ação espere um destino; ligar Mover sem destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
-- **Não recolhe:** tocar em peça ou parede (escolhem alvo); a escolha da casa de queda/fuga (o toque é
+  ligar Mover sem destino (o mapa pede a casa e a casa tocada reabre o cartão); enviar a ação.
+- **Não recolhe:** tocar em casa vazia, peça ou parede (escolhem destino ou alvo: o toque na casa troca o destino e o cartão segue aberto; com a sala fechada o toque na casa não faz nada, o cartão segue aberto, e só o toque fora da grade o recolhe); a escolha da casa de queda/fuga (o toque é
   dela). Com a ficha já aberta, o toque no mapa só a fecha. O rascunho da ação fica guardado ao recolher.
 - **Toque duplo** (`useSendGuard`): o botão redondo nasce no lugar do item "Ação", e o que fecha o
   cartão (enviar, Mover) tem o mapa por baixo. Por 400 ms depois de o cartão abrir, o envio é

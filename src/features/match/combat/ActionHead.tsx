@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { useLayoutEffect, useRef, type ComponentType } from "react";
 import type { IconBaseProps } from "react-icons";
 import { GiBrickWall, GiMountains, GiSecretDoor, GiWindow, GiWoodenDoor } from "react-icons/gi";
 import HpBar from "../../../components/atoms/HpBar";
@@ -53,6 +53,19 @@ export default function ActionHead({
   targets: FocusSubject[];
   onFocus: (id: string) => void;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const medalRef = useRef<HTMLDivElement>(null);
+  // A altura do `Medal` vai para uma variável CSS no `Root`: a folga do `HeadRoom` a lê, sem re-render por medida.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const medal = medalRef.current;
+    if (!root || !medal) return;
+    const write = () => root.style.setProperty("--medal-height", `${medal.getBoundingClientRect().height}px`);
+    write();
+    const ro = new ResizeObserver(write);
+    ro.observe(medal);
+    return () => ro.disconnect();
+  }, []);
   const focusIndex = targets.findIndex((t) => t.id === subject.id);
   const showQueue = targets.length > 1;
   const before = focusIndex < 0 ? [] : targets.slice(0, focusIndex);
@@ -66,7 +79,7 @@ export default function ActionHead({
 
   return (
     // `data-panel-head`: onde o `useCardSheet` escreve o `--head-tuck`.
-    <Root data-panel-head="">
+    <Root ref={rootRef} data-panel-head="">
       <HeadRoom data-testid="head-room" />
       <Body>
         <NickRow>
@@ -86,7 +99,7 @@ export default function ActionHead({
               <TagLabel $tone={tag.tone}>{tag.label}</TagLabel>
             ))}
         </NickRow>
-        <Medal>
+        <Medal ref={medalRef}>
           {showQueue && (
             <Queue role="group" aria-label="Alvos da ação">
               <QueueSide $side="left">{before.map(queueButton)}</QueueSide>

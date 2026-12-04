@@ -1,12 +1,16 @@
 // Os controles que só a tela do mestre monta: regência (Round, abrir, fechar), a escolha
 // do NPC por quem agir, a ação direta numa porta/janela e o painel de arrumar o tabuleiro. Nenhum pergunta "sou mestre?" — a página é que decide montá-los.
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import usePointerVerb from "../../../hooks/usePointerVerb";
 import styled, { css } from "styled-components";
-import PillSelect from "../../../components/molecules/PillSelect";
-import { pillLook } from "../../../components/molecules/PillSelect.styles";
-import { ATTACHED_MAX_OPEN_RADIUS_PX } from "../../../components/molecules/AttachedList.styles";
+import CharacterSidebarItem from "../../../components/molecules/CharacterSidebarItem";
+import DraggableCard from "../DraggableCard";
+import { toSidebarCharacter } from "../sidebarCharacter";
+import type { CardDragPoint } from "../cardDragGesture";
+import type { CharacterPrivateSummary } from "../../../types/characterSheet";
+import Collapse from "../../../components/atoms/Collapse";
+import ExpandButton from "../../../components/ions/ExpandButton";
 import Tooltip from "../../../components/ions/Tooltip";
 import { colors } from "../../../styles/tokens";
 import { media } from "../../../styles/breakpoints";
@@ -20,6 +24,7 @@ import {
 } from "./dialogStyles";
 import ActorPills from "./ActorPills";
 import { PanelHint, PanelTitle } from "./panelStyles";
+import { usePresence } from "../../../hooks/usePresence";
 import { Picker, PickerList, Pill } from "./pickerStyles";
 import { MASTER_WALL_LABELS, masterWallVerbs, wallLifeText, wallName } from "./wallVerbs";
 import type { MasterWallKind } from "./wallVerbs";
@@ -160,45 +165,70 @@ export function NpcPicker({
       actors={npcs.map((p) => ({ id: p.characterSheet.uuid, name: p.characterSheet.nickName }))}
       actorId={actorId}
       onChoose={(id) => onChoose(actorId === id ? undefined : id)}
-      emptyHint="Nenhum NPC nesta partida. Ponha um NPC no mapa ou em Personagens → Adicionar à partida."
+      emptyHint="Nenhum NPC nesta partida. Ponha um NPC no mapa ou em Histórico → Personagens → Adicionar à partida."
     />
   );
 }
 
 /**
- * Adiciona à partida um NPC da campanha que ainda não está nela (`add_npc`). Ele vira
- * participante quando `npc_added` chegar e o REST for rebuscado.
+ * "Adicionar à partida": um botão que abre os NPCs da campanha que ainda não estão nela, como
+ * os mesmos cards da lista de Personagens. Tocar no card não abre ficha (não é participante):
+ * só arrasta — para o mapa (põe a peça; o servidor inscreve) ou para a lista (`add_npc`).
  */
 export function AddNpcPicker({
   candidates,
-  onAdd,
+  onDragStart,
   compact = false,
+  mapOnScreen = true,
 }: {
-  candidates: Array<{ id: string; name: string }>;
-  onAdd: (id: string) => void;
-  /** O Histórico encaixado a 200: os textos ficam curtos (e a pílula, mais estreita). */
+  candidates: Array<{ id: string; sheet: CharacterPrivateSummary }>;
+  onDragStart: (id: string, point: CardDragPoint) => void;
+  /** Sem mapa na tela, a dica não manda arrastar para ele. */
+  mapOnScreen?: boolean;
+  /** O Histórico encaixado a 200: o texto do botão fica curto. */
   compact?: boolean;
 }) {
-  const [chosen, setChosen] = useState("");
-  const options = useMemo(() => candidates.map((c) => ({ value: c.id, label: c.name })), [candidates]);
+  const [open, setOpen] = useState(false);
+  // A moldura fica até o Collapse terminar de fechar: sem ela a lista encolheria sem borda nem fundo.
+  const frame = usePresence(open);
   if (candidates.length === 0) return null;
   return (
-    <AddBlock>
-      <PanelTitle id="add-npc-title">Adicionar à partida</PanelTitle>
-      <NpcSelect
-        aria-labelledby="add-npc-title"
-        value={chosen}
-        onChange={setChosen}
-        placeholder={compact ? "Escolha um NPC" : "Escolha um NPC da campanha"}
-        options={options}
-        maxOpenRadius={ATTACHED_MAX_OPEN_RADIUS_PX}
-      />
-      <SmallButton type="button" disabled={!chosen} onClick={() => { onAdd(chosen); setChosen(""); }}>
-        Adicionar
-      </SmallButton>
+    <AddBlock
+      data-add-npc
+      data-open={frame.mounted}
+      onTransitionEnd={(e) => {
+        if (e.propertyName === "grid-template-rows" && frame.closing) frame.settle();
+      }}
+    >
+      <AddToggle
+        type="button"
+        aria-expanded={open}
+        aria-label="Adicionar à partida"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span>{compact ? "Adicionar" : "Adicionar à partida"}</span>
+        <ExpandButton isExpanded={open} />
+      </AddToggle>
+      <Collapse open={open}>
+        <AddList>
+          <PanelHint>
+            {mapOnScreen
+              ? "Arraste um NPC para o mapa ou para a lista de Personagens."
+              : "Arraste um NPC para a lista de Personagens."}
+          </PanelHint>
+          {candidates.map((c) => (
+            <DraggableCard key={c.id} draggable onDragStart={(point) => onDragStart(c.id, point)}>
+              {/* isMaster=false: o card não clica (sem mão nem realce); só arrasta. */}
+              <CharacterSidebarItem character={toSidebarCharacter(c.sheet)} isMaster={false} onClick={noop} />
+            </DraggableCard>
+          ))}
+        </AddList>
+      </Collapse>
     </AddBlock>
   );
 }
+
+const noop = () => {};
 
 /**
  * O painel do modo Arrumar (F12): quem pode ir ao mapa (participante sem peça, NPC da
@@ -415,23 +445,45 @@ const DismissButton = styled.button`
 `;
 
 /* Mora dentro da lista de cards (que já tem as margens): sem recuo lateral próprio. */
-const AddBlock = styled.section`
+// Fechado é só o botão; aberto, botão + dica + cards ganham a moldura das colunas marrons.
+const AddBlock = styled.section<{ "data-open": boolean }>`
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+
+  &[data-open="true"] {
+    border-color: ${colors.borderDivider};
+    background: ${colors.surfaceSidebar};
+  }
+`;
+
+/* O espaço entre os itens mora aqui, dentro do Collapse: fechado, não sobra folga embaixo do botão. */
+const AddList = styled.div`
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding-top: 6px;
 `;
 
-// Pílula do site sobre o painel escuro: o desenho vem de `pillLook`; aqui só os tamanhos em px (`ProfilePillSelect` usa `cqi`, da ficha).
-const NpcSelect = styled(PillSelect)`
-  ${pillLook}
-  width: 100%;
-  min-width: 0;
-  font-size: 13px;
-  border-width: 2px;
-  border-radius: 999px;
-  padding: 5px 32px 5px 12px;
-  background-position: right 10px center;
-  background-size: 14px;
+// Rótulo + seta logo depois (gap 8), como o JointProficiencyCard; a seta gira com `aria-expanded`.
+const AddToggle = styled(SmallButton)`
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+
+  img {
+    width: 1.8em;
+    min-width: 20px;
+    margin-block: -0.35em;
+  }
+
+  @media (any-pointer: coarse) {
+    min-height: 44px;
+  }
 `;
 
 /** Topo da Fila: o Round (só no celular em pé) e os botões do turno; quebra de linha se não couber. */
@@ -459,6 +511,8 @@ const PhoneOnly = styled.div`
 
 const Turn = styled.div`
   display: flex;
+  /* A fila de 200 (duas colunas compactas) não comporta os dois botões lado a lado: o segundo desce. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 `;

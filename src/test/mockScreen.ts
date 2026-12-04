@@ -5,7 +5,7 @@ export type TestScreen = { width: number; height: number };
 
 const FEATURE = /^\(\s*([a-z-]+)\s*:\s*([^)]+?)\s*\)$/;
 
-/** Uma condição `(feature: valor)`. Feature desconhecida (pointer, reduced-motion…) não casa. */
+/** Uma condição `(feature: valor)`. Feature desconhecida (pointer…) não casa. */
 function matchesFeature(condition: string, s: TestScreen): boolean {
   const m = FEATURE.exec(condition.trim());
   if (!m) return false;
@@ -22,6 +22,9 @@ function matchesFeature(condition: string, s: TestScreen): boolean {
       return s.height >= px;
     case "max-height":
       return s.height <= px;
+    // O jsdom não anima nada: com a tela simulada, o movimento do cartão e da ficha fica de fora.
+    case "prefers-reduced-motion":
+      return value === "reduce";
     default:
       return false;
   }

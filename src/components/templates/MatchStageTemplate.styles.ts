@@ -1,20 +1,23 @@
-import styled, { css } from "styled-components";
+import styled, { createGlobalStyle, css } from "styled-components";
 import {
   ASIDE_NARROW_WIDTH,
   ASIDE_WIDTH,
   asideNarrowQuery,
   LANDSCAPE_TWO_COLUMN_QUERY,
+  COMPACT_MASTER_COLUMN_WIDTH,
+  COMPACT_QUEUE_COLUMN_WIDTH,
   MASTER_COLUMN_WIDTH,
   media,
   QUEUE_COLUMN_WIDTH,
   RAIL_WIDTH,
 } from "../../styles/breakpoints";
 import { colors } from "../../styles/tokens";
+import { fadeMotion, slideBottomMotion, slideRightMotion, type MotionPhase } from "../../styles/motion";
 import { iconButtonFx } from "../../styles/iconButtonFx";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
 import { CARD_MIN_VISIBLE, RAIL_BAR_HEIGHT, SHEET_INITIAL_RATIO, SHEET_TAIL } from "./cardSheet";
-import type { AsideMode } from "./MatchStageTemplate.types";
+import type { AsideMode, AsideWidthPhase } from "./MatchStageTemplate.types";
 
 export { RAIL_BAR_HEIGHT };
 /** Quanto o rodapé sobe acima dos 56 com o cartão aberto (o recorte do envio, `railNotch.ts`). */
@@ -35,10 +38,14 @@ const SHEET_MARGIN = 16;
 // - a navegação e os véus do painel e da gaveta (`NAV_Z_INDEX` = `SCRIM_Z_INDEX`): 55 — a
 //   navegação fica por cima da folha, que desce por trás dela; o véu da gaveta, depois no
 //   DOM, continua por cima da navegação;
-// - a gaveta do Histórico (`ASIDE_DRAWER_Z_INDEX`): 60.
+// - a gaveta do Histórico (`ASIDE_DRAWER_Z_INDEX`): 60;
+// - o Histórico em coluna: parado ou entrando, z auto (a ficha e a cabeça do painel ficam na frente dele);
+//   saindo, desliza por cima do mapa em `ASIDE_EXIT_Z_INDEX` (53), abaixo da ficha (54) e do véu da navegação.
 // Sem isso a barra geral fica desenhada por cima da gaveta e esconde as abas Histórico/
 // Personagens quando ela está aberta em telas estreitas.
 const ASIDE_DRAWER_Z_INDEX = 60;
+/** A coluna saindo por cima do mapa: abaixo da ficha (54), para ela não ficar atrás do Histórico no meio da saída. */
+const ASIDE_EXIT_Z_INDEX = 53;
 const SCRIM_Z_INDEX = 55;
 const NAV_Z_INDEX = 55;
 const PANEL_CARD_Z_INDEX = 45;
@@ -99,6 +106,12 @@ const queueColumnsAutoGrid = css`
   grid-template-columns: ${RAIL_WIDTH}px ${QUEUE_COLUMN_WIDTH}px auto minmax(0, 1fr) auto;
 `;
 
+/* Duas colunas compactas: a mesma grade, com a fila de 200 (o painel segue `auto`: a ficha alarga a coluna). */
+const queueColumnsCompactGrid = css`
+  ${queueColumnsAutoGrid}
+  grid-template-columns: ${RAIL_WIDTH}px ${COMPACT_QUEUE_COLUMN_WIDTH}px auto minmax(0, 1fr) auto;
+`;
+
 /* Empilhado largo (mestre, em pé de 900 a 1279 px): a fila à esquerda do painel de baixo. */
 const stackedWideGrid = css`
   grid-template-columns: ${MASTER_COLUMN_WIDTH}px minmax(0, 1fr) auto;
@@ -117,6 +130,22 @@ const asideColumn = (width: number) => css`
   box-shadow: none;
   /* Sem a pilha da gaveta: a ficha, que abre por cima, passa na frente da coluna. */
   z-index: auto;
+`;
+
+/*
+ * O Histórico em coluna SAINDO: não ocupa mais a coluna (a célula `auto` colapsa a 0 e o palco e o mapa
+ * crescem por baixo dele), e desliza por cima do mapa, sem sombra, abaixo da ficha. Entrando é o contrário:
+ * a célula é tomada no clique e o mapa se estende por baixo dela (`--aside-cover` no palco).
+ * Absoluto na própria área "aside" da grade, que fica no canto direito. O "&&" vence o que mora em @media.
+ */
+const slidingOverMap = css`
+  && {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: ${ASIDE_EXIT_Z_INDEX};
+    box-shadow: none;
+  }
 `;
 
 /* A ficha como caixa na área do palco, por cima do mapa e sem deslocá-lo. */
@@ -222,6 +251,10 @@ export const Middle = styled.div<{ $queue: boolean; $half: boolean }>`
   ${media.landscapeTwoColumns} {
     ${({ $queue }) => $queue && queueColumnsAutoGrid}
   }
+  /* Baixo e estreito: a fila de 200 ao lado do painel de 280. */
+  ${media.landscapeTwoColumnsCompact} {
+    ${({ $queue }) => $queue && queueColumnsCompactGrid}
+  }
 `;
 
 /* O mapa ocupa o palco inteiro; tudo o mais flutua sobre ele (posição absoluta). */
@@ -231,6 +264,14 @@ export const StageZone = styled.main<{ $covered: boolean }>`
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  /* Histórico entrando em coluna: a célula já é dele e o palco já encolheu, mas o canvas do mapa continua com a
+     largura antiga (--aside-cover, em CanvasWrapper) e vaza para a direita só por baixo da célula. Overflow
+     visível + clip-path (não vira rolável, como overflow-x visível + overflow-y hidden viraria) recortando só a
+     direita; o clip-path também cria o contexto de empilhamento que mantém o mapa (z 1) por baixo do Histórico. */
+  &[data-aside-cover] {
+    overflow: visible;
+    clip-path: inset(0 calc(-1 * var(--aside-cover, 0px)) 0 0);
+  }
   /* O pé do mapa coberto pelo cartão e/ou pela cabeça do painel: dicas e botões de canto sobem isto. */
   --stage-bottom-inset: ${({ $covered }) => ($covered ? "var(--panel-cover, 0px)" : "0px")};
   ${scopedScrollbar(scrollbarPalettes.earth)}
@@ -332,6 +373,10 @@ const dragWindow = css`
   &::-webkit-scrollbar {
     display: none;
   }
+  /* Descendo, só a animação mexe na rolagem: o dedo que seguia no cartão brigaria com ela. */
+  &[data-closing] {
+    overflow-y: hidden;
+  }
 `;
 
 const dragWindowOff = css`
@@ -411,6 +456,11 @@ export const CardSurface = styled.div<{ $card: boolean }>`
   box-shadow: 0 -6px 24px ${colors.shadowStrong};
   /* O círculo e as barras fazem parte do cartão: o gesto que começa neles não é do mapa. */
   --head-events: ${({ $card }) => ($card ? "auto" : "none")};
+  /* Descendo, o toque já é do mapa: o cartão que some não segura gesto nem clique. */
+  [data-closing] > & {
+    pointer-events: none;
+    --head-events: none;
+  }
 
   ${media.side} {
     display: contents;
@@ -427,7 +477,19 @@ export const CardContent = styled.div<{ $card: boolean }>`
   }
 `;
 
+/* Nas colunas laterais o painel só troca de seção: sem movimento, e saindo some no ato. */
+const panelMotionOff = ({ $phase }: { $phase: MotionPhase }) => css`
+  animation: none;
+  ${$phase === "exit" &&
+  css`
+    && {
+      display: none;
+    }
+  `}
+`;
+
 export const PanelZone = styled.section<{
+  $phase: MotionPhase;
   $open: boolean;
   $card: boolean;
   $head: boolean;
@@ -451,13 +513,22 @@ export const PanelZone = styled.section<{
   ${({ $wide }) => !$wide && scopedScrollbar(scrollbarPalettes.earth)}
   ${panelCard}
   ${innerScroll}
+  /* Empilhado, abre e fecha deslizando de baixo; a zona fica no layout até o fim da saída. */
+  ${({ $phase }) => slideBottomMotion($phase)}
+  ${({ $phase }) =>
+    $phase === "exit" &&
+    css`
+      pointer-events: none;
+    `}
 
   ${media.side} {
+    ${panelMotionOff}
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
     ${panelCardOff}
     ${innerScrollOff}
   }
   ${media.asideUp} {
+    ${panelMotionOff}
     ${({ $queue, $wide }) =>
       sideColumn(`${$queue ? MASTER_COLUMN_WIDTH : $wide ? PLAYER_SHEET_TAB_WIDTH : PLAYER_COLUMN_WIDTH}px`)}
   }
@@ -466,10 +537,15 @@ export const PanelZone = styled.section<{
   }
   /* O celular deitado vale sobre os outros: por último. */
   ${media.landscapePhone} {
+    ${panelMotionOff}
     ${({ $columnWidth }) => sideColumn(`${$columnWidth}px`)}
     ${panelCardOff}
     ${innerScrollOff}
     ${hiddenBySheet}
+  }
+  /* Duas colunas compactas: o painel do mestre tem 280, e a ficha alarga a coluna. */
+  ${media.landscapeTwoColumnsCompact} {
+    ${({ $queue }) => $queue && sideColumn(`${COMPACT_MASTER_COLUMN_WIDTH}px`)}
   }
 `;
 
@@ -528,6 +604,11 @@ export const QueueZone = styled.section<{ $columnWidth: number; $sheetInColumn: 
     width: ${QUEUE_COLUMN_WIDTH}px;
     border-top: none;
   }
+  ${media.landscapeTwoColumnsCompact} {
+    display: block;
+    width: ${COMPACT_QUEUE_COLUMN_WIDTH}px;
+    border-top: none;
+  }
 `;
 
 /*
@@ -570,6 +651,14 @@ export const SheetZone = styled.aside<{ $open: boolean; $queue: boolean }>`
         width: ${SHEET_COLUMN_WIDTH}px;
       `}
   }
+  ${media.landscapeTwoColumnsCompact} {
+    ${({ $queue }) =>
+      $queue &&
+      css`
+        grid-column: 3;
+        width: ${SHEET_COLUMN_WIDTH}px;
+      `}
+  }
 `;
 
 /* A folha. Enquanto carrega (ou com pouco a mostrar), da altura em que abre. */
@@ -579,6 +668,9 @@ export const SheetSurface = styled.div`
   margin: 0 ${SHEET_MARGIN}px;
   min-height: ${SHEET_INITIAL_RATIO * 100}%;
   box-shadow: 0 -8px 30px ${colors.shadowStrong};
+  [data-closing] > & {
+    pointer-events: none;
+  }
 
   ${media.side} {
     display: contents;
@@ -643,6 +735,10 @@ const WIDTH_BUTTON_SIZE = 56;
  */
 const WIDTH_BUTTON_INSET = 28;
 
+/* O movimento da largura: a superfície (e o botão, na borda dela) desliza a diferença entre 280 e 200. */
+const widthMotion = (phase: AsideWidthPhase) =>
+  slideRightMotion(phase === null ? null : phase === "widen" ? "enter" : "exit", `${ASIDE_WIDTH - ASIDE_NARROW_WIDTH}px`);
+
 /*
  * A célula do Histórico na grade. Gaveta sobre o mapa no celular em pé (com sombra e véu). Em coluna
  * encaixada (tablet em pé só na faixa do mapa, colunas laterais, celular deitado) tem 280, ou 200
@@ -650,7 +746,13 @@ const WIDTH_BUTTON_INSET = 28;
  * superfície (`AsideSurface`); nos modos ampliados ela transborda da célula para a esquerda, por
  * cima do mapa, sem mexer na grade.
  */
-export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue: boolean; $columnWidth: number }>`
+export const AsideZone = styled.aside<{
+  $open: boolean;
+  $mode: AsideMode;
+  $queue: boolean;
+  $columnWidth: number;
+  $phase: MotionPhase;
+}>`
   position: absolute;
   top: 0;
   right: 0;
@@ -660,15 +762,26 @@ export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue
   display: ${({ $open }) => ($open ? "block" : "none")};
   background: ${colors.surfaceSidebar};
   box-shadow: -8px 0 24px ${colors.shadowStrong};
+  /* Entra e sai pela borda direita (só transform): a célula fica no layout até o fim da saída. A distância
+     passa da própria largura para levar junto a sombra; ampliado, a célula tem largura 0 e a superfície vaza. */
+  ${({ $phase }) => slideRightMotion($phase, "calc(100% + 40px)")}
+  ${({ $phase }) =>
+    $phase === "exit" &&
+    css`
+      pointer-events: none;
+    `}
 
   ${media.tabletPortrait} {
     ${asideColumn(ASIDE_WIDTH)}
+    ${({ $phase }) => $phase === "exit" && slidingOverMap}
   }
   ${media.side} {
     ${asideColumn(ASIDE_WIDTH)}
+    ${({ $phase }) => $phase === "exit" && slidingOverMap}
   }
   ${media.landscapePhone} {
     ${asideColumn(ASIDE_WIDTH)}
+    ${({ $phase }) => $phase === "exit" && slidingOverMap}
   }
   /* 200 só quando, descontadas as colunas à esquerda e os 280, sobra menos de MAP_MIN_WIDTH de mapa. */
   ${({ $columnWidth }) => css`
@@ -692,6 +805,7 @@ export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue
     css`
       && {
         width: 0;
+        --slide-from: ${ASIDE_WIDTH + 40}px;
         z-index: ${ASIDE_DRAWER_Z_INDEX};
       }
     `}
@@ -699,13 +813,19 @@ export const AsideZone = styled.aside<{ $open: boolean; $mode: AsideMode; $queue
     $mode === "expandedOverDocked" &&
     css`
       && {
+        --slide-from: ${ASIDE_WIDTH + 40}px;
         z-index: ${ASIDE_DRAWER_Z_INDEX};
       }
     `}
 `;
 
 /* A superfície do Histórico: o que rola. Ampliada, tem 280, sombra da gaveta e vaza para a esquerda da célula. */
-export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean; $headOut: boolean }>`
+export const AsideSurface = styled.div<{
+  $expanded: boolean;
+  $cardOpen: boolean;
+  $headOut: boolean;
+  $widthPhase: AsideWidthPhase;
+}>`
   position: absolute;
   top: 0;
   bottom: 0;
@@ -718,6 +838,7 @@ export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean;
   background: ${colors.surfaceSidebar};
   border-left: 1px solid ${colors.surfaceInput};
   box-shadow: ${({ $expanded }) => ($expanded ? `-8px 0 24px ${colors.shadowStrong}` : "none")};
+  ${({ $widthPhase }) => widthMotion($widthPhase)}
 
   /* Em coluna acima do rodapé: a barra levantada cobriria o fim do conteúdo. */
   ${({ $cardOpen }) =>
@@ -727,12 +848,14 @@ export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean;
         padding-bottom: ${RAIL_RAISE}px;
       }
     `}
-  /* A cabeça do painel fixo (largura toda) passa sobre o pé da coluna: o conteúdo acaba acima dela. */
+  /* A cabeça do painel fixo (largura toda) passa sobre o pé da coluna. O espaço não é padding daqui
+     (viraria uma faixa parada no pé): quem rola por dentro (Histórico, Personagens) o põe no fim da
+     própria lista com --aside-end-room, para o último item subir acima da cabeça. */
   ${({ $headOut }) =>
     $headOut &&
     css`
       ${media.tabletPortrait} {
-        padding-bottom: var(--panel-cover, 0px);
+        --aside-end-room: var(--panel-cover, 0px);
       }
     `}
 `;
@@ -742,10 +865,11 @@ export const AsideSurface = styled.div<{ $expanded: boolean; $cardOpen: boolean;
  * cima do mapa), no meio da altura, onde nunca cobre o "Barras" da barra geral. Mora na célula, não
  * na superfície que rola, para poder vazar.
  */
-export const AsideWidthButton = styled.button<{ $mode: AsideMode }>`
+export const AsideWidthButton = styled.button<{ $mode: AsideMode; $widthPhase: AsideWidthPhase }>`
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  /* Centrado sem transform: o transform é da animação de largura, que o botão faz junto com a borda. */
+  top: calc(50% - ${WIDTH_BUTTON_SIZE / 2}px);
+  ${({ $widthPhase }) => widthMotion($widthPhase)}
   left: ${({ $mode }) => {
     // A borda esquerda da superfície em relação à célula: 0 (200), -280 (ampliado sozinho), -80 (sobre o encaixado).
     const surfaceLeft =
@@ -801,16 +925,35 @@ export const PanelScrim = styled.div`
 `;
 
 /* Véu sobre o resto da partida (filho do Middle), por baixo da gaveta; só existe no celular em pé. */
-export const AsideScrim = styled.div`
+export const AsideScrim = styled.div<{ $phase: MotionPhase }>`
   position: absolute;
   inset: 0;
   z-index: ${SCRIM_Z_INDEX};
   background: ${colors.overlayScrim};
+  ${({ $phase }) => fadeMotion($phase)}
+  ${({ $phase }) =>
+    $phase === "exit" &&
+    css`
+      pointer-events: none;
+    `}
 
   ${media.tabletPortrait} {
     display: none;
   }
   ${media.side} {
     display: none;
+  }
+`;
+
+/**
+ * Sem o gesto de "voltar" do navegador na mesa. No Chrome (Android) um arraste lateral que a página não
+ * rola vira navegação de histórico, com a seta no ponto do dedo: a faixa de avatares, as pílulas de alvo e a
+ * faixa da coluna esquerda não rolam quando cabem, então o gesto chega à página. O `contain` delas só vale
+ * quando rolam; aqui o corte é na raiz. Montado só com a mesa (como o `WorldScrollbar`), então nada muda
+ * fora dela; nenhuma rolagem horizontal da mesa depende de passar o gesto adiante.
+ */
+export const MatchOverscrollGuard = createGlobalStyle`
+  html, body, #root {
+    overscroll-behavior-x: none;
   }
 `;

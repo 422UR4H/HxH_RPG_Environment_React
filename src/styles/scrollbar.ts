@@ -1,5 +1,5 @@
-import { css } from "styled-components";
-import { colors } from "./tokens";
+import { createGlobalStyle, css } from "styled-components";
+import { alpha, colors } from "./tokens";
 
 export interface ScrollbarPalette {
   track: string;
@@ -38,6 +38,13 @@ export const scrollbarPalettes = {
     thumbHover: colors.textPrimary,
     thumbBorder: "transparent",
   },
+  /** Páginas sobre o céu (login, cadastro, home): trilho transparente e polegar branco. */
+  sky: {
+    track: "transparent",
+    thumb: colors.textPrimary,
+    thumbHover: alpha(colors.textPrimary, 0.85),
+    thumbBorder: "transparent",
+  },
 } as const satisfies Record<string, ScrollbarPalette>;
 
 function webkitRules(scopes: string[], p: ScrollbarPalette) {
@@ -54,6 +61,9 @@ function webkitRules(scopes: string[], p: ScrollbarPalette) {
       background: ${p.thumb};
       border-radius: 6px;
       border: 2px solid ${p.thumbBorder};
+      /* O fundo não pinta sob o anel: com anel transparente (sky, pill) o polegar visível
+         seria de 12 px em vez dos 8 px das outras paletas. */
+      background-clip: padding-box;
     }
     ${on("::-webkit-scrollbar-thumb:hover")} {
       background: ${p.thumbHover};
@@ -121,6 +131,22 @@ export const viewportScrollbar = (p: ScrollbarPalette) => css`
     html:root,
     html #root {
       scrollbar-color: ${p.thumb} ${p.track};
+    }
+  }
+`;
+
+/**
+ * Barra branca da rolagem da página para as telas sobre o céu (login, cadastro, home). Montado
+ * pela própria página: some ao navegar para uma tela escura. Só `html` e `#root` (quem rola a
+ * página), como o `globalScrollbar`; `html #root` e `html:root` vencem
+ * o `#root` e o `html` dele por especificidade.
+ */
+export const SkyPageScrollbar = createGlobalStyle`
+  ${webkitRules(["html:root", "html #root"], scrollbarPalettes.sky)}
+  @supports not selector(::-webkit-scrollbar) {
+    html:root,
+    html #root {
+      scrollbar-color: ${scrollbarPalettes.sky.thumb} ${scrollbarPalettes.sky.track};
     }
   }
 `;

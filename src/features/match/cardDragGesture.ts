@@ -4,8 +4,9 @@
  *
  * - mouse/caneta: andar mais que a tolerância com o botão primário apertado começa o arraste;
  *   soltar sem isso continua sendo clique (abre a ficha).
- * - toque: só começa depois de segurar `HOLD_MS` sem andar mais que a tolerância; andar antes
- *   é rolar a lista, e o gesto é abandonado.
+ * - toque: começa depois de segurar `HOLD_MS` sem andar mais que a tolerância, ou na hora se
+ *   o dedo passar da tolerância mais na horizontal que na vertical (puxar o card para o lado).
+ *   Andar mais na vertical antes de segurar é rolar a lista, e o gesto é abandonado.
  */
 import { TAP_TOLERANCE_PX } from "../tactical-map/hooks/tapGesture";
 import { HOLD_MS } from "../tactical-map/hooks/useHoldGesture";
@@ -70,9 +71,13 @@ export function createCardDragTracker({
       if (started) return;
       if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) <= tolerance) return;
       if (origin.touch) {
-        // Andou antes de segurar o bastante: é rolagem da lista.
-        clearTimer();
-        origin = null;
+        // Puxar para o lado é arrastar o card na hora; para cima/baixo é rolar a lista.
+        if (Math.abs(e.clientX - origin.x) > Math.abs(e.clientY - origin.y)) {
+          start();
+        } else {
+          clearTimer();
+          origin = null;
+        }
       } else {
         start();
       }

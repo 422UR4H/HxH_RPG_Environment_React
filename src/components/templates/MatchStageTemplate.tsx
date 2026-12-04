@@ -9,11 +9,14 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { usePresence } from "../../hooks/usePresence";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
 import { swallowGhostPress } from "../../utils/ghostPress";
 import { headOverhang } from "./matchHeadGeometry";
 import { sheetInitial } from "./cardSheet";
 import { useCardSheet } from "./useCardSheet";
+import { useShownAsideMode } from "./useShownAsideMode";
+import { useAsideWidthMotion } from "./useAsideWidthMotion";
 import type { AsideMode } from "./MatchStageTemplate.types";
 import ExpandButton from "../ions/ExpandButton";
 import {
@@ -26,6 +29,7 @@ import {
   CardContent,
   CardSpacer,
   CardSurface,
+  MatchOverscrollGuard,
   Middle,
   PanelProbeBox,
   PanelScrim,
@@ -58,10 +62,14 @@ type Props = {
   /** O conteúdo do painel não pede toque no mapa: no empilhado, um véu cobre o palco e o toque nele fecha o painel. */
   panelDismissible?: boolean;
   onDismissPanel?: () => void;
+  /** O Histórico fechou por girar a tela: some no ato, sem deslizar (`useStageOverlays.asideCloseInstant`). */
+  asideCloseInstant?: boolean;
   /** No celular em pé, com a gaveta aberta, um véu cobre o resto e o toque nele a fecha. */
   onDismissAside?: () => void;
   /** Só nas telas estreitas: o botão que alterna o Histórico entre 200 e 280. */
   onToggleAsideWidth?: () => void;
+  /** A aba de soltura da borda do palco (só durante os arrastes do mestre): por cima do mapa, sem mexer nele. */
+  asideDropTab?: ReactNode;
   /** O véu transparente do Histórico ampliado: o toque fora o dispensa. */
   onDismissExpandedAside?: () => void;
   /** No empilhado o painel é um cartão que se arrasta por cima do mapa, com a navegação recortada à frente dele. */
@@ -72,6 +80,11 @@ type Props = {
   onCollapseCard?: () => void;
   /** O cartão fechou com o foco dentro dele. */
   onCardFocusLost?: () => void;
+  /**
+   * O cartão está à vista: aberto, ou ainda descendo. O rodapé levantado, o recorte e o botão redondo duram
+   * até a descida acabar (voltar à barra plana no meio dela faria aparecer 10 px a mais do cartão de uma vez).
+   */
+  onCardShownChange?: (shown: boolean) => void;
   /** Sem `panelCard`, no empilhado: o conteúdo do painel rola por dentro (`ActionPanelFrame`), não a zona. */
   panelInnerScroll?: boolean;
   /** Com `panelInnerScroll`: o conteúdo tem uma cabeça que vaza por cima do painel, sobre o mapa. */
@@ -119,7 +132,9 @@ type Props = {
  * - Colunas laterais (deitado, abaixo de 1280 px): rail em pé, coluna de `columnWidth`, Histórico
  *   de 280 (200 sob `asideNarrow`) e a ficha aberta no lugar da coluna; com `queue`, a fila ocupa a metade de baixo.
  * - Celular deitado (altura baixa, vale sobre os outros, por último): como as colunas, com
- *   Histórico de 280, ou 200 sob `asideNarrow` (alternância 200/280/escondido); a fila só divide a coluna quando há altura.
+ *   Histórico de 280, ou 200 sob `asideNarrow` (alternância 200/280/escondido); a fila só divide a coluna
+ *   com 500 px de altura. Abaixo disso, de 872 a 1151 px (`media.landscapeTwoColumnsCompact`), fila de 200 e
+ *   painel de 280 lado a lado e o Histórico só abre por cima do mapa; a partir de 1152, as duas colunas regulares (240 + 320).
  * - Computador (`asideUp`): a ficha vira caixa de até 420 sobre o mapa; a aba Ficha do jogador
  *   alarga para 420.
  * - Widescreen (`wideUp`): a fila do mestre vira coluna própria à esquerda do painel.
@@ -139,12 +154,15 @@ export default function MatchStageTemplate({
   panelDismissible = false,
   onDismissPanel,
   onDismissAside,
+  asideCloseInstant = false,
   onToggleAsideWidth,
   onDismissExpandedAside,
+  asideDropTab,
   panelCard = false,
   cardCompact = false,
   onCollapseCard,
   onCardFocusLost,
+  onCardShownChange,
   panelInnerScroll = false,
   panelHead = false,
   onPanelCover,
@@ -158,7 +176,21 @@ export default function MatchStageTemplate({
 }: Props) {
   const sheetInColumn = !!sheet && sheetOpen;
   const asideOpen = asideMode !== "closed";
-  const asideExpanded = asideMode === "expanded" || asideMode === "expandedOverDocked";
+  // Saindo, a coluna continua desenhada no último modo em que esteve aberta (o `closed` perderia a ampliação).
+  const asidePresence = usePresence(asideOpen, { instant: asideCloseInstant });
+  // O painel sem cartão (mestre) desliza de baixo só no empilhado; o cartão tem o movimento dele (`useCardSheet`).
+  const panelPresence = usePresence(panelOpen, { instant: panelCard });
+  const shownAsideMode = useShownAsideMode(asideMode);
+  const asideExpanded = shownAsideMode === "expanded" || shownAsideMode === "expandedOverDocked";
+  // O modo que a coluna desenha pode atrasar o pedido: ao reduzir, segura a superfície de 280 até o fim do movimento.
+  // Só a troca pedida pelo botão de largura ou pelo toque fora anima (virar a tela também muda o modo, no ato).
+  const [widthIntent, setWidthIntent] = useState(false);
+  useEffect(() => {
+    if (widthIntent) setWidthIntent(false);
+  }, [widthIntent]);
+  const widthMotion = useAsideWidthMotion(shownAsideMode, widthIntent && asideOpen && asidePresence.phase === null);
+  const drawnAsideMode = widthMotion.drawn;
+  const drawnExpanded = drawnAsideMode === "expanded" || drawnAsideMode === "expandedOverDocked";
   const [cover, setCover] = useState(0);
   // Só acorda o template quando o painel muda de tamanho; quem mede é o efeito abaixo.
   const [, setObservedSize] = useState("");
@@ -168,26 +200,13 @@ export default function MatchStageTemplate({
   const zoneRef = useRef<HTMLElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const asideZoneRef = useRef<HTMLElement>(null);
   const sheetZoneRef = useRef<HTMLElement>(null);
   const sheetSpacerRef = useRef<HTMLDivElement>(null);
   const sheetBodyRef = useRef<HTMLDivElement>(null);
   const reportedCover = useRef<number | undefined>(undefined);
   const cardOpen = panelCard && panelOpen && !!panel;
   const headOut = !panelCard && panelHead && panelOpen && !!panel;
-  // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
-  // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
-  const measureHead = useCallback(() => {
-    if (cardOpen) return;
-    const box = headOut ? probeRef.current?.getBoundingClientRect() : undefined;
-    const px = box && box.height > 0 ? headOverhang(box.width) : 0;
-    if (px === reportedCover.current) return;
-    reportedCover.current = px;
-    setCover(px);
-    onPanelCover?.(px);
-  }, [cardOpen, headOut, onPanelCover]);
-  useLayoutEffect(() => {
-    measureHead();
-  });
   // O cartão muda de altura a cada quadro da rolagem: direto no CSS, sem passar pelo React.
   const coverByCard = useCallback(
     (px: number, settled: boolean) => {
@@ -198,7 +217,7 @@ export default function MatchStageTemplate({
     },
     [onPanelCover],
   );
-  useCardSheet({
+  const card = useCardSheet({
     open: cardOpen,
     compact: cardCompact,
     zoneRef,
@@ -210,7 +229,7 @@ export default function MatchStageTemplate({
     onFocusLost: panelOpen ? undefined : onCardFocusLost,
     onCover: coverByCard,
   });
-  useCardSheet({
+  const sheetMotion = useCardSheet({
     open: !!sheet && sheetOpen,
     initialHeight: sheetInitial,
     holdsCoast: true,
@@ -221,16 +240,56 @@ export default function MatchStageTemplate({
     onCollapse: onDismissSheet,
     onFocusLost: onSheetFocusLost,
   });
+  // O cartão descendo ainda cobre o mapa: a medida da cabeça espera ele sumir.
+  const cardShown = panelCard && !!panel && card.shown;
+  const cardShownRef = useRef(onCardShownChange);
+  useLayoutEffect(() => {
+    cardShownRef.current = onCardShownChange;
+  });
+  // Antes da pintura: o rodapé da página já nasce no estado certo no quadro em que o cartão some.
+  useLayoutEffect(() => {
+    cardShownRef.current?.(cardShown);
+  }, [cardShown]);
+  // Mede na fase de layout de todo commit, e não só no ResizeObserver: ao girar a tela o mapa se
+  // enquadra assim que o canvas muda de tamanho e já precisa saber quanto do pé está coberto.
+  const measureHead = useCallback(() => {
+    if (cardShown) return;
+    const box = headOut ? probeRef.current?.getBoundingClientRect() : undefined;
+    const px = box && box.height > 0 ? headOverhang(box.width) : 0;
+    if (px === reportedCover.current) return;
+    reportedCover.current = px;
+    setCover(px);
+    onPanelCover?.(px);
+  }, [cardShown, headOut, onPanelCover]);
+  useLayoutEffect(() => {
+    measureHead();
+  });
+  // Histórico entrando em coluna: a célula é tomada no clique (o palco encolhe e o que flutua nele já vai para o
+  // lugar final), mas o canvas segue com a largura antiga, estendido por baixo da célula, até o fim da entrada.
+  // Antes da pintura; a gaveta (celular em pé) é absoluta e a ampliada tem célula de 0: nada a estender.
+  const asideEntering = asidePresence.phase === "enter";
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const zone = asideZoneRef.current;
+    if (!stage) return;
+    const inColumn = asideEntering && !!zone && getComputedStyle(zone).position === "relative";
+    const width = inColumn ? zone.offsetWidth : 0;
+    stage.style.setProperty("--aside-cover", `${width}px`);
+    if (width > 0) stage.setAttribute("data-aside-cover", "");
+    else stage.removeAttribute("data-aside-cover");
+  }, [asideEntering]);
   // O toque na peça abre a ficha no pointerup: o mousedown e o click dele cairiam no véu, que a fecha.
   useLayoutEffect(() => {
     if (sheetOpen) swallowGhostPress();
   }, [sheetOpen]);
   return (
     <Shell>
+      <MatchOverscrollGuard />
       <TopBarZone>{topbar}</TopBarZone>
       <Middle ref={middleRef} $queue={!!queue} $half={panelHalf}>
-        <StageZone ref={stageRef} $covered={cardOpen || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
+        <StageZone ref={stageRef} $covered={cardShown || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
           {stage}
+          {asideDropTab}
           {panel && panelOpen && panelDismissible && (
             <PanelScrim data-testid="panel-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissPanel} />
           )}
@@ -242,9 +301,13 @@ export default function MatchStageTemplate({
           <PanelZone
             ref={zoneRef}
             data-testid="match-panel"
-            data-open={panelOpen}
+            data-open={panelOpen || card.shown}
+            data-closing={(!panelOpen && card.shown) || (!panelCard && panelPresence.closing) || undefined}
+            inert={!panelCard && panelPresence.closing}
+            onAnimationEnd={panelCard ? undefined : panelPresence.onAnimationEnd}
             data-wide={!!panelWide}
-            $open={panelOpen}
+            $open={panelOpen || card.shown || (!panelCard && panelPresence.mounted)}
+            $phase={panelCard ? null : panelPresence.phase}
             $card={panelCard}
             $head={headOut}
             $inner={!panelCard && (panelInnerScroll || panelHead)}
@@ -273,8 +336,9 @@ export default function MatchStageTemplate({
           <SheetZone
             ref={sheetZoneRef}
             data-testid="match-sheet-zone"
-            data-open={sheetOpen}
-            $open={sheetOpen}
+            data-open={sheetOpen || sheetMotion.shown}
+            data-closing={(!sheetOpen && sheetMotion.shown) || undefined}
+            $open={sheetOpen || sheetMotion.shown}
             $queue={!!queue}
           >
             <CardSpacer ref={sheetSpacerRef} $card aria-hidden />
@@ -288,31 +352,45 @@ export default function MatchStageTemplate({
             </SheetSurface>
           </SheetZone>
         )}
-        <RailZone $card={panelCard} $notched={cardOpen}>{rail}</RailZone>
+        <RailZone $card={panelCard} $notched={cardShown}>{rail}</RailZone>
         {aside && (
           <AsideZone
+            ref={asideZoneRef}
             data-testid="match-aside"
             data-open={asideOpen}
+            data-closing={asidePresence.closing || undefined}
+            // Saindo não é alvo de soltura nem lista à mostra: o atributo some enquanto dura a saída.
+            data-aside-zone={asidePresence.closing ? undefined : true}
             data-aside-mode={asideMode}
-            $open={asideOpen}
-            $mode={asideMode}
+            data-sliding={asidePresence.phase !== null || undefined}
+            inert={asidePresence.closing}
+            onAnimationEnd={asidePresence.onAnimationEnd}
+            $open={asidePresence.mounted}
+            $phase={asidePresence.phase}
+            $mode={drawnAsideMode}
             $queue={!!queue}
             $columnWidth={columnWidth}
           >
             <AsideSurface
-              $expanded={asideExpanded}
-              $cardOpen={cardOpen}
+              $expanded={drawnExpanded}
+              $widthPhase={widthMotion.phase}
+              onAnimationEnd={(e) => e.target === e.currentTarget && widthMotion.settle()}
+              $cardOpen={cardShown}
               $headOut={headOut}
               style={headOut ? panelCoverVar(cover) : undefined}
             >
               {aside}
             </AsideSurface>
-            {asideOpen && onToggleAsideWidth && (
+            {asidePresence.mounted && onToggleAsideWidth && (
               <AsideWidthButton
                 type="button"
-                $mode={asideMode}
+                $mode={drawnAsideMode}
+                $widthPhase={widthMotion.phase}
                 aria-label={asideExpanded ? "Reduzir o Histórico" : "Ampliar o Histórico"}
-                onClick={onToggleAsideWidth}
+                onClick={() => {
+                  setWidthIntent(true);
+                  onToggleAsideWidth();
+                }}
               >
                 <AsideWidthIcon $expanded={asideExpanded}>
                   <ExpandButton isExpanded={false} />
@@ -321,16 +399,26 @@ export default function MatchStageTemplate({
             )}
           </AsideZone>
         )}
-        {aside && asideExpanded && onDismissExpandedAside && (
+        {aside && asideOpen && asideExpanded && onDismissExpandedAside && (
           <AsideExpandScrim
             data-testid="aside-expand-scrim"
             aria-hidden
             onPointerDown={stopPointerDown}
-            onClick={onDismissExpandedAside}
+            onClick={() => {
+              setWidthIntent(true);
+              onDismissExpandedAside();
+            }}
           />
         )}
-        {aside && asideOpen && onDismissAside && (
-          <AsideScrim data-testid="aside-scrim" aria-hidden onPointerDown={stopPointerDown} onClick={onDismissAside} />
+        {aside && asidePresence.mounted && onDismissAside && (
+          <AsideScrim
+            data-testid="aside-scrim"
+            data-closing={asidePresence.closing || undefined}
+            $phase={asidePresence.phase}
+            aria-hidden
+            onPointerDown={stopPointerDown}
+            onClick={onDismissAside}
+          />
         )}
       </Middle>
     </Shell>

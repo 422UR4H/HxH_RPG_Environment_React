@@ -43,6 +43,53 @@ function setup(over: Partial<StoryClockView> = {}, roundMode: RoundMode | "" = "
   return { ...handlers, ...utils };
 }
 
+describe("ClockPanel motion", () => {
+  it("while leaving it is marked closing, inert and keeps its handlers; animationend reports through the page", () => {
+    const onAnimationEnd = vi.fn();
+    render(
+      <ClockPanel
+        clock={view()}
+        roundMode="Free"
+        onAdjust={vi.fn()}
+        onSet={vi.fn()}
+        onPlay={vi.fn()}
+        onPause={vi.fn()}
+        onClose={vi.fn()}
+        phase="exit"
+        onAnimationEnd={onAnimationEnd}
+      />,
+    );
+    const panel = screen.getByRole("dialog", { name: "Controles do relógio", hidden: true });
+    expect(panel).toHaveAttribute("data-closing", "true");
+    expect(panel).toHaveAttribute("inert");
+    fireEvent.animationEnd(panel);
+    expect(onAnimationEnd).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ClockPanel reopened mid-exit", () => {
+  it("resets the editing and 'more' state and takes the focus back like a fresh open", async () => {
+    const user = userEvent.setup();
+    const props = {
+      clock: view(),
+      roundMode: "Free" as const,
+      onAdjust: vi.fn(),
+      onSet: vi.fn(),
+      onPlay: vi.fn(),
+      onPause: vi.fn(),
+      onClose: vi.fn(),
+    };
+    const { rerender } = render(<ClockPanel {...props} phase="enter" />);
+    await user.click(screen.getByRole("button", { name: /Editar hora/ }));
+    expect(screen.getByText("Editar hora")).toBeInTheDocument();
+    rerender(<ClockPanel {...props} phase="exit" />);
+    (document.activeElement as HTMLElement | null)?.blur();
+    rerender(<ClockPanel {...props} phase="enter" />);
+    expect(screen.queryByText("Editar hora")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Controles do relógio" })).toHaveFocus();
+  });
+});
+
 const describedText = (el: HTMLElement) =>
   (el.getAttribute("aria-describedby") ?? "")
     .split(" ")

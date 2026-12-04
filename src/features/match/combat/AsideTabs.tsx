@@ -9,22 +9,29 @@ export type AsideTab = "historico" | "personagens";
  * Burro (R6/I2): duas abas fixas — Histórico (padrão, §5.3/§10 do spec) e Personagens.
  * Nenhum `isMaster` aqui: a página escolhe o que renderizar em cada slot.
  *
- * Não-controlado: a única forma de trocar de aba é o próprio clique nela (F11) — selecionar
- * uma peça no mapa não deve mexer nessa navegação.
+ * Por padrão não-controlado: a única forma de trocar de aba é o próprio clique nela (F11) —
+ * selecionar uma peça no mapa não deve mexer nessa navegação. Com `tab`/`onTabChange` a página
+ * controla a aba (a aba de soltura da gaveta troca para Personagens durante um arraste).
  */
 export default function AsideTabs({
   defaultTab,
+  tab: controlledTab,
+  onTabChange,
   historico,
   personagens,
 }: {
   defaultTab: AsideTab;
+  tab?: AsideTab;
+  onTabChange?: (tab: AsideTab) => void;
   historico: ReactNode;
   personagens: ReactNode;
 }) {
-  const [tab, setInternalTab] = useState<AsideTab>(defaultTab);
+  const [internalTab, setInternalTab] = useState<AsideTab>(defaultTab);
+  const tab = controlledTab ?? internalTab;
 
   function selectTab(next: AsideTab) {
     setInternalTab(next);
+    onTabChange?.(next);
   }
 
   return (

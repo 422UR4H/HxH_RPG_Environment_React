@@ -18,15 +18,11 @@ export default function SignNotice({ message, tone = "light" }: SignNoticeProps)
 }
 
 const lightTone = css`
-  width: 429px;
+  width: 100%;
   border-left: 4px solid ${colors.actionHighlightOnLight};
   background-color: ${alpha(colors.actionHighlightOnLight, 0.08)};
   font-size: min(18px, 4.6vw);
   color: ${colors.textOnLight};
-
-  @media (max-width: 580px) {
-    width: 100%;
-  }
 `;
 
 const darkTone = css`

@@ -41,7 +41,8 @@ const SidebarContainer = styled.aside<{ $fluid?: boolean; $isDropTarget: boolean
      o teto de 100% faz a coluna caber sem rolagem horizontal. No desktop não muda nada. */
   max-width: 100%;
   background-color: ${colors.surfaceSidebar};
-  padding: 20px 8px;
+  /* O vão do fim: no tablet em pé a cabeça do painel passa sobre o pé da coluna (ver AsideSurface). */
+  padding: 20px 8px calc(20px + var(--aside-end-room, 0px));
   /* As duas laterais de 8 px pintadas por sombra interna: borda mudaria a largura útil e o
      background-image já é do realce de alvo de soltura. */
   box-shadow:

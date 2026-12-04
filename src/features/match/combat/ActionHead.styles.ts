@@ -18,13 +18,16 @@ export const Root = styled.div`
 `;
 
 // A folga em que o círculo sobe, para ele caber dentro do painel: só com colunas laterais (no
-// empilhado o círculo vaza por cima).
+// empilhado o círculo vaza por cima). A pilha de alvos e barras (`Medal`, a 3 px da linha do painel) também
+// tem de caber sob o header: a folga é a maior das duas, e só cresce quando a pilha passa do círculo.
+// `--medal-height` é escrito pelo `ActionHead` (a altura medida do `Medal`; 0 sem medida).
 export const HeadRoom = styled.div`
   display: none;
   height: calc(var(--head-circle) * ${CIRCLE_RISE} + 8px);
 
   ${media.side} {
     display: block;
+    height: max(calc(var(--head-circle) * ${CIRCLE_RISE} + 8px), calc(var(--medal-height, 0px) + 3px + 8px));
   }
 `;
 
@@ -148,8 +151,9 @@ export const QueueSide = styled.div<{ $side: "left" | "right" }>`
       ? css`
           grid-area: 1 / 1;
           margin-right: calc(var(--head-circle) / 2 - 20px);
-          justify-content: flex-end;
-          /* flex-end corta o início de uma lista que rola; a margem automática não. */
+          /* justify-content: flex-end cortaria o início de uma lista que rola (o excesso vai
+             para a esquerda, onde o scroll não chega); a margem automática vira 0 quando
+             não sobra espaço e a faixa passa a rolar normalmente. */
           & > :first-child {
             margin-left: auto;
           }
@@ -161,6 +165,14 @@ export const QueueSide = styled.div<{ $side: "left" | "right" }>`
   display: flex;
   gap: 6px;
   overflow-x: auto;
+  /* Só overflow-x setado faz o overflow-y resolver para "auto" também (mesmo caso do BF2
+     na CharacterBarsStrip): a faixa rolava na vertical sem barra. Os avatares ficam
+     parados na vertical e só deslizam de lado, sem o gesto escapar para a página. */
+  overflow-y: hidden;
+  /* Folga para a sombra do avatar não ser cortada; a margem negativa devolve a posição. */
+  padding-block: 2px;
+  margin-block: -2px;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   /* A faixa fica sobre o mapa e não engole o toque dele; a rolagem começa nos avatares. */
   pointer-events: none;
@@ -170,9 +182,11 @@ export const QueueSide = styled.div<{ $side: "left" | "right" }>`
 `;
 
 export const QueueButton = styled.button`
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  /* 48 no círculo mínimo (104), ~68 no máximo (148): a mesma proporção do círculo. */
+  --queue-avatar: calc(var(--head-circle) * 48 / 104);
+  flex: 0 0 var(--queue-avatar);
+  width: var(--queue-avatar);
+  height: var(--queue-avatar);
   padding: 0;
   border: none;
   background: none;

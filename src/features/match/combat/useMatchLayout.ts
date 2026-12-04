@@ -2,6 +2,9 @@ import useMediaQuery from "../../../hooks/useMediaQuery";
 import {
   asideNarrowQuery,
   breakpoints,
+  COMPACT_MASTER_COLUMN_WIDTH,
+  COMPACT_QUEUE_COLUMN_WIDTH,
+  LANDSCAPE_TWO_COLUMN_COMPACT_QUERY,
   LANDSCAPE_PHONE_QUERY,
   LANDSCAPE_TWO_COLUMN_QUERY,
   QUEUE_COLUMN_WIDTH,
@@ -33,6 +36,11 @@ export interface MatchLayout {
    * widescreen, em vez de divididos em cima e embaixo.
    */
   twoColumns: boolean;
+  /**
+   * Celular deitado baixo e estreito (mestre, 872 a 1151 px): fila de 200 e painel de 280 lado a
+   * lado, e o Histórico só abre por cima do mapa (sem coluna encaixada nem botão de largura).
+   */
+  twoColumnsCompact: boolean;
   /** Em pé, de 900 a 1279 px (mestre): a fila fica à esquerda do painel de baixo. */
   stackedWide: boolean;
   /** O Histórico em coluna tem 200 em vez de 280: sobraria menos de `MAP_MIN_WIDTH` de mapa. */
@@ -60,9 +68,16 @@ export function useMatchLayout({ columnWidth, queue }: MatchLayoutOptions): Matc
 
   const twoColumnsScreen = useMediaQuery(LANDSCAPE_TWO_COLUMN_QUERY);
   const stackedWideScreen = useMediaQuery(STACKED_WIDE_QUERY);
+  const twoColumnsCompactScreen = useMediaQuery(LANDSCAPE_TWO_COLUMN_COMPACT_QUERY);
   const twoColumns = queue && twoColumnsScreen;
-  // Em duas colunas a fila também fica à esquerda do mapa.
-  const asideNarrow = useMediaQuery(asideNarrowQuery(twoColumns ? QUEUE_COLUMN_WIDTH + columnWidth : columnWidth));
+  const twoColumnsCompact = queue && twoColumnsCompactScreen;
+  // Em duas colunas a fila também fica à esquerda do mapa (no compacto, com as medidas dele).
+  const leftWidth = twoColumnsCompact
+    ? COMPACT_QUEUE_COLUMN_WIDTH + COMPACT_MASTER_COLUMN_WIDTH
+    : twoColumns
+      ? QUEUE_COLUMN_WIDTH + columnWidth
+      : columnWidth;
+  const asideNarrow = useMediaQuery(asideNarrowQuery(leftWidth));
 
   const stacked = !side;
   return {
@@ -73,6 +88,7 @@ export function useMatchLayout({ columnWidth, queue }: MatchLayoutOptions): Matc
     asideIsDrawer: stacked && !tabletPortrait,
     sheetReplacesColumn: side && (landscape || !asideUp),
     twoColumns,
+    twoColumnsCompact,
     stackedWide: queue && stackedWideScreen,
     asideNarrow,
   };
@@ -80,5 +96,5 @@ export function useMatchLayout({ columnWidth, queue }: MatchLayoutOptions): Matc
 
 /** Só a página do mestre usa: a fila fica fixa (em vez de aba) quando há espaço para ela. */
 export function queueIsSplit(layout: MatchLayout): boolean {
-  return (!layout.stacked && (!layout.landscape || layout.landscapeSplit || layout.twoColumns)) || layout.stackedWide;
+  return (!layout.stacked && (!layout.landscape || layout.landscapeSplit || layout.twoColumns || layout.twoColumnsCompact)) || layout.stackedWide;
 }

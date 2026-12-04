@@ -2,10 +2,13 @@ import styled, { css } from "styled-components";
 import { colors } from "../../../styles/tokens";
 import { CLOCK_PILL_BOTTOM_CSS } from "../clock/clockLayout";
 
-/** O canvas preenche o palco inteiro; barras e avisos flutuam por cima dele. */
+/**
+ * O canvas preenche o palco inteiro; barras e avisos flutuam por cima dele. Com o Histórico entrando em coluna,
+ * `--aside-cover` (escrita no palco) o estende por baixo da célula dele: a largura medida não muda no clique.
+ */
 export const CanvasWrapper = styled.div`
   position: absolute;
-  inset: 0;
+  inset: 0 calc(-1 * var(--aside-cover, 0px)) 0 0;
 `;
 
 export const MapLoadingMessage = styled.p`

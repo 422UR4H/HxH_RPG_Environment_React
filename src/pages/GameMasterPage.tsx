@@ -4,6 +4,7 @@
 // escolha de onde cai a fuga que falhou (F14) e as reações (Fase 7): reagir pelo NPC alvo e
 // dar a palavra a cada reação esperando, na ordem que o mestre quiser.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePresence } from "../hooks/usePresence";
 import { useResizeObserver } from "../hooks/useResizeObserver";
 import usePointerVerb from "../hooks/usePointerVerb";
 import { useCombatCatalogue } from "../hooks/useCombatCatalogue";
@@ -16,6 +17,9 @@ import { boardThroughPiece } from "../features/match/combat/piecePerspective";
 import { useStageOverlays } from "../features/match/combat/useStageOverlays";
 import { queueIsSplit, useMatchLayout } from "../features/match/combat/useMatchLayout";
 import MatchStageTemplate from "../components/templates/MatchStageTemplate";
+import { MOTION_CLOSE_MS, MOTION_FALLBACK_MS } from "../styles/motion";
+import { prefersReducedMotion } from "../utils/prefersReducedMotion";
+import { useShownAsideMode } from "../components/templates/useShownAsideMode";
 import { MASTER_COLUMN_WIDTH } from "../components/templates/MatchStageTemplate.styles";
 import MatchTopBar from "../features/match/combat/MatchTopBar";
 import {
@@ -26,7 +30,10 @@ import { actorWallVerbs } from "../features/match/combat/wallVerbs";
 import { PanelTitle } from "../features/match/combat/panelStyles";
 import RailNav from "../features/match/combat/RailNav";
 import type { RailNavItem } from "../features/match/combat/RailNav";
-import AsideTabs from "../features/match/combat/AsideTabs";
+import AsideTabs, { type AsideTab } from "../features/match/combat/AsideTabs";
+import { useDeferredRestore } from "../features/match/combat/useDeferredRestore";
+import AsideDropTab from "../features/match/combat/AsideDropTab";
+import { releasedOnDropTab, useAsideDropPeek } from "../features/match/combat/useAsideDropPeek";
 import GeneralBar from "../features/match/combat/GeneralBar";
 import ClockPanel from "../features/match/clock/ClockPanel";
 import ClockPill from "../features/match/clock/ClockPill";
@@ -92,8 +99,8 @@ type Props = {
 };
 
 // As seções do painel do mestre. A "Ficha" não é uma delas: ela é a folha/caixa, fora do painel.
-// Com a fila fixa (`queueIsSplit`) a "fila" e "personagens" saem da navegação.
-type MasterSection = "fila" | "agir" | "personagens" | "partida";
+// Com a fila fixa (`queueIsSplit`) a "fila" sai da navegação. A lista de personagens só mora no Histórico.
+type MasterSection = "fila" | "agir" | "partida";
 
 // No jogo nenhuma peça é arrastável: quem decide onde a peça para é o servidor. A exceção é
 // o modo Arrumar, e mesmo lá soltar só pede confirmação — a peça anda com o `piece_moved`.
@@ -107,6 +114,15 @@ function releasedInside(el: HTMLElement | null, e: PointerEvent): boolean {
   if (!el) return false;
   const hit = document.elementFromPoint?.(e.clientX, e.clientY) ?? (e.target as Node | null);
   return !!hit && el.contains(hit);
+}
+
+// Soltar sobre a lista de Personagens ou sobre a aba de soltura da borda do palco é soltar na lista.
+// Com o Histórico aberto na aba Personagens (`listShown`), a soltura em qualquer ponto dele vale também:
+// o dedo que acabou de abri-lo pela aba fica na borda, fora da lista propriamente dita (barra de rolagem, abas).
+function releasedOnList(list: HTMLElement | null, e: PointerEvent, listShown: boolean): boolean {
+  if (releasedInside(list, e) || releasedOnDropTab(e)) return true;
+  const hit = document.elementFromPoint?.(e.clientX, e.clientY) ?? (e.target as Element | null);
+  return listShown && !!hit?.closest("[data-aside-zone]");
 }
 
 /**
@@ -144,6 +160,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // Relógio da história: só o mestre escala a atenção; a pílula abre e fecha o painel.
   const clock = useStoryClock(state.clock, { escalate: true });
   const [clockOpen, setClockOpen] = useState(false);
+  const clockPresence = usePresence(clockOpen);
   const clockAnchorRef = useRef<HTMLDivElement | null>(null);
   // Sem hora inicial a partida não anda: o diálogo é obrigatório e só some quando o servidor
   // manda um `storyAt` (estado completo ou clock_changed) — por isso não há flag local.
@@ -203,12 +220,13 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const cancelPending =
     cancelling && state.declared.some((d) => d.id === cancelling.id && d.status === "queued") ? cancelling : null;
   const {
-    asideOpen, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen, closeAsideIfDrawer,
+    asideOpen, asideCloseInstant, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen, closeAsideIfDrawer, peekAside,
   } = useStageOverlays({
     columnWidth: MASTER_COLUMN_WIDTH,
     queue: true,
     panelFixed: true,
   });
+  const shownAsideMode = useShownAsideMode(asideMode);
   // As paredes que o mestre tocou SEM NPC escolhido: o card "Ação do Mestre" no Agir. Tocar
   // troca a seleção; segurar junta (o terremoto). Guarda ids — o card lê as paredes ao vivo.
   const [masterWallIds, setMasterWallIds] = useState<string[]>([]);
@@ -266,10 +284,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     setDraggingPieceId(null);
     setPieceDrag(null);
   }, []);
-  // Um ref por posição: a lista pode estar montada no Histórico e na seção Personagens ao mesmo
-  // tempo, e um ref só seria zerado quando qualquer uma das duas desmontasse.
   const asideListRef = useRef<HTMLDivElement | null>(null);
-  const panelListRef = useRef<HTMLDivElement | null>(null);
 
   // ─── Onde cai a fuga que falhou (F14) ──────────────────────────────────────
   const fallPicking = boardMode === "fallPick";
@@ -366,6 +381,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // zona Pixi: com o chip armado, um ouvinte de captura (roda antes do da janela, que o placer
   // usa) anota se a soltura caiu no mapa mesmo; o `onNpcPlaced` de uma que não caiu é descartado.
   const releaseOnMapRef = useRef(false);
+  // O Histórico mostra a lista de Personagens (lido pelos ouvintes de soltura sem reassiná-los).
+  const listShownRef = useRef(false);
   const cardDragging = cardDrag != null;
   useEffect(() => {
     if (!(arranging && placingId) && !cardDragging) return;
@@ -383,18 +400,66 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // sobre a lista é este ouvinte de captura (roda antes do da janela, onde o Pixi decide).
   const releaseOnListRef = useRef(false);
   const pieceDragging = draggingPieceId != null;
+  const boardPiecesRef = useRef(game.boardPieces);
   useEffect(() => {
-    if (!arranging || !pieceDragging) return;
+    boardPiecesRef.current = game.boardPieces;
+  });
+  useEffect(() => {
+    if (!arranging || !draggingPieceId) return;
     const onUp = (e: PointerEvent) => {
-      releaseOnListRef.current =
-        releasedInside(asideListRef.current, e) || releasedInside(panelListRef.current, e);
+      releaseOnListRef.current = releasedOnList(asideListRef.current, e, listShownRef.current);
+      // Com a aba de soltura ou o Histórico (aberto em Personagens) por cima do canvas, o Pixi lê a soltura
+      // como "mover" (ou como nada) e nem sempre chama `onPieceDragToRoster`. Por isso a soltura sobre a
+      // lista (aba, lista ou qualquer ponto do Histórico aberto) abre o "tirar do mapa" aqui mesmo, com a
+      // confirmação de sempre; o resultado não depende da ordem dos ouvintes. O `handleArrangeMove` ignora o
+      // "mover" desta soltura e o `handlePieceDragToRoster` apenas repete o mesmo pedido (idempotente).
+      if (releaseOnListRef.current) {
+        const piece = boardPiecesRef.current.find((p) => p.id === draggingPieceId);
+        if (piece?.characterId) setArrangePending({ kind: "remove", characterId: piece.characterId });
+      }
     };
     window.addEventListener("pointerup", onUp, { capture: true });
     return () => {
       window.removeEventListener("pointerup", onUp, { capture: true });
       releaseOnListRef.current = false;
     };
-  }, [arranging, pieceDragging]);
+  }, [arranging, draggingPieceId]);
+
+  // A aba ativa do Histórico é da página: a aba de soltura a troca para Personagens durante um arraste.
+  const [asideTab, setAsideTab] = useState<AsideTab>("historico");
+  const dropDragging = cardDragging || (arranging && pieceDragging);
+  const listShown = asideOpen && asideTab === "personagens";
+  useEffect(() => {
+    listShownRef.current = listShown;
+  }, [listShown]);
+  const tabBeforePeek = useRef<AsideTab>("historico");
+  // Fechando o que a aba abriu, o Histórico sai deslizando ainda mostrando Personagens: a aba de antes só
+  // volta quando a saída acaba (sem animação, no ato). Reabrir pela aba nesse tempo cancela a volta, e a aba
+  // que ia voltar vale como a "de antes" (não a que está à mostra).
+  const tabRestore = useDeferredRestore<AsideTab>(setAsideTab);
+  useAsideDropPeek({
+    active: dropDragging,
+    asideOpen,
+    listShown,
+    onOpen: () => {
+      tabBeforePeek.current = tabRestore.cancel() ?? asideTab;
+      setAsideTab("personagens");
+      peekAside(true);
+    },
+    onSwitch: () => {
+      tabBeforePeek.current = asideTab;
+      setAsideTab("personagens");
+    },
+    onLeave: (via) => {
+      if (via !== "opened") {
+        setAsideTab(tabBeforePeek.current);
+        return;
+      }
+      peekAside(false);
+      const back = tabBeforePeek.current;
+      tabRestore.schedule(back, prefersReducedMotion() ? 0 : MOTION_CLOSE_MS + MOTION_FALLBACK_MS);
+    },
+  });
 
   // Toda (re)conexão derruba o pedido ainda não confirmado: o tabuleiro que ele mirava pode
   // não ser mais o que o servidor tem.
@@ -465,7 +530,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
 
   // Sem ator: tocar num NPC da partida o escolhe; tocar em outro personagem o inspeciona
-  // (destaca a peça, mostra-o no círculo do "Agir" e, com Personagens aberta, rola até a linha dele).
+  // (destaca a peça e mostra-o no círculo do "Agir").
   // Com ator: tocar em alguém marca o alvo — inclusive o próprio ator, que é um alvo legítimo;
   // soltar o ator é desligar a etiqueta "agindo" ou tocar de novo nele em "Agir por".
   const handlePieceTap = useCallback(
@@ -494,10 +559,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         return;
       }
       setInspectedId(charId);
-      // Quem ele inspeciona aparece na seção "agir"; a lista de personagens só rola até a linha.
-      if (shownSection !== "personagens") setSection("agir");
+      // Quem ele inspeciona aparece na seção "agir".
+      setSection("agir");
     },
-    [pieceCharacter, sheetOpen, sheetWaiting, actorId, composer, npcIds, chooseActor, setSheetOpen, shownSection],
+    [pieceCharacter, sheetOpen, sheetWaiting, actorId, composer, npcIds, chooseActor, setSheetOpen],
   );
   const handlePieceHold = useCallback(
     (pieceId: string) => {
@@ -633,7 +698,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     () =>
       [...live.npcMap.values()]
         .filter((cs) => !cs.playerUuid && !participantIds.has(cs.uuid))
-        .map((cs) => ({ id: cs.uuid, name: cs.nickName })),
+        .map((cs) => ({ id: cs.uuid, sheet: cs })),
     [live.npcMap, participantIds],
   );
 
@@ -668,12 +733,23 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       ...participants
         .filter((p) => !onBoard.has(p.characterSheet.uuid))
         .map((p) => ({ id: p.characterSheet.uuid, name: p.characterSheet.nickName })),
-      ...npcCandidates.filter((c) => !onBoard.has(c.id)),
+      ...npcCandidates.filter((c) => !onBoard.has(c.id)).map((c) => ({ id: c.id, name: c.sheet.nickName })),
     ];
   }, [participants, npcCandidates, game.boardPieces]);
 
+  const handlePieceDragToRoster = useCallback(
+    (pieceId: string) => {
+      if (!releaseOnListRef.current) return;
+      const piece = game.boardPieces.find((p) => p.id === pieceId);
+      if (piece?.characterId) setArrangePending({ kind: "remove", characterId: piece.characterId });
+    },
+    [game.boardPieces],
+  );
   const handleArrangeMove = useCallback(
     (pieceId: string, slot: SlotCoord) => {
+      // A peça solta sobre a lista (aba de soltura ou Histórico por cima do mapa) pode chegar aqui como
+      // "mover": quem a trata é o ouvinte de captura da soltura, que já abriu o "tirar do mapa".
+      if (releaseOnListRef.current) return;
       const piece = game.boardPieces.find((p) => p.id === pieceId);
       if (!piece?.characterId || isSameSlot(piece.coord.slot, slot)) return;
       setArrangePending({ kind: "move", characterId: piece.characterId, to: slotToTriple(slot, piece.coord.z) });
@@ -706,7 +782,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const buildGhostDrag = useCallback(
     (characterId: string, point: { x: number; y: number }): GhostDrag => {
       const scale = game.viewport.getSnapshot()?.scale ?? 1;
-      const sheet = participants.find((p) => p.characterSheet.uuid === characterId)?.characterSheet;
+      const sheet =
+        participants.find((p) => p.characterSheet.uuid === characterId)?.characterSheet ??
+        live.npcMap.get(characterId);
       return {
         id: characterId,
         avatarUrl: sheet?.avatarUrl,
@@ -715,15 +793,67 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         y: point.y,
       };
     },
-    [game.viewport, map, participants],
+    [game.viewport, map, participants, live.npcMap],
   );
-  const handleCardDragStart = useCallback(
-    (participant: Participant, point: { x: number; y: number }) => {
-      setCardDrag(buildGhostDrag(participant.characterSheet.uuid, point));
+  // Começa o arraste de um card (participante fora do mapa ou NPC candidato). A gaveta do
+  // Histórico fecha, pois cobre o mapa: em modo gaveta ela recolhe até a aba de soltura.
+  const startCardDrag = useCallback(
+    (characterId: string, point: { x: number; y: number }) => {
+      setCardDrag(buildGhostDrag(characterId, point));
       closeAsideIfDrawer();
     },
     [buildGhostDrag, closeAsideIfDrawer],
   );
+  const handleCardDragStart = useCallback(
+    (participant: Participant, point: { x: number; y: number }) =>
+      startCardDrag(participant.characterSheet.uuid, point),
+    [startCardDrag],
+  );
+  // Card de candidato → lista de Personagens: só adiciona à partida (`add_npc`). Ouvinte de
+  // captura, antes do placer do Pixi (que cancela o arraste ao soltar fora do mapa).
+  // Há palco de mapa montado (o mesmo critério que monta o `TacticalMapViewer`)? Sem ele não existe placer
+  // que encerre o arraste de card: quem encerra é o ouvinte abaixo.
+  const mapStageMounted = !game.isLoading && !game.boardPending && !!map && width > 0 && height > 0;
+  const candidateDragId = cardDrag && npcCandidates.some((c) => c.id === cardDrag.id) ? cardDrag.id : null;
+  const candidateDragging = candidateDragId != null;
+  const addNpc = combat.send.addNpc;
+  useEffect(() => {
+    if (!candidateDragId) return;
+    const onUp = (e: PointerEvent) => {
+      const onList = releasedOnList(asideListRef.current, e, listShownRef.current);
+      // Um clique tremido no próprio bloco "Adicionar à partida" não é soltar na lista.
+      const hit = document.elementFromPoint?.(e.clientX, e.clientY) ?? (e.target as Element | null);
+      const onAddBlock = !!hit?.closest("[data-add-npc]");
+      if (onList && !onAddBlock) addNpc(candidateDragId);
+      // Fora do mapa (ou sem mapa na tela) o arraste acaba aqui; sobre o mapa quem o encerra é o placer.
+      if (!mapStageMounted || !releasedInside(canvasRef.current, e)) setCardDrag(null);
+    };
+    // Toque cancelado pelo sistema: não há soltura, mas o arraste acabou.
+    const onCancel = () => setCardDrag(null);
+    window.addEventListener("pointerup", onUp, { capture: true });
+    window.addEventListener("pointercancel", onCancel, { capture: true });
+    return () => {
+      window.removeEventListener("pointerup", onUp, { capture: true });
+      window.removeEventListener("pointercancel", onCancel, { capture: true });
+    };
+  }, [candidateDragId, addNpc, mapStageMounted]);
+
+  // Arraste de participante ("Fora do mapa") sem palco de mapa ou cancelado: ninguém mais o encerra.
+  const participantDragging = cardDrag != null && candidateDragId == null;
+  useEffect(() => {
+    if (!participantDragging) return;
+    const onUp = (e: PointerEvent) => {
+      if (!mapStageMounted || !releasedInside(canvasRef.current, e)) setCardDrag(null);
+    };
+    const onCancel = () => setCardDrag(null);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    return () => {
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+  }, [participantDragging, mapStageMounted]);
+
   // O que o início do arraste lê do estado ao vivo fica num ref, para o handler não mudar de identidade.
   const pieceGhostSourceRef = useRef({ boardPieces: game.boardPieces, buildGhostDrag });
   useEffect(() => {
@@ -748,14 +878,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       setArrangePending({ kind: "place", characterId: cardDrag.id, to: slotToTriple(slot, 0) });
     },
     [cardDrag, game.boardPieces],
-  );
-  const handlePieceDragToRoster = useCallback(
-    (pieceId: string) => {
-      if (!releaseOnListRef.current) return;
-      const piece = game.boardPieces.find((p) => p.id === pieceId);
-      if (piece?.characterId) setArrangePending({ kind: "remove", characterId: piece.characterId });
-    },
-    [game.boardPieces],
   );
   // Quem participa, não saiu e não tem peça: o card vira arrastável e ganha o selo.
   const offBoardIds = useMemo(() => {
@@ -875,20 +997,20 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     return actorId ? undefined : `${verb} num NPC para agir por ele.`;
   }
 
-  // A mesma lista no Histórico (aba Personagens) e na seção Personagens do painel, cada uma com o seu ref.
-  // Personagens no Histórico encaixado a 200: o seletor de NPC usa os textos curtos (a Task 3 usa).
-  const asideCompact = layout.asideNarrow && asideMode === "docked";
-  const renderCharactersSidebar = (listRef: typeof asideListRef, compact = false) => (
+  // A lista de Personagens mora só na aba do Histórico. Encaixado a 200, o seletor de NPC usa os textos curtos.
+  // Pelo modo desenhado, não pelo real: a coluna de 200 que sai deslizando não muda o rótulo no meio da saída.
+  const asideCompact = layout.asideNarrow && shownAsideMode === "docked";
+  const renderCharactersSidebar = (compact = false) => (
     <MatchCharactersSidebar
       fluid
-      footer={<AddNpcPicker candidates={npcCandidates} onAdd={(id) => combat.send.addNpc(id)} compact={compact} />}
+      footer={<AddNpcPicker candidates={npcCandidates} onDragStart={startCardDrag} compact={compact} mapOnScreen={mapStageMounted} />}
       gameStarted
       enrollments={[]}
       participants={participantsWithLiveHp}
       offBoardIds={offBoardIds}
       onCardDragStart={handleCardDragStart}
-      containerRef={listRef}
-      isDropTarget={arranging && draggingPieceId != null}
+      containerRef={asideListRef}
+      isDropTarget={(arranging && draggingPieceId != null) || candidateDragging}
       isMaster
       actionLoading={{}}
       onAccept={() => {}}
@@ -1020,8 +1142,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       endMatchBlockedReason={endMatchBlocked}
       onEndMatch={openEndMatch}
     />
-  ) : shownSection === "personagens" ? (
-    renderCharactersSidebar(panelListRef)
   ) : shownSection === "fila" ? (
     queueContent
   ) : (
@@ -1041,7 +1161,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         { id: "fila", label: "Fila", icon: "☰", badge: state.queue.length },
         sheetItem,
         { id: "agir", label: "Agir", icon: "⚔" },
-        { id: "personagens", label: "Personagens", icon: "👥" },
         { id: "partida", label: "Partida", icon: "🎲" },
       ];
 
@@ -1069,9 +1188,11 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onDismissSheet={() => setSheetOpen(false)}
         onSheetFocusLost={focusSheetItem}
         asideMode={asideMode}
+        asideCloseInstant={asideCloseInstant}
         onDismissAside={() => setAsideOpen(false)}
-        onToggleAsideWidth={layout.asideNarrow ? toggleAsideWidth : undefined}
+        onToggleAsideWidth={layout.asideNarrow && !layout.twoColumnsCompact ? toggleAsideWidth : undefined}
         onDismissExpandedAside={dismissExpandedAside}
+        asideDropTab={<AsideDropTab open={dropDragging && !listShown} />}
         topbar={
           <MatchTopBar
             scene={state.scene}
@@ -1164,8 +1285,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             <div ref={clockAnchorRef} style={{ display: "contents" }}>
               <ClockPill clock={clock} interactive open={clockOpen} onToggle={() => setClockOpen((o) => !o)} />
             </div>
-            {clockOpen && (
+            {clockPresence.mounted && (
               <ClockPanel
+                phase={clockPresence.phase}
+                onAnimationEnd={clockPresence.onAnimationEnd}
                 clock={clock}
                 roundMode={state.roundMode}
                 anchorRef={clockAnchorRef}
@@ -1260,6 +1383,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         aside={
           <AsideTabs
             defaultTab="historico"
+            tab={asideTab}
+            onTabChange={setAsideTab}
             historico={
               <EventStream
                 rows={rows}
@@ -1278,7 +1403,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 }
               />
             }
-            personagens={renderCharactersSidebar(asideListRef, asideCompact)}
+            personagens={renderCharactersSidebar(asideCompact)}
           />
         }
       />
