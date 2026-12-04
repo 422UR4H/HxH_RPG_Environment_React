@@ -3,15 +3,8 @@ import styled from "styled-components";
 import { colors } from "../../../styles/tokens";
 import type { GridKind } from "../../../types/tacticalMap";
 import type { HistoryRow } from "./historyRows";
-import { rowLine, type HistoryCardKind } from "./historyLines";
-
-/** Provisório até o card visual (o glifo e o tom saíram do conteúdo da linha). */
-const GLYPH: Record<HistoryCardKind, string> = {
-  turnOpened: "▶", turn: "■", damage: "♥", heal: "♥", hp: "♥", master: "⚑", cancelled: "✕", system: "✦",
-};
-const TONE: Partial<Record<HistoryCardKind, "turn" | "hp" | "muted">> = {
-  turnOpened: "turn", damage: "hp", heal: "hp", hp: "hp", system: "muted",
-};
+import { rowLine } from "./historyLines";
+import HistoryCard from "./HistoryCard";
 
 /**
  * A aba Histórico: o que o servidor guardou (REST: turnos, cenas, regime, rounds, master
@@ -64,18 +57,9 @@ export default function EventStream({
       {loadError}
       <Container ref={containerRef}>
         <Lines>
-          {rows.map((row) => {
-            const line = rowLine(row, nameOf, gridKind);
-            return (
-              <Row key={row.key} data-testid="event-row" $tone={TONE[line.kind]}>
-                <Icon aria-hidden>{GLYPH[line.kind]}</Icon>
-                <span>
-                  {line.text}
-                  {line.details?.map((d, i) => <Detail key={i}>{d}</Detail>)}
-                </span>
-              </Row>
-            );
-          })}
+          {rows.map((row) => (
+            <HistoryCard key={row.key} line={rowLine(row, nameOf, gridKind)} />
+          ))}
         </Lines>
         {footer}
       </Container>
@@ -106,29 +90,7 @@ const Lines = styled.ol`
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-`;
-
-const Row = styled.li<{ $tone?: "turn" | "hp" | "muted" }>`
-  display: flex;
-  gap: 8px;
-  padding: 5px 6px;
-  border-radius: 4px;
-  line-height: 1.35;
-  color: ${({ $tone }) => ($tone === "muted" ? colors.textPlaceholderStrong : colors.textPrimary)};
-  background: ${({ $tone }) => ($tone === "turn" ? colors.surfaceInputHover : "transparent")};
-`;
-
-const Icon = styled.span`
-  width: 12px;
-  flex-shrink: 0;
-  text-align: center;
-  color: ${colors.textPlaceholderStrong};
-`;
-
-const Detail = styled.span`
-  display: block;
-  color: ${colors.textPlaceholderStrong};
+  gap: 4px;
 `;
 
 const LoadError = styled.p`

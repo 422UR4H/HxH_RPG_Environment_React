@@ -78,7 +78,7 @@ export const colors = {
   surfaceNav: palette.brown850, // rodapé da mesa no empilhado, à frente do cartão de ação
   surfaceRecessed: palette.brown950, // fundo rebaixado de painel da mesa (a fila do mestre)
   surfaceInput: palette.brown700, // fundo de campo de formulário e de seção de regra
-  surfaceInputHover: palette.brown850, // hover de linha e de item na mesa (fila, eventos, compositor)
+  surfaceInputHover: palette.brown850, // hover de linha e de item na mesa (fila, compositor)
   surfaceTabPanel: palette.brown700, // painel das abas de pasta e a aba ativa, que se funde a ele
   surfaceTabInactive: palette.brown900, // aba de pasta inativa
   surfaceTabInactiveHover: palette.brown850, // aba inativa sob o ponteiro
@@ -99,6 +99,12 @@ export const colors = {
   surfaceModal: palette.neutral850, // modal do ImagePickerModal, hover de item do ManageButton
   surfaceFade: alpha(palette.brown700, 0.9), // degradê do texto expansível, casado com surfaceInput
   surfaceActorRow: alpha(palette.green500, 0.25), // linha de ordem destacada do ator no combate
+  // Histórico da mesa: cada tipo de card é um marrom, do mais claro (o que está acontecendo) ao
+  // mais rebaixado; o sistema (rodada, regime, cena, relógio) nem tem fundo — é o da coluna.
+  surfaceHistoryTurnOpened: palette.brown600, // card do turno aberto agora: o mais claro, o que está em jogo
+  surfaceHistoryTurn: palette.brown700, // card do turno fechado: o evento principal, o marrom dos cards do site
+  surfaceHistoryMaster: palette.brown950, // card de ação do mestre fora de um turno: o rebaixado da fila do mestre
+  surfaceHistoryHp: palette.brown850, // card de mudança de HP (dano, cura, sem mudança): a faixa de HP é quem fala
 
   // text
   textPrimary: palette.neutral0,
@@ -123,6 +129,17 @@ export const colors = {
   borderStrong: palette.neutral500, // borda e texto neutro nas áreas de soltar
   borderLight: palette.neutral400, // borda em repouso do BackgroundButton
   borderAccent: palette.red800, // borda de destaque: hover/ativo dos cards de ficha e de navegação
+  // Histórico da mesa: moldura de 1 px de cada card e a faixa de 3 px na beira esquerda.
+  borderHistoryFrame: palette.brown500, // moldura do card de turno fechado: a borda do card de campanha
+  borderHistoryFrameMaster: palette.brown700, // moldura do card de ação do mestre
+  borderHistoryFrameHp: palette.brown700, // moldura do card de HP sem mudança (dano e cura tingem a moldura com a faixa)
+  borderHistoryFrameSystem: palette.brown850, // moldura do card de sistema, que não tem fundo
+  borderHistoryFrameCancelled: palette.brown600, // moldura tracejada da ação cancelada (o que não aconteceu)
+  borderHistoryTurnOpened: palette.green500, // faixa do turno aberto: o verde de turno aberto do mapa
+  borderHistoryTurn: palette.gold700, // faixa do turno fechado: o ouro de destaque, o evento principal
+  borderHistoryMaster: palette.brown500, // faixa da ação do mestre: marrom, para o ouro ficar só com o turno
+  borderHistoryDamage: palette.red600, // faixa do dano: o vermelho do HP
+  borderHistoryHeal: palette.green500, // faixa da cura: o verde saturado, bem mais claro que o vermelho do dano
 
   // action
   actionAccent: palette.gold300, // borda de item aberto, variante laranja dos botões
