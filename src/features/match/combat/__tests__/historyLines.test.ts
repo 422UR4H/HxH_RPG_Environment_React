@@ -1,0 +1,75 @@
+import { describe, it, expect } from "vitest";
+import { rowLine } from "../historyLines";
+import type { HistoryRow } from "../historyRows";
+import type { TableEvent } from "../combatReducer";
+import type { HistoryTurn } from "../../../../types/matchHistory";
+
+const nameOf = (id: string) => ({ c1: "Gon", c2: "Killua" })[id] ?? id;
+const stamp = { at: 1, receivedAt: 1 };
+const liveRow = (event: TableEvent): HistoryRow => ({ source: "live", key: "k", at: 1, event });
+const restBase = { source: "rest", key: "k", at: 1 } as const;
+const line = (row: HistoryRow) => rowLine(row, nameOf, "square");
+
+const restTurn: HistoryTurn = {
+  uuid: "t1", createdAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:01:00Z",
+  action: { uuid: "a1", actorId: "c1", reactionKind: "" },
+  masterActions: [{
+    uuid: "m1", kind: "removePiece", happenedAt: "2026-01-01T00:00:30Z",
+    content: { characterId: "c2", pieceId: "p2" },
+  }],
+};
+
+describe("rowLine", () => {
+  it("classifies a live hp loss as damage", () => {
+    const l = line(liveRow({ kind: "hp_changed", ...stamp, characterId: "c1", hp: 8, maxHp: 20, hpChange: -12 }));
+    expect(l.kind).toBe("damage");
+    expect(l.text).toBe("Gon: 8/20 (−12)");
+  });
+
+  it("classifies a live hp gain as heal", () => {
+    const l = line(liveRow({ kind: "hp_changed", ...stamp, characterId: "c1", hp: 15, maxHp: 20, hpChange: 7 }));
+    expect(l).toEqual({ kind: "heal", text: "Gon: 15/20 (+7)" });
+  });
+
+  it("classifies a live zero hp change as hp", () => {
+    const l = line(liveRow({ kind: "hp_changed", ...stamp, characterId: "c1", hp: 20, maxHp: 20, hpChange: 0 }));
+    expect(l).toEqual({ kind: "hp", text: "Gon: 20/20" });
+  });
+
+  it("classifies a live turn_opened as turnOpened", () => {
+    const l = line(liveRow({ kind: "turn_opened", ...stamp, turnId: "t1", actorId: "c1" }));
+    expect(l).toEqual({ kind: "turnOpened", text: "Turno de Gon" });
+  });
+
+  it("classifies a live turn_closed as turn", () => {
+    const l = line(liveRow({ kind: "turn_closed", ...stamp, turnId: "t1", actorId: "c1" }));
+    expect(l).toEqual({ kind: "turn", text: "Fim do turno de Gon" });
+  });
+
+  it("classifies a REST turn as turn and keeps master actions as details", () => {
+    const l = line({ ...restBase, kind: "turn", turn: restTurn });
+    expect(l.kind).toBe("turn");
+    expect(l.text).toBe("Turno de Gon");
+    expect(l.details).toEqual(["Mestre tirou Killua do mapa"]);
+  });
+
+  it("classifies round, regime, scene and clock as system", () => {
+    expect(line(liveRow({ kind: "round_closed", ...stamp, roundMode: "Race" }))).toEqual({ kind: "system", text: "Fim da rodada" });
+    expect(line(liveRow({ kind: "round_mode_changed", ...stamp, mode: "Free" }))).toEqual({ kind: "system", text: "Regime: Livre" });
+    expect(line({ ...restBase, kind: "round_closed" })).toEqual({ kind: "system", text: "Fim da rodada" });
+    expect(line({ ...restBase, kind: "round_mode_changed", mode: "Race" })).toEqual({ kind: "system", text: "Regime: Disputado" });
+    expect(line({ ...restBase, kind: "scene", scene: { uuid: "s1", category: "battle", briefDesc: "Floresta", createdAt: "", rounds: [] } }))
+      .toEqual({ kind: "system", text: "Cena: Floresta" });
+    expect(line({ ...restBase, kind: "clock", change: { kind: "start" } }).kind).toBe("system");
+  });
+
+  it("classifies a master_action as master", () => {
+    const l = line({ ...restBase, kind: "master_action", masterAction: restTurn.masterActions[0] });
+    expect(l).toEqual({ kind: "master", text: "Mestre tirou Killua do mapa" });
+  });
+
+  it("classifies an action_cancelled as cancelled", () => {
+    const l = line({ ...restBase, kind: "action_cancelled", actorId: "c1" });
+    expect(l).toEqual({ kind: "cancelled", text: "Gon cancelou uma ação" });
+  });
+});
