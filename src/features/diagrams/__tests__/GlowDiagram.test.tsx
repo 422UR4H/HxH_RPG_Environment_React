@@ -164,4 +164,33 @@ describe("GlowDiagram", () => {
     expect(parseFloat(el.style.getPropertyValue("--late"))).toBeGreaterThan(0);
     vi.unstubAllGlobals();
   });
+
+  it("holds the glow back on the reappearing frame only when it animates", () => {
+    // Sem movimento a luz já está acesa: segurá-la no primeiro quadro a faria aparecer um quadro depois
+    // da ficha (no main ela vinha junto).
+    const glowShown = (container: HTMLElement) => {
+      root(container).setAttribute("data-held", "");
+      return getComputedStyle(container.querySelector(".glow")!).display !== "none";
+    };
+    const moving = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    expect(glowShown(moving.container)).toBe(false);
+    moving.unmount();
+
+    restore = mockReducedMotion(true);
+    const still = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    expect(root(still.container).getAttribute("data-motion")).toBe("off");
+    expect(glowShown(still.container)).toBe(true);
+
+    // Movimento desligado no sistema depois de montar (data-motion ainda "on"): a mídia desfaz o
+    // segurar. O jsdom não avalia essa mídia, então o teste lê a regra na folha de estilo.
+    const reducedRules = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && /prefers-reduced-motion:\s*reduce/.test(rule.conditionText))
+      .flatMap((rule) => Array.from(rule.cssRules) as CSSStyleRule[]);
+    const undo = reducedRules.filter(
+      (rule) => /\[data-motion="on"\]\[data-held\]/.test(rule.selectorText) && /\.glow/.test(rule.selectorText),
+    );
+    expect(undo).not.toHaveLength(0);
+    undo.forEach((rule) => expect(rule.style.display).toBe("block"));
+  });
 });

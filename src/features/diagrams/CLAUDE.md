@@ -74,9 +74,11 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
   bitmaps (sem o limite de resolução: 16).
 - **Reaparecer** (ficha que sai de `display: none`): o primeiro quadro já leva estilo e layout da ficha
   inteira, então a luz fica fora dele (`data-held` → `.glow { display: none }`) e entra no quadro
-  seguinte; ela está apagada nesse começo (a ignição só a acende depois de
+  seguinte. Só com movimento: ela está apagada nesse começo (a ignição só a acende depois de
   `IGNITION_GLOW_DELAY_SECONDS`), e `--late` (o tempo entre os dois quadros) é descontado dos atrasos
-  da ignição e das respirações, que acendem e respiram no mesmo tempo de antes. Na mesa (CPU 4×,
+  da ignição e das respirações, que acendem e respiram no mesmo tempo de antes. Sem movimento
+  (`data-motion="off"` ou a mídia `prefers-reduced-motion`) a luz já está acesa e entra no mesmo
+  quadro da ficha, como antes. Na mesa (CPU 4×,
   `perf.mjs`), maior quadro ao reabrir: mestre 117–250 ms, jogador 117–250 ms (antes do corte:
   200–350 e 117–367).
 - **Pintado = cor, o resto = branco** (aceso, não apagado). A cor vai por cima, um pouco mais larga.

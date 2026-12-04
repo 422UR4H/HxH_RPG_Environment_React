@@ -769,7 +769,9 @@ const Root = styled.div`
     mix-blend-mode: plus-lighter;
   }
 
-  &[data-held] .glow {
+  /* só com movimento: a luz entra apagada (a ignição a acende depois), então segurá-la um quadro não
+     aparece. Sem movimento ela já está acesa e vem no mesmo quadro da ficha (ver a mídia abaixo). */
+  &[data-motion="on"][data-held] .glow {
     display: none;
   }
 
@@ -839,6 +841,9 @@ const Root = styled.div`
       }
       .glow {
         opacity: 1;
+      }
+      &[data-held] .glow {
+        display: block;
       }
       .core-line {
         stroke-dashoffset: 0;
