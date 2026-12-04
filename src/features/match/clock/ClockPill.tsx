@@ -6,10 +6,8 @@ import { media } from "../../../styles/breakpoints";
 import { alpha, colors } from "../../../styles/tokens";
 import { CLOCK_PILL_HEIGHT, CLOCK_PILL_TOP_CSS, CLOCK_PILL_Z_INDEX } from "./clockLayout";
 import { formatDateBR, formatTime } from "./storyTime";
-import { ALERT_AT } from "./useStoryClock";
-import type { StoryClockView } from "./useStoryClock";
-import { useStoryClockView } from "./storyClockStore";
-import type { StoryClockStore } from "./storyClockStore";
+import { ALERT_AT, useStoryClockView } from "./storyClockStore";
+import type { StoryClockStore, StoryClockView } from "./storyClockStore";
 
 const STRONG_EVERY_PULSES = 6;
 

@@ -2887,6 +2887,8 @@ describe("GameMasterPage", () => {
         fullState(ws, clockState({ seq: 1, storyAt: "2000-01-01T09:00:00", running: true }));
         const pill = screen.getByRole("button", { name: "Relógio da história" });
         expect(pill).toHaveTextContent("09:00:00");
+        // O contador não é a contagem exata de renderizações da página (o molde do palco também chama
+        // o gancho): só vale comparado com `before` — igual quer dizer zero renderizações.
         const before = pageRenders.current;
         // Um segundo por vez: dentro de um só act os 5 tiques viriam numa renderização só.
         for (let i = 0; i < 5; i++) act(() => { vi.advanceTimersByTime(1000); });

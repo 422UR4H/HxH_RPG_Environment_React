@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ClockPill from "../ClockPill";
-import type { StoryClockView } from "../useStoryClock";
+import type { StoryClockView } from "../storyClockStore";
 
 function view(over: Partial<StoryClockView> = {}): StoryClockView {
   return {

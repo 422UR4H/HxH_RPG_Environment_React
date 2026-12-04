@@ -170,6 +170,8 @@ export function createStoryClockStore(initial: Clock, initialOpts: Options): Sto
         // Sem ninguém assinando o tique parou: a hora volta a contar de agora.
         abandoned = false;
         tick = Math.max(tick, Date.now());
+        // Sem notificar: quem acabou de assinar relê o snapshot logo depois (useSyncExternalStore
+        // confere ao assinar) e os outros já não assinavam.
         view = computeView(clock, baseline, tick, escalate);
       }
       updateTimer();

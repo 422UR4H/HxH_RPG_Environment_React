@@ -65,8 +65,7 @@ novo entra por um layout effect) e passa o store aos widgets, que assinam com
 `RealTimeAlertNotice` (só a `alertKey`) e `LiveEndMatchDialog` (a hora que anda só quando aberto).
 Um store por página: pílula, painel aberto no meio da corrida, aviso de 5 min e diálogo de encerrar
 leem a mesma hora e a mesma fase. Mestre usa `escalate: true`, jogador `false`. O tique só roda com
-o relógio correndo **e** alguém assinando. `useStoryClock(clock, opts)` continua como atalho
-(store próprio + assinatura) para quem quer o `StoryClockView` inteiro num componente só.
+o relógio correndo **e** alguém assinando.
 
 - **Tique alinhado a `receivedAt`.** Com o relógio correndo (`value.running && storyAt !== null`), cada
   tique agenda o seguinte para o próximo segundo inteiro contado de `receivedAt` (sem deriva em

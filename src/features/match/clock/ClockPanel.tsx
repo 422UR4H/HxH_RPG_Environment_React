@@ -16,9 +16,8 @@ import type { LimitReason } from "./clockMessages";
 import { LIMIT_REASON_COPY } from "./limitReasons";
 import { CLOCK_PANEL_Z_INDEX, CLOCK_PILL_BOTTOM_CSS } from "./clockLayout";
 import { addSeconds, compareStory, formatDateBR, formatDelta, formatTime } from "./storyTime";
-import type { StoryClockView } from "./useStoryClock";
 import { useStoryClockView } from "./storyClockStore";
-import type { StoryClockStore } from "./storyClockStore";
+import type { StoryClockStore, StoryClockView } from "./storyClockStore";
 
 const DAY = 86_400;
 

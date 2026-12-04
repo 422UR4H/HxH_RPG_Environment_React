@@ -2073,6 +2073,8 @@ describe("GamePlayerPage", () => {
     expect(probe).toHaveAttribute("data-state", JSON.stringify({ endedByMaster: true }));
   });
 
+  // Não é o primeiro teste do describe de propósito: o primeiro paga a partida a frio da página
+  // e, com a máquina carregada, passou dos 20 s.
   it("does not re-render the player page while the story clock runs", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
@@ -2092,6 +2094,8 @@ describe("GamePlayerPage", () => {
       );
       const pill = screen.getByRole("status", { name: /Relógio da história/ });
       expect(pill).toHaveTextContent("09:00:00");
+      // O contador não é a contagem exata de renderizações da página (o molde do palco também chama
+      // o gancho): só vale comparado com `before` — igual quer dizer zero renderizações.
       const before = pageRenders.current;
       // Um segundo por vez: dentro de um só act os 5 tiques viriam numa renderização só.
       for (let i = 0; i < 5; i++) act(() => { vi.advanceTimersByTime(1000); });
