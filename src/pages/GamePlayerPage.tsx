@@ -5,6 +5,7 @@ import { GiKnapsack } from "react-icons/gi";
 import useUser from "../hooks/useUser";
 import { useMatchParticipants } from "../hooks/useMatchParticipants";
 import { useResizeObserver } from "../hooks/useResizeObserver";
+import { useLatestCallback } from "../hooks/useLatestCallback";
 import usePointerVerb from "../hooks/usePointerVerb";
 import { useCombatCatalogue } from "../hooks/useCombatCatalogue";
 import { useMatchHistory } from "../hooks/useMatchHistory";
@@ -268,7 +269,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     [actorId, composerClosed, card, reopenHeld, setPanelOpen],
   );
 
-  const handlePieceTap = useCallback(
+  const handlePieceTap = useLatestCallback(
     (pieceId: string) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -277,9 +278,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       const charId = pieceCharacter(pieceId);
       if (charId) composeFromMap(() => composer.onCharacterTap(charId));
     },
-    [sheetOpen, pieceCharacter, composeFromMap, composer, setSheetOpen],
   );
-  const handlePieceHold = useCallback(
+  const handlePieceHold = useLatestCallback(
     (pieceId: string) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -288,10 +288,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       const charId = pieceCharacter(pieceId);
       if (charId) composeFromMap(() => composer.onCharacterHold(charId));
     },
-    [sheetOpen, pieceCharacter, composeFromMap, composer, setSheetOpen],
   );
   // A parede é alvo como uma peça: o toque vai ao compositor (aproximação, verbo, arma).
-  const handleWallTap = useCallback(
+  const handleWallTap = useLatestCallback(
     (wall: WallSegment) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -299,10 +298,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       }
       composeFromMap(() => composer.onWallTap(wall));
     },
-    [sheetOpen, composeFromMap, composer, setSheetOpen],
   );
   // Segurar numa parede a junta aos alvos (com personagens e outras paredes: golpe em área).
-  const handleWallHold = useCallback(
+  const handleWallHold = useLatestCallback(
     (wall: WallSegment) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -310,18 +308,18 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       }
       composeFromMap(() => composer.onWallHold(wall));
     },
-    [sheetOpen, composeFromMap, composer, setSheetOpen],
   );
   const awaiting = awaitsDestination(composer.draft);
-  const handleSlotTap = useCallback(
+  const handleSlotTap = useLatestCallback(
     (slot: SlotCoord) => {
+      // Ficha aberta: o véu já pega o toque; filtrar aqui (e não tirar o handler) poupa o mapa de re-renderizar.
+      if (sheetOpen) return;
       // A escolha da casa da fuga vem antes do compositor: o toque é dela.
       if (onSlotForPick(slot)) return;
       // Com o cartão aberto o toque também escolhe a casa (o cartão segue aberto); tocar fora da
       // grade é que o recolhe (useCardDismiss).
       composeFromMap(() => composer.onSlotTap(slot));
     },
-    [onSlotForPick, composeFromMap, composer],
   );
   // Ligar Mover sem destino recolhe o cartão: a casa se escolhe no mapa.
   const handleDraftChange = (next: ActionDraft) => {
@@ -379,6 +377,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
 
+  // O mapa (memo) só re-renderiza quando o tabuleiro muda: um objeto novo a cada render o derrubaria.
+  const boardMap = useMemo(() => map && { ...map, walls: live.liveWalls, pieces: game.boardPieces }, [map, live.liveWalls, game.boardPieces]);
   // Personagens: quem o mapa deste jogador mostra (o fog do servidor já recortou), mais os
   // próprios personagens mesmo antes da peça chegar.
   // Casas das peças próprias, para o enquadramento (o stage só reage à presença, não ao movimento).
@@ -561,9 +561,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 // O mapa está anexado, mas o tabuleiro da partida ainda não chegou: diz o porquê,
                 // sem desenhar o mapa da campanha no lugar.
                 <BoardWaitNotice boardUnavailable={game.boardUnavailable} status={combat.status} />
-              ) : map && width > 0 && height > 0 ? (
+              ) : boardMap && width > 0 && height > 0 ? (
                 <TacticalMapViewer
-                  map={{ ...map, walls: live.liveWalls, pieces: game.boardPieces }}
+                  map={boardMap}
                   fog={live.fog}
                   width={width}
                   height={height}
@@ -588,7 +588,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                   fitRequest={game.fitRequest}
                   fitFocusSlots={myPieceSlots}
                   fitInsetBottom={mapCover}
-                  onEmptySlotClick={sheetOpen ? undefined : handleSlotTap}
+                  onEmptySlotClick={handleSlotTap}
                   onViewportTransform={game.setViewport}
                 />
               ) : !map ? (

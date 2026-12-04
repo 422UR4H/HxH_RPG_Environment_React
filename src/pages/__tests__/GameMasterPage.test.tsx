@@ -28,8 +28,13 @@ vi.mock("../../features/match/combat/usePiecesOnScreen", () => ({ default: () =>
 
 // Pixi não é coberto por teste (src/test/setup.ts mocka @pixi/react); o stub expõe um
 // botão por peça e um botão de slot vazio (R13, mesmo padrão de GamePlayerPage.test.tsx).
-vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
-  default: (props: {
+// O viewer real é `memo`: o stub também, e conta as próprias renderizações — props instáveis
+// (objeto ou função nova a cada render da página) aparecem como renderização a mais.
+const { mapRenders } = vi.hoisted(() => ({ mapRenders: { current: 0 } }));
+vi.mock("../../features/tactical-map/TacticalMapViewer", async () => {
+  const { memo } = await import("react");
+  return {
+  default: memo(function MapStub(props: {
     map: { pieces: Array<{ id: string; characterId: string }>; walls?: Array<{ id: string }> };
     onWallClick?: (wall: { id: string }) => void;
     onWallLongPress?: (wall: { id: string }) => void;
@@ -50,7 +55,9 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
     onNpcPlacementCancel?: () => void;
     fog?: unknown;
     fitInsetBottom?: number;
-  }) => (
+  }) {
+    mapRenders.current += 1;
+    return (
     <div
       data-testid="map-stub"
       // Final review, Important 1 (mirrors GamePlayerPage.test.tsx).
@@ -133,8 +140,10 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
         </button>
       ))}
     </div>
-  ),
-}));
+    );
+  }),
+  };
+});
 
 // A medida também conta as renderizações da página (o primeiro gancho dela e do molde do palco).
 const { pageRenders } = vi.hoisted(() => ({ pageRenders: { current: 0 } }));
@@ -2988,6 +2997,83 @@ describe("GameMasterPage", () => {
       act(() => end(ws));
       const probe = await screen.findByText("/campaigns/campaign-1/matches/match-1");
       expect(probe).toHaveAttribute("data-state", JSON.stringify({ endedByMaster: true }));
+    });
+  });
+
+  // O mapa (Pixi) é `memo`: só re-renderiza quando o tabuleiro muda, não a cada mudança da página.
+  describe("map isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    // Todas as fases do abrir/fechar (o fallback dos timers de movimento incluído).
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+
+    it("does not re-render the map when the sheet opens or the Histórico toggles", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      // Toca num personagem de jogador: o mestre o inspeciona, e ele vira o da ficha.
+      act(() => screen.getByTestId("select-actor-c1").click());
+      await settleMotion();
+      const before = mapRenders.current;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      expect(await within(zone()).findByTestId("match-sheet")).toBeInTheDocument();
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(mapRenders.current).toBe(before);
+    });
+
+    it.each([
+      ["with an NPC acting", () => act(() => screen.getByTestId("select-actor-npc1").click())],
+      ["while arranging", () => act(() => screen.getByRole("button", { name: "Arrumar" }).click())],
+    ])("does not re-render the map when the Histórico toggles %s", async (_what, enter) => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      enter();
+      await settleMotion();
+      const before = mapRenders.current;
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(headerHistory());
+      await settleMotion();
+      expect(mapRenders.current).toBe(before);
+    });
+
+    it("still re-renders the map when the board changes", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await settleMotion();
+      const before = mapRenders.current;
+      act(() =>
+        ws.emit("piece_moved", {
+          pieceId: "piece-c1", slot: { kind: "square", col: 7, row: 7 }, characterId: "c1", visible: true, z: 0,
+        }),
+      );
+      await waitFor(() => expect(mapRenders.current).toBeGreaterThan(before));
+    });
+
+    it("re-renders the map when the master picks an actor (the ring follows the selection)", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await settleMotion();
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-selected-piece-id", "piece-npc1");
+      expect(screen.getByTestId("map-stub")).toHaveAttribute("data-has-long-press", "true");
     });
   });
 });

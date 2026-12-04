@@ -1,3 +1,4 @@
+import { memo } from "react";
 import TacticalMapStage from "./TacticalMapStage";
 import type { TacticalMap, WallSegment, FogState, SlotCoord } from "../../types/tacticalMap";
 import type { CharacterPrivateSummary } from "../../types/characterSheet";
@@ -50,7 +51,10 @@ type Props = {
   onViewportTransform?: (t: ViewportTransform) => void;
 };
 
-export default function TacticalMapViewer({
+// `memo`: o palco Pixi é caro e as páginas da mesa re-renderizam por tudo (abrir a ficha, o
+// Histórico, cada fase das animações). Quem usa passa props estáveis — `map` memorizado,
+// handlers de identidade fixa (`useLatestCallback`), `Set`s memorizados —, senão o memo não vale.
+export default memo(function TacticalMapViewer({
   map, width, height, npcMap, onWallClick, onWallLongPress, isWallTappable, fog,
   piecesInteractive, draggablePieceIds, onPieceSelect, onPieceLongPress,
   selectedPieceId, inspectedPieceId, targetPieceIds, activePieceId, onEmptySlotClick,
@@ -96,4 +100,4 @@ export default function TacticalMapViewer({
       onViewportTransform={onViewportTransform}
     />
   );
-}
+});

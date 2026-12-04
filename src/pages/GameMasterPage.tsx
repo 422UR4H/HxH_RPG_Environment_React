@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "../hooks/usePresence";
 import { useResizeObserver } from "../hooks/useResizeObserver";
+import { useLatestCallback } from "../hooks/useLatestCallback";
 import usePointerVerb from "../hooks/usePointerVerb";
 import { useCombatCatalogue } from "../hooks/useCombatCatalogue";
 import { useMatchHistory } from "../hooks/useMatchHistory";
@@ -534,7 +535,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // (destaca a peça e mostra-o no círculo do "Agir").
   // Com ator: tocar em alguém marca o alvo — inclusive o próprio ator, que é um alvo legítimo;
   // soltar o ator é desligar a etiqueta "agindo" ou tocar de novo nele em "Agir por".
-  const handlePieceTap = useCallback(
+  const handlePieceTap = useLatestCallback(
     (pieceId: string) => {
       const charId = pieceCharacter(pieceId);
       if (!charId) return;
@@ -563,9 +564,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       // Quem ele inspeciona aparece na seção "agir".
       setSection("agir");
     },
-    [pieceCharacter, sheetOpen, sheetWaiting, actorId, composer, npcIds, chooseActor, setSheetOpen],
   );
-  const handlePieceHold = useCallback(
+  const handlePieceHold = useLatestCallback(
     (pieceId: string) => {
       const charId = pieceCharacter(pieceId);
       if (sheetWaiting) {
@@ -574,9 +574,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       }
       if (charId && actorId) composer.onCharacterHold(charId);
     },
-    [pieceCharacter, actorId, composer, sheetWaiting],
   );
-  const handleSlotTap = useCallback(
+  const handleSlotTap = useLatestCallback(
     (slot: SlotCoord) => {
       // Esperando uma peça, tocar fora de uma peça desiste.
       if (sheetWaiting) {
@@ -585,11 +584,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       }
       if (actorId) composer.onSlotTap(slot);
     },
-    [actorId, composer, sheetWaiting],
   );
   // Com NPC, o mestre age só pelo NPC: a parede é alvo do compositor, como para o jogador. Sem NPC,
   // é a mão do mestre: o card "Ação do Mestre" no Agir (nada de modal). Os dois nunca juntos.
-  const handleWallTap = useCallback(
+  const handleWallTap = useLatestCallback(
     (wall: WallSegment) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -603,9 +601,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       else setMasterWallIds([wall.id]);
       setSection("agir");
     },
-    [actorId, composer, sheetOpen, sheetWaiting, setSheetOpen],
   );
-  const handleWallHold = useCallback(
+  const handleWallHold = useLatestCallback(
     (wall: WallSegment) => {
       if (sheetOpen) {
         setSheetOpen(false);
@@ -622,7 +619,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       setMasterWallIds((ids) => (ids.includes(wall.id) ? ids.filter((id) => id !== wall.id) : [...ids, wall.id]));
       setSection("agir");
     },
-    [actorId, composer, sheetOpen, sheetWaiting, setSheetOpen],
   );
   // Com NPC: o que o NPC faz com ela. Sem NPC: toda parede — o mestre lê a vida até da destruída.
   const isWallTappable = useCallback(
@@ -961,6 +957,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         : { walls: live.liveWalls, pieces: game.boardPieces, fog: undefined },
     [pieceView, live.liveWalls, game.boardPieces, live.fog.fogMode],
   );
+  // O mapa (memo) só re-renderiza quando o tabuleiro muda: um objeto novo a cada render o derrubaria.
+  const boardMap = useMemo(() => map && { ...map, walls: board.walls, pieces: board.pieces }, [map, board.walls, board.pieces]);
 
   // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
@@ -1216,9 +1214,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 // O mapa está anexado, mas o tabuleiro da partida ainda não chegou: diz o porquê,
                 // sem desenhar o mapa da campanha no lugar.
                 <BoardWaitNotice boardUnavailable={game.boardUnavailable} status={combat.status} />
-              ) : map && width > 0 && height > 0 ? (
+              ) : boardMap && width > 0 && height > 0 ? (
                 <TacticalMapViewer
-                  map={{ ...map, walls: board.walls, pieces: board.pieces }}
+                  map={boardMap}
                   fog={board.fog}
                   width={width}
                   height={height}

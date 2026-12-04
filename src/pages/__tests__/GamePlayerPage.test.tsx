@@ -16,6 +16,7 @@ import type { FakeWS } from "../../test/fakeWebSocket";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import { SEND_GUARD_MS } from "../../features/match/combat/useSendGuard";
 import { freezeClock } from "../../test/frozenClock";
+import { MOTION_FALLBACK_MS, MOTION_OPEN_MS } from "../../styles/motion";
 
 const baseUrl = "http://localhost:5000";
 const user = userEvent.setup();
@@ -43,8 +44,13 @@ vi.mock("../../components/templates/useCardSheet", async (importOriginal) => {
 // Pixi não é coberto por teste (src/test/setup.ts mocka @pixi/react); o único jeito de
 // disparar cliques de peça/slot em vitest é substituir o componente inteiro por um stub
 // (R13) que expõe um botão por peça e um botão de slot vazio.
-vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
-  default: (props: {
+// O viewer real é `memo`: o stub também, e conta as próprias renderizações — props instáveis
+// (objeto ou função nova a cada render da página) aparecem como renderização a mais.
+const { mapRenders } = vi.hoisted(() => ({ mapRenders: { current: 0 } }));
+vi.mock("../../features/tactical-map/TacticalMapViewer", async () => {
+  const { memo } = await import("react");
+  return {
+  default: memo(function MapStub(props: {
     map: {
       pieces: Array<{ id: string; characterId: string; coord?: { slot?: { col?: number; row?: number } } }>;
       walls: Array<{ id: string }>;
@@ -60,7 +66,9 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
     intentGhosts?: unknown[];
     fitInsetBottom?: number;
     onViewportTransform?: (t: { x: number; y: number; scale: number }) => void;
-  }) => (
+  }) {
+    mapRenders.current += 1;
+    return (
     <div
       data-testid="map-stub"
       // Final review, Important 1: draggablePieceIds must reach PiecesLayer as an empty
@@ -108,8 +116,10 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", () => ({
         empty-slot
       </button>
     </div>
-  ),
-}));
+    );
+  }),
+  };
+});
 
 // jsdom's ResizeObserver mock always reports zero size (src/test/setup.ts), which would
 // keep GamePlayerPage's `width > 0 && height > 0` gate closed forever. The gate itself is a
@@ -2104,5 +2114,71 @@ describe("GamePlayerPage", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // O mapa (Pixi) é `memo`: só re-renderiza quando o tabuleiro muda, não a cada mudança da página.
+  describe("map isolation", () => {
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    // Todas as fases do abrir/fechar (o fallback dos timers de movimento incluído).
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+
+    async function openBoard() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      act(() =>
+        ws.emit("map_full_state", {
+          grid: mapApiFixture.grid, bg: null,
+          pieces: [{ pieceId: "piece-c1", slot: { kind: "square", col: 1, row: 1 }, characterId: "c1", visible: true, z: 0 }],
+          walls: [], visiblePolygons: [], fogMode: "explored",
+        }),
+      );
+      await screen.findByTestId("map-stub");
+      await settleMotion();
+      return ws;
+    }
+
+    it("does not re-render the map when the sheet opens or the Histórico toggles", async () => {
+      await openBoard();
+      const before = mapRenders.current;
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "true");
+      await settleMotion();
+      await user.click(headerHistory());
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
+      await settleMotion();
+
+      expect(mapRenders.current).toBe(before);
+    });
+
+    it("an empty-slot tap with the sheet open still does nothing", async () => {
+      await openBoard();
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      act(() => emptySlot().click());
+      expect(storedDraft()).toBeNull();
+      expect(zone()).toHaveAttribute("data-open", "true");
+    });
+
+    it("still re-renders the map when the board changes", async () => {
+      const ws = await openBoard();
+      const before = mapRenders.current;
+      act(() =>
+        ws.emit("piece_moved", {
+          pieceId: "piece-c1", slot: { kind: "square", col: 7, row: 7 }, characterId: "c1", visible: true, z: 0,
+        }),
+      );
+      await waitFor(() => expect(mapRenders.current).toBeGreaterThan(before));
+      expect(screen.getByTestId("select-actor-c1")).toHaveAttribute("data-slot", JSON.stringify({ kind: "square", col: 7, row: 7 }));
+    });
   });
 });
