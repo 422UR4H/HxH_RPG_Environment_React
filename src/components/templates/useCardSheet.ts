@@ -9,7 +9,7 @@ import {
   coastAction,
   coastLands,
   coastVelocity,
-  SHEET_CLOSE_SNAP,
+  closeSpeedAt,
   CARD_MIN_VISIBLE,
   compactVisible,
   createWheelBurst,
@@ -36,10 +36,15 @@ const SETTLE_MS = 120;
 const COAST_END_MS = 1000;
 /** A zona sem rolagem por este tempo: é o que faz o navegador largar uma inércia em curso. */
 const FREEZE_MS = 100;
-/** A rolagem nativa parada enquanto a descida não assume (o commit que fecha a ficha a mantém parada pelo CSS). */
+/**
+ * A rolagem nativa parada ao passar a ficha à descida, até o `data-closing` (o commit que fecha) a manter parada pelo
+ * CSS. O `onCollapse` precisa fechar: a descida vai até 0 de qualquer jeito.
+ */
 const HANDOFF_FREEZE_MS = 500;
-/** Um quadro a 60 Hz: o que a descida de um gesto já avança no primeiro quadro. */
+/** Um quadro a 60 Hz: o que a descida de um gesto avança no primeiro quadro, quando não se mediu o quadro da tela. */
 const FIRST_FRAME_MS = 16;
+/** O quadro mais curto que se aceita medir (uma tela de 240 Hz): menos que isso é ruído do relógio. */
+const MIN_FRAME_MS = 4;
 /** O mais que um quadro adianta o movimento: o que ficou parado numa trava longa não pula. */
 const MAX_FRAME_MS = 34;
 /** Uma linha da roda, nos navegadores que contam em linhas. */
@@ -60,6 +65,7 @@ export function useCardSheet({
   compact = false,
   initialHeight,
   holdsCoast = false,
+  collapseAfterDescent = false,
   zoneRef,
   underRef,
   spacerRef,
@@ -79,6 +85,12 @@ export function useCardSheet({
    * param na inicial. Com o dedo na tela, desce e fecha abaixo do mínimo.
    */
   holdsCoast?: boolean;
+  /**
+   * O cartão: recolhido pelo gesto, a página só fica sabendo (`onCollapse`) no fim da descida. O render dela ao fechar é
+   * uma tarefa longa (~67 ms medidos no headless) que parava a descida no meio; no fim, ele cai com o cartão já
+   * escondido. Enquanto desce, a zona leva o `data-closing` pela mão (sem toque, sem rolagem nativa).
+   */
+  collapseAfterDescent?: boolean;
   zoneRef: RefObject<HTMLElement | null>;
   /** O que fica debaixo da janela: no cartão, o palco (o mapa e o que flutua nele); na ficha, tudo entre o header e o fim da tela. */
   underRef: RefObject<HTMLElement | null>;
@@ -99,6 +111,10 @@ export function useCardSheet({
   const collapsedByGesture = useRef(false);
   /** A velocidade (px/ms) com que o gesto descia ao recolher: a descida parte dela. */
   const handoffVelocity = useRef<number | undefined>(undefined);
+  /** O recolher pelo gesto que a página só recebe no fim da descida (`collapseAfterDescent`). */
+  const pendingCollapse = useRef(false);
+  /** O quadro em que ele sai: o seguinte ao que chegou a 0, para o 0 ser pintado antes do render da página. */
+  const collapseFrame = useRef(0);
   /** Para a rolagem nativa por um tempo (o `freeze` do efeito dos gestos, com o timer dele). */
   const freezeZone = useRef<(ms: number) => void>(() => {});
   // `shown`: aberto, ou ainda descendo. A decisão de descer é tomada na renderização em que `open` vira falso,
@@ -170,6 +186,14 @@ export function useCardSheet({
 
   const syncRef = useRef<() => void>(() => {});
   const hadFocus = useRef(false);
+  /** A descida do gesto terminou (ou não pode seguir): a página fecha agora. */
+  const deliverCollapse = useCallback(() => {
+    cancelAnimationFrame(collapseFrame.current);
+    if (!pendingCollapse.current) return;
+    pendingCollapse.current = false;
+    zoneRef.current?.removeAttribute("data-closing");
+    latest.current.onCollapse?.();
+  }, [zoneRef]);
   const endClosing = useCallback(() => {
     motion.current = null;
     height.current = null;
@@ -181,7 +205,8 @@ export function useCardSheet({
     setClosing(false);
     if (hadFocus.current) latest.current.onFocusLost?.();
     hadFocus.current = false;
-  }, [zoneRef, contentRef]);
+    if (pendingCollapse.current) collapseFrame.current = requestAnimationFrame(deliverCollapse);
+  }, [zoneRef, contentRef, deliverCollapse]);
 
   // A altura é o `scrollTop`: animar é escrevê-lo a cada quadro, com `place` e `paint` como a rolagem do dedo,
   // para `isUserMove` não contar o movimento como gesto e a cobertura (dicas, círculo) subir junto. O relógio só
@@ -190,11 +215,11 @@ export function useCardSheet({
   // `now`: o primeiro quadro é este (quem chama já está num quadro): o congelamento e o primeiro passo vão no mesmo
   // commit, sem um quadro parado entre a inércia nativa e a animação (a "tremida").
   const startMotion = useCallback(
-    (kind: MotionKind, h: CardHeight, from: number, velocity?: number, now?: number) => {
+    (kind: MotionKind, h: CardHeight, from: number, velocity?: number, now?: number, frameMs = FIRST_FRAME_MS) => {
       cancelAnimationFrame(motion.current?.frame ?? 0);
       const current: NonNullable<typeof motion.current> = { kind, frame: 0 };
       const continuing = kind === "settle" || (kind === "close" && collapsedByGesture.current);
-      const speed = kind === "close" ? (continuing ? handoffVelocity.current : undefined) : velocity;
+      let speed = kind === "close" ? (continuing ? handoffVelocity.current : undefined) : velocity;
       collapsedByGesture.current = false;
       handoffVelocity.current = undefined;
       let start = from;
@@ -230,8 +255,8 @@ export function useCardSheet({
         // O dedo ainda na tela (ou a inércia, até parar) já levou a rolagem além do ponto lido: parte do que se vê agora.
         if (continuing && first) {
           start = top;
-          // O gesto já estava em movimento: o primeiro quadro conta como um quadro de descida, não como parado.
-          elapsed = FIRST_FRAME_MS;
+          // O gesto já estava em movimento: o primeiro quadro conta como um quadro de descida (o da tela), não como parado.
+          elapsed = frameMs;
           if (kind === "settle") duration = glideDuration(Math.max(0, start - m.initial), speed ?? 0);
         }
         // O alvo é relido a cada quadro: conteúdo que cresce ou cartão que encolhe durante a subida.
@@ -246,8 +271,10 @@ export function useCardSheet({
         // Fechando, a rolagem nativa (o resto do arraste) passou à frente da curva: a descida recomeça de onde ela
         // está, em vez de esperar a curva alcançá-la parada.
         if (kind === "close" && continuing && top < planned) {
+          // Na velocidade que a descida já tinha, não na do gesto (que podia ser 0: um soluço no começo).
+          speed = closeSpeedAt(start, to, elapsed - frameMs, speed ?? 0);
           start = top;
-          elapsed = FIRST_FRAME_MS;
+          elapsed = frameMs;
           planned = at();
         }
         const value = continuing ? Math.min(planned, top) : planned;
@@ -291,17 +318,21 @@ export function useCardSheet({
    * descer. O commit que fecha encontra a descida correndo e a deixa seguir.
    */
   const collapseByGesture = useCallback(
-    (velocity?: number, now?: number) => {
+    (velocity?: number, now?: number, frameMs?: number) => {
       collapsedByGesture.current = true;
       handoffVelocity.current = velocity;
       const h = height.current;
       const zone = zoneRef.current;
       if (latest.current.onCollapse && h && zone && h.visible > 0 && !prefersReducedMotion()) {
-        startMotion("close", h, zone.scrollTop, undefined, now ?? performance.now());
+        if (collapseAfterDescent) {
+          pendingCollapse.current = true;
+          zone.setAttribute("data-closing", "");
+        }
+        startMotion("close", h, zone.scrollTop, undefined, now ?? performance.now(), frameMs);
       }
-      latest.current.onCollapse?.();
+      if (!pendingCollapse.current) latest.current.onCollapse?.();
     },
-    [startMotion, zoneRef],
+    [startMotion, zoneRef, collapseAfterDescent],
   );
 
   // Na fase de layout de todo commit e quando o conteúdo ou o palco mudam de tamanho: ao girar, o mapa
@@ -386,8 +417,14 @@ export function useCardSheet({
     };
   }, [open, zoneRef, contentRef, stopMotion, startMotion]);
 
-  // Desmontado no meio do movimento, nada mais escreve.
-  useEffect(() => stopMotion, [stopMotion]);
+  // Desmontado no meio do movimento, nada mais escreve; um recolher pelo gesto ainda chega à página.
+  useEffect(
+    () => () => {
+      stopMotion();
+      deliverCollapse();
+    },
+    [stopMotion, deliverCollapse],
+  );
 
   const wasCompact = useRef(compact);
   useLayoutEffect(() => {
@@ -396,7 +433,8 @@ export function useCardSheet({
     const m = measure();
     const h = height.current;
     // Aberto já durante a escolha, o cartão nasce na altura inicial: a pessoa pediu para vê-lo.
-    if (!open || before === compact || !m || !h || h.stage === 0) return;
+    // Descendo pelo gesto (a página ainda não fechou), a descida é que mexe na altura.
+    if (!open || before === compact || !m || !h || h.stage === 0 || motion.current?.kind === "close") return;
     noteUserMove(m);
     if (compact) {
       h.beforePick = h.visible;
@@ -431,6 +469,10 @@ export function useCardSheet({
       samples: { t: number; y: number }[];
       lifted: number | null;
       released: number;
+      /** A zona rolou durante o toque: só então o soltar decide algo (um gesto comido por um controle não decide). */
+      scrolled: boolean;
+      /** Para onde o dedo andou por último. */
+      going?: "down" | "up";
     } | null = null;
     /** Os últimos quadros da rolagem (do dedo ou, depois de soltar, só da inércia): a velocidade dela. */
     let recent: { t: number; top: number }[] = [];
@@ -512,6 +554,7 @@ export function useCardSheet({
     let stopListeningTouched = () => {};
     const onTouchStart = (e: TouchEvent) => {
       interrupt(e);
+      // Um toque fora (no mapa) não para a inércia da ficha nem a tira dos ímãs: o `coast` segue.
       if (!isInside(e)) return;
       unfreeze();
       gesture = null;
@@ -522,6 +565,7 @@ export function useCardSheet({
         samples: [{ t: e.timeStamp, y: e.touches[0].clientY }],
         lifted: null,
         released: 0,
+        scrolled: false,
       };
       stopListeningTouched();
       const touched = e.target as Node;
@@ -536,7 +580,10 @@ export function useCardSheet({
     const onTouchMove = (e: TouchEvent) => {
       if (!coast || coast.lifted !== null || e.touches.length !== 1) return;
       const samples = coast.samples;
-      samples.push({ t: e.timeStamp, y: e.touches[0].clientY });
+      const y = e.touches[0].clientY;
+      const dy = y - samples[samples.length - 1].y;
+      if (dy !== 0) coast.going = dy > 0 ? "down" : "up";
+      samples.push({ t: e.timeStamp, y });
       while (samples.length > 2 && e.timeStamp - samples[1].t > RELEASE_HISTORY_MS) samples.shift();
     };
     // A rolagem nativa corre no compositor: o JS só a vê depois de andar. A inércia é do navegador; o código só entra
@@ -554,7 +601,10 @@ export function useCardSheet({
       if (!h || !m) return;
       // O navegador não lança inércia de um toque cancelado.
       coast.released = e.type === "touchcancel" ? 0 : releaseVelocity(coast.samples, e.timeStamp);
-      ruleCoast(h, m, coast.lifted, coast.released);
+      // O dedo andou mas a zona não rolou (um controle comeu o gesto): nada a decidir; se ela rolar depois, os quadros
+      // decidem.
+      if (!coast.scrolled && Math.abs(coast.lifted - coast.start) < 1) return;
+      ruleCoast(h, m, coast.lifted, coast.released, coast.going);
     };
     /**
      * Aplica o ímã em que a ficha está, se algum. `now`: chamado de um quadro (a animação começa nele). Devolve se
@@ -565,19 +615,13 @@ export function useCardSheet({
       m: CardLimits & { width: number },
       top: number,
       velocity: number,
+      going: "down" | "up" | undefined,
       now?: number,
+      frameMs?: number,
     ): boolean => {
-      // Subindo do rodapé (a mão tomou a abertura) ou durante a escolha no mapa, nada a decidir.
-      if (!coast || motion.current || h.beforePick !== null) return false;
-      // O cartão da ação: só o ímã do fechar, no mínimo dele.
-      const action = coastAction({
-        start: coast.start,
-        top,
-        velocity,
-        initial: m.initial,
-        closeBelow: holdsCoast ? SHEET_CLOSE_SNAP : CARD_MIN_VISIBLE,
-        settles: holdsCoast,
-      });
+      // Só a ficha tem ímãs; subindo do rodapé (a mão tomou a abertura) ou durante a escolha no mapa, nada a decidir.
+      if (!holdsCoast || !coast || motion.current || h.beforePick !== null) return false;
+      const action = coastAction({ start: coast.start, top, velocity, initial: m.initial, going });
       // Sem quem feche, a ficha fica onde a inércia a deixar.
       if (action === "native" || (action === "close" && !latest.current.onCollapse)) return false;
       coast = null;
@@ -586,16 +630,17 @@ export function useCardSheet({
       if (action === "close") {
         // A rolagem nativa para: daqui só a descida mexe (o `data-closing` a mantém parada depois).
         freeze(HANDOFF_FREEZE_MS);
-        collapseByGesture(velocity, now);
+        collapseByGesture(velocity, now, frameMs);
         return true;
       }
       if (prefersReducedMotion()) {
         freeze(FREEZE_MS);
-        place(m.initial, m);
+        // A inércia pode já estar abaixo do que o JS leu: nunca a sobe de volta.
+        place(Math.min(m.initial, zone.scrollTop), m);
         paint(h, m, false);
         return true;
       }
-      startMotion("settle", h, top, velocity, now);
+      startMotion("settle", h, top, velocity, now, frameMs);
       return true;
     };
     // Só a roda: o dedo é decidido ao soltar, e a tecla rola daqui.
@@ -674,6 +719,8 @@ export function useCardSheet({
       const movedNow = noteUserMove(m);
       recent.push({ t: now, top: h.visible });
       if (recent.length > 4) recent.shift();
+      if (coast && coast.lifted === null && Math.abs(zone.scrollTop - coast.start) >= 1) coast.scrolled = true;
+      const frameMs = frameGap(recent);
       const floor = floorNow(m);
       if (floor !== null && coastLands({ visible: h.visible, previous, floor })) {
         place(floor, m);
@@ -682,14 +729,15 @@ export function useCardSheet({
       // A inércia solta, quadro a quadro: a velocidade dela é a dos últimos quadros (a do navegador); até ela ter dois,
       // a do dedo ao soltar (o primeiro quadro ainda traz o resto do arraste).
       if (coast && coast.lifted !== null && !motion.current) {
-        if (ruleCoast(h, m, h.visible, coastVelocity(recent) ?? coast.released, now)) return;
+        const going = h.visible < previous ? "down" : h.visible > previous ? "up" : undefined;
+        if (ruleCoast(h, m, h.visible, coastVelocity(recent) ?? coast.released, going, now, frameMs)) return;
       }
       // Um commit entre a rolagem e este quadro já pode tê-la anotado: vale o `moved`.
       if (h.moved && h.beforePick === null && shouldCollapse({ visible: h.visible, interacted })) {
         swallowWheelBurst(wheelBurst, zone, isUnder);
         // A descida continua o dedo (ou a inércia) na velocidade dele, já neste quadro; a rolagem nativa para.
         freeze(HANDOFF_FREEZE_MS);
-        collapseByGesture(Math.max(0, coastVelocity(recent) ?? 0), now);
+        collapseByGesture(Math.max(0, coastVelocity(recent) ?? 0), now, frameMs);
         return;
       }
       // Tecnologia assistiva rola sem ponteiro, roda nem tecla.
@@ -713,9 +761,11 @@ export function useCardSheet({
     window.addEventListener("keydown", onKeyDown, { capture: true });
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
     window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
-    window.addEventListener("touchmove", onTouchMove, { capture: true, passive: true });
-    window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
-    window.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
+    if (holdsCoast) {
+      window.addEventListener("touchmove", onTouchMove, { capture: true, passive: true });
+      window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
+      window.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
+    }
     const stopListeningPress = listenPress(onGhostPress);
     return () => {
       cancelAnimationFrame(frame);
@@ -752,6 +802,14 @@ export function useCardSheet({
 }
 
 type MotionKind = "open" | "close" | "settle";
+
+/** O quadro da tela, dos dois últimos quadros da rolagem (a 120 Hz, 8 ms): o primeiro passo de uma descida anda isso. */
+function frameGap(frames: readonly { t: number }[]): number {
+  const n = frames.length;
+  if (n < 2) return FIRST_FRAME_MS;
+  const gap = frames[n - 1].t - frames[n - 2].t;
+  return gap >= MIN_FRAME_MS ? Math.min(gap, MAX_FRAME_MS) : FIRST_FRAME_MS;
+}
 
 /** Até onde do fim do arraste os pontos do dedo ficam guardados (a velocidade usa os últimos 100 ms). */
 const RELEASE_HISTORY_MS = 150;

@@ -1278,9 +1278,9 @@ describe("MatchStageTemplate", () => {
         const { rerender } = render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
         play(400);
         scrollTo(40);
-        expect(onCollapseCard).toHaveBeenCalled();
-        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} onCollapseCard={onCollapseCard} />);
-        // O dedo ainda na tela levou a rolagem nativa para baixo do ponto lido no commit.
+        // A página só fica sabendo no fim da descida.
+        expect(onCollapseCard).not.toHaveBeenCalled();
+        // O dedo ainda na tela levou a rolagem nativa para baixo do ponto em que a descida começou.
         zone().scrollTop = 30;
         const seen: number[] = [];
         for (let i = 0; i < 6; i++) {
@@ -1291,6 +1291,10 @@ describe("MatchStageTemplate", () => {
         // Desce sempre até sumir; no fim, ainda andando (sem rabo parado).
         expect(seen.every((v, i) => i === 0 || v < seen[i - 1] || v === 0)).toBe(true);
         expect(seen[seen.length - 1]).toBe(0);
+        expect(onCollapseCard).toHaveBeenCalledTimes(1);
+        rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} onCollapseCard={onCollapseCard} />);
+        act(() => vi.advanceTimersByTime(100));
+        expect(zone().scrollTop).toBe(0);
       });
 
       it("goes on sliding a card dragged under the minimum in that same frame, at the finger's speed, without a pause", () => {
@@ -1313,16 +1317,23 @@ describe("MatchStageTemplate", () => {
         for (let top = 292; top >= 100; top -= 16) dragFrame(top);
         expect(onCollapseCard).not.toHaveBeenCalled();
         dragFrame(84);
-        expect(onCollapseCard).toHaveBeenCalledTimes(1);
-        // No mesmo quadro já continua o passo do dedo, sem esperar a página fechar.
+        // No mesmo quadro já continua o passo do dedo; a página só fecha no fim (o render dela não para a descida).
+        expect(onCollapseCard).not.toHaveBeenCalled();
+        expect(zone()).toHaveAttribute("data-closing");
         expect(84 - zone().scrollTop).toBeGreaterThan(10);
         expect(84 - zone().scrollTop).toBeLessThanOrEqual(17);
-        const handed = zone().scrollTop;
+        const seen = [84, zone().scrollTop];
+        while (zone().scrollTop > 0 && seen.length < 30) {
+          frame();
+          seen.push(zone().scrollTop);
+        }
+        // O quadro que chega a 0 é pintado antes do render da página (a tarefa longa cai no quadro seguinte).
+        expect(onCollapseCard).not.toHaveBeenCalled();
+        frame();
+        expect(onCollapseCard).toHaveBeenCalledTimes(1);
         rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} onCollapseCard={onCollapseCard} />);
-        // O commit que fecha não recomeça nem salta: a descida segue de onde está.
-        expect(zone().scrollTop).toBe(handed);
-        const seen = [84, handed];
-        for (let i = 0; i < 30; i++) {
+        // O commit que fecha encontra a descida terminada: nada recomeça.
+        for (let i = 0; i < 5; i++) {
           frame();
           seen.push(zone().scrollTop);
         }
@@ -1330,40 +1341,50 @@ describe("MatchStageTemplate", () => {
         // Segue no passo do dedo: nenhum maior que ele, nenhum parado antes de sumir.
         const moving = steps.slice(0, seen.indexOf(0) - 1);
         expect(moving.every((d) => d > 0 && d <= 17)).toBe(true);
+        expect(seen.slice(seen.indexOf(0)).every((v) => v === 0)).toBe(true);
         expect(zone()).toHaveAttribute("data-open", "false");
+        expect(zone()).not.toHaveAttribute("data-closing");
         expect(onCollapseCard).toHaveBeenCalledTimes(1);
       });
 
-      it("closes a card whose inertia would stop under the minimum, before it crawls there", () => {
+      it("never closes a card on a swipe that did not scroll it", () => {
+        const onCollapseCard = vi.fn();
+        render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+        play(400);
+        const rest = zone().scrollTop;
+        // O dedo desce rápido num controle que come o gesto: a zona não rola.
+        fireEvent.pointerDown(surface());
+        fireEvent.touchStart(surface(), { touches: [{ identifier: 0, target: surface(), clientY: 0 }] });
+        fireEvent.touchMove(surface(), { touches: [{ identifier: 0, target: surface(), clientY: 200 }] });
+        fireEvent.touchEnd(surface(), { touches: [] });
+        play(400);
+        expect(onCollapseCard).not.toHaveBeenCalled();
+        expect(zone().scrollTop).toBe(rest);
+      });
+
+      it("tells the page, when unmounted mid-way, that the gesture closed the card, and writes nothing after", () => {
         vi.useFakeTimers({
           toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"],
         });
         const onCollapseCard = vi.fn();
-        render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+        const { unmount } = render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
         play(400);
         fireEvent.pointerDown(surface());
-        fireEvent.touchStart(surface(), { touches: [{ identifier: 0, target: surface(), clientY: 0 }] });
-        zone().scrollTop = 200;
-        act(() => {
-          fireEvent.scroll(zone());
-          vi.advanceTimersByTime(16);
-        });
-        fireEvent.touchEnd(surface(), { touches: [] });
-        let at = 0;
-        for (const top of nativeCoast(200, 60).tops) {
+        for (const top of [200, 150, 100, 84]) {
           zone().scrollTop = top;
           act(() => {
             fireEvent.scroll(zone());
             vi.advanceTimersByTime(16);
           });
-          if (onCollapseCard.mock.calls.length > 0) {
-            at = top;
-            break;
-          }
         }
-        // Com dois quadros da inércia já se sabe onde ela pararia: fecha ali, bem acima do mínimo.
+        const z = zone();
+        expect(z.scrollTop).toBeGreaterThan(0);
+        expect(onCollapseCard).not.toHaveBeenCalled();
+        unmount();
         expect(onCollapseCard).toHaveBeenCalledTimes(1);
-        expect(at).toBeGreaterThan(150);
+        const left = z.scrollTop;
+        play(400);
+        expect(z.scrollTop).toBe(left);
       });
 
       it("stops where it is when the person touches the card on the way up", () => {
@@ -2118,24 +2139,83 @@ describe("MatchStageTemplate", () => {
       expect(onDismissSheet).not.toHaveBeenCalled();
     });
 
-    it("closes, as soon as it is near the closing magnet, a coast that would stop under it", () => {
+    it("takes over at the frame the coast crosses the closing magnet, never before", () => {
       const onDismissSheet = vi.fn();
       content = 2000;
       render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
       fling(2000, 1000, 2.2);
-      const handed: number[] = [];
+      const seen: number[] = [];
       for (const top of nativeCoast(1000, 100).tops) {
         coastFrame(top);
-        if (onDismissSheet.mock.calls.length > 0) {
-          handed.push(top);
-          break;
-        }
+        seen.push(top);
+        if (onDismissSheet.mock.calls.length > 0) break;
       }
-      // O primeiro quadro a até 80 px do ímã: fecha dali, sem esperar chegar a 160 quase parando (nem decidir de longe).
+      // Fecha no primeiro quadro abaixo de 160, e não antes: a inércia que pararia abaixo dele anda até lá sozinha.
       expect(onDismissSheet).toHaveBeenCalledTimes(1);
-      expect(handed[0]).toBeLessThanOrEqual(240);
-      expect(handed[0]).toBeGreaterThan(190);
+      expect(seen[seen.length - 1]).toBeLessThan(160);
+      expect(seen[seen.length - 2]).toBeGreaterThanOrEqual(160);
       expect(zone().style.overflowY).toBe("hidden");
+    });
+
+    it("lets a fling that stops at 227 px stop there, natively", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      fling(2000, 1000, 2.2);
+      coastFrames(...nativeCoast(1000, 227).tops);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(onDismissSheet).not.toHaveBeenCalled();
+      expect(zone().scrollTop).toBe(227);
+      expect(zone().style.overflowY).toBe("");
+    });
+
+    it("never closes a jittery coast through the band above the closing magnet", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      fling(2000, 1000, 2.2);
+      // Quadros irregulares (uma tarefa longa, 120 Hz): passos que saltam e quase param entre 240 e 160.
+      const { tops } = nativeCoast(1000, 300);
+      coastFrames(...tops.slice(0, -1), 290, 252, 250, 214, 213, 212, 175, 174, 172);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(onDismissSheet).not.toHaveBeenCalled();
+      expect(zone().scrollTop).toBe(172);
+    });
+
+    it("never closes nor snaps the sheet on a swipe that did not scroll it", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      for (const rest of [200, 634]) {
+        scrollTo(rest);
+        act(() => vi.advanceTimersByTime(1000));
+        // O dedo desce a 1 px/ms (de 200) ou 0,3 px/ms (de 634) num elemento que come o gesto: a zona não rola.
+        finger("touchStart", 0, 0);
+        finger("touchMove", 300, 900);
+        finger("touchMove", rest === 200 ? 400 : 330, 1000);
+        finger("touchEnd", 0, 1005);
+        for (let i = 0; i < 30; i++) frame();
+        expect(onDismissSheet).not.toHaveBeenCalled();
+        expect(zone().scrollTop).toBe(rest);
+        expect(zone().style.overflowY).toBe("");
+      }
+    });
+
+    it("leaves open a sheet the finger was raising back when it let go under the closing magnet", () => {
+      const onDismissSheet = vi.fn();
+      content = 2000;
+      render(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} />);
+      scrollTo(2000);
+      finger("touchStart", 0, 0);
+      scrollTo(120);
+      finger("touchMove", 500, 900);
+      scrollTo(150);
+      finger("touchMove", 470, 1000);
+      finger("touchMove", 470, 1100);
+      finger("touchEnd", 0, 1150);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(onDismissSheet).not.toHaveBeenCalled();
+      expect(zone().scrollTop).toBe(150);
     });
 
     it("closes a coast that gets under the closing magnet", () => {
@@ -2317,7 +2397,7 @@ describe("MatchStageTemplate", () => {
         expect(onDismissSheet).not.toHaveBeenCalled();
       });
 
-      it("pulls into the opening height a sheet released at rest a little above it", () => {
+      it("leaves where it is a sheet released without motion a little above the opening height", () => {
         const onDismissSheet = vi.fn();
         openSheet({ onDismissSheet });
         scrollTo(2000);
@@ -2326,14 +2406,57 @@ describe("MatchStageTemplate", () => {
         finger("touchMove", 500, 900);
         finger("touchMove", 500, 1000);
         finger("touchEnd", 0, 1100);
-        const seen = [zone().scrollTop];
-        for (let i = 0; i < 40; i++) {
-          frame();
-          seen.push(zone().scrollTop);
-        }
-        expect(seen.every((v, i) => i === 0 || v <= seen[i - 1])).toBe(true);
-        expect(seen[seen.length - 1]).toBeCloseTo(584, 0);
+        for (let i = 0; i < 40; i++) frame();
+        expect(zone().scrollTop).toBe(630);
+        expect(zone().style.overflowY).toBe("");
+        // Um toque, idem.
+        touch("touchStart");
+        touch("touchEnd");
+        for (let i = 0; i < 40; i++) frame();
+        expect(zone().scrollTop).toBe(630);
         expect(onDismissSheet).not.toHaveBeenCalled();
+      });
+
+      it("lets go of the glide when a finger grabs the sheet mid-way", () => {
+        openSheet({ onDismissSheet: vi.fn() });
+        flingIntoBand();
+        coastFrame(655);
+        frame();
+        frame();
+        expect(zone().style.overflowY).toBe("hidden");
+        const held = zone().scrollTop;
+        expect(held).toBeGreaterThan(584);
+        touch("touchStart");
+        expect(zone().style.overflowY).toBe("");
+        for (let i = 0; i < 20; i++) frame();
+        expect(zone().scrollTop).toBe(held);
+      });
+
+      it("writes nothing after being unmounted mid-glide", () => {
+        const { unmount } = openSheet({ onDismissSheet: vi.fn() });
+        flingIntoBand();
+        coastFrame(655);
+        frame();
+        const z = zone();
+        expect(z.scrollTop).toBeGreaterThan(584);
+        unmount();
+        // A limpeza zera a zona que sai; depois dela, nenhum quadro escreve.
+        const left = z.scrollTop;
+        for (let i = 0; i < 30; i++) frame();
+        expect(z.scrollTop).toBe(left);
+      });
+
+      it("writes nothing after being unmounted mid gesture close", () => {
+        const onDismissSheet = vi.fn();
+        const { unmount } = coastToCloseMagnet(onDismissSheet);
+        frame();
+        const z = zone();
+        expect(z.scrollTop).toBeGreaterThan(0);
+        unmount();
+        const left = z.scrollTop;
+        for (let i = 0; i < 30; i++) frame();
+        expect(z.scrollTop).toBe(left);
+        expect(onDismissSheet).toHaveBeenCalledTimes(1);
       });
 
       it("ends the glide where it is when the inertia stopped less than a pixel under the opening height", () => {
@@ -2349,12 +2472,12 @@ describe("MatchStageTemplate", () => {
         expect(onDismissSheet).not.toHaveBeenCalled();
       });
 
-      /** Arrasta até 230 e solta a 1 px/ms: perto do ímã do fechar, a inércia pararia em ~50, abaixo dele. */
+      /** Arrasta até 150, abaixo do ímã do fechar, e solta descendo a 1 px/ms. */
       const coastToCloseMagnet = (onDismissSheet: () => void) => {
         const view = openSheet({ onDismissSheet });
         scrollTo(2000);
         finger("touchStart", 0, 0);
-        scrollTo(230);
+        scrollTo(150);
         finger("touchMove", 500, 900);
         finger("touchMove", 600, 1000);
         finger("touchEnd", 0, 1005);
@@ -2367,13 +2490,13 @@ describe("MatchStageTemplate", () => {
         expect(onDismissSheet).toHaveBeenCalledTimes(1);
         expect(zone().style.overflowY).toBe("hidden");
         // Já no soltar: o passo do dedo (~16 px), sem esperar a página fechar.
-        expect(230 - zone().scrollTop).toBeGreaterThan(12);
-        expect(230 - zone().scrollTop).toBeLessThanOrEqual(17);
+        expect(150 - zone().scrollTop).toBeGreaterThan(12);
+        expect(150 - zone().scrollTop).toBeLessThanOrEqual(17);
         const handed = zone().scrollTop;
         rerender(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} sheetOpen={false} />);
         // O commit que fecha não recomeça nem salta.
         expect(zone().scrollTop).toBe(handed);
-        const seen = [230, handed];
+        const seen = [150, handed];
         while (zone().scrollTop > 0 && seen.length < 40) {
           frame();
           seen.push(zone().scrollTop);
@@ -2381,7 +2504,7 @@ describe("MatchStageTemplate", () => {
         // A 1 px/ms, o mesmo passo até sumir: nem acelera do nada, nem se arrasta no fim (a curva antiga parava em 240 ms).
         const steps = seen.slice(1).map((v, i) => seen[i] - v);
         expect(steps.slice(0, -1).every((d) => d > 14 && d <= 17)).toBe(true);
-        expect(seen.length).toBeGreaterThan(13);
+        expect(seen.length).toBeGreaterThan(8);
         expect(zone()).toHaveAttribute("data-open", "false");
         expect(zone()).not.toHaveAttribute("data-closing");
         expect(onDismissSheet).toHaveBeenCalledTimes(1);
@@ -2402,13 +2525,14 @@ describe("MatchStageTemplate", () => {
         const onDismissSheet = vi.fn();
         const { rerender } = openSheet({ onDismissSheet });
         fling(2000, 1000, 3);
-        // ~3 px/ms (48 px por quadro): perto do ímã do fechar, pararia muito abaixo dele.
+        // ~3 px/ms (48 px por quadro).
         let handed = 0;
         for (let top = 952; top >= 136 && !handed; top -= 48) {
           coastFrame(top);
           if (onDismissSheet.mock.calls.length > 0) handed = top;
         }
-        expect(handed).toBe(232);
+        // Só o quadro que passa de 160 entrega: nenhum antes.
+        expect(handed).toBe(136);
         rerender(<MatchStageTemplate {...base} onDismissSheet={onDismissSheet} sheetOpen={false} />);
         const seen = [handed, zone().scrollTop];
         for (let i = 0; i < 20; i++) {

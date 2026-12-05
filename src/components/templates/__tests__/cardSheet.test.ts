@@ -10,6 +10,7 @@ import {
   coastFloor,
   coastLands,
   coastAction,
+  closeSpeedAt,
   coastVelocity,
   flingDistance,
   glideAt,
@@ -25,8 +26,8 @@ import {
   SHEET_OPEN_MS,
   shouldCollapse,
   SHEET_CLOSE_EXIT_SPEED,
-  SHEET_CLOSE_PREDICT,
   SHEET_CLOSE_SNAP,
+  SHEET_SNAP_MIN_SPEED,
   SHEET_GLIDE_MAX_MS,
   SHEET_SNAP_ABOVE,
   SHEET_SNAP_BELOW,
@@ -387,8 +388,13 @@ describe("coastAction", () => {
   it("ends on the opening height an inertia that would stop a little above it", () => {
     // 0,1 px/ms anda ~6 px: pararia em ~644.
     expect(coastAction({ ...coast, top: 650, velocity: 0.1 })).toBe("settle");
-    // Parada dentro da faixa: o ímã a puxa.
-    expect(coastAction({ ...coast, top: 620, velocity: 0 })).toBe("settle");
+  });
+
+  it("leaves where it is a sheet released without motion a little above the opening height (a tap is not a fling)", () => {
+    expect(SHEET_SNAP_MIN_SPEED).toBe(0.05);
+    expect(coastAction({ ...coast, top: 620, velocity: 0 })).toBe("native");
+    expect(coastAction({ ...coast, top: 634, velocity: 0.04 })).toBe("native");
+    expect(coastAction({ ...coast, top: 634, velocity: 0.05 })).toBe("settle");
   });
 
   it("stops on the opening height an inertia that would pass it by a little", () => {
@@ -412,35 +418,22 @@ describe("coastAction", () => {
     expect(coastAction({ start: 585, initial: 584, top: 584, velocity: 0 })).toBe("native");
   });
 
-  it("closes a sheet that gets under the closing magnet, whatever the gesture", () => {
-    expect(coastAction({ ...coast, top: 159, velocity: 0 })).toBe("close");
+  it("closes a sheet under the closing magnet only while it goes down, or released there by a finger coming down", () => {
+    // `going`: o último movimento visto (do dedo, no soltar; da ficha, num quadro da inércia).
     expect(coastAction({ start: 300, initial: 584, top: 150, velocity: 2 })).toBe("close");
-    expect(coastAction({ ...coast, top: 160, velocity: 0 })).toBe("native");
+    expect(coastAction({ ...coast, top: 159, velocity: 0.01 })).toBe("close");
+    expect(coastAction({ ...coast, top: 159, velocity: 0, going: "down" })).toBe("close");
+    // Parada abaixo dele num quadro sem movimento, ou solta por um dedo que a subia de volta: fica.
+    expect(coastAction({ ...coast, top: 159, velocity: 0 })).toBe("native");
+    expect(coastAction({ ...coast, top: 150, velocity: 0, going: "up" })).toBe("native");
+    expect(coastAction({ ...coast, top: 160, velocity: 0.5 })).toBe("native");
   });
 
-  it("closes, near the closing magnet, an inertia that would stop under it, without waiting for it to crawl there", () => {
-    expect(SHEET_CLOSE_PREDICT).toBe(80);
-    // 0,6 px/ms anda ~92 px: de 230 pararia em ~138. Fecha já, sem esperar ela chegar a 160 quase parando.
-    expect(coastAction({ ...coast, top: 230, velocity: 0.6 })).toBe("close");
-    // 0,4 px/ms anda ~52 px: pararia em ~178, acima do ímã.
-    expect(coastAction({ ...coast, top: 230, velocity: 0.4 })).toBe("native");
-  });
-
-  it("never closes by a prediction made far from the closing magnet", () => {
-    // 2 px/ms de 500 pararia em ~78 pela curva do Chrome, mas a previsão de longe erra (Android, quadros irregulares):
-    // segue nativa e decide perto do ímã.
-    expect(coastAction({ ...coast, top: 500, velocity: 2 })).toBe("native");
+  it("never closes by a prediction: an inertia that would stop under the magnet goes on natively until it crosses it", () => {
+    // 0,6 px/ms de 170 pararia em ~78, 3 px/ms de 241 muito abaixo: segue nativa até passar de 160 de verdade.
+    expect(coastAction({ ...coast, top: 170, velocity: 0.6 })).toBe("native");
     expect(coastAction({ ...coast, top: 241, velocity: 3 })).toBe("native");
-  });
-
-  it("rules the action card with its own minimum and without the opening-height magnet", () => {
-    const card = { start: 300, initial: 300, closeBelow: CARD_MIN_VISIBLE, settles: false };
-    // 0,6 px/ms anda ~92 px: de 170 pararia em ~78, abaixo do mínimo (e 170 está a até 80 px dele).
-    expect(coastAction({ ...card, top: 170, velocity: 0.6 })).toBe("close");
-    expect(coastAction({ ...card, top: 180, velocity: 0.6 })).toBe("native");
-    expect(coastAction({ ...card, top: 170, velocity: 0.4 })).toBe("native");
-    expect(coastAction({ ...card, top: 90, velocity: 0 })).toBe("close");
-    expect(coastAction({ ...card, start: 500, top: 320, velocity: 0 })).toBe("native");
+    expect(coastAction({ ...coast, top: 500, velocity: 2 })).toBe("native");
   });
 
   it("does not rule an inertia going up", () => {
@@ -509,6 +502,14 @@ describe("sheetMotionAt with the speed of the gesture", () => {
       step = last - v;
       last = v;
     }
+  });
+
+  it("tells the speed of a close along the way, from the gesture's to the exit one", () => {
+    // 0 px/ms a 90 px do fim: acelera por igual até 1 px/ms, em 180 ms.
+    expect(closeSpeedAt(90, 0, 0, 0)).toBe(0);
+    expect(closeSpeedAt(90, 0, 90, 0)).toBeCloseTo(0.5);
+    expect(closeSpeedAt(90, 0, 500, 0)).toBe(1);
+    expect(closeSpeedAt(150, 0, 0, 3)).toBe(3);
   });
 
   it("brakes a fast close like the inertia, but leaves the screen still moving", () => {

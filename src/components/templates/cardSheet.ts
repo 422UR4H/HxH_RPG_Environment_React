@@ -97,14 +97,28 @@ const CLOSE_EXIT_KEEP = 0.7;
  */
 function closeGlideAt(from: number, to: number, elapsed: number, velocity: number): number {
   const distance = Math.abs(from - to);
-  const start = Math.max(0, velocity);
-  const exit = Math.max(start * CLOSE_EXIT_KEEP, SHEET_CLOSE_EXIT_SPEED);
-  const duration = (2 * distance) / (start + exit);
+  const { start, duration } = closeGlide(distance, velocity);
   if (elapsed >= duration || distance === 0) return to;
   if (elapsed <= 0) return from;
   const u = elapsed / duration;
   const s = (start * duration) / distance;
   return from + (to - from) * (s * u + (1 - s) * u ** 2);
+}
+
+function closeGlide(distance: number, velocity: number) {
+  const start = Math.max(0, velocity);
+  const exit = Math.max(start * CLOSE_EXIT_KEEP, SHEET_CLOSE_EXIT_SPEED);
+  return { start, exit, duration: (2 * distance) / (start + exit) };
+}
+
+/**
+ * A velocidade (px/ms) do fechar que continua um gesto, `elapsed` ms depois de partir de `from` a `velocity`: a descida
+ * que recomeça mais abaixo parte dela, não da do gesto (que podia ser 0).
+ */
+export function closeSpeedAt(from: number, to: number, elapsed: number, velocity: number): number {
+  const { start, exit, duration } = closeGlide(Math.abs(from - to), velocity);
+  if (!(duration > 0)) return exit;
+  return start + (exit - start) * Math.min(1, Math.max(0, elapsed / duration));
 }
 
 /**
@@ -187,9 +201,8 @@ export function coastVelocity(frames: readonly { t: number; top: number }[]): nu
  * código só entra quando a ficha chega a uma faixa:
  * - perto da altura inicial (de `SHEET_SNAP_ABOVE` px acima dela até a linha), se a inércia fosse parar até
  *   `SHEET_SNAP_ABOVE` px acima ou até `SHEET_SNAP_BELOW` px abaixo dela: a ficha termina exatamente na inicial;
- * - abaixo de `SHEET_CLOSE_SNAP` (ou, a até `SHEET_CLOSE_PREDICT` dele, se a inércia fosse parar abaixo dele): fecha,
- *   continuando o movimento.
- * O cartão da ação usa só o do fechar, com o mínimo dele (`CARD_MIN_VISIBLE`).
+ * - abaixo de `SHEET_CLOSE_SNAP`, chegando lá descendo: fecha, continuando o movimento. Não há previsão aqui: fechar
+ *   sem querer é o pior erro, e uma inércia que pararia acima dele para acima dele.
  */
 /** Ímã da altura inicial, por cima: a inércia que pararia até aqui acima dela termina nela. Também é onde o ímã começa. */
 export const SHEET_SNAP_ABOVE = 80;
@@ -197,33 +210,30 @@ export const SHEET_SNAP_ABOVE = 80;
 export const SHEET_SNAP_BELOW = 60;
 /** Ímã do fechar: solta, a ficha que chega abaixo disto fecha, continuando o movimento (nunca menor que `CARD_MIN_VISIBLE`). */
 export const SHEET_CLOSE_SNAP = 160;
+/**
+ * Abaixo disto (px/ms) a ficha está parada para o ímã da altura inicial: soltar sem movimento (ou um toque) a deixa onde
+ * está. É a velocidade mínima de uma inércia no Android (50 dp/s).
+ */
+export const SHEET_SNAP_MIN_SPEED = 0.05;
 
 /**
  * O que fazer com a inércia do dedo, no soltar e a cada quadro em que ela anda. A rolagem nativa corre no compositor e
  * o JS só a vê depois, então o código não a segura no caminho (corrigir era puxar de volta o que já tinha passado):
- * - `close`: a ficha chegou abaixo de `closeBelow` descendo (ou parada), ou, a até `SHEET_CLOSE_PREDICT` dele, a
- *   inércia pararia abaixo dele: fecha dali, continuando o movimento (sem esperar ela chegar lá quase parando).
- * - `settle`: o gesto começou acima da inicial, a ficha entrou na faixa do ímã (até `SHEET_SNAP_ABOVE` acima dela) e a
- *   inércia pararia na faixa: ela para de vez e a ficha desliza até parar exatamente na inicial. Só se frear até a
+ * - `close`: a ficha está abaixo de `SHEET_CLOSE_SNAP` e descendo (a inércia), ou o dedo a soltou ali vindo de cima:
+ *   fecha dali, continuando o movimento.
+ * - `settle`: o gesto começou acima da inicial, a ficha entrou na faixa do ímã (até `SHEET_SNAP_ABOVE` acima dela)
+ *   ainda andando (`SHEET_SNAP_MIN_SPEED`) e a inércia pararia na faixa: ela para de vez e a ficha desliza até parar exatamente na inicial. Só se frear até a
  *   linha não for mais brusco que a inércia (passaria da linha no máximo o que ainda falta até ela).
  * - `native`: o resto, inclusive a inércia que vai bem além da inicial: para onde parar.
  */
 export type CoastAction = "native" | "settle" | "close";
-
-/**
- * Até quantos px acima do ímã do fechar a previsão da parada vale (ficha e cartão): ali, a inércia que pararia abaixo
- * dele fecha já, sem chegar lá se arrastando. Mais longe, a previsão erra (a curva do Android, quadros irregulares) e
- * fecharia sem querer, então a inércia segue nativa. Maior = fecha mais cedo, com mais risco.
- */
-export const SHEET_CLOSE_PREDICT = 80;
 
 export function coastAction({
   start,
   top,
   velocity,
   initial,
-  closeBelow = SHEET_CLOSE_SNAP,
-  settles = true,
+  going,
 }: {
   /** A altura em que o dedo tocou. */
   start: number;
@@ -232,17 +242,19 @@ export function coastAction({
   /** px/ms, positiva descendo. */
   velocity: number;
   initial: number;
-  /** O ímã do fechar: a ficha, `SHEET_CLOSE_SNAP`; o cartão, o mínimo dele. */
-  closeBelow?: number;
-  /** Tem o ímã da altura inicial (só a ficha). */
-  settles?: boolean;
+  /**
+   * O último movimento visto: no soltar, o do dedo; num quadro da inércia, o da ficha. Quem desceu a ficha abaixo do ímã
+   * do fechar e soltou fecha, mesmo parado; quem a subia de volta, não.
+   */
+  going?: "down" | "up";
 }): CoastAction {
   if (velocity < 0) return "native";
-  const lands = top - flingDistance(velocity);
-  if (top < closeBelow || (top <= initial && top < closeBelow + SHEET_CLOSE_PREDICT && lands < closeBelow)) return "close";
-  if (!settles || start <= initial + 1 || top < initial || top > initial + SHEET_SNAP_ABOVE) return "native";
+  if (top < SHEET_CLOSE_SNAP) return velocity > 0 || going === "down" ? "close" : "native";
+  if (velocity < SHEET_SNAP_MIN_SPEED || start <= initial + 1 || top < initial || top > initial + SHEET_SNAP_ABOVE) {
+    return "native";
+  }
   const toLine = top - initial;
-  const overshoot = initial - lands;
+  const overshoot = initial - (top - flingDistance(velocity));
   return overshoot <= Math.min(SHEET_SNAP_BELOW, toLine) ? "settle" : "native";
 }
 
