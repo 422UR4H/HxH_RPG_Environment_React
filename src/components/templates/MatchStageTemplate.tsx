@@ -225,7 +225,6 @@ export default function MatchStageTemplate({
     spacerRef,
     contentRef,
     onCollapse: onCollapseCard,
-    collapseAfterDescent: true,
     // Com o painel ainda aberto, o cartão só virou coluna: o foco continua à vista.
     onFocusLost: panelOpen ? undefined : onCardFocusLost,
     onCover: coverByCard,

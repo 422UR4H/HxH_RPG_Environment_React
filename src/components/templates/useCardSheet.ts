@@ -66,7 +66,6 @@ export function useCardSheet({
   compact = false,
   initialHeight,
   holdsCoast = false,
-  collapseAfterDescent = false,
   zoneRef,
   underRef,
   spacerRef,
@@ -86,12 +85,6 @@ export function useCardSheet({
    * param na inicial. Com o dedo na tela, desce e fecha abaixo do mínimo.
    */
   holdsCoast?: boolean;
-  /**
-   * O cartão: recolhido pelo gesto, a página só fica sabendo (`onCollapse`) no fim da descida. O render dela ao fechar é
-   * uma tarefa longa (~67 ms medidos no headless) que parava a descida no meio; no fim, ele cai com o cartão já
-   * escondido. Enquanto desce, a zona leva o `data-closing` pela mão (sem toque, sem rolagem nativa).
-   */
-  collapseAfterDescent?: boolean;
   zoneRef: RefObject<HTMLElement | null>;
   /** O que fica debaixo da janela: no cartão, o palco (o mapa e o que flutua nele); na ficha, tudo entre o header e o fim da tela. */
   underRef: RefObject<HTMLElement | null>;
@@ -112,10 +105,6 @@ export function useCardSheet({
   const collapsedByGesture = useRef(false);
   /** A velocidade (px/ms) com que o gesto descia ao recolher: a descida parte dela. */
   const handoffVelocity = useRef<number | undefined>(undefined);
-  /** O recolher pelo gesto que a página só recebe no fim da descida (`collapseAfterDescent`). */
-  const pendingCollapse = useRef(false);
-  /** O quadro em que ele sai: o seguinte ao que chegou a 0, para o 0 ser pintado antes do render da página. */
-  const collapseFrame = useRef(0);
   /** Para a rolagem nativa por um tempo (o `freeze` do efeito dos gestos, com o timer dele). */
   const freezeZone = useRef<(ms: number) => void>(() => {});
   // `shown`: aberto, ou ainda descendo. A decisão de descer é tomada na renderização em que `open` vira falso,
@@ -187,14 +176,6 @@ export function useCardSheet({
 
   const syncRef = useRef<() => void>(() => {});
   const hadFocus = useRef(false);
-  /** A descida do gesto terminou (ou não pode seguir): a página fecha agora. */
-  const deliverCollapse = useCallback(() => {
-    cancelAnimationFrame(collapseFrame.current);
-    if (!pendingCollapse.current) return;
-    pendingCollapse.current = false;
-    zoneRef.current?.removeAttribute("data-closing");
-    latest.current.onCollapse?.();
-  }, [zoneRef]);
   const endClosing = useCallback(() => {
     motion.current = null;
     height.current = null;
@@ -206,8 +187,7 @@ export function useCardSheet({
     setClosing(false);
     if (hadFocus.current) latest.current.onFocusLost?.();
     hadFocus.current = false;
-    if (pendingCollapse.current) collapseFrame.current = requestAnimationFrame(deliverCollapse);
-  }, [zoneRef, contentRef, deliverCollapse]);
+  }, [zoneRef, contentRef]);
 
   // A altura é o `scrollTop`: animar é escrevê-lo a cada quadro, com `place` e `paint` como a rolagem do dedo,
   // para `isUserMove` não contar o movimento como gesto e a cobertura (dicas, círculo) subir junto. O relógio só
@@ -325,15 +305,13 @@ export function useCardSheet({
       const h = height.current;
       const zone = zoneRef.current;
       if (latest.current.onCollapse && h && zone && h.visible > 0 && !prefersReducedMotion()) {
-        if (collapseAfterDescent) {
-          pendingCollapse.current = true;
-          zone.setAttribute("data-closing", "");
-        }
         startMotion("close", h, zone.scrollTop, undefined, now ?? performance.now(), frameMs);
       }
-      if (!pendingCollapse.current) latest.current.onCollapse?.();
+      // A página fecha já, no começo da descida: as travas dela (o envio, o toque no mapa, o reabrir) valem desde aqui.
+      // O render dela custa um quadro longo no meio da descida; adiá-lo deixava o "Enviar ação" vivo enquanto descia.
+      latest.current.onCollapse?.();
     },
-    [startMotion, zoneRef, collapseAfterDescent],
+    [startMotion, zoneRef],
   );
 
   // Na fase de layout de todo commit e quando o conteúdo ou o palco mudam de tamanho: ao girar, o mapa
@@ -418,14 +396,8 @@ export function useCardSheet({
     };
   }, [open, zoneRef, contentRef, stopMotion, startMotion]);
 
-  // Desmontado no meio do movimento, nada mais escreve; um recolher pelo gesto ainda chega à página.
-  useEffect(
-    () => () => {
-      stopMotion();
-      deliverCollapse();
-    },
-    [stopMotion, deliverCollapse],
-  );
+  // Desmontado no meio do movimento, nada mais escreve.
+  useEffect(() => stopMotion, [stopMotion]);
 
   const wasCompact = useRef(compact);
   useLayoutEffect(() => {
@@ -434,8 +406,7 @@ export function useCardSheet({
     const m = measure();
     const h = height.current;
     // Aberto já durante a escolha, o cartão nasce na altura inicial: a pessoa pediu para vê-lo.
-    // Descendo pelo gesto (a página ainda não fechou), a descida é que mexe na altura.
-    if (!open || before === compact || !m || !h || h.stage === 0 || motion.current?.kind === "close") return;
+    if (!open || before === compact || !m || !h || h.stage === 0) return;
     noteUserMove(m);
     if (compact) {
       h.beforePick = h.visible;
@@ -607,11 +578,15 @@ export function useCardSheet({
       coast.released = e.type === "touchcancel" ? 0 : releaseVelocity(coast.samples, e.timeStamp);
       // O dedo andou mas a zona não rolou (um controle comeu o gesto): nada a decidir; se ela rolar depois, os quadros
       // decidem.
-      // O cartão arremessado para baixo fecha, continuando do dedo; devagar ou subindo, a inércia é do navegador.
-      if (!holdsCoast) coast.flung = coast.released >= CARD_FLING_CLOSE_SPEED;
-      if (!coast.scrolled && Math.abs(coast.lifted - coast.start) < 1) return;
+      if (!coast.scrolled && Math.abs(coast.lifted - coast.start) < 1) {
+        // A velocidade do dedo não é a de nenhuma rolagem: um quadro depois (outra causa) decide só pelos quadros.
+        coast.released = 0;
+        return;
+      }
       if (!holdsCoast) {
-        // O compositor já rolou com o dedo: fecha no soltar. Senão, no primeiro quadro em que a zona descer (`onFrame`).
+        // O cartão arremessado para baixo fecha, continuando do dedo; devagar ou subindo, a inércia é do navegador. Já
+        // abaixo de onde o toque começou, fecha no soltar; senão, no primeiro quadro em que a zona descer (`onFrame`).
+        coast.flung = coast.released >= CARD_FLING_CLOSE_SPEED;
         if (coast.lifted < coast.start) closeFlung(h, coast.released, performance.now(), frameMs);
         return;
       }

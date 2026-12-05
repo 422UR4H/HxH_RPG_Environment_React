@@ -2032,6 +2032,62 @@ describe("GamePlayerPage", () => {
       expect(panelIsOpen()).toBe(true);
     });
 
+    describe("while a card dragged down still slides", () => {
+      /** Abre o cartão com movimento e o arrasta abaixo do mínimo: a descida começa e fica no meio (o relógio parado). */
+      async function dragCardDown() {
+        restoreMotion();
+        restoreMotion = mockReducedMotion(false);
+        const ws = await openBoard();
+        mockCardLayout();
+        tapPiece("c2");
+        // A subida acaba (o relógio só anda quando o teste manda).
+        for (let i = 0; i < 30; i++) {
+          clock.advance(16);
+          await act(() => new Promise((r) => setTimeout(r, 17)));
+        }
+        const zone = screen.getByTestId("match-panel");
+        expect(zone.scrollTop).toBeGreaterThan(96);
+        fireEvent.pointerDown(zone.children[1]);
+        zone.scrollTop = 80;
+        fireEvent.scroll(zone);
+        await act(() => new Promise((r) => setTimeout(r, 40)));
+        // Descendo: o cartão ainda à vista, e o botão redondo no lugar do item Ação.
+        expect(zone.scrollTop).toBeGreaterThan(0);
+        expect(sendButton()).toBeInTheDocument();
+        return { ws, zone };
+      }
+
+      it("a tap on Enviar ação mid-descent sends nothing", async () => {
+        const { ws } = await dragCardDown();
+        passSendGuard();
+        act(() => sendButton().click());
+        expect(ws.sent("enqueue_action")).toHaveLength(0);
+      });
+
+      it("a map tap mid-descent leaves the draft alone", async () => {
+        await dragCardDown();
+        const draft = storedDraft();
+        tapEmpty();
+        expect(storedDraft()).toEqual(draft);
+      });
+
+      it("a map tap after the guard reopens the card mid-descent", async () => {
+        const { zone } = await dragCardDown();
+        passSendGuard();
+        tapEmpty();
+        expect(panelIsOpen()).toBe(true);
+        expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+        const low = zone.scrollTop;
+        for (let i = 0; i < 40; i++) {
+          clock.advance(16);
+          await act(() => new Promise((r) => setTimeout(r, 17)));
+        }
+        // Sobe dali, e fica aberto.
+        expect(zone.scrollTop).toBeGreaterThan(low);
+        expect(panelIsOpen()).toBe(true);
+      });
+    });
+
     it("gives the focus to the Ação item when the card collapses with the focus inside", async () => {
       await openBoard();
       mockCardLayout();
