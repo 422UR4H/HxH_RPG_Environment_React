@@ -110,8 +110,12 @@ tela não remontar o painel.
   está, na velocidade que já tinha (`closeSpeedAt`). **A página só fica sabendo no fim da descida**
   (`collapseAfterDescent`: o `onCollapseCard` sai no quadro seguinte ao que chegou a 0, para o 0 ser pintado antes do
   render da página, ou na desmontagem); até lá a zona leva o
-  `data-closing` pela mão (sem toque nem rolagem). O cartão não lê o soltar do dedo: fecha só ao passar de 96 px de
-  fato. **Por quê (medido no headless):** o fechar esperava o render da página (`setPanelOpen(false)`, uma tarefa longa
+  `data-closing` pela mão (sem toque nem rolagem). **Arremessado para baixo, fecha** (coordenador, 2026-12-04, pela
+  queixa do dono: "para um pouco e só depois fecha"): solto com o dedo descendo a `CARD_FLING_CLOSE_SPEED` = 0,5 px/ms
+  ou mais, num gesto que rolou a zona de fato, o cartão fecha continuando do dedo, sem esperar a inércia se arrastar
+  até 96 px. Se o compositor ainda não rolou no soltar (medido no headless: a rolagem chega depois do `touchend`),
+  fecha no primeiro quadro em que a zona desce. Mais devagar, ou subindo, a inércia é do navegador e ele fecha ao
+  passar de 96 px. O cartão não tem linha de altura inicial: não há o que voltar. **Por quê (medido no headless):** o fechar esperava o render da página (`setPanelOpen(false)`, uma tarefa longa
   de 55–80 ms) e mais um quadro: o cartão ficava 60–120 ms parado na altura em que passou de 96 px, partia parado e
   freava até 0, com 70–120 ms se arrastando a 1–2 px no fim. Começar a descida antes do render ainda deixava um quadro
   de ~67 ms parado no meio dela; no fim, o render cai com o cartão já escondido. Fechar por
