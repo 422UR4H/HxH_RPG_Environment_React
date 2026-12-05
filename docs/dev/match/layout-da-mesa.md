@@ -127,21 +127,23 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
   (`onDismissSheet`). **A inércia do dedo é do navegador, com dois ímãs** (`holdsCoast`, só a ficha; dono,
   2026-12-04, 2.ª rodada: "quero algo que deslize naturalmente"; "não deve ser obrigatório ela fechar se passar do
   tamanho padrão"; "ela não deve passar e voltar"). Solta, a ficha para onde a inércia nativa parar, inclusive abaixo
-  da altura inicial; o código só entra quando ela chega a um ímã (`coastAction`, avaliado no `touchend` e a cada
-  quadro da inércia):
+  da altura inicial; o código só entra quando ela chega a um ímã (`coastAction`, avaliado a cada quadro da inércia e
+  no `touchend`, este só se a zona rolou durante o toque: o gesto que um controle de dentro comeu não fecha nem puxa):
   - **ímã da altura inicial:** num gesto que começou acima dela, quando a ficha entra na faixa (até
     `SHEET_SNAP_ABOVE` = 80 px acima da inicial) e a inércia pararia até 80 px acima ou até `SHEET_SNAP_BELOW` = 60 px
     abaixo dela, a rolagem nativa para (`overflow-y: hidden`) e a ficha desliza até parar **exatamente na inicial**,
     freando por igual a partir da velocidade da inércia (`glideAt` + `glideDuration`, no máximo
     `SHEET_GLIDE_MAX_MS` = 450 ms); o congelamento e o primeiro passo
     vão no mesmo quadro (sem o quadro parado que dava a "tremida"). Só se frear até a linha não for mais brusco que a
-    inércia (passaria da linha no máximo o que ainda falta até ela). Solta parada dentro da faixa, o ímã a puxa.
-  - **ímã do fechar:** solta, a ficha que chega abaixo de `SHEET_CLOSE_SNAP` = 160 px, ou que, a até
-    `SHEET_CLOSE_PREDICT` = 80 px acima dele, a inércia levaria a parar abaixo dele, fecha dali (de mais longe a
-    previsão erra e fecharia sem querer: medido, um arraste forte que parava em 227 px fechava), continuando o movimento no mesmo quadro (antes de a página
-    fechar): a descida parte da velocidade da inércia e some ainda andando, a `max(70% dela,
-    SHEET_CLOSE_EXIT_SPEED = 1 px/ms)` (`sheetMotionAt` com `velocity`), sem o rabo quase parado do fim. É o mesmo
-    fechar do cartão da ação (`painel-de-acao.md`).
+    inércia (passaria da linha no máximo o que ainda falta até ela). Solta sem movimento (abaixo de
+    `SHEET_SNAP_MIN_SPEED` = 0,05 px/ms, a inércia mínima do Android) ou tocada, fica onde está.
+  - **ímã do fechar:** solta, a ficha que **passa** de `SHEET_CLOSE_SNAP` = 160 px descendo (o quadro da inércia que
+    cruza a linha, ou o soltar ali de um dedo que vinha descendo) fecha dali, continuando o movimento no mesmo quadro.
+    Sem previsão: fechar sem querer é o pior erro, e uma inércia que pararia a 227 px para a 227 px (a previsão que
+    houve fechava esta; medido). Um dedo que subia a ficha de volta e soltou abaixo de 160 não fecha. A descida: a descida parte da velocidade da inércia e some ainda andando, a `max(70% dela,
+    SHEET_CLOSE_EXIT_SPEED = 1 px/ms)` (`sheetMotionAt` com `velocity`), sem o rabo quase parado do fim; o primeiro
+    passo anda um quadro da tela medido (`frameGap`, 8 ms a 120 Hz). A ficha avisa a página (`onDismissSheet`) ao
+    começar a descer, para o véu sumir junto; o cartão da ação só no fim (`painel-de-acao.md`).
   - o resto (inércia que vai bem além da inicial e não chega a 160) para onde parar.
   A velocidade da inércia é a dos últimos quadros dela (`coastVelocity`, 34 ms, no mínimo os dois últimos); até ela ter
   dois quadros, vale a do dedo ao soltar (`releaseVelocity`, últimos 100 ms), e a distância que ela ainda anda sai da

@@ -104,16 +104,17 @@ tela não remontar o painel.
   dela faria aparecer 10 px a mais do cartão de uma vez. A altura visível acima do rodapé só diminui ao fechar.
   Recolhido pelo gesto (arraste, roda, inércia), a descida **continua o gesto sem pausa** (dono, 2026-12-04:
   "continuar deslizando sem atrito até fechar, de fato"): começa **no mesmo quadro** em que o cartão passa abaixo de
-  96 px (`collapseByGesture(velocity, now)`), antes de a página fechar (o commit que fecha a encontra correndo e não
-  a recomeça), parte da velocidade dos últimos quadros (`coastVelocity`) e some ainda andando: muda por igual até
-  `max(70% dela, SHEET_CLOSE_EXIT_SPEED = 1 px/ms)` (`closeGlideAt`, via `sheetMotionAt` com `velocity`). Se a
-  rolagem nativa (o dedo ainda na tela) passou à frente da curva, a descida recomeça de onde ela está. Solto o dedo,
-  a inércia que **pararia** abaixo de 96 px (`coastAction` com `closeBelow: CARD_MIN_VISIBLE`, curva do Chrome)
-  fecha assim que se sabe, a até `SHEET_CLOSE_PREDICT` = 80 px acima dele, sem esperar ela se arrastar até lá. **Por quê (medido no headless, antes):** o fechar
-  esperava o render da página (uma tarefa longa de 55–80 ms) e mais um quadro: o cartão ficava 60–120 ms parado na
-  altura em que passou de 96 px, partia parado e freava até 0, com 70–120 ms se arrastando a 1–2 px no fim; com a
-  inércia lenta, ela ainda se arrastava até 96 px antes (o ícone do alvo parado um instante). Depois: a descida já
-  está andando quando o render da página chega; ele ainda custa um quadro longo, que só o aparelho dirá se aparece. Fechar por
+  96 px (`collapseByGesture(velocity, now)`), parte da velocidade dos últimos quadros (`coastVelocity`) e some ainda
+  andando: muda por igual até `max(70% dela, SHEET_CLOSE_EXIT_SPEED = 1 px/ms)` (`closeGlideAt`, via `sheetMotionAt`
+  com `velocity`). Se a rolagem nativa (o dedo ainda na tela) passou à frente da curva, a descida recomeça de onde ela
+  está, na velocidade que já tinha (`closeSpeedAt`). **A página só fica sabendo no fim da descida**
+  (`collapseAfterDescent`: o `onCollapseCard` sai no quadro seguinte ao que chegou a 0, para o 0 ser pintado antes do
+  render da página, ou na desmontagem); até lá a zona leva o
+  `data-closing` pela mão (sem toque nem rolagem). O cartão não lê o soltar do dedo: fecha só ao passar de 96 px de
+  fato. **Por quê (medido no headless):** o fechar esperava o render da página (`setPanelOpen(false)`, uma tarefa longa
+  de 55–80 ms) e mais um quadro: o cartão ficava 60–120 ms parado na altura em que passou de 96 px, partia parado e
+  freava até 0, com 70–120 ms se arrastando a 1–2 px no fim. Começar a descida antes do render ainda deixava um quadro
+  de ~67 ms parado no meio dela; no fim, o render cai com o cartão já escondido. Fechar por
   botão ou toque segue com a curva que acelera. Véus seguem o `open` real.
   Reabrir no meio da descida sobe dali. Voltar de coluna para empilhado com o cartão ou a ficha abertos também sobe do rodapé, como uma abertura nova. Tocar antes de o cartão chegar a 96 px (`CARD_MIN_VISIBLE`) não o recolhe: a subida segue até lá e só então é da pessoa. Sem medida (jsdom, coluna) ou com `prefers-reduced-motion: reduce`
   nada anima.
