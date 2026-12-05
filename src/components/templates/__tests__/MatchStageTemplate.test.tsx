@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { act, createEvent, render, screen, fireEvent } from "@testing-library/react";
 import MatchStageTemplate from "../MatchStageTemplate";
 import { headOverhang } from "../matchHeadGeometry";
-import { flingDistance } from "../cardSheet";
+import { CARD_FLING_CLOSE_SPEED, flingDistance } from "../cardSheet";
 import { scrollbarPalettes } from "../../../styles/scrollbar";
 import { PANEL_CARD_MARGIN, RAIL_RAISE, MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
 import { colors } from "../../../styles/tokens";
@@ -1345,6 +1345,102 @@ describe("MatchStageTemplate", () => {
         expect(zone()).toHaveAttribute("data-open", "false");
         expect(zone()).not.toHaveAttribute("data-closing");
         expect(onCollapseCard).toHaveBeenCalledTimes(1);
+      });
+
+      describe("released by a finger going down", () => {
+        beforeEach(() => {
+          vi.useFakeTimers({
+            toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"],
+          });
+        });
+        /** O dedo no cartão, com o instante do evento: a velocidade ao soltar sai dos últimos movimentos. */
+        const finger = (type: "touchStart" | "touchMove" | "touchEnd", y: number, t: number) => {
+          const el = surface();
+          const touches = type === "touchEnd" ? [] : [{ identifier: 0, target: el, clientY: y }];
+          const e = createEvent[type](el, { touches });
+          Object.defineProperty(e, "timeStamp", { value: t });
+          act(() => void fireEvent(el, e));
+        };
+        /** Arrasta o cartão até `lifted` e solta com o dedo a `speed` px/ms (positiva descendo). */
+        const release = (lifted: number, speed: number) => {
+          fireEvent.pointerDown(surface());
+          finger("touchStart", 0, 0);
+          zone().scrollTop = lifted;
+          act(() => {
+            fireEvent.scroll(zone());
+            vi.advanceTimersByTime(16);
+          });
+          finger("touchMove", 300, 900);
+          finger("touchMove", 300 + speed * 100, 1000);
+          finger("touchEnd", 0, 1005);
+        };
+
+        it("names the speed from which a release closes the card", () => {
+          expect(CARD_FLING_CLOSE_SPEED).toBe(0.5);
+        });
+
+        it("closes a card released going down at the flick speed, continuing from the finger, without a pause", () => {
+          const onCollapseCard = vi.fn();
+          render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+          play(400);
+          release(250, 0.7);
+          // Já no soltar: o passo do dedo (~11 px), sem esperar a inércia se arrastar até 96.
+          expect(zone()).toHaveAttribute("data-closing");
+          expect(zone().style.overflowY).toBe("hidden");
+          expect(250 - zone().scrollTop).toBeGreaterThan(8);
+          expect(250 - zone().scrollTop).toBeLessThan(14);
+          const seen = [250, zone().scrollTop];
+          while (zone().scrollTop > 0 && seen.length < 40) {
+            frame();
+            seen.push(zone().scrollTop);
+          }
+          const steps = seen.slice(1).map((v, i) => seen[i] - v);
+          // Nunca para nem se arrasta: cada passo anda ao menos o primeiro, até sumir.
+          expect(steps.slice(0, -1).every((d) => d >= steps[0] - 0.5)).toBe(true);
+          expect(seen[seen.length - 1]).toBe(0);
+          // A página só fica sabendo depois do 0 (o render dela não para a descida).
+          expect(onCollapseCard).not.toHaveBeenCalled();
+          frame();
+          expect(onCollapseCard).toHaveBeenCalledTimes(1);
+        });
+
+        it("closes at the first frame that sees the card going down when the scroll lags the release", () => {
+          const onCollapseCard = vi.fn();
+          render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+          play(400);
+          const rest = zone().scrollTop;
+          // O compositor ainda não rolou nada quando o dedo sai (medido no headless): o soltar não decide.
+          fireEvent.pointerDown(surface());
+          finger("touchStart", 0, 0);
+          finger("touchMove", 300, 900);
+          finger("touchMove", 370, 1000);
+          finger("touchEnd", 0, 1005);
+          expect(zone()).not.toHaveAttribute("data-closing");
+          // O primeiro quadro em que a zona desce: fecha dali.
+          zone().scrollTop = rest - 12;
+          act(() => {
+            fireEvent.scroll(zone());
+            vi.advanceTimersByTime(16);
+          });
+          expect(zone()).toHaveAttribute("data-closing");
+          expect(zone().scrollTop).toBeLessThan(rest - 12);
+          for (let i = 0; i < 40; i++) frame();
+          expect(onCollapseCard).toHaveBeenCalledTimes(1);
+        });
+
+        it("leaves to the browser a slow release and one going up", () => {
+          const onCollapseCard = vi.fn();
+          render(<MatchStageTemplate {...base} panelCard onCollapseCard={onCollapseCard} />);
+          play(400);
+          release(250, 0.4);
+          play(200);
+          expect(zone().scrollTop).toBe(250);
+          expect(zone()).not.toHaveAttribute("data-closing");
+          release(200, -1.5);
+          play(200);
+          expect(zone().scrollTop).toBe(200);
+          expect(onCollapseCard).not.toHaveBeenCalled();
+        });
       });
 
       it("never closes a card on a swipe that did not scroll it", () => {

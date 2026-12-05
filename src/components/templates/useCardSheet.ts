@@ -10,6 +10,7 @@ import {
   coastLands,
   coastVelocity,
   closeSpeedAt,
+  CARD_FLING_CLOSE_SPEED,
   CARD_MIN_VISIBLE,
   compactVisible,
   createWheelBurst,
@@ -473,6 +474,8 @@ export function useCardSheet({
       scrolled: boolean;
       /** Para onde o dedo andou por último. */
       going?: "down" | "up";
+      /** O cartão, solto com o dedo descendo rápido: fecha assim que a zona descer (o soltar ou um quadro). */
+      flung?: boolean;
     } | null = null;
     /** Os últimos quadros da rolagem (do dedo ou, depois de soltar, só da inércia): a velocidade dela. */
     let recent: { t: number; top: number }[] = [];
@@ -594,6 +597,7 @@ export function useCardSheet({
       if (!coast || coast.lifted !== null) return;
       coast.lifted = zone.scrollTop;
       lastCoast = performance.now();
+      const frameMs = frameGap(recent);
       // A velocidade da inércia sai só dos quadros dela (o primeiro ainda traz o resto do arraste).
       recent = [];
       const h = height.current;
@@ -603,8 +607,24 @@ export function useCardSheet({
       coast.released = e.type === "touchcancel" ? 0 : releaseVelocity(coast.samples, e.timeStamp);
       // O dedo andou mas a zona não rolou (um controle comeu o gesto): nada a decidir; se ela rolar depois, os quadros
       // decidem.
+      // O cartão arremessado para baixo fecha, continuando do dedo; devagar ou subindo, a inércia é do navegador.
+      if (!holdsCoast) coast.flung = coast.released >= CARD_FLING_CLOSE_SPEED;
       if (!coast.scrolled && Math.abs(coast.lifted - coast.start) < 1) return;
+      if (!holdsCoast) {
+        // O compositor já rolou com o dedo: fecha no soltar. Senão, no primeiro quadro em que a zona descer (`onFrame`).
+        if (coast.lifted < coast.start) closeFlung(h, coast.released, performance.now(), frameMs);
+        return;
+      }
       ruleCoast(h, m, coast.lifted, coast.released, coast.going);
+    };
+    /** Fecha o cartão arremessado para baixo, continuando do dedo (ou da inércia que ele soltou). */
+    const closeFlung = (h: CardHeight, velocity: number, now: number, frameMs?: number) => {
+      if (!coast?.flung || !latest.current.onCollapse || motion.current || h.beforePick !== null) return false;
+      coast = null;
+      h.moved = true;
+      freeze(HANDOFF_FREEZE_MS);
+      collapseByGesture(velocity, now, frameMs);
+      return true;
     };
     /**
      * Aplica o ímã em que a ficha está, se algum. `now`: chamado de um quadro (a animação começa nele). Devolve se
@@ -728,6 +748,10 @@ export function useCardSheet({
       }
       // A inércia solta, quadro a quadro: a velocidade dela é a dos últimos quadros (a do navegador); até ela ter dois,
       // a do dedo ao soltar (o primeiro quadro ainda traz o resto do arraste).
+      // O cartão arremessado cuja zona só agora desce (o compositor rola depois do soltar).
+      if (!holdsCoast && coast?.flung && coast.lifted !== null && h.visible < previous) {
+        if (closeFlung(h, Math.max(coastVelocity(recent) ?? 0, coast.released), now, frameMs)) return;
+      }
       if (coast && coast.lifted !== null && !motion.current) {
         const going = h.visible < previous ? "down" : h.visible > previous ? "up" : undefined;
         if (ruleCoast(h, m, h.visible, coastVelocity(recent) ?? coast.released, going, now, frameMs)) return;
@@ -761,11 +785,9 @@ export function useCardSheet({
     window.addEventListener("keydown", onKeyDown, { capture: true });
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
     window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
-    if (holdsCoast) {
-      window.addEventListener("touchmove", onTouchMove, { capture: true, passive: true });
-      window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
-      window.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
-    }
+    window.addEventListener("touchmove", onTouchMove, { capture: true, passive: true });
+    window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
     const stopListeningPress = listenPress(onGhostPress);
     return () => {
       cancelAnimationFrame(frame);

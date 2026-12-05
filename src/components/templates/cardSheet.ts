@@ -10,6 +10,12 @@ import { CIRCLE_RISE, CIRCLE_SHADOW, headCircleSize, headOverhang } from "./matc
 export const RAIL_BAR_HEIGHT = 56;
 /** Abaixo disto o cartão arrastado recolhe. */
 export const CARD_MIN_VISIBLE = 96;
+/**
+ * O cartão solto com o dedo descendo a esta velocidade (px/ms) ou mais fecha já, continuando do dedo: arremessá-lo para
+ * baixo é querer fechá-lo, e a inércia lenta se arrastava até o mínimo antes de fechar (o "para um pouco e só depois
+ * fecha"). Mais devagar, ou subindo, a inércia é do navegador. Maior = pede um arremesso mais forte.
+ */
+export const CARD_FLING_CLOSE_SPEED = 0.5;
 /** Quanto o cartão sobe além do fim do conteúdo. */
 export const SHEET_TAIL = 24;
 const INITIAL_WINDOW_RATIO = 0.46;
