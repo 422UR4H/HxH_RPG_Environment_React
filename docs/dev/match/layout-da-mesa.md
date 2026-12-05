@@ -143,7 +143,7 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
     houve fechava esta; medido). Um dedo que subia a ficha de volta e soltou abaixo de 160 não fecha. A descida: a descida parte da velocidade da inércia e some ainda andando, a `max(70% dela,
     SHEET_CLOSE_EXIT_SPEED = 1 px/ms)` (`sheetMotionAt` com `velocity`), sem o rabo quase parado do fim; o primeiro
     passo anda um quadro da tela medido (`frameGap`, 8 ms a 120 Hz). A ficha avisa a página (`onDismissSheet`) ao
-    começar a descer, para o véu sumir junto; o cartão da ação só no fim (`painel-de-acao.md`).
+    começar a descer, para o véu sumir junto, como o cartão da ação (`painel-de-acao.md`).
   - o resto (inércia que vai bem além da inicial e não chega a 160) para onde parar.
   A velocidade da inércia é a dos últimos quadros dela (`coastVelocity`, 34 ms, no mínimo os dois últimos); até ela ter
   dois quadros, vale a do dedo ao soltar (`releaseVelocity`, últimos 100 ms), e a distância que ela ainda anda sai da
