@@ -24,6 +24,8 @@ import {
   SHEET_CLOSE_MS,
   SHEET_OPEN_MS,
   shouldCollapse,
+  SHEET_CLOSE_EXIT_SPEED,
+  SHEET_CLOSE_PREDICT,
   SHEET_CLOSE_SNAP,
   SHEET_GLIDE_MAX_MS,
   SHEET_SNAP_ABOVE,
@@ -416,6 +418,31 @@ describe("coastAction", () => {
     expect(coastAction({ ...coast, top: 160, velocity: 0 })).toBe("native");
   });
 
+  it("closes, near the closing magnet, an inertia that would stop under it, without waiting for it to crawl there", () => {
+    expect(SHEET_CLOSE_PREDICT).toBe(80);
+    // 0,6 px/ms anda ~92 px: de 230 pararia em ~138. Fecha já, sem esperar ela chegar a 160 quase parando.
+    expect(coastAction({ ...coast, top: 230, velocity: 0.6 })).toBe("close");
+    // 0,4 px/ms anda ~52 px: pararia em ~178, acima do ímã.
+    expect(coastAction({ ...coast, top: 230, velocity: 0.4 })).toBe("native");
+  });
+
+  it("never closes by a prediction made far from the closing magnet", () => {
+    // 2 px/ms de 500 pararia em ~78 pela curva do Chrome, mas a previsão de longe erra (Android, quadros irregulares):
+    // segue nativa e decide perto do ímã.
+    expect(coastAction({ ...coast, top: 500, velocity: 2 })).toBe("native");
+    expect(coastAction({ ...coast, top: 241, velocity: 3 })).toBe("native");
+  });
+
+  it("rules the action card with its own minimum and without the opening-height magnet", () => {
+    const card = { start: 300, initial: 300, closeBelow: CARD_MIN_VISIBLE, settles: false };
+    // 0,6 px/ms anda ~92 px: de 170 pararia em ~78, abaixo do mínimo (e 170 está a até 80 px dele).
+    expect(coastAction({ ...card, top: 170, velocity: 0.6 })).toBe("close");
+    expect(coastAction({ ...card, top: 180, velocity: 0.6 })).toBe("native");
+    expect(coastAction({ ...card, top: 170, velocity: 0.4 })).toBe("native");
+    expect(coastAction({ ...card, top: 90, velocity: 0 })).toBe("close");
+    expect(coastAction({ ...card, start: 500, top: 320, velocity: 0 })).toBe("native");
+  });
+
   it("does not rule an inertia going up", () => {
     expect(coastAction({ ...coast, top: 620, velocity: -0.5 })).toBe("native");
     expect(coastAction({ ...coast, top: 150, velocity: -0.5 })).toBe("native");
@@ -462,28 +489,37 @@ describe("glideDuration", () => {
 });
 
 describe("sheetMotionAt with the speed of the gesture", () => {
-  it("continues a close at the speed it had, without a jump, braking down to 0", () => {
-    // Devagar (0,6 px/ms) a 150 px do fim: o primeiro quadro anda ~9 px e a descida leva o tempo da física, não os 240 ms.
-    const first = 150 - sheetMotionAt(150, 0, 16, "close", true, 0.6);
-    expect(first).toBeGreaterThan(7);
-    expect(first).toBeLessThan(11);
-    expect(sheetMotionAt(150, 0, SHEET_CLOSE_MS, "close", true, 0.6)).toBeGreaterThan(0);
-    expect(sheetMotionAt(150, 0, SHEET_GLIDE_MAX_MS, "close", true, 0.6)).toBe(0);
-    let last = 150;
-    for (let ms = 16; ms < SHEET_GLIDE_MAX_MS; ms += 16) {
-      const v = sheetMotionAt(150, 0, ms, "close", true, 0.6);
-      expect(v).toBeLessThan(last);
+  it("names the speed at which a close always leaves the screen", () => {
+    expect(SHEET_CLOSE_EXIT_SPEED).toBe(1);
+  });
+
+  it("continues a slow close at the speed it had and speeds up evenly, never crawling at the end", () => {
+    // 0,1 px/ms a 90 px do fim: parte do passo do gesto e chega a 1 px/ms, em ~164 ms.
+    const at = (ms: number) => sheetMotionAt(90, 0, ms, "close", true, 0.1);
+    expect(90 - at(16)).toBeGreaterThan(1.5);
+    expect(90 - at(16)).toBeLessThan(4);
+    expect(at(160)).toBeGreaterThan(0);
+    expect(at(165)).toBe(0);
+    let last = 90;
+    let step = 0;
+    for (let ms = 16; ms < 165; ms += 16) {
+      const v = at(ms);
+      // Cada quadro anda mais que o anterior: nenhum rabo parado antes de sumir.
+      expect(last - v).toBeGreaterThan(step);
+      step = last - v;
       last = v;
     }
   });
 
-  it("brakes evenly a fast gesture, ending at rest exactly when it reaches 0", () => {
-    // 10 px/ms a 300 px do fim: freando por igual, chega em 60 ms.
-    expect(sheetMotionAt(300, 0, 59, "close", true, 10)).toBeGreaterThan(0);
-    expect(sheetMotionAt(300, 0, 60, "close", true, 10)).toBe(0);
-    // O primeiro quadro anda quase os 160 px que o gesto andaria, já freando.
-    const first = 300 - sheetMotionAt(300, 0, 16, "close", true, 10);
-    expect(first).toBeGreaterThan(120);
-    expect(first).toBeLessThanOrEqual(160);
+  it("brakes a fast close like the inertia, but leaves the screen still moving", () => {
+    // 3 px/ms a 150 px do fim: freia por igual até 70% da velocidade (2,1 px/ms) e some em ~59 ms.
+    const at = (ms: number) => sheetMotionAt(150, 0, ms, "close", true, 3);
+    const first = 150 - at(16);
+    expect(first).toBeGreaterThan(40);
+    expect(first).toBeLessThanOrEqual(48);
+    expect(at(58)).toBeGreaterThan(0);
+    expect(at(59)).toBe(0);
+    // O último quadro ainda anda mais de 2 px/ms.
+    expect(at(57) - at(58)).toBeGreaterThan(2);
   });
 });
