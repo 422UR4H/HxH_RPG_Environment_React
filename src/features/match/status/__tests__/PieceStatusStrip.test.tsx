@@ -10,7 +10,7 @@ function fx(kind: StatusEffect["kind"], over: Partial<StatusEffect> = {}): Statu
 function strip(over: Partial<React.ComponentProps<typeof PieceStatusStrip>> = {}) {
   return (
     <PieceStatusStrip
-      effects={[]} extraCount={0} compact={false} isMaster={false} label="Gon" radius={20} expanded={false}
+      effects={[]} extraCount={0} compact={false} isMaster={false} label="Gon" scale={1} expanded={false}
       onToggle={() => {}} {...over}
     />
   );
@@ -20,7 +20,7 @@ const SIX = [fx("paralyzed"), fx("restrained"), fx("slowed"), fx("bleeding"), fx
 
 describe("PieceStatusStrip", () => {
   it("scales the strip with the piece through the --s variable", () => {
-    render(strip({ effects: [fx("hidden")], radius: 100 }));
+    render(strip({ effects: [fx("hidden")], scale: 1.8 }));
     expect(screen.getByRole("button").style.getPropertyValue("--s")).toBe("1.8");
   });
 

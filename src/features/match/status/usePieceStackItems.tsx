@@ -79,15 +79,17 @@ export function usePieceStackItems({
           characterId: topId,
           placement: "above",
           raised: open,
-          node: (radius) => (
+          node: (radius) => {
+            const { chip, scale } = statusStripLayout(radius);
+            return (
             <PieceStack
               anchorKey={topId}
               strip={hasStrip && (
                 <PieceStatusStrip
                   effects={effects}
                   extraCount={extraCount}
-                  compact={2 * radius < statusStripLayout(radius).chip}
-                  radius={radius}
+                  compact={2 * radius < chip}
+                  scale={scale}
                   isMaster={isMaster}
                   label={nameOf(topId)}
                   expanded={open}
@@ -98,7 +100,8 @@ export function usePieceStackItems({
               bars={hasBars && <PieceVitalBars vitals={vitals} radius={radius} />}
               balloon={balloon}
             />
-          ),
+            );
+          },
         });
         balloonNodes.delete(topId);
       }

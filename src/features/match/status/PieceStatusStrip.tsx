@@ -4,7 +4,6 @@ import { GiDeathSkull } from "react-icons/gi";
 import { alpha, colors, fonts } from "../../../styles/tokens";
 import type { StatusEffect } from "../combat/combatMessages";
 import { isDead, sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
-import { statusStripLayout } from "./statusStripLayout";
 import { isDimmedForMaster } from "./statusVisibility";
 
 /** Tamanho mínimo do chip na tela, em px; de perto ele cresce (ver `statusStripLayout`). */
@@ -20,8 +19,8 @@ type Props = {
   isMaster: boolean;
   /** Nome do personagem, para o rótulo de acessibilidade. */
   label: string;
-  /** Inradius da casa na tela; a faixa cresce com a peça. */
-  radius: number;
+  /** Escala da faixa (`chip / 20`), vem de `statusStripLayout`; muda só quando o quadradinho muda de px, então o `memo` vale. */
+  scale: number;
   expanded: boolean;
   onToggle: () => void;
 };
@@ -34,8 +33,7 @@ function layout(n: number, x: number): { shown: number; more: number } {
 }
 
 /** A faixa fechada: ícones pequenos sobre a peça. Só leitura; tocar abre a caixa. */
-function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, radius, expanded, onToggle }: Props) {
-  const { scale } = statusStripLayout(radius);
+function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, scale, expanded, onToggle }: Props) {
   const dead = isDead(effects);
   const sorted = dead ? [] : sortStatuses([...effects]);
   const { shown, more } = layout(sorted.length, extraCount);
