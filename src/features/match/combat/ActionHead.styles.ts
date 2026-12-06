@@ -72,10 +72,10 @@ const tagTone = (tone: "self" | "target") =>
 const tagBase = css<{ $tone: "self" | "target" }>`
   position: relative;
   border: none;
-  border-radius: 9px;
-  padding: 2px 9px;
+  border-radius: 12px;
+  padding: 3px 11px;
   font: inherit;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   ${({ $tone }) => tagTone($tone)}
 `;
