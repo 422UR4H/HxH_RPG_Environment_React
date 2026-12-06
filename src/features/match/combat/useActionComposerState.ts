@@ -142,9 +142,12 @@ export function useActionComposerState({
     () => resolveDraft(draft, ctx, defaultCategory, defaultWeapon),
     [draft, ctx, defaultCategory, defaultWeapon],
   );
-  const verdict = draftVerdict(resolved);
-  const from = originSlot ? slotToTriple(originSlot, originZ) : undefined;
-  const payload = actorId ? buildEnqueuePayload(resolved, actorId, from) : null;
+  // Memorizados: o painel (memo) recebe o veredito, e o `declare` da mesa depende do payload.
+  const verdict = useMemo(() => draftVerdict(resolved), [resolved]);
+  const payload = useMemo(
+    () => (actorId ? buildEnqueuePayload(resolved, actorId, originSlot ? slotToTriple(originSlot, originZ) : undefined) : null),
+    [resolved, actorId, originSlot, originZ],
+  );
 
   const targetPieceIds = useMemo(() => {
     const ids = new Set<string>();

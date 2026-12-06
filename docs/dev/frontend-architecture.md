@@ -195,6 +195,8 @@ npm run preview          # serve o build de produção localmente
 - `src/pages/CLAUDE.md` — padrão de erro de API e loading guard em formulário.
 - `src/features/sheet/CLAUDE.md` — convenções específicas da ficha de
   personagem (factories, distribute utils, `SheetMode`).
+- `docs/dev/match/layout-da-mesa.md`, "Desempenho" — o que pode re-renderizar a mesa
+  (`/game`): `memo` no mapa, ficha, Histórico e painel, e a disciplina de props estáveis.
 - `docs/dev/tactical-map/` — a pilha Pixi do mapa tático em detalhe
   (`overview`, `pixi-stack`, `coordinates`, `state-management`,
   `sync-and-delta`, `testing`).

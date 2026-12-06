@@ -1,5 +1,5 @@
 // src/features/match/MatchCharactersSidebar.tsx
-import type { ReactNode, RefObject } from "react";
+import { memo, type ReactNode, type RefObject } from "react";
 import type { Enrollment, Participant } from "../../types/match";
 import CharactersSidebar from "../../components/organisms/CharactersSidebar";
 import CharacterSidebarItem from "../../components/molecules/CharacterSidebarItem";
@@ -10,12 +10,13 @@ import type { CardDragPoint } from "./cardDragGesture";
 
 interface MatchCharactersSidebarProps {
   gameStarted: boolean;
-  enrollments: Enrollment[];
+  /** Só antes do jogo (lobby): as inscrições e as ações sobre elas. */
+  enrollments?: Enrollment[];
   participants: Participant[];
   isMaster: boolean;
-  actionLoading: Record<string, boolean>;
-  onAccept: (enrollmentId: string) => void;
-  onReject: (enrollmentId: string) => void;
+  actionLoading?: Record<string, boolean>;
+  onAccept?: (enrollmentId: string) => void;
+  onReject?: (enrollmentId: string) => void;
   onSelectCharacterSheet: (sheetUuid: string) => void;
   ownPlayerUuid?: string;
   /** Cards na largura toda do painel (a aba Personagens da mesa). */
@@ -32,14 +33,22 @@ interface MatchCharactersSidebarProps {
   isDropTarget?: boolean;
 }
 
-export default function MatchCharactersSidebar({
+// Padrões estáveis: na mesa (jogo começado) nada disso é usado, e um `[]` novo a cada render derrubaria o memo.
+const NO_ENROLLMENTS: Enrollment[] = [];
+const NO_LOADING: Record<string, boolean> = {};
+const noop = () => {};
+
+export default memo(MatchCharactersSidebar);
+
+/** `memo`: na mesa a lista fica montada com o Histórico fechado; abrir e fechar gavetas não a refaz. */
+function MatchCharactersSidebar({
   gameStarted,
-  enrollments,
+  enrollments = NO_ENROLLMENTS,
   participants,
   isMaster,
-  actionLoading,
-  onAccept,
-  onReject,
+  actionLoading = NO_LOADING,
+  onAccept = noop,
+  onReject = noop,
   onSelectCharacterSheet,
   ownPlayerUuid,
   fluid,

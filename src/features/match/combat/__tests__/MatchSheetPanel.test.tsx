@@ -1,7 +1,27 @@
 import { describe, it, expect, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import MatchSheetPanel from "../MatchSheetPanel";
 import { renderWithProviders } from "../../../../test/render";
+import { server } from "../../../../test/server";
+import { sheetApiFixture } from "../../../../test/fixtures/sheet";
+
+// A ficha de verdade, embrulhada: conta as próprias renderizações e guarda a última ficha recebida.
+const { sheetRenders } = vi.hoisted(() => ({
+  sheetRenders: { count: 0, last: undefined as { uuid?: string; status?: { health?: { current: number; max: number } } } | undefined },
+}));
+vi.mock("../../../sheet/CharacterSheetTemplate", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../../sheet/CharacterSheetTemplate")>();
+  const Real = original.default;
+  return {
+    ...original,
+    default: function CountedSheet(props: Parameters<typeof Real>[0]) {
+      sheetRenders.count += 1;
+      sheetRenders.last = props.data.charSheet;
+      return <Real {...props} />;
+    },
+  };
+});
 
 describe("MatchSheetPanel", () => {
   it("sem sheet escolhida, só a dica", () => {
@@ -47,5 +67,46 @@ describe("MatchSheetPanel", () => {
     } finally {
       window.matchMedia = original;
     }
+  });
+
+  describe("with memo", () => {
+    const baseUrl = "http://localhost:5000";
+    const loaded = (id: string) => waitFor(() => expect(sheetRenders.last?.uuid).toBe(id));
+    const hint = "Toque numa peça.";
+
+    function serveSheets() {
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { ...sheetApiFixture, uuid: params.id } }),
+        ),
+      );
+    }
+
+    it("does not re-render the sheet when the page re-renders with the same props", async () => {
+      serveSheets();
+      const hp = { hp: 5, maxHp: 10 };
+      const { rerender } = renderWithProviders(<MatchSheetPanel token="t" sheetUuid="c1" liveHp={hp} emptyHint={hint} />);
+      await loaded("c1");
+      const before = sheetRenders.count;
+      rerender(<MatchSheetPanel token="t" sheetUuid="c1" liveHp={hp} emptyHint={hint} />);
+      expect(sheetRenders.count).toBe(before);
+    });
+
+    it("switching character re-renders with the new sheet", async () => {
+      serveSheets();
+      const { rerender } = renderWithProviders(<MatchSheetPanel token="t" sheetUuid="c1" />);
+      await loaded("c1");
+      rerender(<MatchSheetPanel token="t" sheetUuid="c2" />);
+      await loaded("c2");
+    });
+
+    it("live HP still reaches the open sheet", async () => {
+      serveSheets();
+      const { rerender } = renderWithProviders(<MatchSheetPanel token="t" sheetUuid="c1" liveHp={{ hp: 5, maxHp: 10 }} />);
+      await loaded("c1");
+      expect(sheetRenders.last?.status?.health).toMatchObject({ current: 5, max: 10 });
+      rerender(<MatchSheetPanel token="t" sheetUuid="c1" liveHp={{ hp: 2, maxHp: 10 }} />);
+      expect(sheetRenders.last?.status?.health).toMatchObject({ current: 2, max: 10 });
+    });
   });
 });

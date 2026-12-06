@@ -3,6 +3,8 @@ import styled from "styled-components";
 import { colors } from "../../../styles/tokens";
 import type { ClockChange } from "./clockMessages";
 import { coalesce, noticeText } from "./clockNotice";
+import { useStoryClockView } from "./storyClockStore";
+import type { StoryClockStore } from "./storyClockStore";
 
 const SHOW_MS = 6000;
 
@@ -60,6 +62,21 @@ export default function ClockNotice(props: Props) {
   const out = noticeKey !== undefined ? shownText : shown ? noticeText(shown) : null;
   if (!out) return null;
   return <Notice role="status" aria-live="polite">{out}</Notice>;
+}
+
+/**
+ * O aviso de tempo real do mestre, a cada 5 min com o relógio correndo. Assina só a `alertKey`:
+ * os tiques entre um múltiplo de 5 min e outro não o re-renderizam.
+ */
+export function RealTimeAlertNotice({ store }: { store: StoryClockStore }) {
+  const alertKey = useStoryClockView(store, (v) => v.alertKey);
+  return (
+    <ClockNotice
+      // Ao pausar a chave volta a 0: isso não é um aviso novo ("ligado há 0 min").
+      text={alertKey > 0 ? `Tempo real ligado há ${alertKey * 5} min` : null}
+      noticeKey={alertKey}
+    />
+  );
 }
 
 const Notice = styled.div`

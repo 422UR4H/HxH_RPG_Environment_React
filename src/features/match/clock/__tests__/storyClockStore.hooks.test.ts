@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CombatState } from "../../combat/combatReducer";
 import type { ClockState } from "../clockMessages";
-import { useStoryClock } from "../useStoryClock";
+import { useStoryClockStore, useStoryClockView } from "../storyClockStore";
 
 type Clock = CombatState["clock"];
 
@@ -18,8 +18,10 @@ function clock(over: Partial<Clock> = {}): Clock {
 
 const playChange = { kind: "play" as const };
 
+// O store pelos ganchos, como a página o usa: `useStoryClockStore` (sync no layout effect) +
+// `useStoryClockView` (assinatura) — cobre a integração com o React, não só o store puro.
 function setup(initial: Clock, escalate = true) {
-  return renderHook(({ c, e }) => useStoryClock(c, { escalate: e }), {
+  return renderHook(({ c, e }) => useStoryClockView(useStoryClockStore(c, { escalate: e })), {
     initialProps: { c: initial, e: escalate },
   });
 }
@@ -30,7 +32,7 @@ function advance(ms: number) {
   });
 }
 
-describe("useStoryClock", () => {
+describe("useStoryClockStore + useStoryClockView", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(T0);

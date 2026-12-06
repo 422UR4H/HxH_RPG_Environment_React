@@ -1,12 +1,13 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
+import type { ComponentProps } from "react";
 import styled, { css, keyframes } from "styled-components";
 import StopwatchIcon from "../../../components/ions/StopwatchIcon";
 import { media } from "../../../styles/breakpoints";
 import { alpha, colors } from "../../../styles/tokens";
 import { CLOCK_PILL_HEIGHT, CLOCK_PILL_TOP_CSS, CLOCK_PILL_Z_INDEX } from "./clockLayout";
 import { formatDateBR, formatTime } from "./storyTime";
-import { ALERT_AT } from "./useStoryClock";
-import type { StoryClockView } from "./useStoryClock";
+import { ALERT_AT, useStoryClockView } from "./storyClockStore";
+import type { StoryClockStore, StoryClockView } from "./storyClockStore";
 
 const STRONG_EVERY_PULSES = 6;
 
@@ -84,6 +85,14 @@ export default function ClockPill({
     </PillStatus>
   );
 }
+
+/** A pílula assinando o relógio vivo da página: só ela re-renderiza a cada tique (`memo`: a página não a refaz). */
+export const LiveClockPill = memo(function LiveClockPill({
+  store,
+  ...props
+}: Omit<ComponentProps<typeof ClockPill>, "clock"> & { store: StoryClockStore }) {
+  return <ClockPill clock={useStoryClockView(store)} {...props} />;
+});
 
 const breathe = keyframes`
   from { opacity: 1; }

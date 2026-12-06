@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import styled from "styled-components";
 import { colors } from "../../../styles/tokens";
 import type { GridKind } from "../../../types/tacticalMap";
@@ -13,7 +13,10 @@ import HistoryCard from "./HistoryCard";
  * ao fim). O que ESTE navegador declarou aparece com detalhe; o dos outros, não — a
  * declaração de um jogador nunca é projetada para a mesa.
  */
-export default function EventStream({
+export default memo(EventStream);
+
+/** `memo`: abrir e fechar o Histórico ou a ficha não refaz as linhas — só linhas, nomes ou rodapé novos. */
+function EventStream({
   rows,
   nameOf,
   gridKind,

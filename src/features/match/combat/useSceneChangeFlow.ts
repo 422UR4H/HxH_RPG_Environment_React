@@ -2,6 +2,7 @@
 // resumo; o diálogo fica aberto depois de enviar e só fecha quando a cena troca de verdade
 // (scene_changed) — uma recusa do servidor aparece dentro dele.
 import { useState } from "react";
+import { useLatestCallback } from "../../../hooks/useLatestCallback";
 import type { CombatSummary } from "../clock/clockMessages";
 import type { WsError } from "./combatErrorMessages";
 import type { ChangeScenePayload, SceneCategory, ScenePayload } from "./combatMessages";
@@ -48,6 +49,21 @@ export function useSceneChangeFlow({
   }
   const summaryFailed = opened?.summaryFailed === true || freshError?.sentType === "get_combat_summary";
 
+  // Handlers de identidade fixa (o painel Partida é memo), sempre com o estado do último render.
+  const openDialog = useLatestCallback(() => {
+    // Pedido que não saiu nunca terá resposta: sem isso o diálogo ficaria em "Calculando…".
+    const offline = currentCategory === "battle" && !requestCombatSummary();
+    setOpened({
+      summary: combatSummary,
+      error: lastError,
+      sceneId: scene?.sceneId,
+      summaryFailed: offline,
+      summaryOffline: offline,
+    });
+  });
+  const closeDialog = useLatestCallback(() => setOpened(null));
+  const confirm = useLatestCallback((p: ChangeScenePayload) => changeScene(p));
+
   return {
     open: opened != null,
     currentCategory,
@@ -57,18 +73,8 @@ export function useSceneChangeFlow({
     summaryError: opened?.summaryOffline ? SUMMARY_OFFLINE : null,
     /** Só a recusa do `change_scene` desta abertura. */
     error: freshError?.sentType === "change_scene" ? freshError : null,
-    openDialog: () => {
-      // Pedido que não saiu nunca terá resposta: sem isso o diálogo ficaria em "Calculando…".
-      const offline = currentCategory === "battle" && !requestCombatSummary();
-      setOpened({
-        summary: combatSummary,
-        error: lastError,
-        sceneId: scene?.sceneId,
-        summaryFailed: offline,
-        summaryOffline: offline,
-      });
-    },
-    closeDialog: () => setOpened(null),
-    confirm: (p: ChangeScenePayload) => changeScene(p),
+    openDialog,
+    closeDialog,
+    confirm,
   };
 }

@@ -196,13 +196,17 @@ export default function ViewportInner({
   // `moved`); o ticker pega o pan, o zoom e o enquadramento igual. Emite só quando mudou.
   // O callback vai num ref: um callback novo a cada render do pai não pode re-registrar o
   // ticker (e re-emitir) a cada quadro.
+  // useLayoutEffect, e não useEffect: ao desmontar o mapa, o @pixi/react destrói o app (e o
+  // ticker junto) no fim do mesmo commit, antes das limpezas de useEffect. Uma limpeza de
+  // useEffect achava o ticker já destruído e `ticker.remove` estourava (TypeError ao sair da
+  // /game). A limpeza de useLayoutEffect roda antes dessa destruição.
   const onViewportTransformRef = useRef(onViewportTransform);
   useEffect(() => {
     onViewportTransformRef.current = onViewportTransform;
   }, [onViewportTransform]);
   const lastTransformRef = useRef<ViewportTransform | null>(null);
   const emitsTransform = !!onViewportTransform;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const vp = vpRef.current;
     const ticker = app?.ticker;
     if (!emitsTransform || !vpReady || !vp || !ticker) return;

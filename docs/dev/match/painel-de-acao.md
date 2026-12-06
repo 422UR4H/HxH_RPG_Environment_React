@@ -3,8 +3,17 @@
 O painel onde se monta e se envia a ação, para mestre e jogador. Vem depois de `layout-da-mesa.md`
 (onde ele fica em cada tamanho). Código: `src/features/match/combat/` (`ActionHead`, `panelFocus`,
 `useFocusVitals`, `ActionPanelFrame`, `ActionComposer`, `RailNav`, `railNotch`, `useCardDismiss`,
-`useSendGuard`), `MatchStageTemplate(.styles)`, `cardSheet`/`useCardSheet` (o cartão que se arrasta, e a ficha) e as
-duas páginas.
+`useSendGuard`, `MasterQueuePanel`, `MasterActPanel`, `PlayerActionPanel`), `MatchStageTemplate(.styles)`,
+`cardSheet`/`useCardSheet` (o cartão que se arrasta, e a ficha) e as duas páginas.
+
+**Desempenho:** o conteúdo do painel é um componente `memo` por seção (`MasterQueuePanel` = a Fila,
+`MasterActPanel` = o Agir, `PlayerActionPanel` = o painel do jogador; `ArrangePanel` e `MatchTabPanel` também
+são memo), com props estáveis: abrir e fechar o Histórico ou a ficha não o re-renderiza. O que torna as props
+estáveis mora nos ganchos: `combat.send` memorizado (`useMatchCombat`), o retorno de `useReactionControls`,
+`verdict`/`payload` do compositor, `useFocusVitals` (mesmo objeto enquanto os números não mudam) e os handlers
+de `useSceneChangeFlow`. Ao passar algo novo ao painel, passe valor estável (memo, `useLatestCallback` para
+handler de toque); um objeto ou função montado no render derruba o memo — os testes de contagem
+("panel and aside isolation", nas duas páginas) pegam.
 
 ## Quem está no círculo, quem vê barras
 

@@ -55,15 +55,22 @@ da meia-noite e a recusa de `Z`. Para provar que nada depende do fuso, rode a su
 dois fusos, por exemplo `TZ=America/Sao_Paulo npx vitest run src/features/match/clock` e
 `TZ=Asia/Tokyo npx vitest run src/features/match/clock` — o resultado tem de ser idêntico.
 
-## `useStoryClock`: o valor vivo
+## `storyClockStore`: o valor vivo
 
-`useStoryClock(state.clock, { escalate })` devolve um `StoryClockView`. Mestre usa `escalate: true`,
-jogador `false`.
+O relógio vivo mora num store externo por página (`storyClockStore.ts`), não no estado da página:
+com o tique num `useState`, a mesa inteira (mapa, ficha, Histórico) re-renderizava a cada segundo.
+A página chama `useStoryClockStore(state.clock, { escalate })` (identidade estável; o `state.clock`
+novo entra por um layout effect) e passa o store aos widgets, que assinam com
+`useStoryClockView(store, selector?)` (`useSyncExternalStore`): `LiveClockPill`, `LiveClockPanel`,
+`RealTimeAlertNotice` (só a `alertKey`) e `LiveEndMatchDialog` (a hora que anda só quando aberto).
+Um store por página: pílula, painel aberto no meio da corrida, aviso de 5 min e diálogo de encerrar
+leem a mesma hora e a mesma fase. Mestre usa `escalate: true`, jogador `false`. O tique só roda com
+o relógio correndo **e** alguém assinando.
 
 - **Tique alinhado a `receivedAt`.** Com o relógio correndo (`value.running && storyAt !== null`), cada
   tique agenda o seguinte para o próximo segundo inteiro contado de `receivedAt` (sem deriva em
   partida longa). `now` = `storyAt` + segundos inteiros decorridos desde `receivedAt`; parado, é o
-  próprio `storyAt`. Nada disso é guardado no reducer: é derivado a cada render.
+  próprio `storyAt`. Nada disso é guardado no reducer: o store deriva a cada tique e a cada `sync`.
 - **Base do tempo real.** `realElapsedSeconds` conta desde `baseline.startedAt`. A base zera ao pausar e
   reinicia num `clock_changed` de `play`; um estado cheio ou `clock_changed` que chega com o relógio
   **já correndo** (reconexão) mantém a fase, para o alerta de 5 min não recomeçar.

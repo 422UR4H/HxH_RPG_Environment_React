@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { colors } from "../../../styles/tokens";
 import { breakpoints } from "../../../styles/breakpoints";
@@ -16,7 +16,10 @@ import { GENERAL_BAR_HEIGHT_VAR } from "../clock/clockLayout";
  * por padrão abaixo de `tabletUp`, aberta a partir dali (estado de UI local, sem
  * persistência).
  */
-export default function GeneralBar({
+export default memo(GeneralBar);
+
+/** `memo`: as props já são estáveis (barras e regime do estado, `nameOf` e os ids memorizados). */
+function GeneralBar({
   bars,
   roundMode,
   openTurnActorId,
