@@ -48,4 +48,11 @@ describe("useStatusBoxOpen", () => {
     act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     expect(result.current.openKey).toBeNull();
   });
+
+  it("closes on a wheel (desktop zoom does not fire pointerdown)", () => {
+    const { result } = renderHook(() => useStatusBoxOpen());
+    act(() => result.current.toggle("a"));
+    act(() => { window.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 })); });
+    expect(result.current.openKey).toBeNull();
+  });
 });
