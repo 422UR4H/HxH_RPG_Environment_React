@@ -92,7 +92,7 @@ export default function MapPieceOverlay({
   }, [visible, width, height]);
 
   return (
-    <Layer>
+    <Layer data-overlay-layer>
       {visible.map((a) => {
         const { dx, dy } = shifts[a.key] ?? { dx: 0, dy: 0 };
         return (

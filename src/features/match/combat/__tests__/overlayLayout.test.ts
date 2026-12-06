@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clampToLayer, flipBelow, stackAbove } from "../overlayLayout";
+import { boxShift, clampToLayer, flipBelow, stackAbove } from "../overlayLayout";
 
 const box = (key: string, x: number, y: number, w = 40, h = 20) => ({ key, x, y, w, h });
 
@@ -105,5 +105,23 @@ describe("flipBelow", () => {
 
   it("taller than the layer: held at the top", () => {
     expect(flipBelow(50, 20, 200, 120)).toBe(4 - 70);
+  });
+});
+
+describe("boxShift", () => {
+  it("cabe: não anda", () => {
+    expect(boxShift(50, 200, 0, 390)).toBe(0);
+  });
+  it("estoura à esquerda: anda até a margem", () => {
+    expect(boxShift(-28, 241, 0, 390)).toBe(32);
+  });
+  it("estoura à direita: volta até a margem", () => {
+    expect(boxShift(200, 241, 0, 390)).toBe(-55);
+  });
+  it("respeita a borda esquerda da camada", () => {
+    expect(boxShift(90, 200, 100, 390)).toBe(14);
+  });
+  it("mais larga que a camada: encosta na margem esquerda", () => {
+    expect(boxShift(30, 400, 0, 390)).toBe(-26);
   });
 });
