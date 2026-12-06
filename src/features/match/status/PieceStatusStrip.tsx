@@ -35,11 +35,17 @@ function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, e
   const dead = isDead(effects);
   const sorted = dead ? [] : sortStatuses([...effects]);
   const { shown, more } = layout(sorted.length, extraCount);
-  const names = dead ? "Morto" : [...sorted.map(statusLabel), ...(extraCount > 0 ? [`mais ${extraCount}`] : [])].join(", ");
+  const moreName = extraCount > 0 ? `mais ${extraCount}` : null;
+  const names = dead ? ["Morto", ...(moreName ? [moreName] : [])].join(", ") : [...sorted.map(statusLabel), ...(moreName ? [moreName] : [])].join(", ");
 
   let content;
   if (dead) {
-    content = <Chip $color={colors.statusEffectDead}><GiDeathSkull aria-hidden="true" /></Chip>;
+    content = (
+      <>
+        <Chip $color={colors.statusEffectDead}><GiDeathSkull aria-hidden="true" /></Chip>
+        {extraCount > 0 && <More>{`+${extraCount}`}</More>}
+      </>
+    );
   } else if (compact) {
     content = <Dot>{effects.length + extraCount}</Dot>;
   } else {

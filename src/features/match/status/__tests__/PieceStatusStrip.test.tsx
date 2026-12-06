@@ -49,19 +49,28 @@ describe("PieceStatusStrip", () => {
     expect(screen.getByText("+2")).toBeInTheDocument();
   });
 
-  it("shows only the skull when dead", () => {
+  it("shows the skull and the +N of the other pieces when dead", () => {
     const { container } = render(strip({ effects: [fx("dead"), fx("prone"), fx("bleeding", { params: { hpPerRound: 3 } })], extraCount: 1 }));
     expect(container.querySelectorAll("svg")).toHaveLength(1);
-    expect(screen.queryByText(/^\+/)).toBeNull();
+    expect(screen.getByText("+1")).toBeInTheDocument();
     expect(screen.queryByText("3")).toBeNull();
+    expect(screen.getByRole("button")).toHaveAttribute("aria-label", "Status de Gon: Morto, mais 1");
   });
 
-  it("compact shows the total, and the skull when dead", () => {
+  it("shows only the skull when dead and alone in the square", () => {
+    const { container } = render(strip({ effects: [fx("dead")] }));
+    expect(container.querySelectorAll("svg")).toHaveLength(1);
+    expect(screen.queryByText(/^\+/)).toBeNull();
+    expect(screen.getByRole("button")).toHaveAttribute("aria-label", "Status de Gon: Morto");
+  });
+
+  it("compact shows the total, and the skull (with +N) when dead", () => {
     const { unmount } = render(strip({ compact: true, effects: [fx("prone"), fx("hidden"), fx("slowed")] }));
     expect(screen.getByText("3")).toBeInTheDocument();
     unmount();
-    const { container } = render(strip({ compact: true, effects: [fx("dead"), fx("prone")] }));
+    const { container } = render(strip({ compact: true, effects: [fx("dead"), fx("prone")], extraCount: 2 }));
     expect(container.querySelectorAll("svg")).toHaveLength(1);
+    expect(screen.getByText("+2")).toBeInTheDocument();
     expect(screen.queryByText("2")).toBeNull();
   });
 
