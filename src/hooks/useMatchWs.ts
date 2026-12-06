@@ -6,6 +6,7 @@ import type {
 } from "../features/match/combat/combatMessages";
 import { normalizeCombatMessage } from "../features/match/combat/normalizeWire";
 import { createReconnectPolicy } from "./reconnectPolicy";
+import { wsUrl } from "../services/serverUrls";
 
 /**
  * `waiting`: the room is not open (`lobby_not_open`) — only the master's connection
@@ -287,8 +288,8 @@ export function useMatchWs({
 
     const connect = () => {
       if (!active) return;
-      const wsUrl = `${import.meta.env.VITE_WS_URL}/ws?match_uuid=${matchUuid}&token=${token}`;
-      const ws = new WebSocket(wsUrl);
+      const url = `${wsUrl()}/ws?match_uuid=${matchUuid}&token=${token}`;
+      const ws = new WebSocket(url);
       wsRef.current = ws;
       roomNotOpen = false;
       setStatus((s) => (s === "waiting" || s === "waking" ? s : "connecting"));

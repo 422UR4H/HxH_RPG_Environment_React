@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { createReconnectPolicy } from "./reconnectPolicy";
+import { wsUrl } from "../services/serverUrls";
 import type { BgImage, GridShape, SlotCoord, WallSegment } from "../types/tacticalMap";
 
 export type WsStatus =
@@ -130,12 +131,12 @@ export function useLobbyWs({
     let active = true;
     const policy = createReconnectPolicy();
 
-    const wsUrl = `${import.meta.env.VITE_WS_URL}/ws?match_uuid=${matchUuid}&token=${encodeURIComponent(token)}&nickname=${encodeURIComponent(nickname)}`;
+    const url = `${wsUrl()}/ws?match_uuid=${matchUuid}&token=${encodeURIComponent(token)}&nickname=${encodeURIComponent(nickname)}`;
 
     function connect() {
       if (!active) return;
 
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(url);
       wsRef.current = ws;
       // Durante a janela de acordar, o status segue "waking" entre as tentativas.
       if (statusRef.current !== "waking") updateStatus("connecting");

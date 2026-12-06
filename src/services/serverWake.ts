@@ -1,4 +1,5 @@
 import { API_URL } from "./httpClient";
+import { wsUrl } from "./serverUrls";
 
 // Textos do servidor gratuito que dorme (Render): o primeiro acesso depois de um tempo parado demora.
 export const SERVER_WAKING_HINT = "O servidor está acordando. Isso pode levar até um minuto.";
@@ -31,7 +32,7 @@ export function warmUpServers(now: number = Date.now()): void {
   if (lastWarmUpAt !== null && now - lastWarmUpAt < WARM_UP_INTERVAL_MS) return;
   lastWarmUpAt = now;
   ping(`${API_URL}/readiness`);
-  const gameOrigin = gameHttpOrigin(import.meta.env.VITE_WS_URL);
+  const gameOrigin = gameHttpOrigin(wsUrl());
   if (gameOrigin) ping(`${gameOrigin}/health`);
 }
 
