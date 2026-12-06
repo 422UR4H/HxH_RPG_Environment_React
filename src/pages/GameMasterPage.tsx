@@ -963,6 +963,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // O mapa (memo) só re-renderiza quando o tabuleiro muda: um objeto novo a cada render o derrubaria.
   const boardMap = useMemo(() => map && { ...map, walls: board.walls, pieces: board.pieces }, [map, board.walls, board.pieces]);
 
+  // As peças ancoradas (faixa, barras, balões, botões de reação) só ficam sobre o que o mapa desenha: no
+  // "agindo" por um NPC o tabuleiro é o dele (`board`), não o inteiro.
+  const drawnPieceByCharacter = useMemo(() => new Map(board.pieces.map((p) => [p.characterId, p])), [board.pieces]);
+
   // A peça que o mapa desenha por cima: a pilha de status fica nela.
   const selectedPieceId = reactionPicking
     ? reactionPiece?.id
@@ -983,7 +987,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const barsOf = useCallback((id: string) => pieceVitals(id, participants, state.hp), [participants, state.hp]);
   const deadIds = useStableSet(useMemo(() => deadCharacterIds(state.statusEffects), [state.statusEffects]));
   const stackItems = usePieceStackItems({
-    pieces: game.boardPieces,
+    pieces: board.pieces,
     topPieceId: selectedPieceId,
     statusEffects: state.statusEffects,
     isMaster: true,
@@ -1005,7 +1009,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const reactionPiecesOnScreen = usePiecesOnScreen({
     viewport: game.viewport,
     grid: map?.grid,
-    pieces: game.pieceByCharacter,
+    pieces: drawnPieceByCharacter,
     characterIds: waitingIds,
     width,
     height,
@@ -1244,7 +1248,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             <PieceAnchoredLayer
               viewport={game.viewport}
               grid={map?.grid}
-              pieces={game.pieceByCharacter}
+              pieces={drawnPieceByCharacter}
               items={anchoredItems}
               width={width}
               height={height}
