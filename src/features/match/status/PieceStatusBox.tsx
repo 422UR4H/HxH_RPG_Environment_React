@@ -64,7 +64,9 @@ const Box = styled.div`
   display: flex;
   flex-direction: column;
   gap: 4px;
+  width: max-content;
   min-width: 190px;
+  max-width: calc(100vw - 16px);
   padding: 6px;
   box-sizing: border-box;
   border-radius: 12px;
@@ -126,6 +128,7 @@ const Text = styled.span`
 `;
 
 const Name = styled.span`
+  white-space: nowrap;
   color: ${colors.textPrimary};
   font-weight: 600;
   font-size: 13px;

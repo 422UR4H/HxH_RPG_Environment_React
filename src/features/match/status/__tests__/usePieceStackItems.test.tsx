@@ -78,6 +78,19 @@ describe("usePieceStackItems", () => {
     expect(names).toEqual(["C1", "C2"]);
   });
 
+  it("closes the open box when its piece is no longer the top of any cell", () => {
+    const args = base({ pieces: [piece("p1", "c1", 1, 1)] });
+    const { result, rerender } = renderHook((a: Args) => usePieceStackItems(a), { initialProps: args });
+    render(<>{nodeOf(result.current[0], 30)}</>);
+    fireEvent.click(screen.getByRole("button", { name: /Status de C1/ }));
+    rerender(args);
+    expect(result.current[0].raised).toBe(true);
+    rerender({ ...args, pieces: [piece("p9", "c9", 3, 3)], statusEffects: { c1: [effect("e1")], c9: [effect("e2")] } });
+    // Sem dono, a caixa fecha: voltando a peça, ela não reabre sozinha.
+    rerender(args);
+    expect(result.current.find((i) => i.key === "stack-c1")?.raised).toBeFalsy();
+  });
+
   it("a player gets nothing for a character outside seenIds", () => {
     expect(items({ isMaster: false, seenIds: new Set(["other"]) })).toEqual([]);
   });

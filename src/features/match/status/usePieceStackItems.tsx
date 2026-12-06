@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
 import type { Piece } from "../../../types/tacticalMap";
 import { NO_STATUS_EFFECTS } from "../combat/combatReducer";
@@ -45,7 +45,12 @@ type Args = {
 export function usePieceStackItems({
   pieces, topPieceId, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName,
 }: Args): PieceAnchoredItem[] {
-  const { openKey, toggle } = useStatusBoxOpen();
+  const { openKey, toggle, close } = useStatusBoxOpen();
+  const cells = useMemo(() => cellGroups(pieces, topPieceId), [pieces, topPieceId]);
+  // A peça de cima mudou ou saiu da casa: a caixa aberta ficou sem dono e não pode reabrir sozinha depois.
+  useEffect(() => {
+    if (openKey !== null && !cells.some((c) => c.topId === openKey)) close();
+  }, [openKey, cells, close]);
 
   return useMemo(() => {
     const balloonNodes = new Map<string, ReactNode>(balloonAnchoredItems(balloons).map((b) => [b.characterId, b.node as ReactNode]));
@@ -53,9 +58,7 @@ export function usePieceStackItems({
       !seenIds || seenIds.has(id) ? (statusEffects[id] ?? NO_STATUS_EFFECTS) : NO_STATUS_EFFECTS;
 
     const items: PieceAnchoredItem[] = [];
-    const placed = new Set<string>();
-    for (const { topId, memberIds } of cellGroups(pieces, topPieceId)) {
-      memberIds.forEach((id) => placed.add(id));
+    for (const { topId, memberIds } of cells) {
       const effects = effectsOf(topId);
       const extraCount = memberIds.slice(1).reduce((sum, id) => sum + effectsOf(id).length, 0);
       const vitals = !seenIds || seenIds.has(topId) ? barsOf(topId) : {};
@@ -100,5 +103,5 @@ export function usePieceStackItems({
       items.push({ key: `stack-${characterId}`, characterId, placement: "above", node: <PieceStack balloon={balloon} /> });
     }
     return items;
-  }, [pieces, topPieceId, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName, openKey, toggle]);
+  }, [cells, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName, openKey, toggle]);
 }

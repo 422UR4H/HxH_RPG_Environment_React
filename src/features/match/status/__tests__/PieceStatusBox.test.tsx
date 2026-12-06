@@ -10,6 +10,15 @@ const owner = { isNpc: true };
 const names = (id: string) => id;
 
 describe("PieceStatusBox", () => {
+  it("sizes to its content, never over the layer, and keeps the status name on one line", () => {
+    render(<PieceStatusBox isMaster={false} playerName={names}
+      groups={[{ characterId: "a", name: "Gon", effects: [fx("prone")], owner }]} />);
+    expect(screen.getByRole("group", { name: "Status" })).toHaveStyle({
+      width: "max-content", minWidth: "190px", maxWidth: "calc(100vw - 16px)",
+    });
+    expect(screen.getByText("Caído")).toHaveStyle({ whiteSpace: "nowrap" });
+  });
+
   it("has no character name with a single group", () => {
     render(<PieceStatusBox isMaster={false} playerName={names}
       groups={[{ characterId: "a", name: "Gon", effects: [fx("prone")], owner }]} />);
