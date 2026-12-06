@@ -67,6 +67,8 @@ export function usePieceStackItems({
       const balloon = balloonNodes.get(topId);
       if (hasStrip || hasBars) {
         const open = openKey === topId;
+        // Fora do `node`: a camada o chama a cada quadro de pan/zoom, e uma função nova derrubaria o memo da faixa.
+        const onToggle = () => toggle(topId);
         const groups: BoxGroup[] = open
           ? memberIds.map((id) => ({ characterId: id, name: nameOf(id), effects: effectsOf(id), owner: ownerOf(id) }))
           : [];
@@ -86,7 +88,7 @@ export function usePieceStackItems({
                   isMaster={isMaster}
                   label={nameOf(topId)}
                   expanded={open}
-                  onToggle={() => toggle(topId)}
+                  onToggle={onToggle}
                 />
               )}
               box={open && <PieceStatusBox groups={groups} isMaster={isMaster} playerName={playerName} />}
