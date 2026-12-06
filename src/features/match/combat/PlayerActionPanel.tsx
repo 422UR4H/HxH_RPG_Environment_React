@@ -81,7 +81,7 @@ function PlayerActionPanel({
   subjectStatuses: readonly StatusEffect[];
 }) {
   // No cartão com a fuga armada, a linha "Escapar…" fica primeiro (cabe no cartão encolhido) e as etiquetas vêm logo depois.
-  const tagsAfterPick = card && !!controls.pick && controls.targets.length > 0;
+  const tagsAfterPick = card && !!controls.pick;
   const tags = <Tags effects={subjectStatuses} isMaster={false} />;
   return (
     <ActionPanelFrame

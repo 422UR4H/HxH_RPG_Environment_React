@@ -33,10 +33,11 @@ export default function ReactionPanel({
   /** A linha da fuga armada vem antes de tudo: é o que sobra à vista no cartão encolhido. */
   pickFirst?: boolean;
   onCancelPick?: () => void;
-  /** Entra logo depois da linha da fuga armada (só com `pickFirst`): as etiquetas de status do cartão. */
+  /** Entra logo depois da linha da fuga armada (só com `pickFirst`; sem linha, abre a seção): as etiquetas de status do cartão. */
   afterPick?: ReactNode;
 }) {
-  if (targets.length === 0) return null;
+  // Sem alvos não há seção, mas a fuga armada ainda carrega as etiquetas: elas nunca somem junto.
+  if (targets.length === 0) return <>{afterPick}</>;
   const pickButton = pick ? buttonOfKind(pick.kind) : undefined;
   const pickNote = pick?.losesStacked ? STACKED_ESCAPE_WARNING : undefined;
   return (
@@ -46,7 +47,7 @@ export default function ReactionPanel({
           <ArmedLine button={pickButton} note={pickNote} onCancel={onCancelPick} />
         </PickLine>
       )}
-      {pickFirst && pickButton && afterPick}
+      {pickFirst && afterPick}
       <PanelTitle>{title}</PanelTitle>
       {targets.map((t) => (
         <ReactionButtons

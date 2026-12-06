@@ -98,6 +98,12 @@ describe("status tags in the action panel", () => {
     before(tags, screen.getByText("Você é alvo"));
   });
 
+  it("player card without a pick: tags still render, before the composer", () => {
+    render(<PlayerActionPanel {...playerProps({ card: true, subjectStatuses: [restrained] })} />);
+    expect(screen.getAllByRole("list", { name: "Status" })).toHaveLength(1);
+    before(screen.getByText("Preso"), screen.getByTestId("composer"));
+  });
+
   it("master: tags come before the composer; none without status", () => {
     const { rerender } = render(<MasterActPanel {...masterProps({ subjectStatuses: [restrained] })} />);
     before(screen.getByText("Preso"), screen.getByTestId("composer"));
