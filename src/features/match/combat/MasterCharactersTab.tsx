@@ -2,6 +2,7 @@ import { useMemo, type RefObject } from "react";
 import type { CharacterPrivateSummary } from "../../../types/characterSheet";
 import type { Participant } from "../../../types/match";
 import type { CardDragPoint } from "../cardDragGesture";
+import type { StatusEffect } from "./combatMessages";
 import MatchCharactersSidebar from "../MatchCharactersSidebar";
 import { AddNpcPicker } from "./MasterControls";
 
@@ -21,6 +22,7 @@ export default function MasterCharactersTab({
   onCandidateDragStart,
   compact,
   mapOnScreen,
+  statusEffects,
 }: {
   participants: Participant[];
   offBoardIds: Set<string>;
@@ -34,6 +36,7 @@ export default function MasterCharactersTab({
   /** O Histórico encaixado a 200: textos curtos. */
   compact: boolean;
   mapOnScreen: boolean;
+  statusEffects: Record<string, StatusEffect[]>;
 }) {
   const footer = useMemo(
     () => (
@@ -52,6 +55,7 @@ export default function MasterCharactersTab({
       containerRef={listRef}
       isDropTarget={isDropTarget}
       isMaster
+      statusEffects={statusEffects}
       onSelectCharacterSheet={onSelectCharacterSheet}
     />
   );

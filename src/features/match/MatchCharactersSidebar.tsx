@@ -1,5 +1,6 @@
 // src/features/match/MatchCharactersSidebar.tsx
 import { memo, type ReactNode, type RefObject } from "react";
+import styled from "styled-components";
 import type { Enrollment, Participant } from "../../types/match";
 import CharactersSidebar from "../../components/organisms/CharactersSidebar";
 import CharacterSidebarItem from "../../components/molecules/CharacterSidebarItem";
@@ -7,6 +8,11 @@ import EnrollmentSidebarItem from "./EnrollmentSidebarItem";
 import { toSidebarCharacter } from "./sidebarCharacter";
 import DraggableCard from "./DraggableCard";
 import type { CardDragPoint } from "./cardDragGesture";
+import type { StatusEffect } from "./combat/combatMessages";
+import { NO_STATUS_EFFECTS } from "./combat/combatReducer";
+import StatusTagList from "./status/StatusTagList";
+import { isDead } from "./status/statusCatalog";
+import { colors } from "../../styles/tokens";
 
 interface MatchCharactersSidebarProps {
   gameStarted: boolean;
@@ -31,7 +37,16 @@ interface MatchCharactersSidebarProps {
   containerRef?: RefObject<HTMLDivElement | null>;
   /** Realça a lista como alvo de soltura (peça sendo arrastada para fora do mapa). */
   isDropTarget?: boolean;
+  /** Os status por ficha (uuid), como o servidor mandou a quem olha; o mapa do reducer, por referência. */
+  statusEffects?: Record<string, StatusEffect[]>;
 }
+
+// Faixa presa embaixo do card: a borda esquerda é a do card (o item), então os dois leem como uma peça só.
+const Strip = styled(StatusTagList)`
+  background: ${colors.surfacePanel};
+  padding: 7px 8px 8px;
+  align-items: center;
+`;
 
 // Padrões estáveis: na mesa (jogo começado) nada disso é usado, e um `[]` novo a cada render derrubaria o memo.
 const NO_ENROLLMENTS: Enrollment[] = [];
@@ -57,6 +72,7 @@ function MatchCharactersSidebar({
   onCardDragStart,
   containerRef,
   isDropTarget,
+  statusEffects,
 }: MatchCharactersSidebarProps) {
   if (!gameStarted) {
     return (
@@ -91,6 +107,7 @@ function MatchCharactersSidebar({
       renderItem={(participant) => {
         const offBoard =
           isMaster && !participant.leftAt && !!offBoardIds?.has(participant.characterSheet.uuid);
+        const list = statusEffects?.[participant.characterSheet.uuid] ?? NO_STATUS_EFFECTS;
         return (
           <DraggableCard
             key={participant.uuid}
@@ -103,6 +120,8 @@ function MatchCharactersSidebar({
               isOwn={!!ownPlayerUuid && participant.characterSheet.playerUuid === ownPlayerUuid}
               hasLeft={!!participant.leftAt}
               offBoard={offBoard}
+              dead={isDead(list)}
+              footer={list.length > 0 ? <Strip effects={list} isMaster={isMaster} /> : undefined}
               onClick={() => onSelectCharacterSheet(participant.characterSheet.uuid)}
             />
           </DraggableCard>

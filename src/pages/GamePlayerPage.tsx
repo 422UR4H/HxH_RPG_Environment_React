@@ -29,12 +29,15 @@ import PlayerActionPanel from "../features/match/combat/PlayerActionPanel";
 import { awaitsDestination, sendBlocked } from "../features/match/combat/actionDraft";
 import type { ActionDraft } from "../features/match/combat/actionDraft";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
-import { useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { pieceVitals, useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { NO_VITALS, anonymousPlayerName, usePieceStackItems } from "../features/match/status/usePieceStackItems";
+import type { StatusOwner } from "../features/match/status/statusVisibility";
 import { useCardDismiss } from "../features/match/combat/useCardDismiss";
 import { useSendGuard } from "../features/match/combat/useSendGuard";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
 import { composerUnavailableReason } from "../features/match/combat/composerAvailability";
+import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
 import { stackedAfter } from "../features/match/combat/moveChain";
@@ -47,6 +50,9 @@ import { useCombatAnchoredItems } from "../features/match/combat/anchoredItems";
 import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
 import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
+import { deadCharacterIds } from "../features/match/status/statusCatalog";
+import { useStableSet } from "../features/match/status/useStableSet";
+import { visibleRoster } from "../features/match/status/visibleRoster";
 import MatchCharactersSidebar from "../features/match/MatchCharactersSidebar";
 import { BoardWaitNotice } from "../features/match/combat/BoardWaitNotice";
 import { PanelMessage } from "../features/match/combat/panelStyles";
@@ -371,8 +377,38 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     setPanelOpen(true);
   }, [card, reopenHeld, setPanelOpen, setSheetOpen]);
 
-  // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
-  const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
+  // A pilha sobre as peças (faixa de status, barras e balão). O jogador só vê o que o servidor manda nas
+  // barras e os próprios: o reducer pode ainda guardar a última lista de quem saiu da vista.
+  const seenIds = useStableSet(
+    useMemo(() => {
+      const ids = new Set(myActorIds);
+      state.bars?.characters.forEach((c) => ids.add(c.characterId));
+      return ids;
+    }, [myActorIds, state.bars]),
+  );
+  const deadIds = useStableSet(useMemo(() => deadCharacterIds(state.statusEffects, seenIds), [state.statusEffects, seenIds]));
+  const barsOf = useCallback(
+    (id: string) => (myActorIds.has(id) ? pieceVitals(id, game.participants, state.hp) : NO_VITALS),
+    [myActorIds, game.participants, state.hp],
+  );
+  const ownerOf = useCallback(
+    (id: string): StatusOwner => ({ isNpc: false, ownerUserId: game.participants.find((p) => p.characterSheet.uuid === id)?.characterSheet.playerUuid }),
+    [game.participants],
+  );
+  const stackItems = usePieceStackItems({
+    pieces: game.boardPieces,
+    topPieceId: composer.actorPiece?.id,
+    statusEffects: state.statusEffects,
+    isMaster: false,
+    seenIds,
+    barsOf,
+    balloons: game.balloons,
+    nameOf,
+    ownerOf,
+    playerName: anonymousPlayerName,
+  });
+  // Botões de reação (abaixo da peça) e a pilha (acima): a mesma camada, os mesmos helpers nas duas telas.
+  const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, stackItems);
 
   // O mapa (memo) só re-renderiza quando o tabuleiro muda: um objeto novo a cada render o derrubaria.
   const boardMap = useMemo(() => map && { ...map, walls: live.liveWalls, pieces: game.boardPieces }, [map, live.liveWalls, game.boardPieces]);
@@ -383,19 +419,20 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     () => game.boardPieces.filter((p) => myActorIds.has(p.characterId)).map((p) => p.coord.slot),
     [game.boardPieces, myActorIds],
   );
-  const visibleParticipants = useMemo(() => {
-    const onBoard = new Set(game.boardPieces.map((p) => p.characterId));
-    const mine = new Set(myCharacters.map((p) => p.characterSheet.uuid));
-    return game.participants.filter(
-      (p) => mine.has(p.characterSheet.uuid) || onBoard.has(p.characterSheet.uuid),
-    );
-  }, [game.participants, game.boardPieces, myCharacters]);
+  // A lista do jogador segue a visão: os dele e os que o servidor manda nas barras (com ou sem peça no mapa).
+  const visibleParticipants = useMemo(
+    () => visibleRoster(game.participants, seenIds),
+    [game.participants, seenIds],
+  );
 
   // Quem está no círculo do painel: o alvo em foco; sem alvo, quem age.
   const actTargets = composer.resolved.act?.targets ?? NO_TARGETS;
   const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
   const headId = focusedTarget ?? actorId;
   const headSubject = useMemo(() => (headId ? subjectOf(headId) : undefined), [headId, subjectOf]);
+  // Quem saiu da vista não mostra a última lista que o reducer ainda guarda.
+  const headStatuses =
+    (headSubject?.kind === "character" && seenIds.has(headSubject.id) && state.statusEffects[headSubject.id]) || NO_STATUS_EFFECTS;
   const headIsMine = !!headId && myActorIds.has(headId);
   const headVitals = useFocusVitals({
     token,
@@ -498,6 +535,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
           ) : actorId ? (
             <PlayerActionPanel
               subject={headSubject}
+              subjectStatuses={headStatuses}
               subjectIsMine={headIsMine}
               vitals={headVitals}
               targetIds={actTargets}
@@ -555,6 +593,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                   onPieceLongPress={picking ? undefined : handlePieceHold}
                   selectedPieceId={composer.actorPiece?.id}
                   targetPieceIds={picking ? undefined : composer.targetPieceIds}
+                  dimmedCharacterIds={deadIds}
                   activePieceId={game.openTurnPieceId}
                   intentPreview={picking ? undefined : composer.preview}
                   intentGhosts={game.ghosts}
@@ -637,6 +676,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 participants={visibleParticipants}
                 isMaster={false}
                 ownPlayerUuid={user?.uuid}
+                statusEffects={state.statusEffects}
                 onSelectCharacterSheet={selectCharacterSheet}
               />
             }

@@ -4,6 +4,8 @@ import react from "@vitejs/plugin-react-swc";
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // A mesa abre nos aparelhos da rede local (tablet, celular); o firewall do PC já libera a 5173.
+  server: { host: true },
   test: {
     environment: "jsdom",
     globals: true,

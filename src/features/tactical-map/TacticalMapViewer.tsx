@@ -25,6 +25,7 @@ type Props = {
   selectedPieceId?: string | null;
   inspectedPieceId?: string | null;
   targetPieceIds?: Set<string>;
+  dimmedCharacterIds?: ReadonlySet<string>;
   activePieceId?: string | null;
   // See stageProps.ts — game-only, explicit opt-in.
   suppressPanOnPiecePress?: boolean;
@@ -57,7 +58,7 @@ type Props = {
 export default memo(function TacticalMapViewer({
   map, width, height, npcMap, onWallClick, onWallLongPress, isWallTappable, fog,
   piecesInteractive, draggablePieceIds, onPieceSelect, onPieceLongPress,
-  selectedPieceId, inspectedPieceId, targetPieceIds, activePieceId, onEmptySlotClick,
+  selectedPieceId, inspectedPieceId, targetPieceIds, dimmedCharacterIds, activePieceId, onEmptySlotClick,
   suppressPanOnPiecePress, intentPreview, intentGhosts, highlightHoverSlot, fitRequest, fitFocusSlots, fitInsetBottom,
   onPieceMove, placingNpcId, onNpcPlaced, onNpcPlacementCancel, onPieceDragToRoster, onPieceDragStart, onPieceDragEnd,
   onViewportTransform,
@@ -81,6 +82,7 @@ export default memo(function TacticalMapViewer({
       selectedPieceId={selectedPieceId}
       inspectedPieceId={inspectedPieceId}
       targetPieceIds={targetPieceIds}
+      dimmedCharacterIds={dimmedCharacterIds}
       activePieceId={activePieceId}
       intentPreview={intentPreview}
       intentGhosts={intentGhosts}

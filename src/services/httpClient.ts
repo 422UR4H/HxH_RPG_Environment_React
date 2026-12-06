@@ -1,7 +1,8 @@
 import axios from "axios";
+import { apiUrl } from "./serverUrls";
 import { expireSession } from "../features/auth/sessionNotice";
 
-export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+export const API_URL = apiUrl();
 
 export const httpClient = axios.create({
   baseURL: API_URL,

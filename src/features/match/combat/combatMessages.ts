@@ -280,6 +280,29 @@ export type CloseTurnRefusedPayload = {
  */
 export type OwnQueuedAction = { actionId: string; action: unknown };
 
+/** Os tipos de efeito de status (contrato §3). */
+export type StatusEffectKind = "paralyzed" | "stupefied" | "stunned" | "unconscious" | "restrained" | "injured"
+  | "slowed" | "sense" | "weakened" | "bleeding" | "burning" | "freezing" | "poisoned" | "asphyxiating"
+  | "prone" | "airborne" | "openGuard" | "compelled" | "controlled" | "hidden" | "dead";
+export type SenseKind = "vision" | "hearing" | "smell" | "tact" | "taste";
+export type Aptitude = "physical" | "mental" | "spiritual";
+export type StatusVisibility = { mode: "default" | "public" | "players"; playerIds?: string[] };
+export type StatusEffectParams = {
+  domains?: Array<"attack" | "defense" | "movement" | "dodge">; points?: number;
+  injuries?: Partial<Record<"attack" | "defense" | "movement" | "dodge", "hurt" | "disabled">>;
+  penalty?: number; level?: "impaired" | "nullified"; disadvantage?: boolean;
+  faces?: Array<"touch" | "balance" | "preemption">; hpPerRound?: number;
+  conduct?: string; irresistible?: boolean; controllerId?: string;
+};
+export type StatusEffect = {
+  id: string; kind: StatusEffectKind; sense?: SenseKind; aptitude?: Aptitude;
+  params: StatusEffectParams; alias?: string; appliedAt: string;
+  /** Só o mestre. */ visibility?: StatusVisibility;
+  /** Só o mestre: listado para todo jogador. */ public?: boolean;
+};
+/** `status_effects_updated`: a lista INTEIRA do personagem como este destinatário a vê (`[]` = nenhuma). */
+export type StatusEffectsUpdatedPayload = { characterId: string; statusEffects: StatusEffect[] };
+
 export type MatchFullStatePayload = {
   scene?: ScenePayload;
   /** "" quando não há round ativo. */
@@ -310,6 +333,8 @@ export type MatchFullStatePayload = {
   ownQueue?: OwnQueuedAction[];
   /** O relógio da história; ausente só antes de a partida ter sessão. */
   clock?: ClockState;
+  /** `characterId` → lista já projetada para este destinatário; ausente = ninguém tem nada visível. */
+  statusEffects?: Record<string, StatusEffect[]>;
 };
 
 export type WsErrorPayload = { code: string; message: string };
@@ -332,7 +357,8 @@ export type CombatServerMessage =
   | { type: "reaction_opened"; payload: ReactionOpenedPayload }
   | { type: "clock_changed"; payload: ClockChangedPayload }
   | { type: "combat_summary"; payload: CombatSummary }
-  | { type: "match_ended"; payload: MatchEnded };
+  | { type: "match_ended"; payload: MatchEnded }
+  | { type: "status_effects_updated"; payload: StatusEffectsUpdatedPayload };
 
 /** O que o cliente monta para `enqueue_action`. Sem perícia: o hit é derivado pelo servidor. */
 export type EnqueueActionPayload = {

@@ -4,7 +4,7 @@ import { toPixi } from "../../../styles/pixi";
 
 const MASK_COLOR = toPixi(colors.maskShow);
 
-export const FOG_COLOR = toPixi(colors.mapFog);
+export const FOG_COLOR = toPixi(colors.shade);
 export const FOG_ALPHA = 0.92;
 /** Padding around the board so panning never exposes an un-fogged edge. */
 export const FOG_PADDING = 2000;

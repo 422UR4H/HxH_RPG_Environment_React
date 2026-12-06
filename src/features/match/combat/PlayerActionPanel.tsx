@@ -1,13 +1,14 @@
 import { memo } from "react";
 import type { CombatCatalogue } from "../../../services/characterSheetsService";
 import ActionBalances from "./ActionBalances";
+import { InlinePanelStatusTags, PanelStatusTags } from "../status/StatusTagList";
 import ActionComposer from "./ActionComposer";
 import ActionHead from "./ActionHead";
 import ActionPanelFrame, { FootSendButton } from "./ActionPanelFrame";
 import { sendBlocked } from "./actionDraft";
 import type { ActionDraft, DraftVerdict, ResolvedDraft } from "./actionDraft";
 import ActorPills from "./ActorPills";
-import type { BarsPayload, MoveCategory } from "./combatMessages";
+import type { BarsPayload, MoveCategory, StatusEffect } from "./combatMessages";
 import type { FocusSubject } from "./panelFocus";
 import ReactionPanel from "./ReactionPanel";
 import type { Vitals } from "./useFocusVitals";
@@ -45,6 +46,7 @@ function PlayerActionPanel({
   nameOf,
   bars,
   onDraftChange,
+  subjectStatuses,
 }: {
   subject: FocusSubject | undefined;
   /** O do círculo é um personagem deste jogador ("você"); senão, um alvo. */
@@ -74,7 +76,16 @@ function PlayerActionPanel({
   nameOf: (id: string) => string;
   bars: BarsPayload | null;
   onDraftChange: (next: ActionDraft) => void;
+  /** Os status de quem está no círculo (a lista que o servidor mandou a este jogador); sem nenhum, a constante vazia. */
+  subjectStatuses: readonly StatusEffect[];
 }) {
+  // No cartão com a fuga armada, a linha "Escapar…" fica primeiro (cabe no cartão encolhido) e as etiquetas vêm logo depois.
+  const tagsAfterPick = card && !!controls.pick;
+  const tags = tagsAfterPick ? (
+    <InlinePanelStatusTags effects={subjectStatuses} isMaster={false} />
+  ) : (
+    <PanelStatusTags effects={subjectStatuses} isMaster={false} />
+  );
   return (
     <ActionPanelFrame
       notched
@@ -103,6 +114,7 @@ function PlayerActionPanel({
         )
       }
     >
+      {!tagsAfterPick && tags}
       <ReactionPanel
         targets={controls.targets}
         nameOf={nameOf}
@@ -111,6 +123,7 @@ function PlayerActionPanel({
         pick={controls.pick}
         pickFirst={card}
         onCancelPick={controls.cancelPick}
+        afterPick={tagsAfterPick && subjectStatuses.length > 0 ? tags : undefined}
       />
       {actorChoices.length > 1 && <ActorPills actors={actorChoices} actorId={actorId} onChoose={onChooseActor} />}
       <ActionComposer
@@ -132,3 +145,4 @@ function PlayerActionPanel({
     </ActionPanelFrame>
   );
 }
+

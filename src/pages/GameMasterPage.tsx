@@ -45,9 +45,15 @@ import { useMatchDetails } from "../hooks/useMatchDetails";
 import { useStoryClockStore } from "../features/match/clock/storyClockStore";
 import MasterActPanel from "../features/match/combat/MasterActPanel";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
-import { useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { pieceVitals, useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { deadCharacterIds } from "../features/match/status/statusCatalog";
+import { useStableSet } from "../features/match/status/useStableSet";
+import { usePieceStackItems } from "../features/match/status/usePieceStackItems";
+import { playerNameFromParticipants } from "../features/match/status/statusVisibility";
+import type { StatusOwner } from "../features/match/status/statusVisibility";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
+import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
 import { stackedAfter } from "../features/match/combat/moveChain";
@@ -670,6 +676,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
   const headId = actorId ? (focusedTarget ?? actorId) : inspectedId;
   const headSubject = useMemo(() => (headId ? subjectOf(headId) : undefined), [headId, subjectOf]);
+  const headStatuses = (headSubject?.kind === "character" && state.statusEffects[headSubject.id]) || NO_STATUS_EFFECTS;
   const headVitals = useFocusVitals({
     token,
     subject: headSubject,
@@ -956,8 +963,42 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // O mapa (memo) só re-renderiza quando o tabuleiro muda: um objeto novo a cada render o derrubaria.
   const boardMap = useMemo(() => map && { ...map, walls: board.walls, pieces: board.pieces }, [map, board.walls, board.pieces]);
 
-  // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
-  const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
+  // As peças ancoradas (faixa, barras, balões, botões de reação) só ficam sobre o que o mapa desenha: no
+  // "agindo" por um NPC o tabuleiro é o dele (`board`), não o inteiro.
+  const drawnPieceByCharacter = useMemo(() => new Map(board.pieces.map((p) => [p.characterId, p])), [board.pieces]);
+
+  // A peça que o mapa desenha por cima: a pilha de status fica nela.
+  const selectedPieceId = reactionPicking
+    ? reactionPiece?.id
+    : fallPicking
+    ? fallPiece?.id
+    : arranging ? arrangeSelected?.id : actorId ? composer.actorPiece?.id : undefined;
+
+  // O nome do jogador que pode ver um status: o apelido do primeiro personagem dele na partida.
+  const playerName = useCallback((userId: string) => playerNameFromParticipants(participants, userId), [participants]);
+  const ownerOf = useCallback(
+    (id: string): StatusOwner => {
+      const owner = participants.find((p) => p.characterSheet.uuid === id)?.characterSheet.playerUuid;
+      return { isNpc: !owner, ownerUserId: owner };
+    },
+    [participants],
+  );
+  // O mestre vê as barras de todos.
+  const barsOf = useCallback((id: string) => pieceVitals(id, participants, state.hp), [participants, state.hp]);
+  const deadIds = useStableSet(useMemo(() => deadCharacterIds(state.statusEffects), [state.statusEffects]));
+  const stackItems = usePieceStackItems({
+    pieces: board.pieces,
+    topPieceId: selectedPieceId,
+    statusEffects: state.statusEffects,
+    isMaster: true,
+    barsOf,
+    balloons: game.balloons,
+    nameOf,
+    ownerOf,
+    playerName,
+  });
+  // Botões de reação (abaixo da peça) e a pilha (acima): a mesma camada, os mesmos helpers nas duas telas.
+  const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, stackItems);
 
   // Um NPC pode reagir e nem os botões junto à peça (ela está fora da vista) nem a seção "Reagir
   // pelo NPC" (topo da Fila) estão na tela: sem isto o mestre não saberia que há o que reagir. A dica leva
@@ -968,7 +1009,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const reactionPiecesOnScreen = usePiecesOnScreen({
     viewport: game.viewport,
     grid: map?.grid,
-    pieces: game.pieceByCharacter,
+    pieces: drawnPieceByCharacter,
     characterIds: waitingIds,
     width,
     height,
@@ -1035,6 +1076,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const agirContent = (
     <MasterActPanel
       subject={headSubject}
+      subjectStatuses={headStatuses}
       vitals={headVitals}
       actorId={actorId}
       npcIds={npcIds}
@@ -1170,16 +1212,11 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                     fallPicking || reactionPicking ? undefined : arranging ? handleArrangeSelect : handlePieceTap
                   }
                   onPieceLongPress={boardMode === "play" && actorId ? handlePieceHold : undefined}
-                  selectedPieceId={
-                    reactionPicking
-                      ? reactionPiece?.id
-                      : fallPicking
-                      ? fallPiece?.id
-                      : arranging ? arrangeSelected?.id : actorId ? composer.actorPiece?.id : undefined
-                  }
+                  selectedPieceId={selectedPieceId}
                   inspectedPieceId={boardMode === "play" ? inspectedPieceId : undefined}
                   // Os anéis de alvo do compositor leriam como parte da fuga: some com a escolha, como a intenção.
                   targetPieceIds={reactionPicking ? undefined : composer.targetPieceIds}
+                  dimmedCharacterIds={deadIds}
                   activePieceId={game.openTurnPieceId}
                   intentPreview={
                     reactionPicking ? undefined : fallPicking ? fallPreview : arranging || arrangePending ? arrangePreview : composer.preview ?? masterWallPreview
@@ -1211,7 +1248,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             <PieceAnchoredLayer
               viewport={game.viewport}
               grid={map?.grid}
-              pieces={game.pieceByCharacter}
+              pieces={drawnPieceByCharacter}
               items={anchoredItems}
               width={width}
               height={height}
@@ -1339,6 +1376,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 onCandidateDragStart={startCardDrag}
                 compact={asideCompact}
                 mapOnScreen={mapStageMounted}
+                statusEffects={state.statusEffects}
               />
             }
           />

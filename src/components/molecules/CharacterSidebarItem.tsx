@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import styled from "styled-components";
 import type { CharacterBaseSummary, StatusBar } from "../../types/characterSheet";
 import { createEmptyCharacterSheet } from "../../features/sheet/factories/characterSheet.factory";
@@ -22,6 +23,10 @@ interface CharacterSidebarItemProps {
   /** Participante sem peça no tabuleiro (visão do mestre). */
   offBoard?: boolean;
   isOnline?: boolean;
+  /** Quando definido, vence o `deadAt` da ficha (a mesa decide pelo status recebido). */
+  dead?: boolean;
+  /** Preso embaixo do card, dentro do mesmo item (a faixa de status da mesa). */
+  footer?: ReactNode;
   onClick: () => void;
 }
 
@@ -32,9 +37,11 @@ export default function CharacterSidebarItem({
   hasLeft,
   offBoard,
   isOnline,
+  dead,
+  footer,
   onClick,
 }: CharacterSidebarItemProps) {
-  const isDead = !!character.deadAt;
+  const isDead = dead ?? !!character.deadAt;
   const isPending = !!character.isPending;
   const isNpc = !character.playerUuid;
 
@@ -86,6 +93,7 @@ export default function CharacterSidebarItem({
       {offBoard && <OffBoardBadge tone="scheduled" size="sm" uppercase={false}>Fora do mapa</OffBoardBadge>}
       {isOnline === true && <OverlayBadge tone="ongoing" size="sm" uppercase={false}>CONECTADO</OverlayBadge>}
       {isOnline === false && <OverlayBadge tone="muted" size="sm" uppercase={false}>AGUARDANDO</OverlayBadge>}
+      {footer}
     </ItemContainer>
   );
 }

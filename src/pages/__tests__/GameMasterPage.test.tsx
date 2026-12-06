@@ -56,6 +56,7 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", async () => {
     onNpcPlacementCancel?: () => void;
     fog?: unknown;
     fitInsetBottom?: number;
+    onViewportTransform?: (t: { x: number; y: number; scale: number }) => void;
   }) {
     mapRenders.current += 1;
     return (
@@ -121,6 +122,9 @@ vi.mock("../../features/tactical-map/TacticalMapViewer", async () => {
           move hex {piece.id}
         </button>
       ))}
+      <button data-testid="report-viewport" onClick={() => props.onViewportTransform?.({ x: 0, y: 0, scale: 1 })}>
+        report-viewport
+      </button>
       <button data-testid="place-slot" onClick={() => props.onNpcPlaced?.({ kind: "square", col: 3, row: 5 })}>
         place-slot
       </button>
@@ -2795,6 +2799,27 @@ describe("GameMasterPage", () => {
       expect(ws.sent("watch_piece_view")).toEqual([{ pieceId: "piece-c1" }]);
     });
 
+    it("anchors status strips only to the pieces the map draws through the acting piece", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      const prone = [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }];
+      act(() => {
+        ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone });
+        ws.emit("status_effects_updated", { characterId: "npc1", statusEffects: prone });
+      });
+      act(() => screen.getByTestId("report-viewport").click());
+      expect(await screen.findByRole("button", { name: /^Status de Gon/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Status de Capanga/ })).toBeInTheDocument();
+
+      // O NPC age: a peça de Gon fica fora do que o mapa desenha, e a faixa dele some junto.
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      emitView(ws, "piece-npc1");
+      await waitFor(() => expect(screen.queryByTestId("select-actor-c1")).not.toBeInTheDocument());
+      expect(screen.getByRole("button", { name: /^Status de Capanga/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Status de Gon/ })).not.toBeInTheDocument();
+    });
+
     it("stops watching when the actor is cleared", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
@@ -3170,6 +3195,25 @@ describe("GameMasterPage", () => {
       const before = contentRenders[counter];
       await toggleHistory();
       expect(contentRenders[counter]).toBe(before);
+    });
+
+    it("a status change of another character re-renders neither the act panel nor the map", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      await settleMotion();
+      const frame = contentRenders.frame;
+      const map = mapRenders.current;
+      act(() =>
+        ws.emit("status_effects_updated", {
+          characterId: "c1",
+          statusEffects: [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }],
+        }),
+      );
+      await settleMotion();
+      expect(contentRenders.frame).toBe(frame);
+      expect(mapRenders.current).toBe(map);
     });
 
     it("toggling the Histórico does not re-render its own content", async () => {

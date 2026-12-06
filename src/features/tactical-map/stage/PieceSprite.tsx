@@ -24,12 +24,17 @@ const ACTIVE_TURN_COLOR = toPixiColor(colors.mapActiveTurn);
 // The frame SVG is rasterized once; 4× keeps it sharp at board zoom-in on a 3× screen.
 const FRAME_RASTER_SCALE = 4;
 
+// Escurece o avatar do Morto em 40%; o aro de gungi fica como está (tem brilho próprio).
+const DEAD_VEIL_ALPHA = 0.4;
+
 type PieceSpriteProps = {
   piece: Piece;
   grid: GridShape;
   npc?: CharacterPrivateSummary;
   isSelected: boolean;
   isTarget?: boolean;
+  /** Personagem morto: véu `shade` a 40% só sobre o avatar (o aro de gungi fica intacto; o relevo do avatar vai por cima do véu). */
+  dimmed?: boolean;
   /** Whose turn is open — the outermost ring, so it reads even over a target ring. */
   isActiveTurn?: boolean;
   // F7 (M1): a piece the master (or player) is just looking at, not controlling as an
@@ -50,7 +55,7 @@ type PieceSpriteProps = {
 };
 
 export default function PieceSprite({
-  piece, grid, npc, isSelected, isTarget, isActiveTurn, isInspected, piecesInteractive, onPointerDown,
+  piece, grid, npc, isSelected, isTarget, dimmed, isActiveTurn, isInspected, piecesInteractive, onPointerDown,
   offset, stackCount, isTopOfStack,
 }: PieceSpriteProps) {
   const center = useMemo(() => slotToWorld(piece.coord.slot, grid), [piece.coord.slot, grid]);
@@ -216,6 +221,16 @@ export default function PieceSprite({
     [isTarget, tokenRadius, zOffsetPx],
   );
 
+  const drawDeadVeil = useCallback(
+    (g: PixiGraphics) => {
+      g.clear();
+      g.setFillStyle({ color: toPixi(colors.shade), alpha: DEAD_VEIL_ALPHA });
+      g.circle(0, -zOffsetPx, avatarRadius);
+      g.fill();
+    },
+    [avatarRadius, zOffsetPx],
+  );
+
   const drawActiveTurn = useCallback(
     (g: PixiGraphics) => {
       g.clear();
@@ -270,6 +285,7 @@ export default function PieceSprite({
               height={avatarRadius * 2}
             />
           </pixiContainer>
+          {dimmed && <pixiGraphics draw={drawDeadVeil} />}
           <pixiSprite
             texture={insetShadowTexture}
             x={-avatarRadius}
@@ -279,7 +295,10 @@ export default function PieceSprite({
           />
         </>
       ) : (
-        <pixiGraphics draw={drawFallback} />
+        <>
+          <pixiGraphics draw={drawFallback} />
+          {dimmed && <pixiGraphics draw={drawDeadVeil} />}
+        </>
       )}
 
       <pixiGraphics draw={drawSelection} />
@@ -305,7 +324,7 @@ export default function PieceSprite({
           text={`+${z}m`}
           x={tokenRadius + 2}
           y={-zOffsetPx - tokenRadius - 12}
-          style={{ fontSize: 12, fill: toPixi(colors.mapPieceLabel), dropShadow: { color: toPixi(colors.mapPieceShadow), blur: 2, distance: 1 } }}
+          style={{ fontSize: 12, fill: toPixi(colors.mapPieceLabel), dropShadow: { color: toPixi(colors.shade), blur: 2, distance: 1 } }}
         />
       )}
     </pixiContainer>

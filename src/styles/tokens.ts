@@ -169,6 +169,19 @@ export const colors = {
   statusPending: palette.blue700,
   statusRating: palette.gold400, // estrela de avaliação
   statusComingSoon: palette.gold400, // selo "Em breve": função anunciada que ainda não existe
+  statusEffectBody: palette.gold300, // efeito de status do corpo inteiro (paralisado, atônito, atordoado, inconsciente, preso)
+  statusEffectBodyPart: palette.ochre700, // efeito de status de uma parte do corpo (lesionado, lento)
+  statusEffectSense: palette.blue400, // efeito de status de um sentido (visão, audição, olfato, tato, paladar)
+  statusEffectLife: palette.red600, // efeito de status que tira vida por rodada (sangrando, queimando, congelando, envenenado)
+  statusEffectAir: palette.neutral100, // efeito de status de ar (asfixiando)
+  statusEffectGuard: palette.gold400, // efeito de status de postura (caído, no ar, guarda aberta)
+  statusEffectMind: palette.purple500, // efeito de status sobre a mente (compelido, controlado)
+  statusEffectPresence: palette.neutral300, // efeito de status de presença (escondido)
+  statusEffectWeakenedPhysical: palette.red600, // debilitado na aptidão física (Corpo debilitado)
+  statusEffectWeakenedMental: palette.purple500, // debilitado na aptidão mental (Mente debilitada)
+  statusEffectWeakenedSpiritual: palette.blue400, // debilitado na aptidão espiritual (Espírito debilitado)
+  statusEffectDead: palette.red600, // selo "Morto": o vermelho do Badge de perigo (feedbackDanger)
+  statusEffectPublic: palette.green500, // rótulo "público" na caixa de status do mestre
 
   // vital — esquemáticas da ficha
   vitalHp: palette.red600,
@@ -196,8 +209,8 @@ export const colors = {
   mapSlotValid: palette.green500, // casa livre/válida ao arrastar ou posicionar
   mapSlotInvalid: palette.red600, // casa ocupada ou fora do tabuleiro
   mapStageBg: palette.navy950, // fundo do palco Pixi
-  mapFog: palette.neutral1000, // névoa
   maskShow: palette.neutral0, // cor técnica de máscara/stencil: o branco é o que a máscara deixa aparecer (nunca aparece na tela); mapa e diagramas
+  shade: palette.neutral1000, // preto de escurecer (névoa, sombra, véu do avatar do Morto): sempre desenhado com alpha; quem usa escolhe a força
   mapHandleFill: palette.neutral0, // alças de redimensionar e bordas do fundo
   mapHandleStroke: palette.neutral800, // contorno das alças
   mapHandleRotate: palette.gold400, // alça de rotação
@@ -208,7 +221,6 @@ export const colors = {
   mapWallMagical: palette.purple500,
   mapWallGlow: palette.neutral0, // brilho e alças da parede
   mapWallMidpoint: palette.gold400, // ponto médio da parede selecionada
-  mapPieceShadow: palette.neutral1000, // sombra projetada da peça e do rótulo
   mapPieceFallback: palette.neutral850, // peça sem avatar
   mapPieceLabel: palette.neutral0, // texto sobre a peça (nível, altura)
 

@@ -62,6 +62,17 @@ export function clampToLayer(
   return { left, tipOffset: centerX - (left + width / 2) };
 }
 
+/**
+ * Quanto uma caixa (já posta no lugar, sem deslocamento) precisa andar na horizontal para ficar
+ * dentro da camada, com a mesma margem do `clampToLayer`. Positivo = para a direita. Caixa mais
+ * larga que a camada fica encostada na margem esquerda.
+ */
+export function boxShift(boxLeft: number, boxWidth: number, layerLeft: number, layerWidth: number, margin = 4): number {
+  const relLeft = boxLeft - layerLeft;
+  const { left } = clampToLayer(relLeft + boxWidth / 2, boxWidth, layerWidth, margin);
+  return left - relLeft;
+}
+
 /** Âncora fora da caixa da camada não é desenhada. */
 export function anchorInView(a: { x: number; y: number }, width: number, height: number): boolean {
   return a.x >= 0 && a.x <= width && a.y >= 0 && a.y <= height;

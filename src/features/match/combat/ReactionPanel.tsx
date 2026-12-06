@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import styled from "styled-components";
 import ReactionButtons, { ArmedLine } from "./ReactionButtons";
 import { STACKED_ESCAPE_WARNING, buttonOfKind } from "./reactionModel";
@@ -20,6 +21,7 @@ export default function ReactionPanel({
   pick,
   pickFirst = false,
   onCancelPick,
+  afterPick,
 }: {
   targets: Array<{ actorId: string; status: ReactionStatus }>;
   nameOf: (id: string) => string;
@@ -31,8 +33,11 @@ export default function ReactionPanel({
   /** A linha da fuga armada vem antes de tudo: é o que sobra à vista no cartão encolhido. */
   pickFirst?: boolean;
   onCancelPick?: () => void;
+  /** Entra logo depois da linha da fuga armada (só com `pickFirst`; sem linha, abre a seção): as etiquetas de status do cartão. */
+  afterPick?: ReactNode;
 }) {
-  if (targets.length === 0) return null;
+  // Sem alvos não há seção, mas a fuga armada ainda carrega as etiquetas: elas nunca somem junto.
+  if (targets.length === 0) return afterPick ? <Bare>{afterPick}</Bare> : null;
   const pickButton = pick ? buttonOfKind(pick.kind) : undefined;
   const pickNote = pick?.losesStacked ? STACKED_ESCAPE_WARNING : undefined;
   return (
@@ -42,6 +47,7 @@ export default function ReactionPanel({
           <ArmedLine button={pickButton} note={pickNote} onCancel={onCancelPick} />
         </PickLine>
       )}
+      {pickFirst && afterPick}
       <PanelTitle>{title}</PanelTitle>
       {targets.map((t) => (
         <ReactionButtons
@@ -66,6 +72,11 @@ const Section = styled.section`
   flex-direction: column;
   gap: 8px;
   padding: 12px 12px 0;
+`;
+
+/** Sem seção para dar o padding lateral, a fuga armada sem alvos o traz aqui. */
+const Bare = styled.div`
+  padding: 0 12px;
 `;
 
 const PickLine = styled.div`

@@ -13,6 +13,8 @@ export type MapPieceAnchor = {
   radius: number;
   placement: "above" | "below";
   node: ReactNode;
+  /** Sobe acima dos itens vizinhos (z-index): a caixa aberta cobre as pilhas ao lado. */
+  raised?: boolean;
 };
 
 /** Ajuste do miolo do item: `dy` sobe o balão (pilha) ou os botões sem lugar embaixo, `dx` devolve à camada. */
@@ -90,12 +92,13 @@ export default function MapPieceOverlay({
   }, [visible, width, height]);
 
   return (
-    <Layer>
+    <Layer data-overlay-layer>
       {visible.map((a) => {
         const { dx, dy } = shifts[a.key] ?? { dx: 0, dy: 0 };
         return (
           <Item
             key={a.key}
+            $raised={a.raised}
             data-anchor={a.key}
             ref={(el) => {
               if (el) itemEls.current.set(a.key, el);
@@ -134,12 +137,13 @@ const Layer = styled.div`
 
 // A casca fica na âncora e não recebe ponteiro: quando o miolo sobe, o lugar vazio que ele
 // deixou não pode engolir o toque no mapa.
-const Item = styled.div<{ $placement: "above" | "below" }>`
+const Item = styled.div<{ $placement: "above" | "below"; $raised?: boolean }>`
   position: absolute;
   width: max-content; /* sem isso a largura encolhe perto da borda direita e o texto quebra */
   max-width: calc(100% - 8px); /* a margem do clampToLayer dos dois lados: na tela estreita os botões quebram */
   transform: ${({ $placement }) => ($placement === "above" ? "translate(-50%, -100%)" : "translate(-50%, 0)")};
   pointer-events: none;
+  ${({ $raised }) => ($raised ? "z-index: 1;" : "")}
 `;
 
 // Só o miolo de baixo (os botões) recebe ponteiro; o balão deixa o toque passar ao mapa.

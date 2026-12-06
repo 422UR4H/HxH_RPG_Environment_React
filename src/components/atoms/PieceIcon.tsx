@@ -46,7 +46,7 @@ const Shadow = styled.div`
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: ${alpha(colors.mapPieceShadow, 0.7)};
+  background: ${alpha(colors.shade, 0.7)};
   transform: translateY(3.4cqi);
   filter: blur(4cqi);
 `;

@@ -6,6 +6,7 @@ import type {
 } from "../features/match/combat/combatMessages";
 import { normalizeCombatMessage } from "../features/match/combat/normalizeWire";
 import { createReconnectPolicy } from "./reconnectPolicy";
+import { wsUrl } from "../services/serverUrls";
 
 /**
  * `waiting`: the room is not open (`lobby_not_open`) — only the master's connection
@@ -92,6 +93,7 @@ const COMBAT_TYPES = new Set([
   "turn_opened", "turn_closed", "resolution_updated", "character_hp_changed",
   "round_closed", "round_mode_changed", "scene_changed", "close_turn_refused",
   "reaction_attached", "reaction_opened", "clock_changed", "combat_summary", "match_ended",
+  "status_effects_updated",
 ]);
 
 // F5: the match socket is the same `room.go` connection the lobby uses, so these
@@ -286,8 +288,8 @@ export function useMatchWs({
 
     const connect = () => {
       if (!active) return;
-      const wsUrl = `${import.meta.env.VITE_WS_URL}/ws?match_uuid=${matchUuid}&token=${token}`;
-      const ws = new WebSocket(wsUrl);
+      const url = `${wsUrl()}/ws?match_uuid=${matchUuid}&token=${token}`;
+      const ws = new WebSocket(url);
       wsRef.current = ws;
       roomNotOpen = false;
       setStatus((s) => (s === "waiting" || s === "waking" ? s : "connecting"));

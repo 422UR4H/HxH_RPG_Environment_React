@@ -57,6 +57,7 @@ export default function ViewportInner({
   selectedPieceId,
   inspectedPieceId,
   targetPieceIds,
+  dimmedCharacterIds,
   onPieceMove,
   intentPreview,
   intentGhosts,
@@ -505,6 +506,7 @@ export default function ViewportInner({
         selectedPieceId={selectedPieceId}
         inspectedPieceId={inspectedPieceId}
         targetPieceIds={targetPieceIds}
+        dimmedCharacterIds={dimmedCharacterIds}
         activePieceId={activePieceId}
         highlightHoverSlot={highlightHoverSlot}
         onPieceMove={onPieceMove}
