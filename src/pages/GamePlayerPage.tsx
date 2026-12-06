@@ -29,7 +29,9 @@ import PlayerActionPanel from "../features/match/combat/PlayerActionPanel";
 import { awaitsDestination, sendBlocked } from "../features/match/combat/actionDraft";
 import type { ActionDraft } from "../features/match/combat/actionDraft";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
-import { useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { pieceVitals, useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { NO_VITALS, anonymousPlayerName, usePieceStackItems } from "../features/match/status/usePieceStackItems";
+import type { StatusOwner } from "../features/match/status/statusVisibility";
 import { useCardDismiss } from "../features/match/combat/useCardDismiss";
 import { useSendGuard } from "../features/match/combat/useSendGuard";
 import HistoryTab from "../features/match/combat/HistoryTab";
@@ -373,8 +375,35 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     setPanelOpen(true);
   }, [card, reopenHeld, setPanelOpen, setSheetOpen]);
 
-  // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
-  const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
+  // A pilha sobre as peças (faixa de status, barras e balão). O jogador só vê o que o servidor manda nas
+  // barras e os próprios: o reducer pode ainda guardar a última lista de quem saiu da vista.
+  const seenIds = useMemo(() => {
+    const ids = new Set(myActorIds);
+    state.bars?.characters.forEach((c) => ids.add(c.characterId));
+    return ids;
+  }, [myActorIds, state.bars]);
+  const barsOf = useCallback(
+    (id: string) => (myActorIds.has(id) ? pieceVitals(id, game.participants, state.hp) : NO_VITALS),
+    [myActorIds, game.participants, state.hp],
+  );
+  const ownerOf = useCallback(
+    (id: string): StatusOwner => ({ isNpc: false, ownerUserId: game.participants.find((p) => p.characterSheet.uuid === id)?.characterSheet.playerUuid }),
+    [game.participants],
+  );
+  const stackItems = usePieceStackItems({
+    pieces: game.boardPieces,
+    topPieceId: composer.actorPiece?.id,
+    statusEffects: state.statusEffects,
+    isMaster: false,
+    seenIds,
+    barsOf,
+    balloons: game.balloons,
+    nameOf,
+    ownerOf,
+    playerName: anonymousPlayerName,
+  });
+  // Botões de reação (abaixo da peça) e a pilha (acima): a mesma camada, os mesmos helpers nas duas telas.
+  const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, stackItems);
 
   // O mapa (memo) só re-renderiza quando o tabuleiro muda: um objeto novo a cada render o derrubaria.
   const boardMap = useMemo(() => map && { ...map, walls: live.liveWalls, pieces: game.boardPieces }, [map, live.liveWalls, game.boardPieces]);

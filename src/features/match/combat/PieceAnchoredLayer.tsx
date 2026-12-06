@@ -11,7 +11,10 @@ export type PieceAnchoredItem = {
   /** A ficha cuja peça ancora o item. Sem peça visível (o fog já recortou), o item não sai. */
   characterId: string;
   placement: "above" | "below";
-  node: ReactNode;
+  /** Com função, a camada chama com o raio da peça na tela (`pieceScreenRadius`). */
+  node: ReactNode | ((radius: number) => ReactNode);
+  /** Passa por cima dos itens vizinhos (a caixa de status aberta). */
+  raised?: boolean;
 };
 
 /**
@@ -49,7 +52,8 @@ function PieceAnchoredLayer({
       ...pieceScreenAnchor(piece.coord.slot, grid, t),
       radius,
       placement: item.placement,
-      node: item.node,
+      node: typeof item.node === "function" ? item.node(radius) : item.node,
+      raised: item.raised,
     }];
   });
   return <MapPieceOverlay anchors={anchors} width={width} height={height} />;

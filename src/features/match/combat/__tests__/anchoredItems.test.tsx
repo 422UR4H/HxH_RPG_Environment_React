@@ -70,23 +70,23 @@ describe("useCombatAnchoredItems", () => {
       dispatchEvent: () => false,
     })) as typeof window.matchMedia;
   };
-  const balloons = [{ characterId: "a", text: "−3", tone: "failure" as const }];
+  const stackItems = [{ key: "stack-a", characterId: "a", placement: "above" as const, node: null }];
   const run = (pick: { actorId: string; kind: "escape"; losesStacked: boolean } | null = null) => renderHook(() =>
-    useCombatAnchoredItems({ ...controls([{ actorId: "a", status: "available" }]), pick }, nameOf, balloons),
+    useCombatAnchoredItems({ ...controls([{ actorId: "a", status: "available" }]), pick }, nameOf, stackItems),
   ).result.current;
 
-  it.each([true, false])("shows the reaction buttons and the balloons on every screen size (small: %s)", (small) => {
+  it.each([true, false])("shows the reaction buttons and the stack on every screen size (small: %s)", (small) => {
     mockViewport(small);
-    expect(run().map((i) => i.key)).toEqual(["reaction-a", "balloon-a"]);
+    expect(run().map((i) => i.key)).toEqual(["reaction-a", "stack-a"]);
   });
 
   it("on a small screen the buttons leave the squares free while the escape square is picked", () => {
     mockViewport(true);
-    expect(run({ actorId: "a", kind: "escape", losesStacked: false }).map((i) => i.key)).toEqual(["balloon-a"]);
+    expect(run({ actorId: "a", kind: "escape", losesStacked: false }).map((i) => i.key)).toEqual(["stack-a"]);
   });
 
   it("on a large screen the armed button stays next to the piece during the pick", () => {
     mockViewport(false);
-    expect(run({ actorId: "a", kind: "escape", losesStacked: false }).map((i) => i.key)).toEqual(["reaction-a", "balloon-a"]);
+    expect(run({ actorId: "a", kind: "escape", losesStacked: false }).map((i) => i.key)).toEqual(["reaction-a", "stack-a"]);
   });
 });

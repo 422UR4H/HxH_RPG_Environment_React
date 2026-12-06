@@ -55,11 +55,22 @@ function readVitals(
   }
   if (!allowed) return {};
 
-  const priv = participants.find((p) => p.characterSheet.uuid === subject.id)?.characterSheet.private;
-  const live = liveHp[subject.id];
-  const hp = live
-    ? { current: live.hp, max: live.maxHp }
-    : (priv?.health ?? sheet?.status?.health);
-  const sp = sheet?.status?.stamina ?? priv?.stamina;
-  return { hp, sp };
+  const base = pieceVitals(subject.id, participants, liveHp);
+  return { hp: base.hp ?? sheet?.status?.health, sp: sheet?.status?.stamina ?? base.sp };
+}
+
+/**
+ * A Vida (ao vivo, senão a da ficha privada) e a Stamina de um personagem, sem buscar ficha: é o que
+ * as barras sobre as peças leem. Sem `private` nem Vida ao vivo, nada.
+ */
+export function pieceVitals(
+  characterId: string,
+  participants: Participant[],
+  liveHp: Record<string, { hp: number; maxHp: number }>,
+): Vitals {
+  const priv = participants.find((p) => p.characterSheet.uuid === characterId)?.characterSheet.private;
+  const live = liveHp[characterId];
+  const hp = live ? { current: live.hp, max: live.maxHp } : priv?.health;
+  const sp = priv?.stamina;
+  return { ...(hp && { hp }), ...(sp && { sp }) };
 }

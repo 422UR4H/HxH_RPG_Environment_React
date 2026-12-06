@@ -1,0 +1,104 @@
+import { useMemo } from "react";
+import type { ReactNode } from "react";
+import type { Piece } from "../../../types/tacticalMap";
+import { NO_STATUS_EFFECTS } from "../combat/combatReducer";
+import type { StatusEffect } from "../combat/combatMessages";
+import { balloonAnchoredItems } from "../combat/anchoredItems";
+import type { PieceAnchoredItem } from "../combat/PieceAnchoredLayer";
+import type { TableBalloon } from "../combat/useGameTable";
+import type { Vitals } from "../combat/useFocusVitals";
+import { cellGroups } from "./cellGroups";
+import { PieceStack } from "./PieceStack";
+import { PieceStatusBox } from "./PieceStatusBox";
+import type { BoxGroup } from "./PieceStatusBox";
+import { PieceStatusStrip, STRIP_ICON_SIZE } from "./PieceStatusStrip";
+import { PieceVitalBars } from "./PieceVitalBars";
+import type { StatusOwner } from "./statusVisibility";
+import { useStatusBoxOpen } from "./useStatusBoxOpen";
+
+/** Sem barras: a mesma referência, para a página não gerar objeto novo a cada chamada. */
+export const NO_VITALS: Vitals = Object.freeze({});
+/** Para quem não conhece os nomes dos jogadores (o jogador não vê quem vê o status). */
+export const anonymousPlayerName = (): string => "jogador";
+
+type Args = {
+  /** As peças do tabuleiro, as mesmas que o mapa desenha. */
+  pieces: Piece[];
+  /** A peça que o mapa põe por cima na casa dela (a selecionada). */
+  topPieceId?: string;
+  statusEffects: Record<string, StatusEffect[]>;
+  isMaster: boolean;
+  /** Jogador: quem ele enxerga (os próprios + as barras). Fora disso não há faixa nem barras. Mestre: sem. */
+  seenIds?: ReadonlySet<string>;
+  barsOf: (characterId: string) => Vitals;
+  balloons: TableBalloon[];
+  nameOf: (id: string) => string;
+  ownerOf: (characterId: string) => StatusOwner;
+  playerName: (userId: string) => string;
+};
+
+/**
+ * O que fica acima de cada peça, num item só por casa: faixa de status (com a caixa aberta por cima),
+ * barras e balão da peça de cima. As outras peças da casa que têm balão ganham o próprio item, só com ele.
+ * Memorizado: a camada (memo) só re-renderiza quando algum desses dados muda.
+ */
+export function usePieceStackItems({
+  pieces, topPieceId, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName,
+}: Args): PieceAnchoredItem[] {
+  const { openKey, toggle } = useStatusBoxOpen();
+
+  return useMemo(() => {
+    const balloonNodes = new Map<string, ReactNode>(balloonAnchoredItems(balloons).map((b) => [b.characterId, b.node as ReactNode]));
+    const effectsOf = (id: string): readonly StatusEffect[] =>
+      !seenIds || seenIds.has(id) ? (statusEffects[id] ?? NO_STATUS_EFFECTS) : NO_STATUS_EFFECTS;
+
+    const items: PieceAnchoredItem[] = [];
+    const placed = new Set<string>();
+    for (const { topId, memberIds } of cellGroups(pieces, topPieceId)) {
+      memberIds.forEach((id) => placed.add(id));
+      const effects = effectsOf(topId);
+      const extraCount = memberIds.slice(1).reduce((sum, id) => sum + effectsOf(id).length, 0);
+      const vitals = !seenIds || seenIds.has(topId) ? barsOf(topId) : {};
+      const hasBars = !!(vitals.hp || vitals.sp);
+      const hasStrip = effects.length + extraCount > 0;
+      const balloon = balloonNodes.get(topId);
+      if (hasStrip || hasBars) {
+        const open = openKey === topId;
+        const groups: BoxGroup[] = open
+          ? memberIds.map((id) => ({ characterId: id, name: nameOf(id), effects: effectsOf(id), owner: ownerOf(id) }))
+          : [];
+        items.push({
+          key: `stack-${topId}`,
+          characterId: topId,
+          placement: "above",
+          raised: open,
+          node: (radius) => (
+            <PieceStack
+              anchorKey={topId}
+              strip={hasStrip && (
+                <PieceStatusStrip
+                  effects={effects}
+                  extraCount={extraCount}
+                  compact={2 * radius < STRIP_ICON_SIZE}
+                  isMaster={isMaster}
+                  label={nameOf(topId)}
+                  expanded={open}
+                  onToggle={() => toggle(topId)}
+                />
+              )}
+              box={open && <PieceStatusBox groups={groups} isMaster={isMaster} playerName={playerName} />}
+              bars={hasBars && <PieceVitalBars vitals={vitals} width={2 * radius} />}
+              balloon={balloon}
+            />
+          ),
+        });
+        balloonNodes.delete(topId);
+      }
+    }
+    // Balão de quem não ganhou item acima (peça de baixo da casa, ou sem faixa nem barras).
+    for (const [characterId, balloon] of balloonNodes) {
+      items.push({ key: `stack-${characterId}`, characterId, placement: "above", node: <PieceStack balloon={balloon} /> });
+    }
+    return items;
+  }, [pieces, topPieceId, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName, openKey, toggle]);
+}

@@ -45,7 +45,10 @@ import { useMatchDetails } from "../hooks/useMatchDetails";
 import { useStoryClockStore } from "../features/match/clock/storyClockStore";
 import MasterActPanel from "../features/match/combat/MasterActPanel";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
-import { useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { pieceVitals, useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { usePieceStackItems } from "../features/match/status/usePieceStackItems";
+import type { StatusOwner } from "../features/match/status/statusVisibility";
+import { useMatchEnrollments } from "../hooks/useMatchEnrollments";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
 import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
@@ -958,8 +961,39 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // O mapa (memo) só re-renderiza quando o tabuleiro muda: um objeto novo a cada render o derrubaria.
   const boardMap = useMemo(() => map && { ...map, walls: board.walls, pieces: board.pieces }, [map, board.walls, board.pieces]);
 
-  // Botões de reação (abaixo da peça) e balões (acima): a mesma camada, os mesmos helpers nas duas telas.
-  const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, game.balloons);
+  // A peça que o mapa desenha por cima: a pilha de status fica nela.
+  const selectedPieceId = reactionPicking
+    ? reactionPiece?.id
+    : fallPicking
+    ? fallPiece?.id
+    : arranging ? arrangeSelected?.id : actorId ? composer.actorPiece?.id : undefined;
+
+  // O nome do jogador que pode ver um status: as inscrições da partida (só o mestre as lê).
+  const { data: enrollments } = useMatchEnrollments(token, matchId, true);
+  const playerNames = useMemo(() => new Map(enrollments?.map((e) => [e.player.uuid, e.player.nick])), [enrollments]);
+  const playerName = useCallback((userId: string) => playerNames.get(userId) ?? "jogador", [playerNames]);
+  const ownerOf = useCallback(
+    (id: string): StatusOwner => {
+      const owner = participants.find((p) => p.characterSheet.uuid === id)?.characterSheet.playerUuid;
+      return { isNpc: !owner, ownerUserId: owner };
+    },
+    [participants],
+  );
+  // O mestre vê as barras de todos.
+  const barsOf = useCallback((id: string) => pieceVitals(id, participants, state.hp), [participants, state.hp]);
+  const stackItems = usePieceStackItems({
+    pieces: game.boardPieces,
+    topPieceId: selectedPieceId,
+    statusEffects: state.statusEffects,
+    isMaster: true,
+    barsOf,
+    balloons: game.balloons,
+    nameOf,
+    ownerOf,
+    playerName,
+  });
+  // Botões de reação (abaixo da peça) e a pilha (acima): a mesma camada, os mesmos helpers nas duas telas.
+  const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, stackItems);
 
   // Um NPC pode reagir e nem os botões junto à peça (ela está fora da vista) nem a seção "Reagir
   // pelo NPC" (topo da Fila) estão na tela: sem isto o mestre não saberia que há o que reagir. A dica leva
@@ -1173,13 +1207,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                     fallPicking || reactionPicking ? undefined : arranging ? handleArrangeSelect : handlePieceTap
                   }
                   onPieceLongPress={boardMode === "play" && actorId ? handlePieceHold : undefined}
-                  selectedPieceId={
-                    reactionPicking
-                      ? reactionPiece?.id
-                      : fallPicking
-                      ? fallPiece?.id
-                      : arranging ? arrangeSelected?.id : actorId ? composer.actorPiece?.id : undefined
-                  }
+                  selectedPieceId={selectedPieceId}
                   inspectedPieceId={boardMode === "play" ? inspectedPieceId : undefined}
                   // Os anéis de alvo do compositor leriam como parte da fuga: some com a escolha, como a intenção.
                   targetPieceIds={reactionPicking ? undefined : composer.targetPieceIds}
