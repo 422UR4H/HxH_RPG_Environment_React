@@ -70,7 +70,7 @@ A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida/Stamina �
   casa, o de cima primeiro (o nome do personagem só aparece com mais de um grupo). Cada linha: ícone, nome, apelido,
   número e, no mestre, "quem vê". A casa em `raised` sobe um nível de `z-index` na camada para a caixa passar por cima
   das peças vizinhas.
-- **Como fecha** (`useStatusBoxOpen`): um toque fora (ouvido em captura na `window`), Escape, ou tocar em outra faixa
+- **Como fecha** (`useStatusBoxOpen`): um toque fora (ouvido em captura na `window`), Escape, girar a roda/trackpad (o zoom do mapa move as peças e não dispara `pointerdown`), ou tocar em outra faixa
   (fecha esta e abre aquela). Tocar **dentro** não fecha. A chave é a peça de cima da casa; se ela muda ou sai da
   casa, `usePieceStackItems` fecha a caixa.
 - **O toque na faixa nunca chega ao mapa:** o embrulho (`StripWrap`, marcado com `data-status-anchor`) dá
@@ -102,8 +102,13 @@ As páginas passam `dimmedCharacterIds` (`deadCharacterIds` dentro de `useStable
 ## Desempenho
 
 `PieceAnchoredLayer`, o painel e a lista são `memo`. O mapa de status vem do reducer por referência; `seenIds` e
-`deadIds` passam por `useStableSet`/`useMemo`. Os testes "panel and aside isolation" das duas páginas cobrem: status
-mudando não re-renderiza o painel quando o personagem do círculo não mudou de lista.
+`deadIds` passam por `useStableSet`/`useMemo`. O `onToggle` de cada faixa nasce no `useMemo` do
+`usePieceStackItems`, fora do `node(radius)` (que a camada chama a cada quadro de pan/zoom), para não derrubar o
+`memo` da faixa. Os testes "panel and aside isolation" das duas páginas cobrem: um status de **outro** personagem
+(que não é o do círculo) não re-renderiza o painel (`ActionPanelFrame`) nem o mapa.
+
+No mestre "agindo" por um NPC, a pilha e a camada ancorada usam as peças que o mapa desenha (`board.pieces`, o tabuleiro
+pelos olhos da peça), não o tabuleiro inteiro: faixas e barras nunca flutuam sobre peça que o mapa não mostra.
 
 ## Limites conhecidos
 

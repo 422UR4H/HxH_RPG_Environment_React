@@ -2321,6 +2321,23 @@ describe("GamePlayerPage", () => {
       expect(contentRenders.history).toBe(history);
     });
 
+    it("a status change of another character re-renders neither the panel nor the map", async () => {
+      const ws = await openBoard();
+      act(() => ws.emit("bars_updated", { seq: 1, prices: {}, order: [], characters: [{ characterId: "c1", carry: 0, bars: [] }, { characterId: "c2", carry: 0, bars: [] }] }));
+      await settleMotion();
+      const frame = contentRenders.frame;
+      const map = mapRenders.current;
+      act(() =>
+        ws.emit("status_effects_updated", {
+          characterId: "c2",
+          statusEffects: [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }],
+        }),
+      );
+      await settleMotion();
+      expect(contentRenders.frame).toBe(frame);
+      expect(mapRenders.current).toBe(map);
+    });
+
     it("toggling the Histórico before the board arrives does not re-render the panel content", async () => {
       renderPlayerPage();
       const ws = await waitForSocket();

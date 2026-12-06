@@ -3197,6 +3197,25 @@ describe("GameMasterPage", () => {
       expect(contentRenders[counter]).toBe(before);
     });
 
+    it("a status change of another character re-renders neither the act panel nor the map", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      await settleMotion();
+      const frame = contentRenders.frame;
+      const map = mapRenders.current;
+      act(() =>
+        ws.emit("status_effects_updated", {
+          characterId: "c1",
+          statusEffects: [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }],
+        }),
+      );
+      await settleMotion();
+      expect(contentRenders.frame).toBe(frame);
+      expect(mapRenders.current).toBe(map);
+    });
+
     it("toggling the Histórico does not re-render its own content", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
