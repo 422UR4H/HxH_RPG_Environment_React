@@ -48,6 +48,7 @@ import { useCombatAnchoredItems } from "../features/match/combat/anchoredItems";
 import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
 import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
+import { visibleRoster } from "../features/match/status/visibleRoster";
 import MatchCharactersSidebar from "../features/match/MatchCharactersSidebar";
 import { BoardWaitNotice } from "../features/match/combat/BoardWaitNotice";
 import { PanelMessage } from "../features/match/combat/panelStyles";
@@ -384,13 +385,11 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     () => game.boardPieces.filter((p) => myActorIds.has(p.characterId)).map((p) => p.coord.slot),
     [game.boardPieces, myActorIds],
   );
-  const visibleParticipants = useMemo(() => {
-    const onBoard = new Set(game.boardPieces.map((p) => p.characterId));
-    const mine = new Set(myCharacters.map((p) => p.characterSheet.uuid));
-    return game.participants.filter(
-      (p) => mine.has(p.characterSheet.uuid) || onBoard.has(p.characterSheet.uuid),
-    );
-  }, [game.participants, game.boardPieces, myCharacters]);
+  // A lista do jogador segue a visão: os dele e os que o servidor manda nas barras (com ou sem peça no mapa).
+  const visibleParticipants = useMemo(
+    () => visibleRoster(game.participants, myActorIds, state.bars),
+    [game.participants, myActorIds, state.bars],
+  );
 
   // Quem está no círculo do painel: o alvo em foco; sem alvo, quem age.
   const actTargets = composer.resolved.act?.targets ?? NO_TARGETS;
@@ -640,6 +639,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 participants={visibleParticipants}
                 isMaster={false}
                 ownPlayerUuid={user?.uuid}
+                statusEffects={state.statusEffects}
                 onSelectCharacterSheet={selectCharacterSheet}
               />
             }

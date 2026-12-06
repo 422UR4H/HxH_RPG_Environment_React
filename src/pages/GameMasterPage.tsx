@@ -1342,6 +1342,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 onCandidateDragStart={startCardDrag}
                 compact={asideCompact}
                 mapOnScreen={mapStageMounted}
+                statusEffects={state.statusEffects}
               />
             }
           />

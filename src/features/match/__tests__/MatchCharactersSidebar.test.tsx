@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { HOLD_MS } from "../../tactical-map/hooks/useHoldGesture";
 import MatchCharactersSidebar from "../MatchCharactersSidebar";
 import type { Participant } from "../../../types/match";
+import type { StatusEffect } from "../combat/combatMessages";
 
 const participants: Participant[] = [
   {
@@ -159,5 +160,32 @@ describe("MatchCharactersSidebar", () => {
         expect(onCardDragStart).not.toHaveBeenCalled();
       });
     });
+  });
+});
+
+describe("MatchCharactersSidebar status strip", () => {
+  const fx = (kind: string): StatusEffect => ({ id: kind, kind, params: {}, appliedAt: "" }) as unknown as StatusEffect;
+  const row = () => screen.getByTestId("character-row-c1");
+
+  it("shows the tags inside the same item, after the card", () => {
+    render(<MatchCharactersSidebar {...props} statusEffects={{ c1: [fx("restrained")] }} />);
+    expect(within(row()).getByText("Preso")).toBeInTheDocument();
+    expect(within(row()).getByRole("list")).toBeInTheDocument();
+  });
+
+  it("has no strip without status", () => {
+    render(<MatchCharactersSidebar {...props} statusEffects={{}} />);
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("shows the Morto badge when the received list has dead", () => {
+    render(<MatchCharactersSidebar {...props} statusEffects={{ c1: [fx("dead"), fx("prone")] }} />);
+    expect(row()).toHaveTextContent("Morto");
+  });
+
+  it("ignores the sheet deadAt when the list has no dead", () => {
+    const withDeadAt = [{ ...participants[0], characterSheet: { ...participants[0].characterSheet, deadAt: "2026-06-02T00:00:00Z" } }];
+    render(<MatchCharactersSidebar {...props} participants={withDeadAt} statusEffects={{}} />);
+    expect(row()).not.toHaveTextContent("Morto");
   });
 });

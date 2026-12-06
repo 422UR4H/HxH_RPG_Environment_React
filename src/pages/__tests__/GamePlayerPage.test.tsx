@@ -1142,18 +1142,19 @@ describe("GamePlayerPage", () => {
     expect(await within(aside).findByText("Gon")).toBeInTheDocument();
     expect(within(aside).queryByText("Killua")).not.toBeInTheDocument();
 
-    // Assim que a peça de Killua entra em campo de visão (piece_moved, F3), ele passa a
-    // aparecer — a lista segue o que o mapa realmente projeta, não um snapshot.
-    act(() =>
-      ws.emit("piece_moved", {
-        pieceId: "piece-c2",
-        slot: { kind: "square", col: 3, row: 3 },
-        characterId: "c2",
-        visible: true,
-        z: 0,
-      }),
-    );
+    // Assim que o servidor passa a mandar Killua nas barras (ele entrou na vista), ele aparece;
+    // quando sai delas, some — a lista segue a visão, não a peça no mapa.
+    const barsWith = (seq: number, ids: string[]) =>
+      act(() =>
+        ws.emit("bars_updated", {
+          seq, prices: {}, order: [],
+          characters: ids.map((characterId) => ({ characterId, carry: 0, bars: [] })),
+        }),
+      );
+    barsWith(1, ["c1", "c2"]);
     expect(await within(aside).findByText("Killua")).toBeInTheDocument();
+    barsWith(2, ["c1"]);
+    expect(within(aside).queryByText("Killua")).not.toBeInTheDocument();
   });
 
   it("o aside abre em Histórico (padrão) e o rail tem Ação e Ficha (F3)", async () => {
@@ -1475,17 +1476,11 @@ describe("GamePlayerPage", () => {
     renderPlayerPage();
     const ws = await waitForSocket();
     act(() => ws.onopen?.());
-    // O NPC não é "meu" (sem playerUuid) — precisa de peça no tabuleiro pra entrar na lista
-    // (mesmo filtro de visibilidade do F6).
+    // O NPC não é "meu" (sem playerUuid) — precisa estar nas barras (o jogador o enxerga) para entrar na lista.
     act(() =>
-      ws.emit("map_full_state", {
-        grid: mapApiFixture.grid, bg: null,
-        pieces: [
-          { pieceId: "piece-npc", slot: { kind: "square", col: 5, row: 5 }, characterId: "npc-1", visible: true, z: 0 },
-        ],
-        walls: [],
-        visiblePolygons: [],
-        fogMode: "explored",
+      ws.emit("bars_updated", {
+        seq: 1, prices: {}, order: [],
+        characters: [{ characterId: "npc-1", carry: 0, bars: [] }],
       }),
     );
 
