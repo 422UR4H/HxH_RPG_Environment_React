@@ -43,7 +43,7 @@ type PieceLocalDragState = {
 export default function PiecesLayer({
   map, vpRef, piecesInteractive, draggablePieceIds, suppressPanOnPiecePress, selection,
   npcMap, pieceDragActiveRef,
-  onPieceSelect, onPieceLongPress, selectedPieceId, inspectedPieceId, targetPieceIds,
+  onPieceSelect, onPieceLongPress, selectedPieceId, inspectedPieceId, targetPieceIds, dimmedCharacterIds,
   activePieceId, highlightHoverSlot,
   onPieceMove, onPieceDragToRoster, onPieceDragStart, onPieceDragEnd, onStageDeselect,
   onEmptySlotClick,
@@ -62,6 +62,7 @@ export default function PiecesLayer({
   selectedPieceId?: string | null;
   inspectedPieceId?: string | null;
   targetPieceIds?: Set<string>;
+  dimmedCharacterIds?: ReadonlySet<string>;
   activePieceId?: string | null;
   highlightHoverSlot?: boolean;
   onPieceMove?: (pieceId: string, slot: SlotCoord) => void;
@@ -543,6 +544,7 @@ export default function PiecesLayer({
           isSelected={(selection?.kind === "piece" && selection.id === p.id) || selectedPieceId === p.id}
           isInspected={inspectedPieceId === p.id}
           isTarget={!!targetPieceIds?.has(p.id)}
+          dimmed={!!dimmedCharacterIds?.has(p.characterId)}
           isActiveTurn={activePieceId === p.id}
           offset={stack ? { dx: stack.dx, dy: stack.dy } : undefined}
           stackCount={stack?.count}

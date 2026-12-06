@@ -50,6 +50,7 @@ import { useCombatAnchoredItems } from "../features/match/combat/anchoredItems";
 import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
 import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
+import { deadCharacterIds } from "../features/match/status/statusCatalog";
 import { visibleRoster } from "../features/match/status/visibleRoster";
 import MatchCharactersSidebar from "../features/match/MatchCharactersSidebar";
 import { BoardWaitNotice } from "../features/match/combat/BoardWaitNotice";
@@ -382,6 +383,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     state.bars?.characters.forEach((c) => ids.add(c.characterId));
     return ids;
   }, [myActorIds, state.bars]);
+  const deadIds = useMemo(() => deadCharacterIds(state.statusEffects, seenIds), [state.statusEffects, seenIds]);
   const barsOf = useCallback(
     (id: string) => (myActorIds.has(id) ? pieceVitals(id, game.participants, state.hp) : NO_VITALS),
     [myActorIds, game.participants, state.hp],
@@ -586,6 +588,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                   onPieceLongPress={picking ? undefined : handlePieceHold}
                   selectedPieceId={composer.actorPiece?.id}
                   targetPieceIds={picking ? undefined : composer.targetPieceIds}
+                  dimmedCharacterIds={deadIds}
                   activePieceId={game.openTurnPieceId}
                   intentPreview={picking ? undefined : composer.preview}
                   intentGhosts={game.ghosts}

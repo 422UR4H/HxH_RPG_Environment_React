@@ -30,6 +30,8 @@ type PieceSpriteProps = {
   npc?: CharacterPrivateSummary;
   isSelected: boolean;
   isTarget?: boolean;
+  /** Personagem morto: a peça inteira sai com alpha 0.7 (o mesmo do card morto). */
+  dimmed?: boolean;
   /** Whose turn is open — the outermost ring, so it reads even over a target ring. */
   isActiveTurn?: boolean;
   // F7 (M1): a piece the master (or player) is just looking at, not controlling as an
@@ -50,7 +52,7 @@ type PieceSpriteProps = {
 };
 
 export default function PieceSprite({
-  piece, grid, npc, isSelected, isTarget, isActiveTurn, isInspected, piecesInteractive, onPointerDown,
+  piece, grid, npc, isSelected, isTarget, dimmed, isActiveTurn, isInspected, piecesInteractive, onPointerDown,
   offset, stackCount, isTopOfStack,
 }: PieceSpriteProps) {
   const center = useMemo(() => slotToWorld(piece.coord.slot, grid), [piece.coord.slot, grid]);
@@ -233,6 +235,7 @@ export default function PieceSprite({
   return (
     <pixiContainer
       label={`piece-${piece.id}`}
+      alpha={dimmed ? 0.7 : 1}
       x={center.x + stackDx}
       y={center.y + stackDy}
       eventMode={piecesInteractive ? "static" : "none"}

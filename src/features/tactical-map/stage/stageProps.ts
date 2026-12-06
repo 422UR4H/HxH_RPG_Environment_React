@@ -39,6 +39,8 @@ export type TacticalMapStageProps = {
   // must not look like he selected it as his actor.
   inspectedPieceId?: string | null;
   targetPieceIds?: Set<string>;
+  // Personagens mortos: a peça sai escurecida (alpha 0.7, o mesmo do card morto). Memorizado por quem passa.
+  dimmedCharacterIds?: ReadonlySet<string>;
   onPieceMove?: (pieceId: string, slot: SlotCoord) => void;
   // Combat intent (game only): the action being composed (destination slot, attack lines)
   // and the moves already declared that have not happened yet (translucent ghost + arrow).

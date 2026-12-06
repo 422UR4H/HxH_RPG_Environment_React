@@ -33,6 +33,7 @@ export default function TacticalMapStage({
   selectedPieceId,
   inspectedPieceId,
   targetPieceIds,
+  dimmedCharacterIds,
   onPieceMove,
   intentPreview,
   intentGhosts,
@@ -152,6 +153,7 @@ export default function TacticalMapStage({
           selectedPieceId={selectedPieceId}
           inspectedPieceId={inspectedPieceId}
           targetPieceIds={targetPieceIds}
+          dimmedCharacterIds={dimmedCharacterIds}
           onPieceMove={onPieceMove}
           intentPreview={intentPreview}
           intentGhosts={intentGhosts}

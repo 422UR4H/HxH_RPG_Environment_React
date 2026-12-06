@@ -143,3 +143,18 @@ export function sortStatuses(list: StatusEffect[]): StatusEffect[] {
 export function isDead(list: readonly StatusEffect[]): boolean {
   return list.some((e) => e.kind === "dead");
 }
+
+// Conjunto vazio constante: sem mortos a identidade não muda, e o mapa (memo) não redesenha.
+const NO_DEAD: ReadonlySet<string> = new Set();
+
+// Quem está morto, para escurecer a peça no mapa. `seenIds` (jogador): quem está fora dele não conta
+// — o reducer pode guardar a última lista de quem saiu da vista.
+export function deadCharacterIds(
+  map: Record<string, StatusEffect[]>,
+  seenIds?: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const ids = Object.entries(map)
+    .filter(([id, list]) => (!seenIds || seenIds.has(id)) && isDead(list))
+    .map(([id]) => id);
+  return ids.length === 0 ? NO_DEAD : new Set(ids);
+}

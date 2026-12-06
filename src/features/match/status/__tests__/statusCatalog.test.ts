@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GiBodyBalance } from "react-icons/gi";
 import { colors } from "../../../../styles/tokens";
 import type { StatusEffect } from "../../combat/combatMessages";
-import { isDead, statusFamily, sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "../statusCatalog";
+import { deadCharacterIds, isDead, statusFamily, sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "../statusCatalog";
 
 const mk = (e: Partial<StatusEffect> & Pick<StatusEffect, "kind">): StatusEffect => ({
   id: e.kind + (e.sense ?? e.aptitude ?? ""), params: {}, appliedAt: "", ...e,
@@ -50,5 +50,15 @@ describe("statusCatalog", () => {
   it("isDead", () => {
     expect(isDead([mk({ kind: "prone" })])).toBe(false);
     expect(isDead([mk({ kind: "prone" }), mk({ kind: "dead" })])).toBe(true);
+  });
+  it("deadCharacterIds", () => {
+    const dead = deadCharacterIds({ a: [mk({ kind: "dead" })], b: [mk({ kind: "prone" })] });
+    expect([...dead]).toEqual(["a"]);
+    expect(deadCharacterIds({ b: [mk({ kind: "prone" })] })).toBe(deadCharacterIds({}));
+    expect(deadCharacterIds({ b: [] }).size).toBe(0);
+  });
+  it("deadCharacterIds ignores characters outside the seen set", () => {
+    const map = { a: [mk({ kind: "dead" })], c: [mk({ kind: "dead" })] };
+    expect([...deadCharacterIds(map, new Set(["a"]))]).toEqual(["a"]);
   });
 });
