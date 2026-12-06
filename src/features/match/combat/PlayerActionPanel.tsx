@@ -1,8 +1,7 @@
 import { memo } from "react";
-import styled from "styled-components";
 import type { CombatCatalogue } from "../../../services/characterSheetsService";
 import ActionBalances from "./ActionBalances";
-import StatusTagList from "../status/StatusTagList";
+import { InlinePanelStatusTags, PanelStatusTags } from "../status/StatusTagList";
 import ActionComposer from "./ActionComposer";
 import ActionHead from "./ActionHead";
 import ActionPanelFrame, { FootSendButton } from "./ActionPanelFrame";
@@ -82,7 +81,11 @@ function PlayerActionPanel({
 }) {
   // No cartão com a fuga armada, a linha "Escapar…" fica primeiro (cabe no cartão encolhido) e as etiquetas vêm logo depois.
   const tagsAfterPick = card && !!controls.pick;
-  const tags = <Tags effects={subjectStatuses} isMaster={false} />;
+  const tags = tagsAfterPick ? (
+    <InlinePanelStatusTags effects={subjectStatuses} isMaster={false} />
+  ) : (
+    <PanelStatusTags effects={subjectStatuses} isMaster={false} />
+  );
   return (
     <ActionPanelFrame
       notched
@@ -143,7 +146,3 @@ function PlayerActionPanel({
   );
 }
 
-/** Respiro de 12 px abaixo das etiquetas; sem status a lista não renderiza e nada fica reservado. */
-const Tags = styled(StatusTagList)`
-  margin-bottom: 12px;
-`;

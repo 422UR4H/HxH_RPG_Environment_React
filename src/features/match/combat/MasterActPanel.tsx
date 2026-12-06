@@ -1,10 +1,9 @@
 import { memo } from "react";
-import styled from "styled-components";
 import type { CombatCatalogue } from "../../../services/characterSheetsService";
 import type { Participant } from "../../../types/match";
 import type { WallSegment } from "../../../types/tacticalMap";
 import ActionBalances from "./ActionBalances";
-import StatusTagList from "../status/StatusTagList";
+import { PanelStatusTags } from "../status/StatusTagList";
 import ActionComposer from "./ActionComposer";
 import ActionHead from "./ActionHead";
 import type { HeadTag } from "./ActionHead";
@@ -103,7 +102,7 @@ function MasterActPanel({
         )
       }
     >
-      <Tags effects={subjectStatuses} isMaster />
+      <PanelStatusTags effects={subjectStatuses} isMaster />
       <NpcPicker npcs={npcs} actorId={actorId} onChoose={onChooseActor} />
       <WallMasterPanel walls={walls} onInteract={onWallInteract} onDismiss={onDismissWalls} />
       {actorId && (
@@ -125,7 +124,3 @@ function MasterActPanel({
   );
 }
 
-/** Respiro de 12 px abaixo das etiquetas; sem status a lista não renderiza e nada fica reservado. */
-const Tags = styled(StatusTagList)`
-  margin-bottom: 12px;
-`;

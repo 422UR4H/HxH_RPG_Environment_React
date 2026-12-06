@@ -110,4 +110,15 @@ describe("status tags in the action panel", () => {
     rerender(<MasterActPanel {...masterProps({})} />);
     expect(screen.queryByRole("list", { name: "Status" })).toBeNull();
   });
+
+  it("top-level tags carry the section's 12px side padding; the in-section ones only vertical space", () => {
+    const css = () => Array.from(document.querySelectorAll("style")).map((s) => s.textContent).join("\n");
+    render(<MasterActPanel {...masterProps({ subjectStatuses: [restrained] })} />);
+    expect(css()).toContain("padding:12px 12px 0;");
+    expect(css()).not.toMatch(/margin-bottom:12px/);
+    render(
+      <PlayerActionPanel {...playerProps({ card: true, controls: controls(true), subjectStatuses: [restrained] })} />,
+    );
+    expect(css()).toContain("margin-top:8px;");
+  });
 });

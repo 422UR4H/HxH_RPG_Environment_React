@@ -12,7 +12,7 @@ const List = styled.div`
 `;
 
 /** Linha de etiquetas que quebra; na ordem do diagrama. Lista vazia = nada. */
-export default memo(function StatusTagList({
+const StatusTagList = memo(function StatusTagList({
   effects,
   isMaster,
   className,
@@ -31,3 +31,18 @@ export default memo(function StatusTagList({
     </List>
   );
 });
+
+export default StatusTagList;
+
+/**
+ * Etiquetas no topo do painel de ação. A área rolável do painel não tem padding lateral: cada seção traz o
+ * seu (12px), então as etiquetas também. Sem margem embaixo: a seção seguinte já abre com 12px de respiro.
+ */
+export const PanelStatusTags = styled(StatusTagList)`
+  padding: 12px 12px 0;
+`;
+
+/** Mesmas etiquetas dentro de uma seção que já tem o padding lateral (a fuga armada): só espaço vertical. */
+export const InlinePanelStatusTags = styled(StatusTagList)`
+  margin-top: 8px;
+`;

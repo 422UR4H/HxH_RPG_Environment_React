@@ -37,7 +37,7 @@ export default function ReactionPanel({
   afterPick?: ReactNode;
 }) {
   // Sem alvos não há seção, mas a fuga armada ainda carrega as etiquetas: elas nunca somem junto.
-  if (targets.length === 0) return <>{afterPick}</>;
+  if (targets.length === 0) return afterPick ? <Bare>{afterPick}</Bare> : null;
   const pickButton = pick ? buttonOfKind(pick.kind) : undefined;
   const pickNote = pick?.losesStacked ? STACKED_ESCAPE_WARNING : undefined;
   return (
@@ -72,6 +72,11 @@ const Section = styled.section`
   flex-direction: column;
   gap: 8px;
   padding: 12px 12px 0;
+`;
+
+/** Sem seção para dar o padding lateral, a fuga armada sem alvos o traz aqui. */
+const Bare = styled.div`
+  padding: 0 12px;
 `;
 
 const PickLine = styled.div`
