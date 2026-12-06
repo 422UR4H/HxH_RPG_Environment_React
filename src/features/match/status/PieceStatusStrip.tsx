@@ -1,7 +1,7 @@
 import { memo } from "react";
 import styled from "styled-components";
 import { GiDeathSkull } from "react-icons/gi";
-import { alpha, colors } from "../../../styles/tokens";
+import { alpha, colors, fonts } from "../../../styles/tokens";
 import type { StatusEffect } from "../combat/combatMessages";
 import { isDead, sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
 import { isDimmedForMaster } from "./statusVisibility";
@@ -74,12 +74,14 @@ export const PieceStatusStrip = memo(PieceStatusStripBase);
 const Strip = styled.button<{ $compact: boolean; $hidden: boolean }>`
   display: flex;
   gap: 3px;
+  box-sizing: border-box;
   padding: ${({ $compact }) => ($compact ? 0 : "3px")};
   border-radius: ${({ $compact }) => ($compact ? "50%" : "9px")};
   background: ${colors.surfacePanel};
   border: 1px solid ${alpha(colors.textPrimary, 0.14)};
   box-shadow: 0 1px 4px ${colors.shadowStrong};
   color: ${colors.textPrimary};
+  font-family: ${fonts.sans};
   cursor: pointer;
   visibility: ${({ $hidden }) => ($hidden ? "hidden" : "visible")};
 `;
@@ -112,7 +114,10 @@ const Seal = styled.b<{ $color: string }>`
   border: 1px solid ${({ $color }) => $color};
   background: ${colors.overlayDark};
   color: ${colors.textPrimary};
-  font: 700 9px/12px sans-serif;
+  font-family: ${fonts.sans};
+  font-weight: 700;
+  font-size: 9px;
+  line-height: 12px;
   text-align: center;
 `;
 
@@ -131,8 +136,9 @@ const More = styled.span`
 const Dot = styled.span`
   display: grid;
   place-items: center;
-  width: ${STRIP_ICON_SIZE}px;
-  height: ${STRIP_ICON_SIZE}px;
+  /* a bolinha inteira (com a borda do botão) mede 20 px */
+  width: ${STRIP_ICON_SIZE - 2}px;
+  height: ${STRIP_ICON_SIZE - 2}px;
   color: ${colors.textPrimary};
   font-weight: 700;
   font-size: 11px;

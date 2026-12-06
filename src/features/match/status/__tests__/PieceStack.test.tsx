@@ -40,4 +40,17 @@ describe("PieceStack", () => {
     fireEvent.pointerDown(screen.getByText("caixa"));
     expect(onParent).not.toHaveBeenCalled();
   });
+
+  it("does not reach window listeners (what the map listens to)", () => {
+    const onWindow = vi.fn();
+    window.addEventListener("pointerdown", onWindow);
+    try {
+      render(<PieceStack strip={<button>faixa</button>} box={<span>caixa</span>} />);
+      fireEvent.pointerDown(screen.getByText("faixa"));
+      fireEvent.pointerDown(screen.getByText("caixa"));
+      expect(onWindow).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("pointerdown", onWindow);
+    }
+  });
 });
