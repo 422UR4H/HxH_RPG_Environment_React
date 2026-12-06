@@ -16,6 +16,12 @@ describe("whoSeesLabel", () => {
     expect(whoSeesLabel(mk({ visibility: { mode: "players", playerIds: ["o", "k"] } }), pc, names)).toBe("mestre, dono e Killua");
     expect(whoSeesLabel(mk({ visibility: { mode: "players", playerIds: ["k"] } }), pc, names)).toBe("mestre e Killua");
   });
+  it("puts owner first regardless of order", () => {
+    expect(whoSeesLabel(mk({ visibility: { mode: "players", playerIds: ["k", "o"] } }), pc, names)).toBe("mestre, dono e Killua");
+  });
+  it("NPC with players ids", () => {
+    expect(whoSeesLabel(mk({ visibility: { mode: "players", playerIds: ["k"] } }), { isNpc: true }, names)).toBe("mestre e Killua");
+  });
   it("default", () => {
     expect(whoSeesLabel(mk({ visibility: { mode: "default" }, public: false }), pc, names)).toBe("mestre e dono");
     expect(whoSeesLabel(mk({}), { isNpc: true }, names)).toBe("só o mestre");

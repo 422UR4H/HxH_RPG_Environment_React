@@ -8,7 +8,7 @@ import {
 import { colors } from "../../../styles/tokens";
 import type { Aptitude, SenseKind, StatusEffect, StatusEffectKind } from "../combat/combatMessages";
 
-export type StatusFamily = "body" | "bodyPart" | "sense" | "test" | "life" | "air" | "guard" | "mind" | "presence";
+export type StatusFamily = "body" | "bodyPart" | "sense" | "test" | "life" | "air" | "guard" | "mind" | "presence" | "dead";
 
 type KindInfo = { family: StatusFamily; label: string; icon: IconType };
 
@@ -34,11 +34,10 @@ const KINDS: Record<StatusEffectKind, KindInfo> = {
   compelled: { family: "mind", label: "Compelido", icon: GiSpiralBloom },
   controlled: { family: "mind", label: "Controlado", icon: GiPuppet },
   hidden: { family: "presence", label: "Escondido", icon: GiHood },
-  // Morto tem selo próprio; a família só serve de reserva.
-  dead: { family: "body", label: "Morto", icon: GiDeathSkull },
+  dead: { family: "dead", label: "Morto", icon: GiDeathSkull },
 };
 
-const FAMILY_ORDER: StatusFamily[] = ["body", "bodyPart", "sense", "test", "life", "air", "guard", "mind", "presence"];
+const FAMILY_ORDER: StatusFamily[] = ["body", "bodyPart", "sense", "test", "life", "air", "guard", "mind", "presence", "dead"];
 const KIND_ORDER = Object.keys(KINDS) as StatusEffectKind[];
 const SENSE_ORDER: SenseKind[] = ["vision", "hearing", "smell", "tact", "taste"];
 const APTITUDE_ORDER: Aptitude[] = ["physical", "mental", "spiritual"];
@@ -69,6 +68,7 @@ const FAMILY_COLOR: Record<StatusFamily, string> = {
   guard: colors.statusEffectGuard,
   mind: colors.statusEffectMind,
   presence: colors.statusEffectPresence,
+  dead: colors.statusEffectDead,
 };
 
 export function statusFamily(e: StatusEffect): StatusFamily {
@@ -123,7 +123,7 @@ export function statusNumber(e: StatusEffect): number | undefined {
 }
 
 function rank(e: StatusEffect): number[] {
-  if (e.kind === "dead") return [-1, 0, 0];
+  if (e.kind === "dead") return [-1, 0, 0]; // Morto sempre primeiro
   const variant = e.kind === "sense" && e.sense ? SENSE_ORDER.indexOf(e.sense)
     : e.kind === "weakened" && e.aptitude ? APTITUDE_ORDER.indexOf(e.aptitude) : 0;
   return [FAMILY_ORDER.indexOf(KINDS[e.kind].family), KIND_ORDER.indexOf(e.kind), variant];

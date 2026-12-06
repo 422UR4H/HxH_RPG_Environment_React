@@ -18,7 +18,9 @@ export function whoSeesLabel(
   if (v?.mode === "players") {
     const ids = v.playerIds ?? [];
     if (ids.length === 0) return "só o mestre";
-    const names = ids.map((id) => (!owner.isNpc && id === owner.ownerUserId ? "dono" : playerName(id)));
+    const isOwner = (id: string) => !owner.isNpc && id === owner.ownerUserId;
+    // "dono" vem primeiro; os demais na ordem recebida.
+    const names = [...ids.filter(isOwner).map(() => "dono"), ...ids.filter((id) => !isOwner(id)).map(playerName)];
     return joinNames(["mestre", ...names]);
   }
   return owner.isNpc ? "só o mestre" : "mestre e dono";

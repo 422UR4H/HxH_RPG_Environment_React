@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GiBodyBalance } from "react-icons/gi";
 import { colors } from "../../../../styles/tokens";
 import type { StatusEffect } from "../../combat/combatMessages";
-import { isDead, sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "../statusCatalog";
+import { isDead, statusFamily, sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "../statusCatalog";
 
 const mk = (e: Partial<StatusEffect> & Pick<StatusEffect, "kind">): StatusEffect => ({
   id: e.kind + (e.sense ?? e.aptitude ?? ""), params: {}, appliedAt: "", ...e,
@@ -15,6 +15,15 @@ describe("statusCatalog", () => {
     expect(statusLabel(mk({ kind: "sense", sense: "smell", params: { level: "impaired" } }))).toBe("Olfato prejudicado");
     expect(statusLabel(mk({ kind: "weakened", aptitude: "mental" }))).toBe("Mente debilitada");
     expect(statusLabel(mk({ kind: "openGuard" }))).toBe("Guarda aberta");
+  });
+  it("families", () => {
+    expect(statusFamily(mk({ kind: "dead" }))).toBe("dead");
+    expect(statusFamily(mk({ kind: "prone" }))).toBe("guard");
+    expect(statusFamily(mk({ kind: "weakened", aptitude: "mental" }))).toBe("test");
+  });
+  it("sense penalty number", () => {
+    expect(statusNumber(mk({ kind: "sense", sense: "vision", params: { penalty: 3 } }))).toBe(3);
+    expect(statusNumber(mk({ kind: "sense", sense: "vision", params: { penalty: 0 } }))).toBeUndefined();
   });
   it("numbers", () => {
     expect(statusNumber(mk({ kind: "paralyzed", params: { points: 5 } }))).toBe(5);
