@@ -39,8 +39,9 @@ Uma tabela por `kind`: família, nome, ícone (`react-icons/gi`). A ordem das ch
 
 - **Mestre:** vê todos e todos os status. O que a mesa não vê (`public: false`) fica **apagado** (etiqueta, ícone da
   faixa e linha da caixa). A caixa diz quem vê (`whoSeesLabel`): "público", "só o mestre", "mestre e dono",
-  "mestre, dono e Killua". Os nomes vêm de `useMatchEnrollments` na `GameMasterPage` (o `nick` do jogador);
-  sem o nome, "jogador" (`anonymousPlayerName` é o equivalente do jogador, que nunca vê "quem vê").
+  "mestre, dono e Killua". Os nomes vêm dos `participants` (`playerNameFromParticipants`: o
+  apelido do **primeiro personagem** do jogador na partida, na ordem dos participantes); sem personagem, "um jogador"
+  (`anonymousPlayerName` devolve o mesmo texto e é o equivalente do jogador, que nunca vê "quem vê").
 - **Jogador:** vê os próprios personagens (`myActorIds`) mais os que o servidor manda em `bars.characters`. Esse
   conjunto é o `seenIds` da `GamePlayerPage`; o `visibleRoster` monta a lista de Personagens com ele. Quem sai da
   vista **sai da lista e não ganha faixa**, mesmo que o reducer ainda guarde a última lista recebida; ao voltar,

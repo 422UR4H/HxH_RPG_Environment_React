@@ -1,3 +1,4 @@
+import type { Participant } from "../../../types/match";
 import type { StatusEffect } from "../combat/combatMessages";
 
 export type StatusOwner = { isNpc: boolean; ownerUserId?: string };
@@ -29,4 +30,12 @@ export function whoSeesLabel(
 /** Mestre: o que a mesa não vê fica apagado. Jogador: nunca. */
 export function isDimmedForMaster(e: StatusEffect): boolean {
   return e.public === false;
+}
+
+/** Quando o jogador não tem personagem na partida (ou não é conhecido). */
+export const UNKNOWN_PLAYER_NAME = "um jogador";
+
+/** O jogador é chamado pelo apelido do primeiro personagem dele na partida (na ordem dos participantes). */
+export function playerNameFromParticipants(participants: readonly Participant[], userId: string): string {
+  return participants.find((p) => p.characterSheet.playerUuid === userId)?.characterSheet.nickName || UNKNOWN_PLAYER_NAME;
 }

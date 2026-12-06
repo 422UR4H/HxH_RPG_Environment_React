@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StatusEffect } from "../../combat/combatMessages";
-import { isDimmedForMaster, whoSeesLabel } from "../statusVisibility";
+import type { Participant } from "../../../../types/match";
+import { UNKNOWN_PLAYER_NAME, isDimmedForMaster, playerNameFromParticipants, whoSeesLabel } from "../statusVisibility";
 
 const mk = (e: Partial<StatusEffect>): StatusEffect => ({ id: "1", kind: "prone", params: {}, appliedAt: "", ...e });
 const names = (id: string) => (id === "k" ? "Killua" : "um jogador");
@@ -33,5 +34,20 @@ describe("isDimmedForMaster", () => {
     expect(isDimmedForMaster(mk({ public: false }))).toBe(true);
     expect(isDimmedForMaster(mk({ public: true }))).toBe(false);
     expect(isDimmedForMaster(mk({}))).toBe(false);
+  });
+});
+
+describe("playerNameFromParticipants", () => {
+  const part = (uuid: string, nickName: string, playerUuid?: string) =>
+    ({ uuid: `p-${uuid}`, characterSheet: { uuid, nickName, playerUuid } }) as unknown as Participant;
+  const list = [part("n", "Chefe"), part("a", "Gon", "u1"), part("b", "Killua", "u2"), part("c", "Leorio", "u1")];
+
+  it("uses the nickname of the player's first character, in participants order", () => {
+    expect(playerNameFromParticipants(list, "u1")).toBe("Gon");
+    expect(playerNameFromParticipants(list, "u2")).toBe("Killua");
+  });
+  it("falls back when the player has no character", () => {
+    expect(playerNameFromParticipants(list, "u9")).toBe(UNKNOWN_PLAYER_NAME);
+    expect(playerNameFromParticipants([], "u1")).toBe("um jogador");
   });
 });

@@ -49,8 +49,8 @@ import { pieceVitals, useFocusVitals } from "../features/match/combat/useFocusVi
 import { deadCharacterIds } from "../features/match/status/statusCatalog";
 import { useStableSet } from "../features/match/status/useStableSet";
 import { usePieceStackItems } from "../features/match/status/usePieceStackItems";
+import { playerNameFromParticipants } from "../features/match/status/statusVisibility";
 import type { StatusOwner } from "../features/match/status/statusVisibility";
-import { useMatchEnrollments } from "../hooks/useMatchEnrollments";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
 import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
@@ -970,10 +970,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     ? fallPiece?.id
     : arranging ? arrangeSelected?.id : actorId ? composer.actorPiece?.id : undefined;
 
-  // O nome do jogador que pode ver um status: as inscrições da partida (só o mestre as lê).
-  const { data: enrollments } = useMatchEnrollments(token, matchId, true);
-  const playerNames = useMemo(() => new Map(enrollments?.map((e) => [e.player.uuid, e.player.nick])), [enrollments]);
-  const playerName = useCallback((userId: string) => playerNames.get(userId) ?? "jogador", [playerNames]);
+  // O nome do jogador que pode ver um status: o apelido do primeiro personagem dele na partida.
+  const playerName = useCallback((userId: string) => playerNameFromParticipants(participants, userId), [participants]);
   const ownerOf = useCallback(
     (id: string): StatusOwner => {
       const owner = participants.find((p) => p.characterSheet.uuid === id)?.characterSheet.playerUuid;

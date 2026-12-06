@@ -28,7 +28,7 @@ const base = (over: Partial<Args> = {}): Args => ({
   balloons: [],
   nameOf: (id) => id.toUpperCase(),
   ownerOf: () => ({ isNpc: true }),
-  playerName: () => "jogador",
+  playerName: () => "um jogador",
   ...over,
 });
 const items = (over: Partial<Args> = {}) => renderHook(() => usePieceStackItems(base(over))).result.current;

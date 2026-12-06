@@ -13,13 +13,14 @@ import { PieceStatusBox } from "./PieceStatusBox";
 import type { BoxGroup } from "./PieceStatusBox";
 import { PieceStatusStrip, STRIP_ICON_SIZE } from "./PieceStatusStrip";
 import { PieceVitalBars } from "./PieceVitalBars";
+import { UNKNOWN_PLAYER_NAME } from "./statusVisibility";
 import type { StatusOwner } from "./statusVisibility";
 import { useStatusBoxOpen } from "./useStatusBoxOpen";
 
 /** Sem barras: a mesma referência, para a página não gerar objeto novo a cada chamada. */
 export const NO_VITALS: Vitals = Object.freeze({});
 /** Para quem não conhece os nomes dos jogadores (o jogador não vê quem vê o status). */
-export const anonymousPlayerName = (): string => "jogador";
+export const anonymousPlayerName = (): string => UNKNOWN_PLAYER_NAME;
 
 type Args = {
   /** As peças do tabuleiro, as mesmas que o mapa desenha. */
