@@ -33,6 +33,8 @@ pontos: as esquemáticas da ficha) · `map` (mapa tático, inclusive as cores do
 
 Prefixo novo não entra sem decisão do usuário: um grupo aberto vira a bagunça de antes.
 
+Os `statusEffect*` (famílias, aptidões do Debilitado, Morto, `statusEffectPublic`) entraram no grupo `status` na F3 (2026-12), sem prefixo novo e sem cor nova: todos apontam para tons que já estavam na `palette`.
+
 `diagram` entrou na feature das regras da ficha (2026-11), com a nomeação delegada pelo usuário: são 8
 aliases (`diagramPhysical`, `diagramPhysicalWarm`, `diagramMental`, `diagramNen`, `diagramLight`,
 `diagramLightHalo`, `diagramLightFadeNear`, `diagramLightFadeFar`), todos para cores que já estavam na
