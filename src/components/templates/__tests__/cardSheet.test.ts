@@ -9,6 +9,13 @@ import {
   cardLimits,
   coastFloor,
   coastLands,
+  coastAction,
+  closeSpeedAt,
+  coastVelocity,
+  flingDistance,
+  glideAt,
+  glideDuration,
+  releaseVelocity,
   isUserMove,
   nearestScroll,
   nextHeight,
@@ -18,6 +25,12 @@ import {
   SHEET_CLOSE_MS,
   SHEET_OPEN_MS,
   shouldCollapse,
+  SHEET_CLOSE_EXIT_SPEED,
+  SHEET_CLOSE_SNAP,
+  SHEET_SNAP_MIN_SPEED,
+  SHEET_GLIDE_MAX_MS,
+  SHEET_SNAP_ABOVE,
+  SHEET_SNAP_BELOW,
 } from "../cardSheet";
 import { CIRCLE_RISE, headCircleSize, headOverhang } from "../matchHeadGeometry";
 
@@ -298,5 +311,216 @@ describe("sheetMotionAt", () => {
       expect(v).toBeLessThan(last);
       last = v;
     }
+  });
+});
+
+describe("flingDistance", () => {
+  it("follows the inertia curve of Chrome (ui::FlingCurve)", () => {
+    expect(flingDistance(0)).toBe(0);
+    // Medido no Chrome headless: 1 px/ms anda ~180 px depois de soltar.
+    expect(flingDistance(1)).toBeGreaterThan(170);
+    expect(flingDistance(1)).toBeLessThan(190);
+    expect(flingDistance(2)).toBeGreaterThan(flingDistance(1) * 2);
+  });
+
+  it("does not care about the direction", () => {
+    expect(flingDistance(-1)).toBe(flingDistance(1));
+  });
+});
+
+describe("releaseVelocity", () => {
+  it("is the speed of the last 100 ms of the finger, positive when it goes down", () => {
+    const samples = [
+      { t: 0, y: 0 },
+      { t: 100, y: 10 },
+      { t: 150, y: 60 },
+      { t: 200, y: 110 },
+    ];
+    expect(releaseVelocity(samples, 210)).toBe(1);
+    expect(releaseVelocity(samples.map((p) => ({ t: p.t, y: -p.y })), 210)).toBe(-1);
+  });
+
+  it("is zero when the finger stopped before lifting or never moved", () => {
+    expect(releaseVelocity([{ t: 0, y: 0 }, { t: 16, y: 20 }], 80)).toBe(0);
+    expect(releaseVelocity([{ t: 0, y: 0 }], 10)).toBe(0);
+    expect(releaseVelocity([], 10)).toBe(0);
+  });
+});
+
+describe("coastVelocity", () => {
+  it("is the speed of the last frames of the inertia, positive going down", () => {
+    // O salto do primeiro quadro (o dedo ainda chegando) fica fora da janela.
+    const frames = [
+      { t: 0, top: 950 },
+      { t: 16, top: 884 },
+      { t: 32, top: 868 },
+      { t: 48, top: 852 },
+    ];
+    expect(coastVelocity(frames)).toBe(1);
+  });
+
+  it("spans at least the last two frames, however far apart", () => {
+    expect(coastVelocity([{ t: 0, top: 900 }, { t: 100, top: 850 }])).toBe(0.5);
+  });
+
+  it("is unknown with fewer than two frames", () => {
+    expect(coastVelocity([{ t: 0, top: 900 }])).toBeNull();
+    expect(coastVelocity([])).toBeNull();
+  });
+});
+
+describe("coastAction", () => {
+  // A inércia solta, vista a cada quadro: onde a ficha está agora e a que velocidade desce (px/ms).
+  const coast = { start: 1500, initial: 584 };
+
+  it("names the bands the owner tunes: a magnet around the opening height and one that closes", () => {
+    expect(SHEET_SNAP_ABOVE).toBe(80);
+    expect(SHEET_SNAP_BELOW).toBe(60);
+    expect(SHEET_CLOSE_SNAP).toBe(160);
+    expect(SHEET_CLOSE_SNAP).toBeGreaterThanOrEqual(CARD_MIN_VISIBLE);
+  });
+
+  it("leaves the inertia to the browser until the sheet enters the magnet band", () => {
+    // Pararia na inicial, mas ainda está acima da faixa: nada a fazer por enquanto.
+    expect(coastAction({ ...coast, top: 700, velocity: 0.6 })).toBe("native");
+  });
+
+  it("ends on the opening height an inertia that would stop a little above it", () => {
+    // 0,1 px/ms anda ~6 px: pararia em ~644.
+    expect(coastAction({ ...coast, top: 650, velocity: 0.1 })).toBe("settle");
+  });
+
+  it("leaves where it is a sheet released without motion a little above the opening height (a tap is not a fling)", () => {
+    expect(SHEET_SNAP_MIN_SPEED).toBe(0.05);
+    expect(coastAction({ ...coast, top: 620, velocity: 0 })).toBe("native");
+    expect(coastAction({ ...coast, top: 634, velocity: 0.04 })).toBe("native");
+    expect(coastAction({ ...coast, top: 634, velocity: 0.05 })).toBe("settle");
+  });
+
+  it("stops on the opening height an inertia that would pass it by a little", () => {
+    // 0,7 px/ms anda ~114 px: pararia ~48 px abaixo da inicial.
+    expect(coastAction({ ...coast, top: 650, velocity: 0.7 })).toBe("settle");
+  });
+
+  it("lets a fling that would go well past the opening height stop wherever it stops", () => {
+    // 1 px/ms anda ~180 px: pararia ~110 px abaixo, longe da faixa.
+    expect(coastAction({ ...coast, top: 650, velocity: 1 })).toBe("native");
+  });
+
+  it("does not brake harder than the inertia would: too close to the line for what is left, it lets it go", () => {
+    // 0,4 px/ms anda ~52 px: passaria ~36 px, mais do que os 16 px que faltam até a linha.
+    expect(coastAction({ ...coast, top: 600, velocity: 0.4 })).toBe("native");
+  });
+
+  it("never pulls up what is already under the opening height, nor rules a gesture that began at or below it", () => {
+    expect(coastAction({ ...coast, top: 583.5, velocity: 0 })).toBe("native");
+    expect(coastAction({ ...coast, top: 560, velocity: 0.1 })).toBe("native");
+    expect(coastAction({ start: 585, initial: 584, top: 584, velocity: 0 })).toBe("native");
+  });
+
+  it("closes a sheet under the closing magnet only while it goes down, or released there by a finger coming down", () => {
+    // `going`: o último movimento visto (do dedo, no soltar; da ficha, num quadro da inércia).
+    expect(coastAction({ start: 300, initial: 584, top: 150, velocity: 2 })).toBe("close");
+    expect(coastAction({ ...coast, top: 159, velocity: 0.01 })).toBe("close");
+    expect(coastAction({ ...coast, top: 159, velocity: 0, going: "down" })).toBe("close");
+    // Parada abaixo dele num quadro sem movimento, ou solta por um dedo que a subia de volta: fica.
+    expect(coastAction({ ...coast, top: 159, velocity: 0 })).toBe("native");
+    expect(coastAction({ ...coast, top: 150, velocity: 0, going: "up" })).toBe("native");
+    expect(coastAction({ ...coast, top: 160, velocity: 0.5 })).toBe("native");
+  });
+
+  it("never closes by a prediction: an inertia that would stop under the magnet goes on natively until it crosses it", () => {
+    // 0,6 px/ms de 170 pararia em ~78, 3 px/ms de 241 muito abaixo: segue nativa até passar de 160 de verdade.
+    expect(coastAction({ ...coast, top: 170, velocity: 0.6 })).toBe("native");
+    expect(coastAction({ ...coast, top: 241, velocity: 3 })).toBe("native");
+    expect(coastAction({ ...coast, top: 500, velocity: 2 })).toBe("native");
+  });
+
+  it("does not rule an inertia going up", () => {
+    expect(coastAction({ ...coast, top: 620, velocity: -0.5 })).toBe("native");
+    expect(coastAction({ ...coast, top: 150, velocity: -0.5 })).toBe("native");
+  });
+});
+
+describe("glideAt", () => {
+  it("starts at the given speed, never passes the target and ends exactly on it", () => {
+    const duration = glideDuration(400, 2);
+    expect(duration).toBe(400);
+    expect(glideAt(1000, 600, 0, 2, duration)).toBe(1000);
+    // O primeiro quadro anda o que o dedo andava.
+    expect(1000 - glideAt(1000, 600, 16, 2, duration)).toBeGreaterThan(30);
+    expect(1000 - glideAt(1000, 600, 16, 2, duration)).toBeLessThan(32);
+    let last = 1000;
+    for (let ms = 16; ms < duration; ms += 16) {
+      const v = glideAt(1000, 600, ms, 2, duration);
+      expect(v).toBeLessThan(last);
+      expect(v).toBeGreaterThanOrEqual(600);
+      last = v;
+    }
+    expect(glideAt(1000, 600, duration, 2, duration)).toBe(600);
+    expect(glideAt(1000, 600, duration * 2, 2, duration)).toBe(600);
+  });
+
+  it("decelerates to a stop when the duration is the glide one", () => {
+    const duration = glideDuration(400, 2);
+    const step = (ms: number) => glideAt(1000, 600, ms, 2, duration) - glideAt(1000, 600, ms + 16, 2, duration);
+    expect(step(0)).toBeGreaterThan(step(200));
+    expect(step(200)).toBeGreaterThan(step(380));
+  });
+});
+
+describe("glideDuration", () => {
+  it("brakes evenly from the speed it had to a stop at the target", () => {
+    expect(glideDuration(80, 0.8)).toBe(200);
+  });
+
+  it("takes at most the longest glide, from a slow speed or from rest", () => {
+    expect(SHEET_GLIDE_MAX_MS).toBe(450);
+    expect(glideDuration(80, 0.1)).toBe(SHEET_GLIDE_MAX_MS);
+    expect(glideDuration(80, 0)).toBe(SHEET_GLIDE_MAX_MS);
+  });
+});
+
+describe("sheetMotionAt with the speed of the gesture", () => {
+  it("names the speed at which a close always leaves the screen", () => {
+    expect(SHEET_CLOSE_EXIT_SPEED).toBe(1);
+  });
+
+  it("continues a slow close at the speed it had and speeds up evenly, never crawling at the end", () => {
+    // 0,1 px/ms a 90 px do fim: parte do passo do gesto e chega a 1 px/ms, em ~164 ms.
+    const at = (ms: number) => sheetMotionAt(90, 0, ms, "close", true, 0.1);
+    expect(90 - at(16)).toBeGreaterThan(1.5);
+    expect(90 - at(16)).toBeLessThan(4);
+    expect(at(160)).toBeGreaterThan(0);
+    expect(at(165)).toBe(0);
+    let last = 90;
+    let step = 0;
+    for (let ms = 16; ms < 165; ms += 16) {
+      const v = at(ms);
+      // Cada quadro anda mais que o anterior: nenhum rabo parado antes de sumir.
+      expect(last - v).toBeGreaterThan(step);
+      step = last - v;
+      last = v;
+    }
+  });
+
+  it("tells the speed of a close along the way, from the gesture's to the exit one", () => {
+    // 0 px/ms a 90 px do fim: acelera por igual até 1 px/ms, em 180 ms.
+    expect(closeSpeedAt(90, 0, 0, 0)).toBe(0);
+    expect(closeSpeedAt(90, 0, 90, 0)).toBeCloseTo(0.5);
+    expect(closeSpeedAt(90, 0, 500, 0)).toBe(1);
+    expect(closeSpeedAt(150, 0, 0, 3)).toBe(3);
+  });
+
+  it("brakes a fast close like the inertia, but leaves the screen still moving", () => {
+    // 3 px/ms a 150 px do fim: freia por igual até 70% da velocidade (2,1 px/ms) e some em ~59 ms.
+    const at = (ms: number) => sheetMotionAt(150, 0, ms, "close", true, 3);
+    const first = 150 - at(16);
+    expect(first).toBeGreaterThan(40);
+    expect(first).toBeLessThanOrEqual(48);
+    expect(at(58)).toBeGreaterThan(0);
+    expect(at(59)).toBe(0);
+    // O último quadro ainda anda mais de 2 px/ms.
+    expect(at(57) - at(58)).toBeGreaterThan(2);
   });
 });

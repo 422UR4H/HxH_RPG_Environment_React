@@ -150,11 +150,42 @@ folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `Matc
   cima, por trás do rodapé. A folha **inteira se arrasta**, como o cartão do jogador (dono, 2026-12-01): nada
   rola por dentro e não há barra. Abre com o topo a 20% da altura abaixo do header (carregando ou não,
   `sheetInitial`), sobe por trás do header até o fim do conteúdo + 24 px, desce e, abaixo de 96 px, **fecha**
-  (`onDismissSheet`). A inércia sozinha não a fecha (`holdsCoast`/`coastFloor`, só a ficha): solto o dedo, um
-  gesto que começou acima da altura inicial desce no máximo até ela (ou até onde o próprio dedo a levou); com o
-  dedo na tela ela desce e fecha, e um gesto que começa na inicial ou abaixo fecha com inércia e tudo. A roda
-  idem, por rajada (pausa de 250 ms = outra). O teclado (Home, PageUp, seta para cima, Shift+Espaço) também para na
-  altura inicial, ou onde ela já estava se mais baixa. Fechada com o foco dentro, ele vai para o item "Ficha"
+  (`onDismissSheet`). **A inércia do dedo é do navegador, com dois ímãs** (`holdsCoast`, só a ficha; dono,
+  2026-12-04, 2.ª rodada: "quero algo que deslize naturalmente"; "não deve ser obrigatório ela fechar se passar do
+  tamanho padrão"; "ela não deve passar e voltar"). Solta, a ficha para onde a inércia nativa parar, inclusive abaixo
+  da altura inicial; o código só entra quando ela chega a um ímã (`coastAction`, avaliado a cada quadro da inércia e
+  no `touchend`, este só se a zona rolou durante o toque: o gesto que um controle de dentro comeu não fecha nem puxa):
+  - **ímã da altura inicial:** num gesto que começou acima dela, quando a ficha entra na faixa (até
+    `SHEET_SNAP_ABOVE` = 80 px acima da inicial) e a inércia pararia até 80 px acima ou até `SHEET_SNAP_BELOW` = 60 px
+    abaixo dela, a rolagem nativa para (`overflow-y: hidden`) e a ficha desliza até parar **exatamente na inicial**,
+    freando por igual a partir da velocidade da inércia (`glideAt` + `glideDuration`, no máximo
+    `SHEET_GLIDE_MAX_MS` = 450 ms); o congelamento e o primeiro passo
+    vão no mesmo quadro (sem o quadro parado que dava a "tremida"). Só se frear até a linha não for mais brusco que a
+    inércia (passaria da linha no máximo o que ainda falta até ela). Solta sem movimento (abaixo de
+    `SHEET_SNAP_MIN_SPEED` = 0,05 px/ms, a inércia mínima do Android) ou tocada, fica onde está.
+  - **ímã do fechar:** solta, a ficha que **passa** de `SHEET_CLOSE_SNAP` = 160 px descendo (o quadro da inércia que
+    cruza a linha, ou o soltar ali de um dedo que vinha descendo) fecha dali, continuando o movimento no mesmo quadro.
+    Sem previsão: fechar sem querer é o pior erro, e uma inércia que pararia a 227 px para a 227 px (a previsão que
+    houve fechava esta; medido). Um dedo que subia a ficha de volta e soltou abaixo de 160 não fecha. A descida: a descida parte da velocidade da inércia e some ainda andando, a `max(70% dela,
+    SHEET_CLOSE_EXIT_SPEED = 1 px/ms)` (`sheetMotionAt` com `velocity`), sem o rabo quase parado do fim; o primeiro
+    passo anda um quadro da tela medido (`frameGap`, 8 ms a 120 Hz). A ficha avisa a página (`onDismissSheet`) ao
+    começar a descer, para o véu sumir junto, como o cartão da ação (`painel-de-acao.md`).
+  - o resto (inércia que vai bem além da inicial e não chega a 160) para onde parar.
+  A velocidade da inércia é a dos últimos quadros dela (`coastVelocity`, 34 ms, no mínimo os dois últimos); até ela ter
+  dois quadros, vale a do dedo ao soltar (`releaseVelocity`, últimos 100 ms), e a distância que ela ainda anda sai da
+  curva do Chrome (`flingDistance`, `ui::FlingCurve`). As constantes moram em `cardSheet.ts`, com nome e comentário,
+  para ajuste fino. Nada nunca a puxa de volta para cima: se a inércia passou da inicial antes de o congelamento valer,
+  a ficha para ali (sem fechar), e a descida que continua um gesto nunca sobe (`min` com o `scrollTop`).
+  **Por quê:** a rolagem nativa corre no compositor e o JS só a vê depois de andar. A 1.ª rodada decidia tudo no
+  `touchend` e trocava a inércia pela animação no ato; com a previsão errando no Android, arraste fraco ia para "fechar"
+  numa curva de até 240 ms (a ficha "tremia e fechava rapidão"). A regra antiga de todas (`coastFloor`/`coastLands`
+  para o dedo) a segurava na linha durante o caminho, o que só corrigia depois de passar (afundava e voltava). O
+  `touchend` depois de uma rolagem não é cancelável no Chrome e escrever o `scrollTop` não para a inércia: só o
+  `overflow-y: hidden` para (medido no headless). Com o dedo na tela ela desce e fecha abaixo de
+  96 px. A roda para na inicial por rajada (pausa de 250 ms = outra; medido: não passa dela). O teclado (Home,
+  PageUp, seta para cima, Shift+Espaço) também para na altura inicial, ou onde ela já estava se mais baixa, e
+  passava dela e voltava como o dedo: a tecla é tratada no `keydown` (cancelado) e a ficha rola daqui com
+  `scrollTo` até o limite; campos, o Espaço de um botão e widgets compostos ficam com a tecla. Fechada com o foco dentro, ele vai para o item "Ficha"
   (`onSheetFocusLost`). A roda que começou nela segue dela sobre tudo o que está debaixo da janela (o `Middle`: no mestre, o painel também). Cada abertura volta à altura inicial. É o mesmo `useCardSheet` (ver "O cartão que se
   arrasta" em `painel-de-acao.md`): a `SheetZone` é a janela, do header ao fim da tela, sem toque; dentro dela,
   `CardSpacer` + `SheetSurface` (a folha). Uma seção que fecha com a folha no limite a faz descer até o limite
