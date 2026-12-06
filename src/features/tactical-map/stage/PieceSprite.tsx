@@ -245,7 +245,7 @@ export default function PieceSprite({
   return (
     <pixiContainer
       label={`piece-${piece.id}`}
-            x={center.x + stackDx}
+      x={center.x + stackDx}
       y={center.y + stackDy}
       eventMode={piecesInteractive ? "static" : "none"}
       hitArea={piecesInteractive ? hitArea : undefined}
