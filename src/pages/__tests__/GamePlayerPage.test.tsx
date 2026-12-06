@@ -2155,6 +2155,24 @@ describe("GamePlayerPage", () => {
       await waitFor(() => expect(panelIsOpen()).toBe(false));
       expect(railButton("Ação")).toHaveFocus();
     });
+
+    it("drops the status tags of a target that left sight, even if the reducer still holds the list", async () => {
+      const ws = await openBoard();
+      const barsOf = (seq: number, ids: string[]) =>
+        act(() => ws.emit("bars_updated", { seq, prices: {}, order: [], characters: ids.map((characterId) => ({ characterId, carry: 0, bars: [] })) }));
+      barsOf(1, ["c1", "c2"]);
+      tapPiece("c2");
+      act(() =>
+        ws.emit("status_effects_updated", {
+          characterId: "c2",
+          statusEffects: [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }],
+        }),
+      );
+      const panel = screen.getByTestId("match-panel");
+      expect(await within(panel).findByText("Caído")).toBeInTheDocument();
+      barsOf(2, ["c1"]);
+      await waitFor(() => expect(within(panel).queryByText("Caído")).not.toBeInTheDocument());
+    });
   });
 
   // Spec 2026-11-08 §5: o mestre encerrou — o jogador também sai da mesa, com replace.

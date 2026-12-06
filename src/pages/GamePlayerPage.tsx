@@ -379,11 +379,13 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
 
   // A pilha sobre as peças (faixa de status, barras e balão). O jogador só vê o que o servidor manda nas
   // barras e os próprios: o reducer pode ainda guardar a última lista de quem saiu da vista.
-  const seenIds = useMemo(() => {
-    const ids = new Set(myActorIds);
-    state.bars?.characters.forEach((c) => ids.add(c.characterId));
-    return ids;
-  }, [myActorIds, state.bars]);
+  const seenIds = useStableSet(
+    useMemo(() => {
+      const ids = new Set(myActorIds);
+      state.bars?.characters.forEach((c) => ids.add(c.characterId));
+      return ids;
+    }, [myActorIds, state.bars]),
+  );
   const deadIds = useStableSet(useMemo(() => deadCharacterIds(state.statusEffects, seenIds), [state.statusEffects, seenIds]));
   const barsOf = useCallback(
     (id: string) => (myActorIds.has(id) ? pieceVitals(id, game.participants, state.hp) : NO_VITALS),
@@ -419,8 +421,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   );
   // A lista do jogador segue a visão: os dele e os que o servidor manda nas barras (com ou sem peça no mapa).
   const visibleParticipants = useMemo(
-    () => visibleRoster(game.participants, myActorIds, state.bars),
-    [game.participants, myActorIds, state.bars],
+    () => visibleRoster(game.participants, seenIds),
+    [game.participants, seenIds],
   );
 
   // Quem está no círculo do painel: o alvo em foco; sem alvo, quem age.
@@ -428,7 +430,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
   const headId = focusedTarget ?? actorId;
   const headSubject = useMemo(() => (headId ? subjectOf(headId) : undefined), [headId, subjectOf]);
-  const headStatuses = (headSubject?.kind === "character" && state.statusEffects[headSubject.id]) || NO_STATUS_EFFECTS;
+  // Quem saiu da vista não mostra a última lista que o reducer ainda guarda.
+  const headStatuses =
+    (headSubject?.kind === "character" && seenIds.has(headSubject.id) && state.statusEffects[headSubject.id]) || NO_STATUS_EFFECTS;
   const headIsMine = !!headId && myActorIds.has(headId);
   const headVitals = useFocusVitals({
     token,

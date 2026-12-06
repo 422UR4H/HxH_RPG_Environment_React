@@ -1,15 +1,9 @@
 import type { Participant } from "../../../types/match";
-import type { BarsPayload } from "../combat/combatMessages";
 
 /**
- * A lista do jogador: os personagens dele mais os que o servidor manda nas barras (dono ou enxerga),
- * na ordem dos participantes. Sem barras ainda, só os próprios.
+ * A lista do jogador: os personagens que ele enxerga (os próprios mais os que o servidor manda nas
+ * barras — a regra única é o `seenIds` da página), na ordem dos participantes.
  */
-export function visibleRoster(
-  participants: Participant[],
-  ownIds: ReadonlySet<string>,
-  bars: BarsPayload | null,
-): Participant[] {
-  const seen = new Set(bars?.characters.map((c) => c.characterId));
-  return participants.filter((p) => ownIds.has(p.characterSheet.uuid) || seen.has(p.characterSheet.uuid));
+export function visibleRoster(participants: Participant[], seenIds: ReadonlySet<string>): Participant[] {
+  return participants.filter((p) => seenIds.has(p.characterSheet.uuid));
 }
