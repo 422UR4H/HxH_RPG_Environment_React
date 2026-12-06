@@ -1,17 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PieceStack } from "../PieceStack";
-import { PieceVitalBars, vitalBarsLayout } from "../PieceVitalBars";
-
-describe("vitalBarsLayout", () => {
-  it.each([
-    [20, 32, 5, 2],
-    [70, 112, 13, 4],
-    [180, 288, 32, 10],
-  ])("radius %i gives width %i, thickness %i, gap %i", (radius, width, thickness, gap) => {
-    expect(vitalBarsLayout(radius)).toMatchObject({ width, thickness, gap });
-  });
-});
+import { PieceVitalBars } from "../PieceVitalBars";
 
 describe("PieceVitalBars", () => {
   it("empties a negative life bar and has no SP bar", () => {

@@ -1,22 +1,12 @@
 import { memo } from "react";
 import styled from "styled-components";
 import { colors } from "../../../styles/tokens";
+import { vitalBarsLayout } from "./vitalBarsLayout";
 import type { Vitals } from "../combat/useFocusVitals";
 
 type Bar = { current: number; max: number };
 
 const fill = (b: Bar) => (b.max > 0 ? Math.min(1, Math.max(0, b.current / b.max)) : 0);
-
-/**
- * Medidas das barras a partir do raio da casa na tela. A peça desenhada tem 0,9 do
- * inradius (diâmetro 1,8 × raio); a barra mede 0,8 da casa e engrossa com a peça.
- */
-export function vitalBarsLayout(radius: number) {
-  const pieceD = 1.8 * radius;
-  const thickness = Math.max(5, Math.round(0.1 * pieceD));
-  const gap = Math.max(2, Math.round(0.4 * Math.max(5, Math.round(0.08 * pieceD))));
-  return { width: 1.6 * radius, thickness, gap, radius: Math.max(3, Math.round(thickness * 0.6)) };
-}
 
 /** Vida e Stamina da peça, proporcionais à casa. Só as barras que existem; nenhuma = nada. */
 function PieceVitalBarsBase({ vitals, radius }: { vitals: Vitals; radius: number }) {

@@ -79,7 +79,7 @@ A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida/Stamina �
 - **Barras** (`PieceVitalBars` + `pieceVitals` em `useFocusVitals`): a mesma regra do painel da F2. O jogador vê as
   dos próprios personagens (os outros esperam o "revelar barras" do back); o mestre, as de todos. Vida ao vivo do WS,
   Stamina da ficha. Sem dado, sem barra (nunca vazia, nunca "?"). Usa o que a mesa já recebe, sem uma busca por peça.
-  Medidas (`vitalBarsLayout(radius)`): largura 0,8 da casa (`1.6 * radius`); espessura 10 % do diâmetro da peça
+  Medidas (`vitalBarsLayout(radius)` (`vitalBarsLayout.ts`)): largura 0,8 da casa (`1.6 * radius`); espessura 10 % do diâmetro da peça
   desenhada (`1.8 * radius`), mínimo 5 px; vão entre as barras proporcional (mínimo 2 px).
 
 ### 2. O painel de ação
