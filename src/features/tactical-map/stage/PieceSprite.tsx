@@ -24,13 +24,16 @@ const ACTIVE_TURN_COLOR = toPixiColor(colors.mapActiveTurn);
 // The frame SVG is rasterized once; 4× keeps it sharp at board zoom-in on a 3× screen.
 const FRAME_RASTER_SCALE = 4;
 
+// Escurece o avatar do Morto em 40%; o aro de gungi fica como está (tem brilho próprio).
+const DEAD_VEIL_ALPHA = 0.4;
+
 type PieceSpriteProps = {
   piece: Piece;
   grid: GridShape;
   npc?: CharacterPrivateSummary;
   isSelected: boolean;
   isTarget?: boolean;
-  /** Personagem morto: véu `shade` a 50% por cima do token (escurece, sem transparência). */
+  /** Personagem morto: véu `shade` a 40% só sobre o avatar (o aro de gungi fica intacto; o relevo do avatar vai por cima do véu). */
   dimmed?: boolean;
   /** Whose turn is open — the outermost ring, so it reads even over a target ring. */
   isActiveTurn?: boolean;
@@ -221,11 +224,11 @@ export default function PieceSprite({
   const drawDeadVeil = useCallback(
     (g: PixiGraphics) => {
       g.clear();
-      g.setFillStyle({ color: toPixi(colors.shade), alpha: 0.5 });
-      g.circle(0, -zOffsetPx, tokenRadius);
+      g.setFillStyle({ color: toPixi(colors.shade), alpha: DEAD_VEIL_ALPHA });
+      g.circle(0, -zOffsetPx, avatarRadius);
       g.fill();
     },
-    [tokenRadius, zOffsetPx],
+    [avatarRadius, zOffsetPx],
   );
 
   const drawActiveTurn = useCallback(
@@ -282,6 +285,7 @@ export default function PieceSprite({
               height={avatarRadius * 2}
             />
           </pixiContainer>
+          {dimmed && <pixiGraphics draw={drawDeadVeil} />}
           <pixiSprite
             texture={insetShadowTexture}
             x={-avatarRadius}
@@ -291,10 +295,11 @@ export default function PieceSprite({
           />
         </>
       ) : (
-        <pixiGraphics draw={drawFallback} />
+        <>
+          <pixiGraphics draw={drawFallback} />
+          {dimmed && <pixiGraphics draw={drawDeadVeil} />}
+        </>
       )}
-
-      {dimmed && <pixiGraphics draw={drawDeadVeil} />}
 
       <pixiGraphics draw={drawSelection} />
       <pixiGraphics draw={drawInspect} />
