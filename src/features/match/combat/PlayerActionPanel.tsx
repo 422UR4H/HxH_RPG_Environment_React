@@ -123,7 +123,7 @@ function PlayerActionPanel({
         pick={controls.pick}
         pickFirst={card}
         onCancelPick={controls.cancelPick}
-        afterPick={tagsAfterPick ? tags : undefined}
+        afterPick={tagsAfterPick && subjectStatuses.length > 0 ? tags : undefined}
       />
       {actorChoices.length > 1 && <ActorPills actors={actorChoices} actorId={actorId} onChoose={onChooseActor} />}
       <ActionComposer
