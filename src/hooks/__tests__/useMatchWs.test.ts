@@ -875,4 +875,17 @@ describe("useMatchWs: story clock", () => {
     });
     expect(onCombatMessage.mock.calls.map(([m]) => m.type)).toEqual(["clock_changed", "combat_summary", "match_ended"]);
   });
+
+  it("forwards status_effects_updated to the combat callback", () => {
+    const onCombatMessage = vi.fn();
+    renderHook(() => useMatchWs({ matchUuid: "m1", token: "t", onCombatMessage }));
+    const ws = flushConnect();
+    act(() => { ws.onopen?.(); });
+    act(() => { ws.emit("status_effects_updated", { characterId: "c1", statusEffects: null }); });
+    expect(onCombatMessage).toHaveBeenCalledTimes(1);
+    expect(onCombatMessage.mock.calls[0][0]).toEqual({
+      type: "status_effects_updated",
+      payload: { characterId: "c1", statusEffects: [] },
+    });
+  });
 });

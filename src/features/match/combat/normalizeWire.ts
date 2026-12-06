@@ -5,7 +5,17 @@ import type {
   MatchFullStatePayload,
   QueuedAction,
   ResolutionPayload,
+  StatusEffectsUpdatedPayload,
 } from "./combatMessages";
+
+type WireStatusEffectsUpdated = Omit<StatusEffectsUpdatedPayload, "statusEffects"> & {
+  statusEffects: StatusEffectsUpdatedPayload["statusEffects"] | null;
+};
+
+/** status_effects_updated: o Go pode serializar a lista vazia como `null`; `[]` = nenhum status. */
+export function normalizeStatusEffectsUpdated(raw: WireStatusEffectsUpdated): StatusEffectsUpdatedPayload {
+  return { ...raw, statusEffects: raw.statusEffects ?? [] };
+}
 
 /**
  * Wire boundary normalizer (R33). Go serializes a nil slice/map as JSON `null`, not `[]`/
@@ -187,6 +197,11 @@ export function normalizeCombatMessage(msg: { type: string; payload: unknown }):
       return { type: "close_turn_refused", payload: normalizeCloseTurnRefused(msg.payload as WireCloseTurnRefused) };
     case "action_queued":
       return { type: "action_queued", payload: normalizeQueuedAction(msg.payload as WireQueuedAction) };
+    case "status_effects_updated":
+      return {
+        type: "status_effects_updated",
+        payload: normalizeStatusEffectsUpdated(msg.payload as WireStatusEffectsUpdated),
+      };
     default:
       return msg as CombatServerMessage;
   }

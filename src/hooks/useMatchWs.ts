@@ -92,6 +92,7 @@ const COMBAT_TYPES = new Set([
   "turn_opened", "turn_closed", "resolution_updated", "character_hp_changed",
   "round_closed", "round_mode_changed", "scene_changed", "close_turn_refused",
   "reaction_attached", "reaction_opened", "clock_changed", "combat_summary", "match_ended",
+  "status_effects_updated",
 ]);
 
 // F5: the match socket is the same `room.go` connection the lobby uses, so these

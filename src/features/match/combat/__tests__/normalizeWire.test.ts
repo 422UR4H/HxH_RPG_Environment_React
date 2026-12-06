@@ -237,4 +237,14 @@ describe("normalizeWire — R33", () => {
     const out = normalizeCombatMessage({ type: "turn_closed", payload: { turnId: "t1" } });
     expect(out).toEqual({ type: "turn_closed", payload: { turnId: "t1" } });
   });
+
+  it("status_effects_updated: null vira [] e a lista cheia passa intacta", () => {
+    expect(
+      normalizeCombatMessage({ type: "status_effects_updated", payload: { characterId: "c1", statusEffects: null } }),
+    ).toEqual({ type: "status_effects_updated", payload: { characterId: "c1", statusEffects: [] } });
+    const list = [{ id: "s1", kind: "restrained", params: {}, appliedAt: "2026-12-01T00:00:00Z" }];
+    expect(
+      normalizeCombatMessage({ type: "status_effects_updated", payload: { characterId: "c1", statusEffects: list } }),
+    ).toEqual({ type: "status_effects_updated", payload: { characterId: "c1", statusEffects: list } });
+  });
 });
