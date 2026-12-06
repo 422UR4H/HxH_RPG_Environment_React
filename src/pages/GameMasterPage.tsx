@@ -47,6 +47,7 @@ import MasterActPanel from "../features/match/combat/MasterActPanel";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
 import { pieceVitals, useFocusVitals } from "../features/match/combat/useFocusVitals";
 import { deadCharacterIds } from "../features/match/status/statusCatalog";
+import { useStableSet } from "../features/match/status/useStableSet";
 import { usePieceStackItems } from "../features/match/status/usePieceStackItems";
 import type { StatusOwner } from "../features/match/status/statusVisibility";
 import { useMatchEnrollments } from "../hooks/useMatchEnrollments";
@@ -982,7 +983,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
   // O mestre vê as barras de todos.
   const barsOf = useCallback((id: string) => pieceVitals(id, participants, state.hp), [participants, state.hp]);
-  const deadIds = useMemo(() => deadCharacterIds(state.statusEffects), [state.statusEffects]);
+  const deadIds = useStableSet(useMemo(() => deadCharacterIds(state.statusEffects), [state.statusEffects]));
   const stackItems = usePieceStackItems({
     pieces: game.boardPieces,
     topPieceId: selectedPieceId,
