@@ -62,8 +62,8 @@ A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida/Stamina �
   outras somam no "+N"; se a de cima não tem status, a faixa mostra só o "+N". Peça de baixo com balão ganha um item
   próprio, só com o balão.
 - **Faixa** (`PieceStatusStrip`): até **4 ícones** (`STRIP_MAX_ICONS`), cada um na cor da família, com o número em
-  selo. Passou disso, o 4º lugar vira **"+N"**. Tamanho fixo na tela (`STRIP_ICON_SIZE` 20 px), não acompanha o zoom.
-- **Modo bolinha:** com `2 * radius < STRIP_ICON_SIZE` (mapa muito afastado) a faixa vira uma bolinha com o total.
+  selo. Passou disso, o 4º lugar vira **"+N"**. Tamanho: mínimo de 20 px (`STRIP_ICON_SIZE`) e, de perto, 20% da peça (`statusStripLayout(radius)`: `chip = max(20, round(0,2 × 1,8 × radius))`); com 4 itens a faixa fica da largura das barras. A escala (`chip / 20`) vai por variável CSS inline `--s` no botão, e toda medida em px da faixa é `calc(<n>px * var(--s))` (bordas de 1px e sombra ficam fixas).
+- **Modo bolinha:** com `2 * radius < chip` (o `chip` de `statusStripLayout`, na prática 20 px) (mapa muito afastado) a faixa vira uma bolinha com o total.
 - **Morto:** a faixa mostra a **caveira** (também no modo bolinha) e, se houver outras peças na casa, o "+N" ao lado
   (N = status das outras peças; os do morto ficam de fora). Os status do morto ficam guardados e aparecem na caixa.
 - **Caixa** (`PieceStatusBox`): cresce do centro da faixa, por cima das barras e da peça. Um grupo por personagem da

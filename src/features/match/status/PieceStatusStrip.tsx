@@ -4,9 +4,10 @@ import { GiDeathSkull } from "react-icons/gi";
 import { alpha, colors, fonts } from "../../../styles/tokens";
 import type { StatusEffect } from "../combat/combatMessages";
 import { isDead, sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
+import { statusStripLayout } from "./statusStripLayout";
 import { isDimmedForMaster } from "./statusVisibility";
 
-/** Tamanho do chip na tela, em px; fixo, não acompanha o zoom. */
+/** Tamanho mínimo do chip na tela, em px; de perto ele cresce (ver `statusStripLayout`). */
 export const STRIP_ICON_SIZE = 20;
 export const STRIP_MAX_ICONS = 4;
 
@@ -19,6 +20,8 @@ type Props = {
   isMaster: boolean;
   /** Nome do personagem, para o rótulo de acessibilidade. */
   label: string;
+  /** Inradius da casa na tela; a faixa cresce com a peça. */
+  radius: number;
   expanded: boolean;
   onToggle: () => void;
 };
@@ -31,7 +34,8 @@ function layout(n: number, x: number): { shown: number; more: number } {
 }
 
 /** A faixa fechada: ícones pequenos sobre a peça. Só leitura; tocar abre a caixa. */
-function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, expanded, onToggle }: Props) {
+function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, radius, expanded, onToggle }: Props) {
+  const { scale } = statusStripLayout(radius);
   const dead = isDead(effects);
   const sorted = dead ? [] : sortStatuses([...effects]);
   const { shown, more } = layout(sorted.length, extraCount);
@@ -69,6 +73,7 @@ function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, e
 
   return (
     <Strip type="button" aria-expanded={expanded} aria-label={`Status de ${label}: ${names}`}
+      style={{ "--s": scale } as React.CSSProperties}
       $compact={compact && !dead} $hidden={expanded} onClick={onToggle}>
       {content}
     </Strip>
@@ -79,10 +84,10 @@ export const PieceStatusStrip = memo(PieceStatusStripBase);
 
 const Strip = styled.button<{ $compact: boolean; $hidden: boolean }>`
   display: flex;
-  gap: 3px;
+  gap: calc(3px * var(--s));
   box-sizing: border-box;
-  padding: ${({ $compact }) => ($compact ? 0 : "3px")};
-  border-radius: ${({ $compact }) => ($compact ? "50%" : "9px")};
+  padding: ${({ $compact }) => ($compact ? 0 : "calc(3px * var(--s))")};
+  border-radius: ${({ $compact }) => ($compact ? "50%" : "calc(9px * var(--s))")};
   background: ${colors.surfacePanel};
   border: 1px solid ${alpha(colors.textPrimary, 0.14)};
   box-shadow: 0 1px 4px ${colors.shadowStrong};
@@ -96,56 +101,56 @@ const Chip = styled.span<{ $color: string; $dimmed?: boolean }>`
   position: relative;
   display: grid;
   place-items: center;
-  width: ${STRIP_ICON_SIZE}px;
-  height: ${STRIP_ICON_SIZE}px;
-  border-radius: 6px;
+  width: calc(${STRIP_ICON_SIZE}px * var(--s));
+  height: calc(${STRIP_ICON_SIZE}px * var(--s));
+  border-radius: calc(6px * var(--s));
   background: ${({ $color }) => alpha($color, 0.22)};
   opacity: ${({ $dimmed }) => ($dimmed ? 0.45 : 1)};
 
   svg {
-    width: 15px;
-    height: 15px;
+    width: calc(15px * var(--s));
+    height: calc(15px * var(--s));
     color: ${({ $color }) => $color};
   }
 `;
 
 const Seal = styled.b<{ $color: string }>`
   position: absolute;
-  right: -5px;
-  bottom: -6px;
-  min-width: 13px;
-  padding: 0 2px;
+  right: calc(-5px * var(--s));
+  bottom: calc(-6px * var(--s));
+  min-width: calc(13px * var(--s));
+  padding: 0 calc(2px * var(--s));
   box-sizing: border-box;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--s));
   border: 1px solid ${({ $color }) => $color};
   background: ${colors.overlayDark};
   color: ${colors.textPrimary};
   font-family: ${fonts.sans};
   font-weight: 700;
-  font-size: 9px;
-  line-height: 12px;
+  font-size: calc(9px * var(--s));
+  line-height: calc(12px * var(--s));
   text-align: center;
 `;
 
 const More = styled.span`
   display: grid;
   place-items: center;
-  width: ${STRIP_ICON_SIZE}px;
-  height: ${STRIP_ICON_SIZE}px;
-  border-radius: 6px;
+  width: calc(${STRIP_ICON_SIZE}px * var(--s));
+  height: calc(${STRIP_ICON_SIZE}px * var(--s));
+  border-radius: calc(6px * var(--s));
   background: ${alpha(colors.textPrimary, 0.12)};
   color: ${colors.textPrimary};
   font-weight: 700;
-  font-size: 11px;
+  font-size: calc(11px * var(--s));
 `;
 
 const Dot = styled.span`
   display: grid;
   place-items: center;
   /* a bolinha inteira (com a borda do botão) mede 20 px */
-  width: ${STRIP_ICON_SIZE - 2}px;
-  height: ${STRIP_ICON_SIZE - 2}px;
+  width: calc(${STRIP_ICON_SIZE - 2}px * var(--s));
+  height: calc(${STRIP_ICON_SIZE - 2}px * var(--s));
   color: ${colors.textPrimary};
   font-weight: 700;
-  font-size: 11px;
+  font-size: calc(11px * var(--s));
 `;

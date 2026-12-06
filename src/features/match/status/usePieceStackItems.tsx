@@ -11,7 +11,8 @@ import { cellGroups } from "./cellGroups";
 import { PieceStack } from "./PieceStack";
 import { PieceStatusBox } from "./PieceStatusBox";
 import type { BoxGroup } from "./PieceStatusBox";
-import { PieceStatusStrip, STRIP_ICON_SIZE } from "./PieceStatusStrip";
+import { PieceStatusStrip } from "./PieceStatusStrip";
+import { statusStripLayout } from "./statusStripLayout";
 import { PieceVitalBars } from "./PieceVitalBars";
 import { UNKNOWN_PLAYER_NAME } from "./statusVisibility";
 import type { StatusOwner } from "./statusVisibility";
@@ -85,7 +86,8 @@ export function usePieceStackItems({
                 <PieceStatusStrip
                   effects={effects}
                   extraCount={extraCount}
-                  compact={2 * radius < STRIP_ICON_SIZE}
+                  compact={2 * radius < statusStripLayout(radius).chip}
+                  radius={radius}
                   isMaster={isMaster}
                   label={nameOf(topId)}
                   expanded={open}

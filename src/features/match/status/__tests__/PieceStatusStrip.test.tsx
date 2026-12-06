@@ -10,7 +10,7 @@ function fx(kind: StatusEffect["kind"], over: Partial<StatusEffect> = {}): Statu
 function strip(over: Partial<React.ComponentProps<typeof PieceStatusStrip>> = {}) {
   return (
     <PieceStatusStrip
-      effects={[]} extraCount={0} compact={false} isMaster={false} label="Gon" expanded={false}
+      effects={[]} extraCount={0} compact={false} isMaster={false} label="Gon" radius={20} expanded={false}
       onToggle={() => {}} {...over}
     />
   );
@@ -19,6 +19,11 @@ function strip(over: Partial<React.ComponentProps<typeof PieceStatusStrip>> = {}
 const SIX = [fx("paralyzed"), fx("restrained"), fx("slowed"), fx("bleeding"), fx("prone"), fx("hidden")];
 
 describe("PieceStatusStrip", () => {
+  it("scales the strip with the piece through the --s variable", () => {
+    render(strip({ effects: [fx("hidden")], radius: 100 }));
+    expect(screen.getByRole("button").style.getPropertyValue("--s")).toBe("1.8");
+  });
+
   it("shows every icon and no +N with two effects", () => {
     const { container } = render(strip({ effects: [fx("restrained"), fx("hidden")] }));
     expect(container.querySelectorAll("svg")).toHaveLength(2);
