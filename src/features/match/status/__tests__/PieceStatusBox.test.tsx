@@ -1,0 +1,57 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { StatusEffect } from "../../combat/combatMessages";
+import { PieceStatusBox } from "../PieceStatusBox";
+
+function fx(kind: StatusEffect["kind"], over: Partial<StatusEffect> = {}): StatusEffect {
+  return { id: `${kind}-${Math.random()}`, kind, params: {}, appliedAt: "2026-12-05T00:00:00Z", ...over };
+}
+const owner = { isNpc: true };
+const names = (id: string) => id;
+
+describe("PieceStatusBox", () => {
+  it("has no character name with a single group", () => {
+    render(<PieceStatusBox isMaster={false} playerName={names}
+      groups={[{ characterId: "a", name: "Gon", effects: [fx("prone")], owner }]} />);
+    expect(screen.getByText("Caído")).toBeInTheDocument();
+    expect(screen.queryByText("Gon")).toBeNull();
+  });
+
+  it("names both groups, in order", () => {
+    render(<PieceStatusBox isMaster={false} playerName={names} groups={[
+      { characterId: "a", name: "Gon", effects: [fx("prone")], owner },
+      { characterId: "b", name: "Killua", effects: [fx("hidden")], owner },
+    ]} />);
+    const found = screen.getAllByText(/^(Gon|Killua)$/).map((n) => n.textContent);
+    expect(found).toEqual(["Gon", "Killua"]);
+  });
+
+  it("drops a group with no effects", () => {
+    render(<PieceStatusBox isMaster={false} playerName={names} groups={[
+      { characterId: "a", name: "Gon", effects: [fx("prone")], owner },
+      { characterId: "b", name: "Killua", effects: [], owner },
+    ]} />);
+    expect(screen.queryByText("Killua")).toBeNull();
+    expect(screen.queryByText("Gon")).toBeNull();
+  });
+
+  it("shows who sees it to the master only", () => {
+    const groups = [{ characterId: "a", name: "Gon", owner,
+      effects: [fx("prone", { public: true }), fx("hidden", { public: false })] }];
+    const { unmount } = render(<PieceStatusBox isMaster playerName={names} groups={groups} />);
+    expect(screen.getByText("público")).toBeInTheDocument();
+    expect(screen.getByText("só o mestre")).toBeInTheDocument();
+    unmount();
+    render(<PieceStatusBox isMaster={false} playerName={names} groups={groups} />);
+    expect(screen.queryByText("público")).toBeNull();
+    expect(screen.queryByText("só o mestre")).toBeNull();
+  });
+
+  it("shows number and alias", () => {
+    render(<PieceStatusBox isMaster={false} playerName={names}
+      groups={[{ characterId: "a", name: "Gon", owner,
+        effects: [fx("paralyzed", { params: { points: 5 }, alias: "Travado" })] }]} />);
+    expect(screen.getByText("5")).toBeInTheDocument();
+    expect(screen.getByText("Travado")).toBeInTheDocument();
+  });
+});
