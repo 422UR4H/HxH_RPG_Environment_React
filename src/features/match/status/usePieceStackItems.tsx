@@ -93,7 +93,7 @@ export function usePieceStackItems({
                 />
               )}
               box={open && <PieceStatusBox groups={groups} isMaster={isMaster} playerName={playerName} />}
-              bars={hasBars && <PieceVitalBars vitals={vitals} width={2 * radius} />}
+              bars={hasBars && <PieceVitalBars vitals={vitals} radius={radius} />}
               balloon={balloon}
             />
           ),
