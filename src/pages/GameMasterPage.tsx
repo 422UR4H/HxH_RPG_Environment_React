@@ -48,6 +48,7 @@ import { useFocusedTarget } from "../features/match/combat/panelFocus";
 import { useFocusVitals } from "../features/match/combat/useFocusVitals";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
+import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
 import { stackedAfter } from "../features/match/combat/moveChain";
@@ -670,6 +671,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
   const headId = actorId ? (focusedTarget ?? actorId) : inspectedId;
   const headSubject = useMemo(() => (headId ? subjectOf(headId) : undefined), [headId, subjectOf]);
+  const headStatuses = (headSubject?.kind === "character" && state.statusEffects[headSubject.id]) || NO_STATUS_EFFECTS;
   const headVitals = useFocusVitals({
     token,
     subject: headSubject,
@@ -1035,6 +1037,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const agirContent = (
     <MasterActPanel
       subject={headSubject}
+      subjectStatuses={headStatuses}
       vitals={headVitals}
       actorId={actorId}
       npcIds={npcIds}

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import styled from "styled-components";
 import ReactionButtons, { ArmedLine } from "./ReactionButtons";
 import { STACKED_ESCAPE_WARNING, buttonOfKind } from "./reactionModel";
@@ -20,6 +21,7 @@ export default function ReactionPanel({
   pick,
   pickFirst = false,
   onCancelPick,
+  afterPick,
 }: {
   targets: Array<{ actorId: string; status: ReactionStatus }>;
   nameOf: (id: string) => string;
@@ -31,6 +33,8 @@ export default function ReactionPanel({
   /** A linha da fuga armada vem antes de tudo: é o que sobra à vista no cartão encolhido. */
   pickFirst?: boolean;
   onCancelPick?: () => void;
+  /** Entra logo depois da linha da fuga armada (só com `pickFirst`): as etiquetas de status do cartão. */
+  afterPick?: ReactNode;
 }) {
   if (targets.length === 0) return null;
   const pickButton = pick ? buttonOfKind(pick.kind) : undefined;
@@ -42,6 +46,7 @@ export default function ReactionPanel({
           <ArmedLine button={pickButton} note={pickNote} onCancel={onCancelPick} />
         </PickLine>
       )}
+      {pickFirst && pickButton && afterPick}
       <PanelTitle>{title}</PanelTitle>
       {targets.map((t) => (
         <ReactionButtons

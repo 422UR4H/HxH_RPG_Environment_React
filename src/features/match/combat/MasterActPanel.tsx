@@ -1,14 +1,16 @@
 import { memo } from "react";
+import styled from "styled-components";
 import type { CombatCatalogue } from "../../../services/characterSheetsService";
 import type { Participant } from "../../../types/match";
 import type { WallSegment } from "../../../types/tacticalMap";
 import ActionBalances from "./ActionBalances";
+import StatusTagList from "../status/StatusTagList";
 import ActionComposer from "./ActionComposer";
 import ActionHead from "./ActionHead";
 import type { HeadTag } from "./ActionHead";
 import ActionPanelFrame from "./ActionPanelFrame";
 import type { ActionDraft, DraftVerdict, ResolvedDraft } from "./actionDraft";
-import type { BarsPayload, MoveCategory } from "./combatMessages";
+import type { BarsPayload, MoveCategory, StatusEffect } from "./combatMessages";
 import { NpcPicker, WallMasterPanel } from "./MasterControls";
 import type { FocusSubject } from "./panelFocus";
 import type { Vitals } from "./useFocusVitals";
@@ -46,6 +48,7 @@ function MasterActPanel({
   onDeclare,
   canDeclare,
   blockedReason,
+  subjectStatuses,
 }: {
   /** Quem está no círculo (o NPC que age, o alvo em foco ou o inspecionado). */
   subject: FocusSubject | undefined;
@@ -74,6 +77,8 @@ function MasterActPanel({
   onDeclare: () => void;
   canDeclare: boolean;
   blockedReason?: string;
+  /** Os status de quem está no círculo, com tudo o que o mestre vê; sem nenhum, a constante vazia. */
+  subjectStatuses: readonly StatusEffect[];
 }) {
   const headId = subject?.id;
   let tag: HeadTag | undefined;
@@ -98,6 +103,7 @@ function MasterActPanel({
         )
       }
     >
+      <Tags effects={subjectStatuses} isMaster />
       <NpcPicker npcs={npcs} actorId={actorId} onChoose={onChooseActor} />
       <WallMasterPanel walls={walls} onInteract={onWallInteract} onDismiss={onDismissWalls} />
       {actorId && (
@@ -118,3 +124,8 @@ function MasterActPanel({
     </ActionPanelFrame>
   );
 }
+
+/** Respiro de 12 px abaixo das etiquetas; sem status a lista não renderiza e nada fica reservado. */
+const Tags = styled(StatusTagList)`
+  margin-bottom: 12px;
+`;

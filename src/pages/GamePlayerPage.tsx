@@ -35,6 +35,7 @@ import { useSendGuard } from "../features/match/combat/useSendGuard";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
 import { composerUnavailableReason } from "../features/match/combat/composerAvailability";
+import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
 import { stackedAfter } from "../features/match/combat/moveChain";
@@ -396,6 +397,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const [focusedTarget, focusTarget] = useFocusedTarget(actTargets);
   const headId = focusedTarget ?? actorId;
   const headSubject = useMemo(() => (headId ? subjectOf(headId) : undefined), [headId, subjectOf]);
+  const headStatuses = (headSubject?.kind === "character" && state.statusEffects[headSubject.id]) || NO_STATUS_EFFECTS;
   const headIsMine = !!headId && myActorIds.has(headId);
   const headVitals = useFocusVitals({
     token,
@@ -498,6 +500,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
           ) : actorId ? (
             <PlayerActionPanel
               subject={headSubject}
+              subjectStatuses={headStatuses}
               subjectIsMine={headIsMine}
               vitals={headVitals}
               targetIds={actTargets}
