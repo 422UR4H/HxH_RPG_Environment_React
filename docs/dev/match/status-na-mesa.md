@@ -54,7 +54,7 @@ Uma tabela por `kind`: família, nome, ícone (`react-icons/gi`). A ordem das ch
 ### 1. A peça no mapa (camada HTML ancorada)
 
 Mora em `PieceAnchoredLayer`/`MapPieceOverlay`, não no Pixi. `usePieceStackItems` gera **um item por casa**; o
-`node` é uma função do raio da peça na tela (`node(radius)`), de onde saem o modo bolinha e a largura das barras.
+`node` é uma função do raio da peça na tela (`node(radius)`), de onde saem o modo bolinha e as medidas das barras.
 A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida/Stamina → balão da ação**. Andar vazio não existe.
 
 - **Casa com várias peças** (`cellGroups`): só a faixa e as barras da peça de **cima** (a mesma regra do
@@ -64,8 +64,8 @@ A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida/Stamina �
 - **Faixa** (`PieceStatusStrip`): até **4 ícones** (`STRIP_MAX_ICONS`), cada um na cor da família, com o número em
   selo. Passou disso, o 4º lugar vira **"+N"**. Tamanho fixo na tela (`STRIP_ICON_SIZE` 20 px), não acompanha o zoom.
 - **Modo bolinha:** com `2 * radius < STRIP_ICON_SIZE` (mapa muito afastado) a faixa vira uma bolinha com o total.
-- **Morto:** a faixa mostra **só a caveira** (também no modo bolinha); os outros status ficam guardados e aparecem
-  na caixa.
+- **Morto:** a faixa mostra a **caveira** (também no modo bolinha) e, se houver outras peças na casa, o "+N" ao lado
+  (N = status das outras peças; os do morto ficam de fora). Os status do morto ficam guardados e aparecem na caixa.
 - **Caixa** (`PieceStatusBox`): cresce do centro da faixa, por cima das barras e da peça. Um grupo por personagem da
   casa, o de cima primeiro (o nome do personagem só aparece com mais de um grupo). Cada linha: ícone, nome, apelido,
   número e, no mestre, "quem vê". A casa em `raised` sobe um nível de `z-index` na camada para a caixa passar por cima
@@ -79,6 +79,8 @@ A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida/Stamina �
 - **Barras** (`PieceVitalBars` + `pieceVitals` em `useFocusVitals`): a mesma regra do painel da F2. O jogador vê as
   dos próprios personagens (os outros esperam o "revelar barras" do back); o mestre, as de todos. Vida ao vivo do WS,
   Stamina da ficha. Sem dado, sem barra (nunca vazia, nunca "?"). Usa o que a mesa já recebe, sem uma busca por peça.
+  Medidas (`vitalBarsLayout(radius)`): largura 0,8 da casa (`1.6 * radius`); espessura 10 % do diâmetro da peça
+  desenhada (`1.8 * radius`), mínimo 5 px; vão entre as barras proporcional (mínimo 2 px).
 
 ### 2. O painel de ação
 
@@ -96,8 +98,8 @@ Mestre: todos; jogador: `visibleRoster`.
 
 ## O escurecer no Pixi
 
-As páginas passam `dimmedCharacterIds` (`deadCharacterIds` dentro de `useStableSet`) até o `PieceSprite`, que usa
-`alpha` 0,7, o mesmo do card morto. A identidade do `Set` só muda quando o conteúdo muda.
+As páginas passam `dimmedCharacterIds` (`deadCharacterIds` dentro de `useStableSet`) até o `PieceSprite`, que desenha por cima do
+token um véu `mapPieceDead` com alpha 0,5 (escurece 50 %, sem transparência e sem filtro). A identidade do `Set` só muda quando o conteúdo muda.
 
 ## Desempenho
 
