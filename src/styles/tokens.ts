@@ -223,6 +223,7 @@ export const colors = {
   mapWallMidpoint: palette.gold400, // ponto médio da parede selecionada
   mapPieceShadow: palette.neutral1000, // sombra projetada da peça e do rótulo
   mapPieceFallback: palette.neutral850, // peça sem avatar
+  mapPieceDead: palette.neutral1000, // véu da peça do Morto: desenhado com alpha 0,5, escurece a peça em 50%
   mapPieceLabel: palette.neutral0, // texto sobre a peça (nível, altura)
 
   // diagram — diagramas de atributos (ficha e painel de regras)

@@ -30,7 +30,7 @@ type PieceSpriteProps = {
   npc?: CharacterPrivateSummary;
   isSelected: boolean;
   isTarget?: boolean;
-  /** Personagem morto: a peça inteira sai com alpha 0.7 (o mesmo do card morto). */
+  /** Personagem morto: véu `mapPieceDead` a 50% por cima do token (escurece, sem transparência). */
   dimmed?: boolean;
   /** Whose turn is open — the outermost ring, so it reads even over a target ring. */
   isActiveTurn?: boolean;
@@ -218,6 +218,16 @@ export default function PieceSprite({
     [isTarget, tokenRadius, zOffsetPx],
   );
 
+  const drawDeadVeil = useCallback(
+    (g: PixiGraphics) => {
+      g.clear();
+      g.setFillStyle({ color: toPixi(colors.mapPieceDead), alpha: 0.5 });
+      g.circle(0, -zOffsetPx, tokenRadius);
+      g.fill();
+    },
+    [tokenRadius, zOffsetPx],
+  );
+
   const drawActiveTurn = useCallback(
     (g: PixiGraphics) => {
       g.clear();
@@ -235,8 +245,7 @@ export default function PieceSprite({
   return (
     <pixiContainer
       label={`piece-${piece.id}`}
-      alpha={dimmed ? 0.7 : 1}
-      x={center.x + stackDx}
+            x={center.x + stackDx}
       y={center.y + stackDy}
       eventMode={piecesInteractive ? "static" : "none"}
       hitArea={piecesInteractive ? hitArea : undefined}
@@ -284,6 +293,8 @@ export default function PieceSprite({
       ) : (
         <pixiGraphics draw={drawFallback} />
       )}
+
+      {dimmed && <pixiGraphics draw={drawDeadVeil} />}
 
       <pixiGraphics draw={drawSelection} />
       <pixiGraphics draw={drawInspect} />
