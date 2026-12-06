@@ -145,6 +145,7 @@ type WireMatchFullState = Omit<MatchFullStatePayload, "bars" | "resolution" | "q
   resolution?: WireResolution | null;
   queue?: WireQueuedAction[] | null;
   ownQueue?: MatchFullStatePayload["ownQueue"] | null;
+  statusEffects?: MatchFullStatePayload["statusEffects"] | null;
 };
 
 /**
@@ -164,6 +165,7 @@ export function normalizeMatchFullState(raw: WireMatchFullState): MatchFullState
     resolution: raw.resolution ? normalizeResolution(raw.resolution) : undefined,
     queue: raw.queue ? raw.queue.map(normalizeQueuedAction) : undefined,
     ownQueue: raw.ownQueue ?? undefined,
+    statusEffects: raw.statusEffects ?? undefined,
   };
 }
 

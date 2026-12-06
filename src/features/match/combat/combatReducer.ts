@@ -1,6 +1,6 @@
 import type {
   ActionCancelledPayload, ActionEnqueuedPayload, BarsPayload, CloseTurnRefusedPayload, HpChangedPayload,
-  MatchFullStatePayload, MoveCategory, QueuedAction, ReactionAttachedPayload, ReactionKind,
+  MatchFullStatePayload, MoveCategory, StatusEffect, StatusEffectsUpdatedPayload, QueuedAction, ReactionAttachedPayload, ReactionKind,
   ReactionOpenedPayload, ResolutionPayload, RoundClosedPayload,
   RoundModeChangedPayload, RoundMode, ScenePayload, TurnClosedPayload, TurnOpenedPayload,
 } from "./combatMessages";
@@ -108,7 +108,12 @@ export type CombatState = {
   matchEnded: MatchEnded | null;
   /** O último turno liquidado — para os balões de resultado. Some no próximo turn_opened. */
   lastSettled: { turnId: string; actorId?: string; action?: HistoryAction; resolution: ResolutionPayload } | null;
+  /** `characterId` → efeitos de status como ESTE destinatário os vê. Personagem sem entrada = nada visível. */
+  statusEffects: Record<string, StatusEffect[]>;
 };
+
+/** A lista vazia dos consumidores: uma referência só, para o `memo` não ver `[]` novo a cada render. */
+export const NO_STATUS_EFFECTS: StatusEffect[] = Object.freeze([]) as unknown as StatusEffect[];
 
 export const initialCombatState: CombatState = {
   roundMode: "",
@@ -131,6 +136,7 @@ export const initialCombatState: CombatState = {
   clock: { value: null, receivedAt: 0, lastChange: null, changeSeq: 0 },
   combatSummary: null,
   matchEnded: null,
+  statusEffects: {},
 };
 
 /** Carimbo de chegada: `at` é a hora do SERVIDOR (envelope), `receivedAt` a local. */
@@ -152,6 +158,7 @@ export type CombatAction =
   | ({ type: "clock_changed"; payload: ClockChangedPayload } & Stamp)
   | ({ type: "combat_summary"; payload: CombatSummary } & Stamp)
   | ({ type: "match_ended"; payload: MatchEnded } & Stamp)
+  | ({ type: "status_effects_updated"; payload: StatusEffectsUpdatedPayload } & Stamp)
   | ({ type: "close_turn_refused"; payload: CloseTurnRefusedPayload } & Stamp)
   | ({ type: "reaction_attached"; payload: ReactionAttachedPayload } & Stamp)
   | ({ type: "reaction_opened"; payload: ReactionOpenedPayload } & Stamp)
@@ -265,10 +272,22 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         closedTurn: null,
         // Um character_hp_changed perdido na queda não volta: o REST rebuscado é a base.
         hp: {},
+        // Reconexão troca o mapa inteiro: personagem ausente = sem status visível.
+        statusEffects: p.statusEffects ?? {},
         clock: p.clock && !isStaleClock(state, p.clock)
           ? { ...state.clock, value: p.clock, receivedAt: stampOf(action).receivedAt }
           : state.clock,
       };
+    }
+
+    case "status_effects_updated": {
+      const { characterId, statusEffects } = action.payload;
+      if (statusEffects.length > 0) {
+        return { ...state, statusEffects: { ...state.statusEffects, [characterId]: statusEffects } };
+      }
+      // Lista vazia apaga a entrada (as outras mantêm a referência).
+      const { [characterId]: _gone, ...rest } = state.statusEffects;
+      return { ...state, statusEffects: rest };
     }
 
     case "clock_changed": {
