@@ -209,8 +209,8 @@ export const colors = {
   mapSlotValid: palette.green500, // casa livre/válida ao arrastar ou posicionar
   mapSlotInvalid: palette.red600, // casa ocupada ou fora do tabuleiro
   mapStageBg: palette.navy950, // fundo do palco Pixi
-  mapFog: palette.neutral1000, // névoa
   maskShow: palette.neutral0, // cor técnica de máscara/stencil: o branco é o que a máscara deixa aparecer (nunca aparece na tela); mapa e diagramas
+  shade: palette.neutral1000, // preto de escurecer (névoa, sombra, véu do Morto): sempre desenhado com alpha; quem usa escolhe a força
   mapHandleFill: palette.neutral0, // alças de redimensionar e bordas do fundo
   mapHandleStroke: palette.neutral800, // contorno das alças
   mapHandleRotate: palette.gold400, // alça de rotação
@@ -221,9 +221,7 @@ export const colors = {
   mapWallMagical: palette.purple500,
   mapWallGlow: palette.neutral0, // brilho e alças da parede
   mapWallMidpoint: palette.gold400, // ponto médio da parede selecionada
-  mapPieceShadow: palette.neutral1000, // sombra projetada da peça e do rótulo
   mapPieceFallback: palette.neutral850, // peça sem avatar
-  mapPieceDead: palette.neutral1000, // véu da peça do Morto: desenhado com alpha 0,5, escurece a peça em 50%
   mapPieceLabel: palette.neutral0, // texto sobre a peça (nível, altura)
 
   // diagram — diagramas de atributos (ficha e painel de regras)

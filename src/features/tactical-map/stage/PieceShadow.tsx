@@ -18,7 +18,7 @@ type ShadowEntry = { texture: Texture; refs: number };
 type HeldShadow = { key: string; release: () => void };
 
 const cacheByRenderer = new WeakMap<Renderer, Map<string, ShadowEntry>>();
-const SHADOW_COLOR = toPixi(colors.mapPieceShadow);
+const SHADOW_COLOR = toPixi(colors.shade);
 const scratch = new Matrix();
 
 const shadowKey = (screenRadius: number, alpha: number, blur: number, resolution: number) =>

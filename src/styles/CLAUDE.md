@@ -40,6 +40,7 @@ aliases (`diagramPhysical`, `diagramPhysicalWarm`, `diagramMental`, `diagramNen`
 `diagramLightHalo`, `diagramLightFadeNear`, `diagramLightFadeFar`), todos para cores que já estavam na
 `palette`. Depois (2026-12, desempenho do brilho) entrou `maskShow` (o branco das máscaras do mapa e dos
 diagramas; cor técnica de stencil, o branco é o que a máscara deixa aparecer, nunca aparece na tela).
+O `shade` (preto de escurecer) entrou em 2026-12, na F3, juntando `mapFog`, `mapPieceShadow` e `mapPieceDead`: escurecer é misturar com preto, a cor não é escolha de papel; a força fica no alpha de quem desenha.
 Na mesma feature das regras entrou `actionCurrent` (o chip do capítulo atual no painel de regras).
 
 As cores de intenção do combate (`mapAttackIntent` = ataque/ação, `mapMoveIntent` = movimento) valem para a mesa toda, não só para o mapa: a faixa de barras usa as mesmas. Variação (fundo, escurecido) é `alpha`/overlay, nunca token novo.

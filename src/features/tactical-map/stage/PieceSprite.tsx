@@ -30,7 +30,7 @@ type PieceSpriteProps = {
   npc?: CharacterPrivateSummary;
   isSelected: boolean;
   isTarget?: boolean;
-  /** Personagem morto: véu `mapPieceDead` a 50% por cima do token (escurece, sem transparência). */
+  /** Personagem morto: véu `shade` a 50% por cima do token (escurece, sem transparência). */
   dimmed?: boolean;
   /** Whose turn is open — the outermost ring, so it reads even over a target ring. */
   isActiveTurn?: boolean;
@@ -221,7 +221,7 @@ export default function PieceSprite({
   const drawDeadVeil = useCallback(
     (g: PixiGraphics) => {
       g.clear();
-      g.setFillStyle({ color: toPixi(colors.mapPieceDead), alpha: 0.5 });
+      g.setFillStyle({ color: toPixi(colors.shade), alpha: 0.5 });
       g.circle(0, -zOffsetPx, tokenRadius);
       g.fill();
     },
@@ -319,7 +319,7 @@ export default function PieceSprite({
           text={`+${z}m`}
           x={tokenRadius + 2}
           y={-zOffsetPx - tokenRadius - 12}
-          style={{ fontSize: 12, fill: toPixi(colors.mapPieceLabel), dropShadow: { color: toPixi(colors.mapPieceShadow), blur: 2, distance: 1 } }}
+          style={{ fontSize: 12, fill: toPixi(colors.mapPieceLabel), dropShadow: { color: toPixi(colors.shade), blur: 2, distance: 1 } }}
         />
       )}
     </pixiContainer>

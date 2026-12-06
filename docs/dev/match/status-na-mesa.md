@@ -99,7 +99,7 @@ Mestre: todos; jogador: `visibleRoster`.
 ## O escurecer no Pixi
 
 As páginas passam `dimmedCharacterIds` (`deadCharacterIds` dentro de `useStableSet`) até o `PieceSprite`, que desenha por cima do
-token um véu `mapPieceDead` com alpha 0,5 (escurece 50 %, sem transparência e sem filtro). A identidade do `Set` só muda quando o conteúdo muda.
+token um véu `shade` com alpha 0,5 (escurece 50 %, sem transparência e sem filtro). A identidade do `Set` só muda quando o conteúdo muda.
 
 ## Desempenho
 
