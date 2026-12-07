@@ -51,6 +51,8 @@ import { useStableSet } from "../features/match/status/useStableSet";
 import { usePieceStackItems } from "../features/match/status/usePieceStackItems";
 import { playerNameFromParticipants } from "../features/match/status/statusVisibility";
 import type { StatusOwner } from "../features/match/status/statusVisibility";
+import MasterStatusEditor from "../features/match/status/form/MasterStatusEditor";
+import type { StatusScreen } from "../features/match/status/form/MasterStatusEditor";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
 import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
@@ -144,6 +146,9 @@ function arrangePayload(p: ArrangePending): MasterActionPayload {
 
 // Estado de um arraste com fantasma: quem, o diâmetro na tela e onde o ponteiro estava.
 type GhostDrag = { id: string; avatarUrl?: string | null; size: number; x: number; y: number };
+
+// Os comandos de status das telas da F4: a recusa deles é mostrada na própria tela, não no aviso do palco.
+const STATUS_SENT_TYPES: ReadonlySet<string> = new Set(["apply_status_effect", "edit_status_effect", "remove_status_effect"]);
 
 export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
@@ -986,6 +991,14 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // O mestre vê as barras de todos.
   const barsOf = useCallback((id: string) => pieceVitals(id, participants, state.hp), [participants, state.hp]);
   const deadIds = useStableSet(useMemo(() => deadCharacterIds(state.statusEffects), [state.statusEffects]));
+  // F4: a tela de status aberta (aplicar/editar). As portas (caixa da peça, lista de Personagens) recebem
+  // abridores estáveis: abrir não re-renderiza o mapa, o painel nem a lista.
+  const [statusScreen, setStatusScreen] = useState<StatusScreen | null>(null);
+  const openStatusEdit = useLatestCallback((characterId: string, effectId: string) =>
+    setStatusScreen({ mode: "edit", characterId, effectId }),
+  );
+  const openStatusApply = useLatestCallback((characterId: string) => setStatusScreen({ mode: "apply", characterId }));
+  const closeStatusScreen = useCallback(() => setStatusScreen(null), []);
   const stackItems = usePieceStackItems({
     pieces: board.pieces,
     topPieceId: selectedPieceId,
@@ -996,6 +1009,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     nameOf,
     ownerOf,
     playerName,
+    onEditStatus: openStatusEdit,
+    onApplyStatus: openStatusApply,
   });
   // Botões de reação (abaixo da peça) e a pilha (acima): a mesma camada, os mesmos helpers nas duas telas.
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, stackItems);
@@ -1290,7 +1305,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                   // A recusa do encerrar aparece no próprio diálogo.
                   state.lastError?.sentType === "end_match" ||
                   // A recusa do trocar de cena também, enquanto o diálogo está aberto.
-                  (sceneFlow.error !== null && state.lastError === sceneFlow.error)
+                  (sceneFlow.error !== null && state.lastError === sceneFlow.error) ||
+                  // A recusa de aplicar/editar/tirar status aparece na própria tela; `restore_refused` chega
+                  // depois de a remoção dar certo (a tela já fechou), então fica aqui.
+                  (STATUS_SENT_TYPES.has(state.lastError?.sentType ?? "") && state.lastError?.code !== "restore_refused")
                     ? null
                     : state.lastError
                 }
@@ -1377,6 +1395,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 compact={asideCompact}
                 mapOnScreen={mapStageMounted}
                 statusEffects={state.statusEffects}
+                onEditStatus={openStatusEdit}
+                onApplyStatus={openStatusApply}
               />
             }
           />
@@ -1433,6 +1453,21 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         error={endMatchError}
         onCancel={() => setEndMatchOpened(null)}
         onConfirm={(p) => combat.send.endMatch(p)}
+      />
+      <MasterStatusEditor
+        screen={statusScreen}
+        onClose={closeStatusScreen}
+        participants={participants}
+        statusEffects={state.statusEffects}
+        lastError={state.lastError}
+        cancelledActions={state.cancelledActions}
+        knownReactions={state.knownReactions}
+        ownerOf={ownerOf}
+        nameOf={nameOf}
+        gridKind={gridKind}
+        applyStatusEffect={combat.send.applyStatusEffect}
+        editStatusEffect={combat.send.editStatusEffect}
+        removeStatusEffect={combat.send.removeStatusEffect}
       />
     </>
   );

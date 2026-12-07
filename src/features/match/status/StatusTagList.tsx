@@ -1,4 +1,5 @@
 import { memo, useMemo } from "react";
+import type { ReactNode } from "react";
 import styled from "styled-components";
 import type { StatusEffect } from "../combat/combatMessages";
 import StatusTag from "./StatusTag";
@@ -11,23 +12,31 @@ const List = styled.div`
   gap: 5px;
 `;
 
-/** Linha de etiquetas que quebra; na ordem do diagrama. Lista vazia = nada. */
+/**
+ * Linha de etiquetas que quebra; na ordem do diagrama. Lista vazia (e sem `after`) = nada.
+ * `onSelect` (estável) torna as etiquetas tocáveis; `after` vem no fim da linha (o "＋ status" do mestre).
+ */
 const StatusTagList = memo(function StatusTagList({
   effects,
   isMaster,
   className,
+  onSelect,
+  after,
 }: {
   effects: readonly StatusEffect[];
   isMaster: boolean;
   className?: string;
+  onSelect?: (effectId: string) => void;
+  after?: ReactNode;
 }) {
   const sorted = useMemo(() => sortStatuses([...effects]), [effects]);
-  if (sorted.length === 0) return null;
+  if (sorted.length === 0 && !after) return null;
   return (
     <List role="list" aria-label="Status" className={className}>
       {sorted.map((e) => (
-        <StatusTag key={e.id} effect={e} dimmed={isMaster && isDimmedForMaster(e)} />
+        <StatusTag key={e.id} effect={e} dimmed={isMaster && isDimmedForMaster(e)} onSelect={onSelect} />
       ))}
+      {after}
     </List>
   );
 });

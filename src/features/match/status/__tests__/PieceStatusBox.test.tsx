@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import type { StatusEffect } from "../../combat/combatMessages";
 import { PieceStatusBox } from "../PieceStatusBox";
 
@@ -62,5 +62,26 @@ describe("PieceStatusBox", () => {
         effects: [fx("paralyzed", { params: { points: 5 }, alias: "Travado" })] }]} />);
     expect(screen.getByText("5")).toBeInTheDocument();
     expect(screen.getByText("Travado")).toBeInTheDocument();
+  });
+
+  it("gives the master a pencil per row and one apply button for the top character", () => {
+    const onEdit = vi.fn();
+    const onApply = vi.fn();
+    render(<PieceStatusBox isMaster playerName={names} onEdit={onEdit} onApply={onApply} groups={[
+      { characterId: "a", name: "Gon", effects: [], owner },
+      { characterId: "b", name: "Killua", effects: [fx("prone", { id: "e1" })], owner },
+    ]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar Caído" }));
+    expect(onEdit).toHaveBeenCalledWith("b", "e1");
+    const apply = screen.getAllByRole("button", { name: "＋ Aplicar status" });
+    expect(apply).toHaveLength(1);
+    fireEvent.click(apply[0]);
+    expect(onApply).toHaveBeenCalledWith("a");
+  });
+
+  it("has no pencil nor apply button without the handlers (the player)", () => {
+    render(<PieceStatusBox isMaster={false} playerName={names}
+      groups={[{ characterId: "a", name: "Gon", effects: [fx("prone")], owner }]} />);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

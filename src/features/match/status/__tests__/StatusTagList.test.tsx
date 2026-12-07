@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import type { StatusEffect } from "../../combat/combatMessages";
 import StatusTagList from "../StatusTagList";
 
@@ -43,5 +43,29 @@ describe("StatusTagList", () => {
     expect(screen.getByRole("listitem")).toHaveStyle({ opacity: "0.5" });
     rerender(<StatusTagList isMaster={false} effects={[e]} />);
     expect(screen.getByRole("listitem")).not.toHaveStyle({ opacity: "0.5" });
+  });
+
+  it("makes each tag a button when there is onSelect, without bubbling the click", () => {
+    const onSelect = vi.fn();
+    const outer = vi.fn();
+    render(
+      <div onClick={outer}>
+        <StatusTagList isMaster effects={[fx({ kind: "prone", id: "e1" })]} onSelect={onSelect} after={<span>fim</span>} />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Caído/ }));
+    expect(onSelect).toHaveBeenCalledWith("e1");
+    expect(outer).not.toHaveBeenCalled();
+    expect(screen.getByText("fim")).toBeInTheDocument();
+  });
+
+  it("renders the trailing content even with no effect", () => {
+    render(<StatusTagList isMaster effects={[]} after={<button type="button">＋ status</button>} />);
+    expect(screen.getByRole("button", { name: "＋ status" })).toBeInTheDocument();
+  });
+
+  it("tags are not buttons without onSelect", () => {
+    render(<StatusTagList isMaster={false} effects={[fx({ kind: "prone" })]} />);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

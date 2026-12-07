@@ -3171,6 +3171,96 @@ describe("GameMasterPage", () => {
 
   // O painel e o Histórico só re-renderizam com os próprios dados: abrir e fechar o Histórico ou a ficha
   // não os toca (eles ficam montados, escondidos, enquanto fechados).
+  describe("status entry points (F4)", () => {
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    const prone = [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }];
+    async function openCharacters() {
+      await user.click(headerHistory());
+      await user.click(asideTab("Personagens"));
+      return screen.findByTestId("character-row-c1");
+    }
+
+    it("'＋ status' on a card opens the apply screen with that character", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: "＋ status" }));
+      expect(await screen.findByText(/Aplicar status/)).toBeInTheDocument();
+      expect(screen.getByText(/em Gon/)).toBeInTheDocument();
+    });
+
+    it("tapping a tag on a card opens the edit screen, which closes when the effect leaves", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      expect(await screen.findByRole("button", { name: "Tirar status" })).toBeInTheDocument();
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: [] }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Tirar status" })).not.toBeInTheDocument());
+    });
+
+    it("the piece box pencil opens the edit screen and its apply button the apply screen", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      act(() => screen.getByTestId("report-viewport").click());
+      await user.click(await screen.findByRole("button", { name: /^Status de Gon/ }));
+      await user.click(screen.getByRole("button", { name: "Editar Caído" }));
+      expect(await screen.findByRole("button", { name: "Tirar status" })).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Status" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Tirar status" })).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole("button", { name: /^Status de Gon/ }));
+      await user.click(screen.getByRole("button", { name: "＋ Aplicar status" }));
+      expect(await screen.findByText(/em Gon/)).toBeInTheDocument();
+    });
+
+    it("the master's status refusal stays on its screen, off the stage banner; restore_refused shows there", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      await user.click(await screen.findByRole("button", { name: "Salvar" }));
+      act(() => ws.emit("error", { code: "status_effect_invalid", message: "Recusado." }));
+      expect(await screen.findByText("Recusado.")).toBeInTheDocument();
+      // O aviso do palco é o que tem "Fechar aviso"; a caixa de recusa da tela também é um alert.
+      expect(screen.queryByRole("button", { name: "Fechar aviso" })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Tirar status" }));
+      expect(ws.sent("remove_status_effect")).toHaveLength(1);
+      act(() => ws.emit("error", { code: "restore_refused", message: "A ação não voltou: x." }));
+      expect(screen.getByRole("button", { name: "Fechar aviso" }).closest('[role="alert"]')).toHaveTextContent("A ação não voltou: x.");
+    });
+
+    it("opening and closing the status screen re-renders neither the act panel, the map nor the list", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      const row = await openCharacters();
+      await settleMotion();
+      const frame = contentRenders.frame;
+      const map = mapRenders.current;
+      const characters = contentRenders.characters;
+      await user.click(within(row).getByRole("button", { name: "＋ status" }));
+      await screen.findByText(/em Gon/);
+      await user.click(screen.getByRole("button", { name: /Fechar/ }));
+      await waitFor(() => expect(screen.queryByText(/em Gon/)).not.toBeInTheDocument());
+      await settleMotion();
+      expect(contentRenders.frame).toBe(frame);
+      expect(mapRenders.current).toBe(map);
+      expect(contentRenders.characters).toBe(characters);
+    });
+  });
+
   describe("panel and aside isolation", () => {
     const zone = () => screen.getByTestId("match-sheet-zone");
     const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });

@@ -91,6 +91,42 @@ describe("usePieceStackItems", () => {
     expect(result.current.find((i) => i.key === "stack-c1")?.raised).toBeFalsy();
   });
 
+  it("the master's pencil and apply button close the box and open the right screen", () => {
+    const onEditStatus = vi.fn();
+    const onApplyStatus = vi.fn();
+    const args = base({ onEditStatus, onApplyStatus });
+    const { result, rerender } = renderHook((a: Args) => usePieceStackItems(a), { initialProps: args });
+    const view = render(<>{nodeOf(result.current[0], 30)}</>);
+    fireEvent.click(screen.getByRole("button", { name: /Status de C1/ }));
+    rerender(args);
+    view.rerender(<>{nodeOf(result.current[0], 30)}</>);
+    fireEvent.click(screen.getByRole("button", { name: /^Editar / }));
+    expect(onEditStatus).toHaveBeenCalledWith("c1", "e1");
+    rerender(args);
+    expect(result.current[0].raised).toBeFalsy();
+    view.rerender(<>{nodeOf(result.current[0], 30)}</>);
+
+    fireEvent.click(screen.getByRole("button", { name: /Status de C1/ }));
+    rerender(args);
+    view.rerender(<>{nodeOf(result.current[0], 30)}</>);
+    fireEvent.click(screen.getByRole("button", { name: "＋ Aplicar status" }));
+    expect(onApplyStatus).toHaveBeenCalledWith("c1");
+    rerender(args);
+    expect(result.current[0].raised).toBeFalsy();
+  });
+
+  it("a player's box has no pencil nor apply button even with the handlers", () => {
+    const args = base({ isMaster: false, onEditStatus: vi.fn(), onApplyStatus: vi.fn() });
+    const { result, rerender } = renderHook((a: Args) => usePieceStackItems(a), { initialProps: args });
+    const view = render(<>{nodeOf(result.current[0], 30)}</>);
+    fireEvent.click(screen.getByRole("button", { name: /Status de C1/ }));
+    rerender(args);
+    view.rerender(<>{nodeOf(result.current[0], 30)}</>);
+    expect(screen.getByRole("group", { name: "Status" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Editar / })).toBeNull();
+    expect(screen.queryByRole("button", { name: "＋ Aplicar status" })).toBeNull();
+  });
+
   it("a player gets nothing for a character outside seenIds", () => {
     expect(items({ isMaster: false, seenIds: new Set(["other"]) })).toEqual([]);
   });

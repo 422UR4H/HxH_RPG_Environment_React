@@ -28,17 +28,54 @@ const Tag = styled.span<{ $color: string; $dimmed: boolean }>`
   }
 `;
 
-/** Etiqueta "forma B": ícone na cor da família, nome, número em negrito e " · apelido" em itálico. Só leitura. */
-function StatusTag({ effect, dimmed = false }: { effect: StatusEffect; dimmed?: boolean }) {
+// A mesma etiqueta, tocável (o mestre na lista de Personagens): sem cara de botão.
+const TagButton = styled(Tag).attrs({ as: "button", type: "button" })`
+  border: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    filter: brightness(1.15);
+  }
+`;
+
+/**
+ * Etiqueta "forma B": ícone na cor da família, nome, número em negrito e " · apelido" em itálico. Com `onSelect`
+ * (só o mestre) vira um botão; o toque não sobe para o card (que abriria a ficha).
+ */
+function StatusTag({ effect, dimmed = false, onSelect }: {
+  effect: StatusEffect;
+  dimmed?: boolean;
+  onSelect?: (effectId: string) => void;
+}) {
   const Icon = statusIcon(effect);
   const number = statusNumber(effect);
-  return (
-    <Tag role="listitem" $color={statusColor(effect)} $dimmed={dimmed}>
+  const content = (
+    <>
       <Icon aria-hidden="true" />
       {statusLabel(effect)}
       {number !== undefined && <b>{number}</b>}
       {effect.alias && <i>{`· ${effect.alias}`}</i>}
-    </Tag>
+    </>
+  );
+  if (!onSelect) {
+    return <Tag role="listitem" $color={statusColor(effect)} $dimmed={dimmed}>{content}</Tag>;
+  }
+  return (
+    <span role="listitem">
+      <TagButton
+        $color={statusColor(effect)}
+        $dimmed={dimmed}
+        onClick={(ev) => {
+          ev.stopPropagation();
+          onSelect(effect.id);
+        }}
+      >
+        {content}
+      </TagButton>
+    </span>
   );
 }
 

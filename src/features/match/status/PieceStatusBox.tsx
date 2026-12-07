@@ -1,6 +1,8 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import styled, { keyframes } from "styled-components";
 import { GiSemiClosedEye } from "react-icons/gi";
+import penIcon from "../../../assets/icons/pen.svg";
+import { iconButtonFx, iconFxTransition } from "../../../styles/iconButtonFx";
 import { alpha, colors } from "../../../styles/tokens";
 import { boxShift } from "../combat/overlayLayout";
 import type { StatusEffect } from "../combat/combatMessages";
@@ -10,10 +12,22 @@ import type { StatusOwner } from "./statusVisibility";
 
 export type BoxGroup = { characterId: string; name: string; effects: readonly StatusEffect[]; owner: StatusOwner };
 
-type Props = { groups: BoxGroup[]; isMaster: boolean; playerName: (userId: string) => string };
+type Props = {
+  groups: BoxGroup[];
+  isMaster: boolean;
+  playerName: (userId: string) => string;
+  /** Só o mestre: o lápis de cada linha abre a edição daquele efeito. */
+  onEdit?: (characterId: string, effectId: string) => void;
+  /** Só o mestre: "＋ Aplicar status" no fim da caixa, com o personagem de cima marcado. */
+  onApply?: (characterId: string) => void;
+};
 
-/** A caixa aberta: um grupo por personagem da casa, o de cima primeiro. Só leitura. */
-function PieceStatusBoxBase({ groups, isMaster, playerName }: Props) {
+/**
+ * A caixa aberta: um grupo por personagem da casa, o de cima primeiro. No mestre (com `onEdit`/`onApply`) cada
+ * linha ganha o lápis e a caixa termina num "＋ Aplicar status" só, para o personagem de cima (os outros da casa
+ * se marcam no "Aplicar em").
+ */
+function PieceStatusBoxBase({ groups, isMaster, playerName, onEdit, onApply }: Props) {
   const visible = groups.filter((g) => g.effects.length > 0);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -45,7 +59,7 @@ function PieceStatusBoxBase({ groups, isMaster, playerName }: Props) {
             const number = statusNumber(e);
             const dimmed = isMaster && isDimmedForMaster(e);
             return (
-              <Row key={e.id} $color={color} $dimmed={dimmed}>
+              <Row key={e.id} $color={color} $dimmed={dimmed} $editable={!!onEdit}>
                 <IconBox $color={color}><Icon aria-hidden="true" /></IconBox>
                 <Text>
                   <Name>{statusLabel(e)}</Name>
@@ -57,11 +71,19 @@ function PieceStatusBoxBase({ groups, isMaster, playerName }: Props) {
                     ? <Who $public>público</Who>
                     : <Who><GiSemiClosedEye aria-hidden="true" />{whoSeesLabel(e, g.owner, playerName)}</Who>)}
                 </Right>
+                {onEdit && (
+                  <PenButton type="button" aria-label={`Editar ${statusLabel(e)}`} onClick={() => onEdit(g.characterId, e.id)}>
+                    <img src={penIcon} alt="" />
+                  </PenButton>
+                )}
               </Row>
             );
           })}
         </Group>
       ))}
+      {onApply && groups.length > 0 && (
+        <AddButton type="button" onClick={() => onApply(groups[0].characterId)}>＋ Aplicar status</AddButton>
+      )}
     </Box>
   );
 }
@@ -114,9 +136,9 @@ const GroupName = styled.span`
   font-size: 12px;
 `;
 
-const Row = styled.div<{ $color: string; $dimmed: boolean }>`
+const Row = styled.div<{ $color: string; $dimmed: boolean; $editable: boolean }>`
   display: grid;
-  grid-template-columns: 26px 1fr auto;
+  grid-template-columns: ${({ $editable }) => ($editable ? "26px 1fr auto 38px" : "26px 1fr auto")};
   align-items: center;
   gap: 8px;
   padding: 4px 8px 4px 4px;
@@ -189,3 +211,40 @@ const Who = styled.span<{ $public?: boolean }>`
   }
 `;
 
+
+const PEN_SHADOW = `drop-shadow(0 1px 2px ${colors.shadowFloating})`;
+
+// O lápis do projeto maior que o quadradinho da linha, vazando para cima e para baixo sem crescer a linha.
+const PenButton = styled.button`
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  ${iconButtonFx(1.15, PEN_SHADOW)}
+
+  img {
+    width: 34px;
+    margin: -6px 0 -6px -2px;
+    filter: ${PEN_SHADOW};
+    transition: ${iconFxTransition};
+  }
+`;
+
+const AddButton = styled.button`
+  padding: 9px;
+  border: 1px dashed ${alpha(colors.textPrimary, 0.5)};
+  border-radius: 8px;
+  background: none;
+  color: ${alpha(colors.textPrimary, 0.87)};
+  font: inherit;
+  font-size: 12.5px;
+  text-align: center;
+  cursor: pointer;
+
+  &:hover {
+    border-color: ${colors.textPrimary};
+    color: ${colors.textPrimary};
+  }
+`;
