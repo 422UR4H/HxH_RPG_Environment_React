@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StatusEffect } from "../../../combat/combatMessages";
@@ -116,6 +116,58 @@ describe("ApplyStatusSheet (window)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Só o mestre pode.");
     await userEvent.click(screen.getByRole("button", { name: "Aplicar em Gon" }));
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the refusal on screen after the error is dismissed, with the button enabled again", async () => {
+    const { rerender } = setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar em Gon" }));
+    rerender({ lastError: { code: "forbidden", message: "Só o mestre pode.", sentType: "apply_status_effect", at: 5 } });
+    rerender({ lastError: null });
+    expect(screen.getByRole("alert")).toHaveTextContent("Só o mestre pode.");
+    expect(screen.getByRole("button", { name: "Aplicar em Gon" })).toBeEnabled();
+  });
+
+  it("clears the shown refusal when another status is picked", async () => {
+    const { rerender } = setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar em Gon" }));
+    rerender({ lastError: { code: "forbidden", message: "Só o mestre pode.", sentType: "apply_status_effect", at: 5 } });
+    await userEvent.click(screen.getByRole("button", { name: /^Atordoado/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("labels the life and Lento steppers Intensidade, and keeps Penalidade for Sentido", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Sangrando/ }));
+    expect(screen.getByText("Intensidade")).toBeInTheDocument();
+    expect(screen.queryByText("Vida por rodada")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Lento/ }));
+    expect(screen.getByText("Intensidade")).toBeInTheDocument();
+    expect(screen.queryByText("Penalidade")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Visão/ }));
+    expect(screen.getByText("Penalidade")).toBeInTheDocument();
+  });
+
+  it("summarizes Lesionado parts in Confira", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Lesionado/ }));
+    await userEvent.click(within(screen.getByRole("radiogroup", { name: "Ataque" })).getByRole("radio", { name: "Machucado" }));
+    await userEvent.click(within(screen.getByRole("radiogroup", { name: "Esquiva" })).getByRole("radio", { name: "Inutilizado" }));
+    await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
+    expect(screen.getByText(/ataque machucado, esquiva inutilizado/)).toBeInTheDocument();
+  });
+
+  it("summarizes an annulled sense in Confira", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Visão/ }));
+    await userEvent.click(screen.getByRole("radio", { name: "Anulado" }));
+    await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
+    expect(screen.getByText(/anulado/)).toBeInTheDocument();
   });
 
   it("ignores an error of another message type", async () => {

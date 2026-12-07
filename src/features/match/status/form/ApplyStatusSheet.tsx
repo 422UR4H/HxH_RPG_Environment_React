@@ -77,6 +77,7 @@ export default function ApplyStatusSheet({
   );
 
   const pick = (next: StatusPickerItem) => {
+    command.reset();
     setItem(next);
     setValues({ ...defaultValues(next), seers });
     setKnownHave(EMPTY);

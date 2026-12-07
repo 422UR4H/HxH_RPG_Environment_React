@@ -28,8 +28,15 @@ function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
 }
 
-/** O que a intensidade/parâmetro principal diz, só se existir (o Confira lista só o que há). */
-function paramSummary(v: StatusFormValues): string[] {
+const HURT_LABEL = { hurt: "machucado", disabled: "inutilizado" } as const;
+const FACE_LABEL = { touch: "toque", balance: "equilíbrio", preemption: "preempção" } as const;
+
+function weighs(v: StatusFormValues): string[] {
+  return [...(v.disadvantage ? ["com desvantagem"] : []), ...(v.penalty > 0 ? [`penalidade ${v.penalty}`] : [])];
+}
+
+/** O que o status carrega, só o que existe (o Confira não lista campo vazio). */
+function paramSummary(v: StatusFormValues, rows: readonly CharacterRow[]): string[] {
   const parts: string[] = [];
   switch (v.kind) {
     case "paralyzed":
@@ -41,14 +48,32 @@ function paramSummary(v: StatusFormValues): string[] {
       if (v.points !== undefined) parts.push(`intensidade ${v.points}`);
       break;
     case "bleeding": case "burning": case "freezing": case "poisoned":
-      parts.push(`${v.hpPerRound} de vida por rodada`);
+      parts.push(`intensidade ${v.hpPerRound}`);
       break;
     case "slowed":
-      parts.push(`penalidade ${v.penalty}`);
+      parts.push(`intensidade ${v.penalty}`);
       break;
     case "sense":
-      parts.push(v.level === "nullified" ? "anulado" : "prejudicado");
+      if (v.level === "nullified") parts.push("anulado");
+      else parts.push("prejudicado", ...weighs(v));
+      if (v.sense === "tact" && v.faces.length > 0) {
+        parts.push(`faces: ${(["touch", "balance", "preemption"] as const).filter((f) => v.faces.includes(f)).map((f) => FACE_LABEL[f]).join(", ")}`);
+      }
       break;
+    case "weakened":
+      parts.push(...weighs(v));
+      break;
+    case "injured":
+      for (const d of DOMAIN_ORDER) {
+        const level = v.injuries[d];
+        if (level !== "none") parts.push(`${DOMAIN_LABELS[d].toLowerCase()} ${HURT_LABEL[level]}`);
+      }
+      break;
+    case "controlled": {
+      const who = rows.find((r) => r.characterId === v.controllerId);
+      if (who) parts.push(`controlado por ${who.name}`);
+      break;
+    }
     case "compelled":
       parts.push(`conduta: ${v.conduct.trim()}${v.irresistible ? " (irresistível)" : ""}`);
       break;
@@ -76,7 +101,7 @@ function whoSeesSummary(v: StatusFormValues, recipients: readonly CharacterRow[]
 export default function ConfirmApplyStep({
   item, values, recipients, rows, pending, error, onBack, onConfirm, onClose,
 }: Props) {
-  const parts = paramSummary(values);
+  const parts = paramSummary(values, rows);
   const alias = values.alias.trim();
   const footer = (
     <Foot>

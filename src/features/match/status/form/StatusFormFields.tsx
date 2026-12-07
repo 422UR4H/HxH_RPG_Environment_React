@@ -48,9 +48,9 @@ function KindFields({ item, values, onChange, rows, sideBySide }: Props) {
     case "burning":
     case "freezing":
     case "poisoned":
-      return <IntensityStepper label="Vida por rodada" value={values.hpPerRound} onChange={(n) => onChange({ hpPerRound: n ?? 1 })} />;
+      return <IntensityStepper value={values.hpPerRound} onChange={(n) => onChange({ hpPerRound: n ?? 1 })} />;
     case "slowed":
-      return <IntensityStepper label="Penalidade" value={values.penalty} onChange={(n) => onChange({ penalty: n ?? 1 })} />;
+      return <IntensityStepper value={values.penalty} onChange={(n) => onChange({ penalty: n ?? 1 })} />;
     case "sense":
       return <SenseFields values={values} onChange={onChange} />;
     case "weakened":
