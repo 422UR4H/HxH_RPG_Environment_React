@@ -59,6 +59,7 @@ import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
 import { stackedAfter } from "../features/match/combat/moveChain";
+import { useQueueStatuses } from "../features/match/status/useQueueStatuses";
 import MasterQueuePanel from "../features/match/combat/MasterQueuePanel";
 import CloseTurnRefusedDialog from "../features/match/combat/CloseTurnRefusedDialog";
 import SceneChangeDialog from "../features/match/combat/SceneChangeDialog";
@@ -1075,6 +1076,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const dismissWalls = useCallback(() => setMasterWallIds([]), []);
   const toggleClock = useCallback(() => setClockOpen((o) => !o), []);
 
+  const queueStatuses = useQueueStatuses(state.statusEffects, state.queue);
+
   // A Fila: aba do painel, ou a zona própria quando há espaço (`split`). Nunca nos dois.
   const queueContent = (
     <MasterQueuePanel
@@ -1088,6 +1091,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       openResolution={state.openResolution}
       bars={state.bars}
       passiveValue={state.passiveValue}
+      statusEffects={queueStatuses}
       send={combat.send}
       onChooseFallSlot={chooseFallSlot}
     />

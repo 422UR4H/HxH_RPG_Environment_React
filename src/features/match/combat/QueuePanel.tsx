@@ -2,13 +2,15 @@ import { Fragment, useState } from "react";
 import styled from "styled-components";
 import { colors } from "../../../styles/tokens";
 import type { GridKind } from "../../../types/tacticalMap";
-import type { Bar, BarsPayload, EditActionPayload, QueuedAction, QueuedActionDetail, ResolutionPayload, RoundMode } from "./combatMessages";
+import type { Bar, BarsPayload, EditActionPayload, QueuedAction, QueuedActionDetail, ResolutionPayload, RoundMode, StatusEffect } from "./combatMessages";
 import { BAR_ICONS, BAR_LABELS, costLabel, formatSlot, weaponLabel } from "./combatText";
 import { fmt } from "./barsMath";
 import { orderQueue } from "./queueOrder";
 import ResolutionDetails from "./ResolutionDetails";
 import { RollEditLine } from "./RollEditLine";
 import { describeCondition, queuedRolls } from "./rollEdits";
+import StatusTag from "../status/StatusTag";
+import { queueStatusNotes } from "../status/statusNotes";
 
 /**
  * Os ajustes do mestre numa ação ainda na fila: as rolagens que `queuedRolls` oferece, cada uma
@@ -130,6 +132,7 @@ export default function QueuePanel({
   onOpenReaction,
   onEditAction,
   passiveValue,
+  statusEffects,
 }: {
   queue: QueuedAction[];
   /** A ação do turno aberto — já não está em `queue`, mas continua na tela, marcada. */
@@ -149,6 +152,11 @@ export default function QueuePanel({
   onEditAction?: (payload: EditActionPayload) => void;
   /** `match_full_state.passiveValue`: o valor base dos dados, para o aviso do viés numa passiva. */
   passiveValue?: number;
+  /**
+   * Os status ATUAIS dos atores da fila (só o mestre), por personagem: de onde saem os avisos de cada
+   * ação. Sem ele, valem os `statusNotes` do fio. Quem passa mantém a identidade estável.
+   */
+  statusEffects?: Record<string, StatusEffect[]>;
 }) {
   // A linha da fila com os ajustes abertos (uma por vez). Derivado: some quando a ação sai da fila.
   const [adjusting, setAdjusting] = useState<string | null>(null);
@@ -195,6 +203,7 @@ export default function QueuePanel({
           )}
           {orderQueue(queue, order, mode).map(({ action, inOrder, key }, i, all) => {
             const detail = action.action;
+            const notes = queueStatusNotes(action, statusEffects);
             const firstDeferred = !inOrder && (i === 0 || all[i - 1].inOrder);
             return (
               <Fragment key={action.actionId}>
@@ -236,6 +245,16 @@ export default function QueuePanel({
                     nameOf={nameOf}
                   />
                 )}
+                {notes.length > 0 && (
+                  <Notes aria-label="Avisos de status">
+                    {notes.map((n) => (
+                      <NoteItem key={n.key}>
+                        <span role="list"><StatusTag effect={n.effect} /></span>
+                        <span>{n.text}</span>
+                      </NoteItem>
+                    ))}
+                  </Notes>
+                )}
                 {!!action.conditions?.length && (
                   <AppliedLine>
                     Ajustada:{" "}
@@ -274,6 +293,23 @@ const Edits = styled.div`
 const EditsNote = styled.span`
   font-size: 12px;
   color: ${colors.textPlaceholderStrong};
+`;
+
+const Notes = styled.ul`
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+`;
+
+const NoteItem = styled.li`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 `;
 
 const AppliedLine = styled.span`

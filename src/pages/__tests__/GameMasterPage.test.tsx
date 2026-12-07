@@ -3337,6 +3337,22 @@ describe("GameMasterPage", () => {
       expect(mapRenders.current).toBe(map);
     });
 
+    it("a status change of a character with nothing in the queue does not re-render the queue", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await settleMotion();
+      const queue = contentRenders.queue;
+      act(() =>
+        ws.emit("status_effects_updated", {
+          characterId: "c1",
+          statusEffects: [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }],
+        }),
+      );
+      await settleMotion();
+      expect(contentRenders.queue).toBe(queue);
+    });
+
     it("toggling the Histórico does not re-render its own content", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
