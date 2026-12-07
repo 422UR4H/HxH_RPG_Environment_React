@@ -134,13 +134,16 @@ export function Segmented<T extends string>({ items, value, onChange, ariaLabel 
 const StepperBox = styled.div`
   display: flex;
   align-items: center;
-  width: max-content;
+  /* Segue a largura do contêiner (sem "degrau" no bloco); quem compõe lado a lado decide a largura. */
+  width: 100%;
+  box-sizing: border-box;
   border: 1px solid ${colors.borderInput};
   border-radius: 8px;
   overflow: hidden;
 `;
 
 const StepButton = styled.button.attrs({ type: "button" })`
+  flex: none;
   width: 42px;
   height: 34px;
   border: 0;
@@ -153,7 +156,7 @@ const StepButton = styled.button.attrs({ type: "button" })`
 `;
 
 const StepValue = styled.output<{ $none: boolean }>`
-  width: 54px;
+  flex: 1;
   text-align: center;
   font-size: 15px;
   font-weight: ${({ $none }) => ($none ? 400 : 700)};

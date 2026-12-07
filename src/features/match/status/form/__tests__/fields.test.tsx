@@ -56,6 +56,15 @@ describe("IntensityStepper", () => {
   });
 });
 
+describe("steppers", () => {
+  it("fill the width of their block, with the 34 px height", () => {
+    render(<IntensityStepper value={1} onChange={() => {}} />);
+    const box = screen.getByRole("group", { name: "Intensidade" });
+    expect(box).toHaveStyle({ width: "100%" });
+    expect(screen.getByRole("button", { name: "Aumentar" })).toHaveStyle({ height: "34px" });
+  });
+});
+
 describe("AffectsToggles", () => {
   it("toggles each part and keeps the canonical order", async () => {
     const onChange = vi.fn();
