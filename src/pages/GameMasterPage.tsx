@@ -998,7 +998,12 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     setStatusScreen({ mode: "edit", characterId, effectId }),
   );
   const openStatusApply = useLatestCallback((characterId: string) => setStatusScreen({ mode: "apply", characterId }));
-  const closeStatusScreen = useCallback(() => setStatusScreen(null), []);
+  // O erro que a tela já mostrava ao fechar: não reaparece no aviso do palco (o hook da tela o segura).
+  const [statusClosedError, setStatusClosedError] = useState<WsError | null>(null);
+  const closeStatusScreen = useLatestCallback(() => {
+    setStatusClosedError(state.lastError);
+    setStatusScreen(null);
+  });
   const stackItems = usePieceStackItems({
     pieces: board.pieces,
     topPieceId: selectedPieceId,
@@ -1306,9 +1311,12 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                   state.lastError?.sentType === "end_match" ||
                   // A recusa do trocar de cena também, enquanto o diálogo está aberto.
                   (sceneFlow.error !== null && state.lastError === sceneFlow.error) ||
-                  // A recusa de aplicar/editar/tirar status aparece na própria tela; `restore_refused` chega
-                  // depois de a remoção dar certo (a tela já fechou), então fica aqui.
-                  (STATUS_SENT_TYPES.has(state.lastError?.sentType ?? "") && state.lastError?.code !== "restore_refused")
+                  // A recusa de aplicar/editar/tirar status aparece na própria tela enquanto ela está aberta (ou já
+                  // apareceu nela antes de fechar). Chegou com a tela fechada: só o aviso a mostra. `restore_refused`
+                  // chega depois de a remoção dar certo, então fica sempre aqui.
+                  (STATUS_SENT_TYPES.has(state.lastError?.sentType ?? "") &&
+                    state.lastError?.code !== "restore_refused" &&
+                    (statusScreen !== null || state.lastError === statusClosedError))
                     ? null
                     : state.lastError
                 }

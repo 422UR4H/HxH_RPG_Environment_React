@@ -3240,6 +3240,37 @@ describe("GameMasterPage", () => {
       expect(screen.getByRole("button", { name: "Fechar aviso" }).closest('[role="alert"]')).toHaveTextContent("A ação não voltou: x.");
     });
 
+    it("a status refusal that arrives after the screen closed shows on the stage banner", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      await user.click(await screen.findByRole("button", { name: "Salvar" }));
+      expect(ws.sent("edit_status_effect")).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument());
+      act(() => ws.emit("error", { code: "status_effect_not_found", message: "Esse efeito não está mais no personagem." }));
+      expect(screen.getByRole("button", { name: "Fechar aviso" }).closest('[role="alert"]'))
+        .toHaveTextContent("Esse efeito não está mais no personagem.");
+    });
+
+    it("a refusal already shown on the screen does not reappear on the banner when the screen closes", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      await user.click(await screen.findByRole("button", { name: "Salvar" }));
+      act(() => ws.emit("error", { code: "status_effect_invalid", message: "Recusado." }));
+      expect(await screen.findByText("Recusado.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Fechar aviso" })).not.toBeInTheDocument();
+    });
+
     it("opening and closing the status screen re-renders neither the act panel, the map nor the list", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
