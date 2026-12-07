@@ -305,4 +305,18 @@ describe("useMatchCombat — status effects (F4)", () => {
     expect(result.current.state.declared.map((d) => d.id)).toEqual(["x"]);
     expect(result.current.state.queue).toEqual([]);
   });
+
+  const reactionPayload = { turnId: "t", reactionId: "r1", actorId: "c1", reactionKind: "dodge", consumedActionIds: [] };
+
+  it("reaction_restored carries declaredSource: master (queue) does not get an own reaction", () => {
+    const { result, ws } = mount({ declaredSource: "queue" });
+    act(() => { ws.emit("reaction_restored", reactionPayload); });
+    expect(result.current.state.ownReactions).toEqual([]);
+  });
+
+  it("reaction_restored carries declaredSource: player (ownQueue) gets the own reaction", () => {
+    const { result, ws } = mount({ declaredSource: "ownQueue" });
+    act(() => { ws.emit("reaction_restored", reactionPayload); });
+    expect(result.current.state.ownReactions.map((r) => r.reactionId)).toEqual(["r1"]);
+  });
 });

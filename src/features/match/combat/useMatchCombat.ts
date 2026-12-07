@@ -83,7 +83,7 @@ export function useMatchCombat({
         ...msg,
         at: serverAt,
         receivedAt: Date.now(),
-        ...(msg.type === "match_full_state" || msg.type === "action_restored" ? { declaredSource } : {}),
+        ...(msg.type === "match_full_state" || msg.type === "action_restored" || msg.type === "reaction_restored" ? { declaredSource } : {}),
       } as CombatAction);
       if (acked?.fromComposer) onAcceptedRef.current?.(acked.actorId);
       const historyChanged =

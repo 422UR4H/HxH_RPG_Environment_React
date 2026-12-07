@@ -166,11 +166,24 @@ describe("combatReducer — reaction_restored", () => {
     expect(s.ownReactions[0].status).toBe("opened");
   });
 
-  it("master (replacedReactionId): does not invent an own reaction", () => {
+  it("master (declaredSource queue) without replacedReactionId: does not invent an own reaction", () => {
     const s = combatReducer(initialCombatState, {
-      type: "reaction_restored", payload: { ...payload, replacedReactionId: "seated" },
+      type: "reaction_restored", payload, declaredSource: "queue",
     });
     expect(s.ownReactions).toEqual([]);
+  });
+
+  it("master (declaredSource queue) with replacedReactionId: does not invent an own reaction", () => {
+    const s = combatReducer(initialCombatState, {
+      type: "reaction_restored", payload: { ...payload, replacedReactionId: "seated" }, declaredSource: "queue",
+    });
+    expect(s.ownReactions).toEqual([]);
+  });
+
+  it("master (declaredSource queue): still forgets the remembered reaction", () => {
+    const base: CombatState = { ...initialCombatState, knownReactions: { r1: pending("r1") } };
+    const s = combatReducer(base, { type: "reaction_restored", payload, declaredSource: "queue" });
+    expect(s.knownReactions).toEqual({});
   });
 
   it("removes the reaction from the remembered ones", () => {

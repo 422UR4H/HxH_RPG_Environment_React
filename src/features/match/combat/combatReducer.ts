@@ -178,7 +178,7 @@ export type CombatAction =
   | ({ type: "reaction_attached"; payload: ReactionAttachedPayload } & Stamp)
   | ({ type: "reaction_opened"; payload: ReactionOpenedPayload } & Stamp)
   | ({ type: "action_restored"; payload: ActionRestoredPayload; declaredSource?: DeclaredSource } & Stamp)
-  | ({ type: "reaction_restored"; payload: ReactionRestoredPayload } & Stamp)
+  | ({ type: "reaction_restored"; payload: ReactionRestoredPayload; declaredSource?: DeclaredSource } & Stamp)
   | { type: "REACTION_SENT"; payload: { actorId: string; turnId: string; kind: ReactionKind; to?: SlotTriple } }
   | { type: "ACTION_SENT"; payload: DeclaredAction }
   | { type: "DECLARED_DISMISSED"; payload: { ids: string[] } }
@@ -428,10 +428,10 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
     case "reaction_restored": {
       const p = action.payload;
       const { [p.reactionId]: _forgotten, ...knownReactions } = state.knownReactions;
-      // Com `replacedReactionId` (só o mestre) a que voltou tomou o lugar de uma sentada pela sessão:
-      // não é resposta que alguém deu, nunca entra em `ownReactions`. A fonte do mestre é o
-      // `resolution_updated` que vem logo depois.
-      if (p.replacedReactionId !== undefined) return { ...state, knownReactions };
+      // O mestre (`declaredSource: "queue"`) só registra: a reação é de um jogador ou NPC, não resposta
+      // dele, e nunca entra em `ownReactions`. `replacedReactionId` é opcional e não identifica o papel.
+      // A fonte do mestre é o `resolution_updated` que vem logo depois.
+      if (action.declaredSource === "queue") return { ...state, knownReactions };
       const i = state.ownReactions.findIndex((r) => r.reactionId === p.reactionId);
       const entry: OwnReaction = {
         reactionId: p.reactionId, actorId: p.actorId, turnId: p.turnId, kind: p.reactionKind as ReactionKind,
