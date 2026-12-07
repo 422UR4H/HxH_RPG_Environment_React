@@ -272,3 +272,37 @@ describe("useMatchCombat: story clock sends", () => {
     expect(result.current.state.matchEnded?.matchId).toBe("m1");
   });
 });
+
+describe("useMatchCombat — status effects (F4)", () => {
+  it("exposes apply/edit/remove and puts the WS error with characterIds in lastError", () => {
+    const { result, ws } = mount();
+    act(() => { result.current.send.applyStatusEffect({ characterIds: ["c1"], kind: "prone", params: {} }); });
+    expect(ws.sent("apply_status_effect")).toEqual([{ characterIds: ["c1"], kind: "prone", params: {} }]);
+    act(() => { ws.emit("error", { code: "status_effect_exists", message: "m", characterIds: ["c1"] }); });
+    expect(result.current.state.lastError).toMatchObject({
+      code: "status_effect_exists", sentType: "apply_status_effect", characterIds: ["c1"],
+    });
+    act(() => {
+      result.current.send.editStatusEffect({ statusEffectId: "s1", alias: "x" });
+      result.current.send.removeStatusEffect({ statusEffectId: "s1", restoreCancelledActions: true });
+    });
+    expect(ws.sent("edit_status_effect")).toEqual([{ statusEffectId: "s1", alias: "x" }]);
+    expect(ws.sent("remove_status_effect")).toEqual([{ statusEffectId: "s1", restoreCancelledActions: true }]);
+  });
+
+  const detail = { uuid: "x", actorId: "c1", reactionKind: "", targetId: ["c2"], attack: { weapon: "Sword" } };
+
+  it("restores a cancelled action into the queue when declaredSource is queue (master)", () => {
+    const { result, ws } = mount({ declaredSource: "queue" });
+    act(() => { ws.emit("action_restored", { actionId: "x", action: detail }); });
+    expect(result.current.state.queue.map((q) => q.actionId)).toEqual(["x"]);
+    expect(result.current.state.declared).toEqual([]);
+  });
+
+  it("restores a cancelled action into declared when declaredSource is ownQueue (player)", () => {
+    const { result, ws } = mount({ declaredSource: "ownQueue" });
+    act(() => { ws.emit("action_restored", { actionId: "x", action: detail }); });
+    expect(result.current.state.declared.map((d) => d.id)).toEqual(["x"]);
+    expect(result.current.state.queue).toEqual([]);
+  });
+});

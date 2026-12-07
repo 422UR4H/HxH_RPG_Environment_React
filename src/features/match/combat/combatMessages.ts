@@ -70,6 +70,19 @@ export type QueuedAction = {
   action?: QueuedActionDetail;
   conditions?: ConditionEntry[];
   damageSkill?: string;
+  /** Só o mestre: o retrato dos avisos de status do instante em que a ação entrou na fila (contrato §6). Ausente = nenhum. */
+  statusNotes?: StatusNote[];
+};
+
+/**
+ * Um aviso de status numa ação da fila. `domain`: domínio inutilizado (Lesionado) que a ação usa;
+ * `conduct`/`irresistible`: conduta imposta (Compelido). Retrato do momento — não é reenviado.
+ */
+export type StatusNote = {
+  kind: StatusEffectKind;
+  domain?: "attack" | "defense" | "movement" | "dodge";
+  conduct?: string;
+  irresistible?: boolean;
 };
 
 /** `actionId` liga action_enqueued → action_queued → turn_opened (B1). */
@@ -110,6 +123,26 @@ export type ReactionOpenedPayload = { turnId: string; reactionId: string; reacti
 
 /** `match_full_state.ownReactions[]`. `reactionKind` é o verdadeiro. */
 export type OwnReactionPayload = { reactionId: string; actorId: string; reactionKind: ReactionKind; opened: boolean; consumedActionIds: string[] };
+
+/**
+ * `reaction_restored` (s→c): a reação que um status tinha trocado voltou (`remove_status_effect` com
+ * `restoreCancelledActions`). Não é `reaction_attached`: não casa com envio pendente. `replacedReactionId`
+ * só no mestre.
+ */
+export type ReactionRestoredPayload = {
+  turnId: string;
+  reactionId: string;
+  actorId: string;
+  reactionKind: string;
+  consumedActionIds: string[];
+  replacedReactionId?: string;
+};
+
+/**
+ * `action_restored` (s→c): uma ação cancelada por status voltou, com o mesmo `actionId`. `action` é a
+ * ação como o destinatário a vê (mestre: Full; dono: Declaration). `beforeActionId` ausente = fim da fila.
+ */
+export type ActionRestoredPayload = { actionId: string; action: unknown; beforeActionId?: string };
 
 export type TurnClosedPayload = { turnId: string };
 export type RoundClosedPayload = { roundMode: RoundMode };
@@ -286,7 +319,9 @@ export type StatusEffectKind = "paralyzed" | "stupefied" | "stunned" | "unconsci
   | "prone" | "airborne" | "openGuard" | "compelled" | "controlled" | "hidden" | "dead";
 export type SenseKind = "vision" | "hearing" | "smell" | "tact" | "taste";
 export type Aptitude = "physical" | "mental" | "spiritual";
-export type StatusVisibility = { mode: "default" | "public" | "players"; playerIds?: string[] };
+export type StatusVisibility = { mode: "default" | "public" | "owner" | "players"; playerIds?: string[] };
+/** O que o cliente manda em `visibility` (apply/edit): `default` volta ao padrão do tipo. */
+export type StatusVisibilityInput = { mode: "default" | "public" | "owner" } | { mode: "players"; playerIds: string[] };
 export type StatusEffectParams = {
   domains?: Array<"attack" | "defense" | "movement" | "dodge">; points?: number;
   injuries?: Partial<Record<"attack" | "defense" | "movement" | "dodge", "hurt" | "disabled">>;
@@ -299,7 +334,33 @@ export type StatusEffect = {
   params: StatusEffectParams; alias?: string; appliedAt: string;
   /** Só o mestre. */ visibility?: StatusVisibility;
   /** Só o mestre: listado para todo jogador. */ public?: boolean;
+  /** Só o mestre: a âncora da última mudança ainda pendente no turno aberto (ação ou reação). */
+  turnActionId?: string;
+  /** Só o mestre: ações da fila que ESTE efeito tirou no turno aberto e que o desfazer ainda pode devolver. */
+  cancelledActionIds?: string[];
+  /** Só o mestre: reações não abertas que ESTE efeito trocou no turno aberto (idem). */
+  swappedReactionIds?: string[];
 };
+
+/** `apply_status_effect` (c→s, só o mestre). Sem `actionId`: fora da F4. */
+export type ApplyStatusEffectPayload = {
+  characterIds: string[];
+  kind: StatusEffectKind;
+  sense?: SenseKind;
+  aptitude?: Aptitude;
+  params: StatusEffectParams;
+  alias?: string;
+  visibility?: StatusVisibilityInput;
+};
+/** `edit_status_effect`: `params` ausente = intocado; presente substitui todos. */
+export type EditStatusEffectPayload = {
+  statusEffectId: string;
+  params?: StatusEffectParams;
+  alias?: string;
+  visibility?: StatusVisibilityInput;
+};
+/** `remove_status_effect`: `restoreCancelledActions` devolve ações/reações que o efeito tirou; `hp` só ao tirar o Morto. */
+export type RemoveStatusEffectPayload = { statusEffectId: string; restoreCancelledActions?: boolean; hp?: number };
 /** `status_effects_updated`: a lista INTEIRA do personagem como este destinatário a vê (`[]` = nenhuma). */
 export type StatusEffectsUpdatedPayload = { characterId: string; statusEffects: StatusEffect[] };
 
@@ -355,6 +416,8 @@ export type CombatServerMessage =
   | { type: "close_turn_refused"; payload: CloseTurnRefusedPayload }
   | { type: "reaction_attached"; payload: ReactionAttachedPayload }
   | { type: "reaction_opened"; payload: ReactionOpenedPayload }
+  | { type: "action_restored"; payload: ActionRestoredPayload }
+  | { type: "reaction_restored"; payload: ReactionRestoredPayload }
   | { type: "clock_changed"; payload: ClockChangedPayload }
   | { type: "combat_summary"; payload: CombatSummary }
   | { type: "match_ended"; payload: MatchEnded }

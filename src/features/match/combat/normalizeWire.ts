@@ -5,6 +5,7 @@ import type {
   MatchFullStatePayload,
   QueuedAction,
   ResolutionPayload,
+  StatusEffect,
   StatusEffectsUpdatedPayload,
 } from "./combatMessages";
 
@@ -14,7 +15,20 @@ type WireStatusEffectsUpdated = Omit<StatusEffectsUpdatedPayload, "statusEffects
 
 /** status_effects_updated: o Go pode serializar a lista vazia como `null`; `[]` = nenhum status. */
 export function normalizeStatusEffectsUpdated(raw: WireStatusEffectsUpdated): StatusEffectsUpdatedPayload {
-  return { ...raw, statusEffects: raw.statusEffects ?? [] };
+  return { ...raw, statusEffects: (raw.statusEffects ?? []).map(normalizeStatusEffect) };
+}
+
+/**
+ * Os ids de ação/reação do mestre (`cancelledActionIds`, `swappedReactionIds`) são omitidos quando
+ * não há, mas um `null` vira ausente: o front lê "tem algo a devolver" por `?.length`.
+ */
+export function normalizeStatusEffect(raw: StatusEffect): StatusEffect {
+  const { cancelledActionIds, swappedReactionIds, ...rest } = raw;
+  return {
+    ...rest,
+    ...(cancelledActionIds?.length ? { cancelledActionIds } : {}),
+    ...(swappedReactionIds?.length ? { swappedReactionIds } : {}),
+  };
 }
 
 /**
@@ -175,7 +189,9 @@ export function normalizeMatchFullState(raw: WireMatchFullState): MatchFullState
     resolution: raw.resolution ? normalizeResolution(raw.resolution) : undefined,
     queue: raw.queue ? raw.queue.map(normalizeQueuedAction) : undefined,
     ownQueue: raw.ownQueue ?? undefined,
-    statusEffects: raw.statusEffects ?? undefined,
+    statusEffects: raw.statusEffects
+      ? Object.fromEntries(Object.entries(raw.statusEffects).map(([id, list]) => [id, (list ?? []).map(normalizeStatusEffect)]))
+      : undefined,
   };
 }
 
