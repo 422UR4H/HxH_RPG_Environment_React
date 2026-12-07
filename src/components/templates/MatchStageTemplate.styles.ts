@@ -209,8 +209,11 @@ export const Shell = styled.div`
   }
 `;
 
+/** Altura da barra do topo da mesa (44 px + 1 px de borda): quem se ancora na tela toda sabe onde ela acaba. */
+export const TOP_BAR_HEIGHT = 45;
+
 export const TopBarZone = styled.header`
-  min-height: 44px;
+  min-height: ${TOP_BAR_HEIGHT - 1}px;
   border-bottom: 1px solid ${colors.surfaceInput};
 `;
 

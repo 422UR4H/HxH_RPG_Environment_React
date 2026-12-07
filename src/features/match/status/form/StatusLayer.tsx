@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import styled from "styled-components";
-import { RAIL_BAR_HEIGHT, SHEET_SCRIM_Z_INDEX, SHEET_Z_INDEX } from "../../../../components/templates/MatchStageTemplate.styles";
+import { RAIL_BAR_HEIGHT, SHEET_SCRIM_Z_INDEX, SHEET_Z_INDEX, TOP_BAR_HEIGHT } from "../../../../components/templates/MatchStageTemplate.styles";
 import CloseButton from "../../../../components/ions/CloseButton";
 import { iconButtonFx } from "../../../../styles/iconButtonFx";
 import { media, RAIL_WIDTH } from "../../../../styles/breakpoints";
@@ -70,7 +70,8 @@ const Sheet = styled.div`
   ${media.landscapePhone} {
     left: ${RAIL_WIDTH}px;
     bottom: 0;
-    max-height: calc(100% - 16px);
+    /* Para sob a barra do topo; os 12 px extras dão lugar ao X, que vaza 10 px acima da folha. */
+    max-height: calc(100% - ${TOP_BAR_HEIGHT + 12}px);
   }
 `;
 
