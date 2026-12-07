@@ -121,7 +121,7 @@ export default function EditStatusSheet(props: EditStatusSheetProps) {
   );
   const fields = !isDead && (
     <>
-      <StatusFormFields item={item} values={values} onChange={patch} rows={rows} sideBySide={!asSheet} />
+      <StatusFormFields item={item} values={values} onChange={patch} rows={rows} sideBySide={false} layout={asSheet ? "stack" : "grid"} />
       {choose}
     </>
   );

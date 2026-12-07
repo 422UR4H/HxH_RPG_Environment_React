@@ -45,7 +45,7 @@ function setup(over: Over) {
     />
   );
   const view = render(ui(over));
-  return { sendEdit, send, onClose, rerender: (o: Over) => view.rerender(ui(o)) };
+  return { sendEdit, send, onClose, unmount: view.unmount, rerender: (o: Over) => view.rerender(ui(o)) };
 }
 
 beforeEach(() => {
@@ -123,6 +123,17 @@ describe("EditStatusSheet", () => {
     expect(send).toHaveBeenCalledWith({ statusEffectId: effect.id });
   });
 
+  it("window variant lays labels left and controls right in a grid; the sheet stays stacked", () => {
+    const grid = (el: HTMLElement) => getComputedStyle(el.parentElement as HTMLElement).display;
+    const view = setup({ effect: eff({ kind: "stupefied" }) });
+    expect(grid(screen.getAllByText("Quem vê")[0])).toBe("grid");
+    expect(grid(screen.getByText("Intensidade"))).toBe("grid");
+    view.unmount();
+    layout.value = { stacked: true, landscape: false };
+    setup({ effect: eff({ kind: "stupefied" }) });
+    expect(grid(screen.getAllByText("Quem vê")[0])).toBe("flex");
+  });
+
   it("works as a sheet", () => {
     layout.value = { stacked: true, landscape: false };
     setup({ effect: eff({ kind: "stupefied" }) });
@@ -193,6 +204,12 @@ describe("RemoveStatusDialog (through the edit)", () => {
     expect(screen.getByText(/Vazio: a vida fica onde está, nunca abaixo de -10\./)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Tirar" }));
     expect(view.send).toHaveBeenCalledWith({ statusEffectId: dead.id });
+  });
+
+  it("Morto without a range says 'do mínimo'", async () => {
+    setup({ effect: dead });
+    await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
+    expect(screen.getByText("Vazio: a vida fica onde está, nunca abaixo do mínimo.")).toBeInTheDocument();
   });
 
   it("Morto: sends hp when filled and blocks values out of range with the reason", async () => {

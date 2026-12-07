@@ -89,7 +89,7 @@ export default function RemoveStatusDialog({
           />
         </label>
         <Help>
-          {`Vazio: a vida fica onde está, nunca abaixo de ${hpRange ? hpRange.min : "o mínimo"}.`}
+          {`Vazio: a vida fica onde está, nunca abaixo ${hpRange ? `de ${hpRange.min}` : "do mínimo"}.`}
           {hpRange && ` Vai de ${hpRange.min} a ${hpRange.max}.`}
         </Help>
         {error}

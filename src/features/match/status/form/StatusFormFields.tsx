@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import styled from "styled-components";
 import { aliasSuggestions, type StatusFormValues, type StatusPickerItem } from "../statusForm";
 import AffectsToggles from "./AffectsToggles";
@@ -10,6 +11,7 @@ import IntensityStepper from "./IntensityStepper";
 import SenseFields from "./SenseFields";
 import WeakenedFields from "./WeakenedFields";
 import WhoSeesField from "./WhoSeesField";
+import { Field, FieldLabel } from "./formControls";
 
 type Props = {
   item: Pick<StatusPickerItem, "key" | "kind">;
@@ -19,16 +21,19 @@ type Props = {
   rows: readonly CharacterRow[];
   /** Janela: no Paralisado, Intensidade e Afeta na mesma linha. */
   sideBySide: boolean;
+  /** `grid` (janela de edição): uma grade só, rótulo à esquerda e controle (com a ajuda embaixo) à direita. */
+  layout?: "stack" | "grid";
 };
 
 /** Os campos do kind, depois Apelido e Quem vê. "Aplicar em" é da tela de aplicar. */
-export default function StatusFormFields({ item, values, onChange, rows, sideBySide }: Props) {
+export default function StatusFormFields({ item, values, onChange, rows, sideBySide, layout = "stack" }: Props) {
+  const Wrap = layout === "grid" ? LabelGrid : Fragment;
   return (
-    <>
+    <Wrap>
       <KindFields item={item} values={values} onChange={onChange} rows={rows} sideBySide={sideBySide} />
       <AliasField alias={values.alias} suggestions={aliasSuggestions(item)} onChange={(alias) => onChange({ alias })} />
       <WhoSeesField kind={item.kind} value={values.whoSees} onChange={(whoSees) => onChange({ whoSees })} />
-    </>
+    </Wrap>
   );
 }
 
@@ -73,4 +78,20 @@ const Row = styled.div<{ $sideBySide: boolean }>`
   flex-direction: column;
   gap: 18px 16px;
   align-items: start;
+`;
+
+// Edição na janela: cada campo vira "rótulo | controle"; ajuda e demais filhos ficam na coluna do controle.
+const LabelGrid = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+
+  ${Field} {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: center;
+  }
+  ${Field} > ${FieldLabel} { grid-column: 1; margin-bottom: 0; }
+  ${Field} > :not(${FieldLabel}) { grid-column: 2; }
 `;
