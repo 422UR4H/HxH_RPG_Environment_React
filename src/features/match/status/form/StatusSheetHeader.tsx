@@ -17,7 +17,7 @@ type Props = {
 };
 
 /** Cabeçalho da folha/janela: Voltar e X alinhados no topo; abaixo, o ícone na altura de título + descrição. */
-export default function StatusSheetHeader({ icon: Icon, color, title, description, onClose, onBack }: Props) {
+export default function StatusSheetHeader({ icon, color, title, description, onClose, onBack }: Props) {
   return (
     <Root>
       {onBack && (
@@ -28,14 +28,21 @@ export default function StatusSheetHeader({ icon: Icon, color, title, descriptio
       <CloseBtn type="button" aria-label="Fechar" onClick={onClose}>
         <CloseButton />
       </CloseBtn>
-      <Title>
-        <IconBox $color={color}><Icon aria-hidden /></IconBox>
-        <div>
-          <Name>{title}</Name>
-          <Description>{description}</Description>
-        </div>
-      </Title>
+      <StatusTitle icon={icon} color={color} title={title} description={description} />
     </Root>
+  );
+}
+
+/** O bloco ícone + título + descrição (sem Voltar nem X): a janela do desktop o usa sozinho. */
+export function StatusTitle({ icon: Icon, color, title, description }: Pick<Props, "icon" | "color" | "title" | "description">) {
+  return (
+    <Title>
+      <IconBox $color={color}><Icon aria-hidden /></IconBox>
+      <div>
+        <Name>{title}</Name>
+        <Description>{description}</Description>
+      </div>
+    </Title>
   );
 }
 
