@@ -3,6 +3,7 @@ import styled from "styled-components";
 import { RAIL_BAR_HEIGHT, SHEET_SCRIM_Z_INDEX, SHEET_Z_INDEX } from "../../../../components/templates/MatchStageTemplate.styles";
 import CloseButton from "../../../../components/ions/CloseButton";
 import { iconButtonFx } from "../../../../styles/iconButtonFx";
+import { media, RAIL_WIDTH } from "../../../../styles/breakpoints";
 import { colors } from "../../../../styles/tokens";
 
 type Props = {
@@ -41,6 +42,11 @@ const SheetScrim = styled.div`
   position: fixed;
   inset: 0;
   z-index: ${SHEET_SCRIM_Z_INDEX};
+
+  /* Celular deitado: a navegação é a coluna da esquerda e fica livre (como a ficha da mesa). */
+  ${media.landscapePhone} {
+    left: ${RAIL_WIDTH}px;
+  }
 `;
 
 const Sheet = styled.div`
@@ -59,6 +65,13 @@ const Sheet = styled.div`
   background: ${colors.surfaceSidebar};
   border-top: 1px solid ${colors.borderInput};
   color: ${colors.textPrimary};
+
+  /* Celular deitado: a navegação é uma coluna à esquerda, não uma barra embaixo. */
+  ${media.landscapePhone} {
+    left: ${RAIL_WIDTH}px;
+    bottom: 0;
+    max-height: calc(100% - 16px);
+  }
 `;
 
 const Overlay = styled.div`
