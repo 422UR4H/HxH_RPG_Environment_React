@@ -28,6 +28,10 @@ function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
 }
 
+// Concordância: defesa e esquiva são femininas; ataque e movimento, masculinos. Visão e audição são femininas.
+const FEMININE_DOMAINS: ReadonlySet<string> = new Set(["defense", "dodge"]);
+const FEMININE_SENSES: ReadonlySet<string> = new Set(["vision", "hearing"]);
+const agree = (masculine: string, feminine: boolean) => (feminine ? `${masculine.slice(0, -1)}a` : masculine);
 const HURT_LABEL = { hurt: "machucado", disabled: "inutilizado" } as const;
 const FACE_LABEL = { touch: "toque", balance: "equilíbrio", preemption: "preempção" } as const;
 
@@ -54,8 +58,8 @@ function paramSummary(v: StatusFormValues, rows: readonly CharacterRow[]): strin
       parts.push(`intensidade ${v.penalty}`);
       break;
     case "sense":
-      if (v.level === "nullified") parts.push("anulado");
-      else parts.push("prejudicado", ...weighs(v));
+      if (v.level === "nullified") parts.push(agree("anulado", FEMININE_SENSES.has(v.sense ?? "")));
+      else parts.push(agree("prejudicado", FEMININE_SENSES.has(v.sense ?? "")), ...weighs(v));
       if (v.sense === "tact" && v.faces.length > 0) {
         parts.push(`faces: ${(["touch", "balance", "preemption"] as const).filter((f) => v.faces.includes(f)).map((f) => FACE_LABEL[f]).join(", ")}`);
       }
@@ -66,7 +70,7 @@ function paramSummary(v: StatusFormValues, rows: readonly CharacterRow[]): strin
     case "injured":
       for (const d of DOMAIN_ORDER) {
         const level = v.injuries[d];
-        if (level !== "none") parts.push(`${DOMAIN_LABELS[d].toLowerCase()} ${HURT_LABEL[level]}`);
+        if (level !== "none") parts.push(`${DOMAIN_LABELS[d].toLowerCase()} ${agree(HURT_LABEL[level], FEMININE_DOMAINS.has(d))}`);
       }
       break;
     case "controlled": {

@@ -157,17 +157,37 @@ describe("ApplyStatusSheet (window)", () => {
     await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
     await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
-    expect(screen.getByText(/ataque machucado, esquiva inutilizado/)).toBeInTheDocument();
+    expect(screen.getByText(/ataque machucado, esquiva inutilizada/)).toBeInTheDocument();
   });
 
-  it("summarizes an annulled sense in Confira", async () => {
+  it("makes the Lesionado adjective agree with feminine and masculine parts", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Lesionado/ }));
+    await userEvent.click(within(screen.getByRole("radiogroup", { name: "Defesa" })).getByRole("radio", { name: "Machucado" }));
+    await userEvent.click(within(screen.getByRole("radiogroup", { name: "Movimento" })).getByRole("radio", { name: "Inutilizado" }));
+    await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
+    expect(screen.getByText(/defesa machucada, movimento inutilizado/)).toBeInTheDocument();
+  });
+
+  it("makes the sense level agree with the sense gender in Confira", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Olfato/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
+    expect(screen.getByText(/prejudicado/)).toBeInTheDocument();
+  });
+
+  it("summarizes an annulled feminine sense in Confira", async () => {
     setup();
     await userEvent.click(screen.getByRole("button", { name: /^Visão/ }));
     await userEvent.click(screen.getByRole("radio", { name: "Anulado" }));
     await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
     await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
-    expect(screen.getByText(/anulado/)).toBeInTheDocument();
+    expect(screen.getByText(/anulada/)).toBeInTheDocument();
   });
 
   it("ignores an error of another message type", async () => {
