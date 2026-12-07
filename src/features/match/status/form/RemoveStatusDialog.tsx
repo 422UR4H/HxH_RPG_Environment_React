@@ -1,0 +1,219 @@
+import { useState } from "react";
+import styled from "styled-components";
+import { MASTER_COLUMN_WIDTH } from "../../../../components/templates/MatchStageTemplate.styles";
+import BlockableButton from "../../../../components/molecules/BlockableButton";
+import { colors } from "../../../../styles/tokens";
+import type { GridKind } from "../../../../types/tacticalMap";
+import type { WsError } from "../../combat/combatErrorMessages";
+import type { PendingReaction, QueuedAction, RemoveStatusEffectPayload, StatusEffect } from "../../combat/combatMessages";
+import { describeHistoryAction, REACTION_KIND_LABELS } from "../../combat/combatText";
+import { useMatchLayout } from "../../combat/useMatchLayout";
+import { statusLabel } from "../statusCatalog";
+import { ErrorBox, Ghost } from "./ConfirmApplyStep";
+import StatusLayer from "./StatusLayer";
+import { REMOVE_SENT_TYPE, withoutRestoreRefused } from "./removeStatus";
+import { useStatusCommand } from "./useStatusCommand";
+
+export type RemoveStatusDialogProps = {
+  effect: StatusEffect;
+  characterId: string;
+  characterName: string;
+  statusEffects: Readonly<Record<string, readonly StatusEffect[]>>;
+  lastError: WsError | null;
+  send: (payload: RemoveStatusEffectPayload) => void;
+  nameOf: (characterId: string) => string;
+  gridKind: GridKind;
+  /** Reducer do mestre: a ação como a fila a mostrava ao ser cancelada. */
+  cancelledActions: Readonly<Record<string, QueuedAction>>;
+  /** Reducer do mestre: a última descrição conhecida de cada reação pendente. */
+  knownReactions: Readonly<Record<string, PendingReaction>>;
+  /** Morto: a faixa da barra de vida da ficha. Sem ela, qualquer inteiro (o servidor recusa o resto). */
+  hpRange?: { min: number; max: number };
+  /** Remoção concluída: fecha tudo. */
+  onClose: () => void;
+  /** Cancelar: volta à edição. */
+  onCancel: () => void;
+};
+
+/**
+ * Tirar status (mestre). Com ações derrubadas: pergunta se devolve à fila. Morto: pergunta a vida ao voltar.
+ * R8: pendente até a lista do personagem mudar; recusa em `errorBox`.
+ */
+export default function RemoveStatusDialog({
+  effect, characterId, characterName, statusEffects, lastError, send, nameOf, gridKind,
+  cancelledActions, knownReactions, hpRange, onClose, onCancel,
+}: RemoveStatusDialogProps) {
+  const layout = useMatchLayout({ columnWidth: MASTER_COLUMN_WIDTH, queue: true });
+  const asSheet = layout.stacked || layout.landscape;
+  const command = useStatusCommand({
+    statusEffects, lastError: withoutRestoreRefused(lastError), sentType: REMOVE_SENT_TYPE, onSuccess: onClose,
+  });
+  const [hpText, setHpText] = useState("");
+
+  const status = statusLabel(effect);
+  const state = status.toLowerCase();
+  const remove = (extra: Partial<RemoveStatusEffectPayload> = {}) =>
+    command.run([characterId], () => send({ statusEffectId: effect.id, ...extra }));
+
+  const lost = [
+    ...(effect.cancelledActionIds ?? []).map((id) => {
+      const q = cancelledActions[id];
+      return (q?.action && describeHistoryAction(q.action, nameOf, gridKind)) || "Uma ação da fila";
+    }),
+    ...(effect.swappedReactionIds ?? []).map((id) => {
+      const r = knownReactions[id];
+      return r ? `Reação: ${REACTION_KIND_LABELS[r.kind] ?? r.kind} (${nameOf(r.actorId)})` : "Uma reação";
+    }),
+  ];
+
+  const pending = command.pending;
+  const error = command.error && <ErrorBox role="alert">{command.error.message}</ErrorBox>;
+  let body;
+
+  if (effect.kind === "dead") {
+    const trimmed = hpText.trim();
+    const hp = trimmed === "" ? undefined : Number(trimmed);
+    let reason: string | undefined;
+    if (hp !== undefined) {
+      if (!Number.isInteger(hp)) reason = "A vida ao voltar tem de ser um número inteiro.";
+      else if (hpRange && (hp < hpRange.min || hp > hpRange.max)) reason = `A vida ao voltar vai de ${hpRange.min} a ${hpRange.max}.`;
+    }
+    body = (
+      <>
+        <Question>Tirar {status} de {characterName}?</Question>
+        <label>
+          <Label>Vida ao voltar</Label>
+          <HpInput
+            type="number" inputMode="numeric" aria-label="Vida ao voltar" value={hpText}
+            min={hpRange?.min} max={hpRange?.max} onChange={(e) => setHpText(e.target.value)}
+          />
+        </label>
+        <Help>
+          {`Vazio: a vida fica onde está, nunca abaixo de ${hpRange ? hpRange.min : "o mínimo"}.`}
+          {hpRange && ` Vai de ${hpRange.min} a ${hpRange.max}.`}
+        </Help>
+        {error}
+        <Foot>
+          <Ghost type="button" onClick={onCancel}>Cancelar</Ghost>
+          <Danger blockedReason={reason} disabled={pending} onClick={() => remove(hp === undefined ? {} : { hp })}>
+            {pending ? "Tirando…" : "Tirar"}
+          </Danger>
+        </Foot>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <Question>Tirar {status} de {characterName}?</Question>
+        <Lead>Quando ficou {state} neste turno, {characterName} perdeu estas ações:</Lead>
+        <Lost>{lost.map((l, i) => <li key={i}>{l}</li>)}</Lost>
+        {error}
+        <Choice type="button" disabled={pending} onClick={() => remove({ restoreCancelledActions: true })}>
+          <b>{pending ? "Tirando…" : "Tirar e devolver as ações"}</b>
+          <small>Elas voltam para a fila, no mesmo lugar.</small>
+        </Choice>
+        <Choice type="button" disabled={pending} onClick={() => remove({ restoreCancelledActions: false })}>
+          <b>Tirar sem devolver as ações</b>
+          <small>{characterName} terá que declarar de novo.</small>
+        </Choice>
+        <Ghost type="button" onClick={onCancel}>Cancelar</Ghost>
+      </>
+    );
+  }
+
+  return (
+    <StatusLayer asSheet={asSheet} width={440} label="Tirar status">
+      <Root>{body}</Root>
+    </StatusLayer>
+  );
+}
+
+const Root = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+`;
+
+const Question = styled.h2`
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+`;
+
+const Lead = styled.p`
+  margin: 0;
+  font-size: 13px;
+  color: ${colors.textMuted};
+`;
+
+const Lost = styled.ul`
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  border: 1px solid ${colors.borderInput};
+  border-radius: 8px;
+  background: ${colors.surfaceInput};
+  font-size: 13px;
+`;
+
+const Label = styled.div`
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 700;
+`;
+
+const HpInput = styled.input`
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid ${colors.borderInput};
+  border-radius: 8px;
+  background: ${colors.surfaceInput};
+  color: ${colors.textPrimary};
+  font-size: 14px;
+`;
+
+const Help = styled.p`
+  margin: 0;
+  font-size: 12px;
+  color: ${colors.textMuted};
+`;
+
+const Foot = styled.div`
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+`;
+
+const Danger = styled(BlockableButton)`
+  min-height: 44px;
+  padding: 10px 18px;
+  border: none;
+  border-radius: 8px;
+  background: ${colors.actionDestructive};
+  color: ${colors.textPrimary};
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:disabled, &[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+`;
+
+const Choice = styled.button`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid ${colors.borderInput};
+  border-radius: 8px;
+  background: ${colors.surfaceInput};
+  color: ${colors.textPrimary};
+  text-align: left;
+  cursor: pointer;
+
+  small { font-size: 12px; color: ${colors.textMuted}; }
+  &:disabled { opacity: 0.6; cursor: not-allowed; }
+`;
