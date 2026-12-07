@@ -3228,7 +3228,8 @@ describe("GameMasterPage", () => {
       act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
       const row = await openCharacters();
       await user.click(within(row).getByRole("button", { name: /Caído/ }));
-      await user.click(await screen.findByRole("button", { name: "Salvar" }));
+      await user.click(await screen.findByRole("radio", { name: /^Só o mestre/ }));
+      await user.click(screen.getByRole("button", { name: "Salvar" }));
       act(() => ws.emit("error", { code: "status_effect_invalid", message: "Recusado." }));
       expect(await screen.findByText("Recusado.")).toBeInTheDocument();
       // O aviso do palco é o que tem "Fechar aviso"; a caixa de recusa da tela também é um alert.
@@ -3247,13 +3248,38 @@ describe("GameMasterPage", () => {
       act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
       const row = await openCharacters();
       await user.click(within(row).getByRole("button", { name: /Caído/ }));
-      await user.click(await screen.findByRole("button", { name: "Salvar" }));
+      await user.click(await screen.findByRole("radio", { name: /^Só o mestre/ }));
+      await user.click(screen.getByRole("button", { name: "Salvar" }));
       expect(ws.sent("edit_status_effect")).toHaveLength(1);
       await user.click(screen.getByRole("button", { name: "Cancelar" }));
       await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument());
       act(() => ws.emit("error", { code: "status_effect_not_found", message: "Esse efeito não está mais no personagem." }));
       expect(screen.getByRole("button", { name: "Fechar aviso" }).closest('[role="alert"]'))
         .toHaveTextContent("Esse efeito não está mais no personagem.");
+    });
+
+    it("an earlier status refusal stays on the banner while another status screen is open", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      await user.click(await screen.findByRole("radio", { name: /^Só o mestre/ }));
+      await user.click(screen.getByRole("button", { name: "Salvar" }));
+      expect(ws.sent("edit_status_effect")).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument());
+      act(() => ws.emit("error", { code: "status_effect_not_found", message: "Esse efeito não está mais no personagem." }));
+      const banner = () => screen.getByRole("button", { name: "Fechar aviso" }).closest('[role="alert"]');
+      expect(banner()).toHaveTextContent("Esse efeito não está mais no personagem.");
+
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      expect(await screen.findByRole("button", { name: "Salvar" })).toBeInTheDocument();
+      expect(banner()).toHaveTextContent("Esse efeito não está mais no personagem.");
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument());
+      expect(banner()).toHaveTextContent("Esse efeito não está mais no personagem.");
     });
 
     it("a refusal already shown on the screen does not reappear on the banner when the screen closes", async () => {
@@ -3263,7 +3289,8 @@ describe("GameMasterPage", () => {
       act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
       const row = await openCharacters();
       await user.click(within(row).getByRole("button", { name: /Caído/ }));
-      await user.click(await screen.findByRole("button", { name: "Salvar" }));
+      await user.click(await screen.findByRole("radio", { name: /^Só o mestre/ }));
+      await user.click(screen.getByRole("button", { name: "Salvar" }));
       act(() => ws.emit("error", { code: "status_effect_invalid", message: "Recusado." }));
       expect(await screen.findByText("Recusado.")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Cancelar" }));

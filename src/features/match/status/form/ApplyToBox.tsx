@@ -18,7 +18,7 @@ type Props = {
   seers: readonly string[];
   /** Coluna "Vê" (só com "Quem vê = Escolher"). */
   showSeers: boolean;
-  /** Quem já tem o status: linha apagada, "já tem" no lugar da caixa, não marcável. */
+  /** Quem já tem o status: linha apagada, "já tem" no lugar da caixa Recebe, não marcável (o olho continua). */
   alreadyHasIds: readonly string[];
   onChange: (next: ApplyToChange) => void;
   /** `recipients` (aplicar) ou `seersOnly` (edição, R5: sem a coluna Recebe). */
@@ -87,7 +87,8 @@ export default function ApplyToBox({
                   <Cell>
                     {row.isNpc ? (
                       <Badge tone="ongoing" size="sm" uppercase={false}>NPC</Badge>
-                    ) : hasIt && recipientsMode ? null : (
+                    ) : (
+                      // "já tem" vale só para Recebe: o olho fica sempre à vista, senão uma marca escondida iria no fio.
                       <CheckBox
                         role="checkbox"
                         aria-checked={seers.includes(row.characterId)}

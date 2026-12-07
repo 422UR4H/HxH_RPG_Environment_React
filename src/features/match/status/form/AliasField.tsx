@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import ExpandButton from "../../../../components/ions/ExpandButton";
 import FormInput from "../../../../components/ions/FormInput";
@@ -21,8 +21,18 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
   const hasMouse = useMediaQuery("(hover: hover) and (pointer: fine)");
   const [tapped, setTapped] = useState(() => readTyping() || alias !== "");
   const open = hasMouse || tapped;
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Só o toque em "Digitar" foca o campo; aberto pela memória (R11) ou pelo mouse, não rouba o foco.
+  const focusOnOpen = useRef(false);
+  useEffect(() => {
+    if (open && focusOnOpen.current) {
+      focusOnOpen.current = false;
+      inputRef.current?.focus();
+    }
+  }, [open]);
 
   const openField = () => {
+    focusOnOpen.current = true;
     setTapped(true);
     try { localStorage.setItem(ALIAS_TYPING_KEY, "1"); } catch { /* sem storage: só não lembra */ }
   };
@@ -41,6 +51,7 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
       )}
       {open && (
         <AliasInput
+          ref={inputRef}
           type="text"
           aria-label="Apelido do status"
           maxLength={60}

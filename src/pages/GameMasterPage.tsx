@@ -995,14 +995,20 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // F4: a tela de status aberta (aplicar/editar). As portas (caixa da peça, lista de Personagens) recebem
   // abridores estáveis: abrir não re-renderiza o mapa, o painel nem a lista.
   const [statusScreen, setStatusScreen] = useState<StatusScreen | null>(null);
-  const openStatusEdit = useLatestCallback((characterId: string, effectId: string) =>
-    setStatusScreen({ mode: "edit", characterId, effectId }),
-  );
-  const openStatusApply = useLatestCallback((characterId: string) => setStatusScreen({ mode: "apply", characterId }));
+  // O erro que já estava no aviso quando a tela abriu: é de antes dela, então continua no aviso.
+  const [statusOpenedError, setStatusOpenedError] = useState<WsError | null>(null);
+  const openStatusEdit = useLatestCallback((characterId: string, effectId: string) => {
+    setStatusOpenedError(state.lastError);
+    setStatusScreen({ mode: "edit", characterId, effectId });
+  });
+  const openStatusApply = useLatestCallback((characterId: string) => {
+    setStatusOpenedError(state.lastError);
+    setStatusScreen({ mode: "apply", characterId });
+  });
   // O erro que a tela já mostrava ao fechar: não reaparece no aviso do palco (o hook da tela o segura).
   const [statusClosedError, setStatusClosedError] = useState<WsError | null>(null);
   const closeStatusScreen = useLatestCallback(() => {
-    setStatusClosedError(state.lastError);
+    if (state.lastError !== statusOpenedError) setStatusClosedError(state.lastError);
     setStatusScreen(null);
   });
   const stackItems = usePieceStackItems({
@@ -1316,11 +1322,13 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                   // A recusa do trocar de cena também, enquanto o diálogo está aberto.
                   (sceneFlow.error !== null && state.lastError === sceneFlow.error) ||
                   // A recusa de aplicar/editar/tirar status aparece na própria tela enquanto ela está aberta (ou já
-                  // apareceu nela antes de fechar). Chegou com a tela fechada: só o aviso a mostra. `restore_refused`
-                  // chega depois de a remoção dar certo, então fica sempre aqui.
+                  // apareceu nela antes de fechar). Chegou com a tela fechada: só o aviso a mostra, mesmo depois que
+                  // outra tela abre (a recusa de antes dela fica aqui). `restore_refused` chega depois de a remoção
+                  // dar certo, então fica sempre aqui.
                   (STATUS_SENT_TYPES.has(state.lastError?.sentType ?? "") &&
                     state.lastError?.code !== "restore_refused" &&
-                    (statusScreen !== null || state.lastError === statusClosedError))
+                    ((statusScreen !== null && state.lastError !== statusOpenedError) ||
+                      state.lastError === statusClosedError))
                     ? null
                     : state.lastError
                 }

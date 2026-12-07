@@ -108,6 +108,43 @@ describe("ApplyStatusSheet (window)", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the Vê eye of a row that became 'já tem', toggleable, and sends what the screen shows", async () => {
+    const { send, rerender } = setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Escolher/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
+    expect(screen.getByRole("checkbox", { name: "Vê Kurapika" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2" }));
+    rerender({
+      lastError: {
+        code: "status_effect_exists", message: "Kurapika já está preso.", sentType: "apply_status_effect",
+        characterIds: ["c3"], at: 1,
+      },
+    });
+    expect(screen.getByText("já tem")).toBeInTheDocument();
+    const eye = screen.getByRole("checkbox", { name: "Vê Kurapika" });
+    expect(eye).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(eye);
+    expect(screen.getByRole("checkbox", { name: "Vê Kurapika" })).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar em Gon" }));
+    expect(send).toHaveBeenLastCalledWith({
+      characterIds: ["c1"], kind: "restrained", params: {}, visibility: { mode: "players", playerIds: ["u1"] },
+    });
+  });
+
+  it("shows the Vê eye, checked, on the initial recipient once it already has the status", async () => {
+    const { rerender } = setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Escolher/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
+    rerender({ statusEffects: { c1: [effect("restrained")] } });
+    expect(within(screen.getByTestId("status-row-c1")).getByText("já tem")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Vê Gon" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("checkbox", { name: "Recebe Gon" })).toBeNull();
+  });
+
   it("shows a refusal of another code in the error box and lets the master try again", async () => {
     const { send, rerender } = setup();
     await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));

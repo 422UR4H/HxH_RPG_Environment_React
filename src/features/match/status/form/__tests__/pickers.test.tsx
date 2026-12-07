@@ -38,6 +38,7 @@ describe("AliasField", () => {
     expect(screen.getByRole("textbox", { name: "Apelido do status" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Digitar/ })).toBeNull();
     expect(localStorage.getItem("statusAliasTyping")).toBe("1");
+    expect(screen.getByRole("textbox", { name: "Apelido do status" })).toHaveFocus();
   });
 
   it("without a mouse but with the memory: starts open", () => {
@@ -45,6 +46,7 @@ describe("AliasField", () => {
     localStorage.setItem("statusAliasTyping", "1");
     render(<AliasField alias="" suggestions={[]} onChange={() => {}} />);
     expect(screen.getByRole("textbox")).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).not.toHaveFocus();
     expect(screen.queryByRole("button", { name: /Digitar/ })).toBeNull();
   });
 
@@ -52,6 +54,7 @@ describe("AliasField", () => {
     mockPointer(true);
     render(<AliasField alias="" suggestions={[]} onChange={() => {}} />);
     expect(screen.getByRole("textbox")).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).not.toHaveFocus();
     expect(screen.queryByRole("button", { name: /Digitar/ })).toBeNull();
   });
 

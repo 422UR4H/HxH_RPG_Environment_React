@@ -56,9 +56,10 @@ describe("EditStatusSheet", () => {
   it("resends the whole Paralisado params (domains) with alias and visibility", async () => {
     const effect = eff({ kind: "paralyzed", params: { domains: ["attack", "dodge"], points: 2 } });
     const { sendEdit } = setup({ effect });
+    await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(sendEdit).toHaveBeenCalledWith({
-      statusEffectId: effect.id, params: { domains: ["attack", "dodge"], points: 2 }, alias: "", visibility: { mode: "default" },
+      statusEffectId: effect.id, params: { domains: ["attack", "dodge"], points: 3 }, alias: "", visibility: { mode: "default" },
     });
     expect(screen.getByRole("button", { name: "Salvando…" })).toBeDisabled();
   });
@@ -73,6 +74,7 @@ describe("EditStatusSheet", () => {
 
   it("omits params for kinds without parameters", async () => {
     const { sendEdit } = setup({ effect: eff({ kind: "restrained", alias: "Agarrado" }) });
+    await userEvent.click(screen.getByRole("radio", { name: /^Só o mestre/ }));
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     const payload = sendEdit.mock.calls[0][0];
     expect("params" in payload).toBe(false);
@@ -85,8 +87,9 @@ describe("EditStatusSheet", () => {
     expect(screen.getByRole("checkbox", { name: "Vê Kurapika" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("checkbox", { name: "Vê Gon" })).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByRole("checkbox", { name: /^Recebe/ })).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vê Gon" }));
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
-    expect(sendEdit.mock.calls[0][0].visibility).toEqual({ mode: "players", playerIds: ["u3"] });
+    expect(sendEdit.mock.calls[0][0].visibility).toEqual({ mode: "players", playerIds: ["u3", "u1"] });
   });
 
   it("blocks Salvar with the reason when nothing is chosen", async () => {
@@ -102,11 +105,31 @@ describe("EditStatusSheet", () => {
   it("shows the server refusal and closes when the list changes", async () => {
     const effect = eff({ kind: "stupefied" });
     const { onClose, rerender } = setup({ effect });
+    await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     const error: WsError = { code: "x", message: "Recusado.", sentType: "edit_status_effect", at: 1 };
     rerender({ effect, lastError: error });
     expect(screen.getByRole("alert")).toHaveTextContent("Recusado.");
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes without sending when Salvar is pressed with nothing changed", async () => {
+    const effect = eff({ kind: "paralyzed", params: { domains: ["attack"], points: 1 } });
+    const { sendEdit, onClose } = setup({ effect });
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(sendEdit).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Salvando…" })).toBeNull();
+  });
+
+  it("closes without sending when a change is undone before Salvar (seers order included)", async () => {
+    const effect = eff({ kind: "stupefied", visibility: { mode: "players", playerIds: ["u3", "u1"] } });
+    const { sendEdit, onClose } = setup({ effect });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vê Kurapika" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vê Kurapika" }));
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(sendEdit).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("closes when the edited effect disappears", () => {

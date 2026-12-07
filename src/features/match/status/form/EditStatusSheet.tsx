@@ -53,11 +53,12 @@ export default function EditStatusSheet(props: EditStatusSheetProps) {
   const layout = useMatchLayout({ columnWidth: MASTER_COLUMN_WIDTH, queue: true });
   const asSheet = layout.stacked || layout.landscape;
 
-  const [values, setValues] = useState<StatusFormValues>(() => {
+  const [initialValues] = useState<StatusFormValues>(() => {
     const v = fromEffect(effect);
     const seers = rows.filter((r) => !r.isNpc && v.seerPlayerIds.includes(ownerOf(r.characterId).ownerUserId ?? "")).map((r) => r.characterId);
     return { ...v, seers };
   });
+  const [values, setValues] = useState<StatusFormValues>(initialValues);
   const [removing, setRemoving] = useState(false);
   const patch = (p: Partial<StatusFormValues>) => setValues((v) => ({ ...v, ...p }));
 
@@ -76,10 +77,16 @@ export default function EditStatusSheet(props: EditStatusSheetProps) {
   const verdict = validate(values, { mode: "edit", recipientIds: [], ownerOf });
   const blockedReason = verdict.ok ? undefined : verdict.reason;
 
+  const buildPayload = (v: StatusFormValues): EditStatusEffectPayload => {
+    const payload = toEditPayload(effect.id, v, ownerOf);
+    if (NO_PARAMS.has(effect.kind)) delete payload.params;
+    return payload;
+  };
   const save = () => {
     if (!verdict.ok) return;
-    const payload = toEditPayload(effect.id, values, ownerOf);
-    if (NO_PARAMS.has(effect.kind)) delete payload.params;
+    const payload = buildPayload(values);
+    // Nada mudou: o servidor não responde a uma edição idêntica, e a tela ficaria presa em "Salvando…".
+    if (sameEdit(payload, buildPayload(initialValues))) { onClose(); return; }
     edit.run([characterId], () => sendEdit(payload));
   };
   const removeClick = () => {
@@ -153,6 +160,15 @@ export default function EditStatusSheet(props: EditStatusSheetProps) {
       <WindowFoot>{foot}</WindowFoot>
     </StatusLayer>
   );
+}
+
+/** Compara dois payloads de edição; a ordem de `playerIds` não importa. */
+function sameEdit(a: EditStatusEffectPayload, b: EditStatusEffectPayload): boolean {
+  const norm = (p: EditStatusEffectPayload) => {
+    const v = p.visibility;
+    return JSON.stringify({ ...p, visibility: v?.mode === "players" ? { ...v, playerIds: [...v.playerIds].sort() } : v });
+  };
+  return norm(a) === norm(b);
 }
 
 const WindowTitle = styled.span`
