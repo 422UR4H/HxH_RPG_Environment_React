@@ -198,3 +198,83 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
     status). Uma mudança desfeita antes de salvar conta como nenhuma.
 21. **Escolher com quem "já tem":** a linha fica apagada e sem "Recebe", mas o olho de "Vê" continua nela, para
     o mestre ver e desmarcar quem enxerga o status.
+
+---
+
+# Seção da F5 — para quem implementa
+
+> Pronta para despachar em 2026-12-07. **Empilhada na F4** (PR #128, branch
+> `feat/status-effects-apply-f4`), que ainda vai receber ajustes do tech lead: parta dela, e quando a
+> F4 for mergeada, rebaseie no `main` e troque a base do PR **antes** de a branch da F4 ser apagada.
+> O back já está pronto no `main` (PR #119 do back: L2, L4, L8, card de NPC, `characters` no histórico).
+
+## Objetivo e limites
+
+O **jogador sente** o que acontece com o próprio personagem, e **o histórico conta** os status. Fora
+da F5: as barras de Vida e Stamina dos outros e "revelar barras" (esperam a visibilidade por jogador
+do back); o "Ligado a"/`actionId` (decidido: não existe na tela); tudo do spec dos testes.
+
+## O que entrega
+
+1. **Destaque no jogador** — `destaque-v5.html`, fechado; regras e **textos aprovados** no prompt do
+   PD, "Decisões por lugar", item 5 (vale inteiro, sem resumo):
+   - **avisos** na pilha `StageNotices`, com a etiqueta do status, só do que ele vê; somem em 10 s
+     ("Já pode agir": 6 s), todos com X, tocar segura o tempo; **"Sua ação saiu da fila" fica até
+     fechar**; medidas do X e da pilha como lá;
+   - **luz na borda do mapa** (só o canvas) ao ganhar status: uma vez, forte em ≈ 0,15 s, some em
+     ≈ 3,2 s; cor da família, Debilitados na cor da aptidão; vermelho para dano (dano é só a luz,
+     sem aviso);
+   - **cadeado** vermelho no "Ação" enquanto um status impede agir; tocar mostra o motivo num balão
+     e não abre o painel; **bloqueio parcial** (Preso) abre o painel com o Mover apagado e o motivo
+     embaixo. Impedir antes, pelo que o front sabe dos status visíveis; o `blocked_by_status` do
+     servidor é a exceção.
+2. **Os motivos que o jogador não vê** (contrato `match-status-effects.md`):
+   - **L2:** a recusa por status invisível já chega pronta ("Você não pode atacar devido a um status
+     desconhecido."): mostrar a `message` como vem, **sem parsear**;
+   - **L8:** `action_cancelled.blockedBy` traz os tipos que tiraram a ação (só os que ele vê): o aviso
+     "Sua ação **X** saiu da fila porque você ficou atordoado." usa isso; sem `blockedBy`, o aviso diz
+     só que a ação saiu da fila [PO];
+   - **Controlado:** "Você está sendo controlado." ou, com o `controllerId` e o nome, "Você está sendo
+     controlado por Fulano." (contrato §4).
+3. **Nomes de NPC para o jogador:** a lista de participantes do REST **não traz mais NPC** ao
+   jogador; o nome e o avatar de um NPC chegam pelo **`npc_cards`** do WS (`match-combat-ws.md`).
+   Consumir o `npc_cards` e **conferir tudo o que, no jogador, lia NPC da lista REST** (balões,
+   painel, fila, avisos). Um NPC sem card é "Desconhecido".
+4. **Status no histórico** (`match-history.md`, "Efeitos de status no histórico"): os eventos
+   `applied`/`edited`/`removed` em `turns[].statusEffects` e em `rounds[].events`, na ordem do
+   horário, **sem dizer qual ação causou** [dono, 2026-12-04]; nomes e avatares por `characters`
+   (o histórico já vem projetado para quem lê: **não filtrar no cliente**). A morte aparece no turno
+   que a causou.
+5. **Revelar** (só o mestre), **só em dois lugares** [dono, 2026-12-05]:
+   - no **card do evento** do histórico de um status que a mesa não viu (`revealed: false`), e no
+     turno escondido por um efeito (`concealedBy`), que mostra a marca de escondido e o "Revelar"
+     daquele efeito [PO: o mesmo botão, no card do turno];
+   - no **"Revelar?" ao tirar o Escondido** (a tela de tirar é da F4): depois de tirar, perguntar se
+     revela o que ele fez escondido; "Sim" chama `POST …/status-effects/{id}/reveal`.
+   Revelar é **para todos** e não se desfaz: a pergunta diz isso em uma linha. A diferença entre
+   "Quem vê" e "Revelar" já está na ajuda da F4 e na doc de jogo; o card de Revelar usa a mesma
+   ideia [dono].
+
+## Leitura obrigatória
+
+1. Esta seção, a "F5 — decidido" do começo deste arquivo e as "Respostas da implementação" da F4.
+2. `2026-11-25-match-front-status-effects-po.md` §1 (a lista de leitura vale aqui; o **prompt do PD
+   inteiro**) e o mockup `destaque-v5.html`.
+3. `docs/dev/match/status-na-mesa.md` (F3) e `docs/dev/match/status-aplicar.md` (F4).
+4. Fios: `/home/azzurah/Documentos/HxH_RPG_Environment_Project/System_X_System_Project/System_X_System/docs/dev/api/match-status-effects.md`
+   (§6 bloqueios, `blocked_by_status`, `action_cancelled`; §4 Controlado), `match-combat-ws.md`
+   (`npc_cards`) e `match-history.md` (status no histórico, Escondido, `characters`, `POST …/reveal`).
+   **O contrato é a fonte da verdade do fio: o front não contorna lacuna; lista e para.**
+
+## Como provar
+
+- Mesa do `go run ./cmd/devseed`, **mestre e jogador**, contas do seed; nunca derrubar a aba logada do
+  dono. O mestre aplica pela tela (F4).
+- Casos: cada aviso (incluindo "saiu da fila" com e sem `blockedBy`, status invisível, Controlado com e
+  sem nome); a luz em cada família, Debilitado por aptidão e dano; cadeado e o balão do motivo; Preso
+  com o Mover apagado; NPC visto pela primeira vez, reconexão e NPC Escondido ("Desconhecido"); o
+  histórico do mestre e do jogador; revelar pelo card e pelo "Revelar?" ao tirar o Escondido, e o
+  jogador vendo depois o turno que antes não existia.
+- Larguras: 390 × 844, 753 × 1200, 844 × 390, 1280 × 800, 1920 × 1080. Prints no PR; a luz por
+  capturas no meio do movimento.
+- O dono valida na mão só no fim de todas as fases: o que não for verificado vai listado no PR.
