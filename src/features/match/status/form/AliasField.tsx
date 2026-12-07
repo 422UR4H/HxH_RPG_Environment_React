@@ -28,16 +28,17 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
   };
 
   return (
-    <Field>
+    <AliasBox>
       <FieldLabel>
         Apelido do status <OptionalNote>(opcional)</OptionalNote>
-        {!open && (
-          <TypeButton type="button" onClick={openField}>
-            Digitar
-            <ExpandButton isExpanded={false} />
-          </TypeButton>
-        )}
       </FieldLabel>
+      {/* Irmão do rótulo (não filho): na grade da edição ele vai para a coluna do controle. */}
+      {!open && (
+        <TypeButton type="button" data-alias-toggle onClick={openField}>
+          Digitar
+          <ExpandButton isExpanded={false} />
+        </TypeButton>
+      )}
       {open && (
         <AliasInput
           type="text"
@@ -56,9 +57,14 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
           ))}
         </Chips>
       )}
-    </Field>
+    </AliasBox>
   );
 }
+
+// Empilhado: o "Digitar" fica na linha do rótulo, à direita (como antes de sair de dentro dele).
+const AliasBox = styled(Field)`
+  position: relative;
+`;
 
 const AliasInput = styled(FormInput)`
   width: 100%;
@@ -69,7 +75,10 @@ const AliasInput = styled(FormInput)`
 
 // Seta maior que a linha, alinhada ao texto, sem crescer a linha (padrão do JointProficiencyCard).
 const TypeButton = styled.button`
-  margin-left: auto;
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 18px;
   display: inline-flex;
   align-items: center;
   gap: 6px;

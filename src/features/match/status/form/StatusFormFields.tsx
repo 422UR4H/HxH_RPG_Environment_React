@@ -11,7 +11,7 @@ import IntensityStepper from "./IntensityStepper";
 import SenseFields from "./SenseFields";
 import WeakenedFields from "./WeakenedFields";
 import WhoSeesField from "./WhoSeesField";
-import { Field, FieldLabel } from "./formControls";
+import { Field, FieldLabel, OptionalNote } from "./formControls";
 
 type Props = {
   item: Pick<StatusPickerItem, "key" | "kind">;
@@ -94,4 +94,8 @@ const LabelGrid = styled.div`
   }
   ${Field} > ${FieldLabel} { grid-column: 1; margin-bottom: 0; }
   ${Field} > :not(${FieldLabel}) { grid-column: 2; }
+  ${Field} { width: 100%; box-sizing: border-box; }
+  ${Field} > ${FieldLabel} { flex-wrap: wrap; }
+  ${Field} > ${FieldLabel} ${OptionalNote} { flex-basis: 100%; font-size: 10.5px; }
+  ${Field} > [data-alias-toggle] { position: static; grid-column: 2; justify-self: end; }
 `;

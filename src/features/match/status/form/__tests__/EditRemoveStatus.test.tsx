@@ -134,6 +134,14 @@ describe("EditStatusSheet", () => {
     expect(grid(screen.getAllByText("Quem vê")[0])).toBe("flex");
   });
 
+  it("window grid keeps the Digitar toggle out of the label cell and the stepper full width", () => {
+    setup({ effect: eff({ kind: "stupefied" }) });
+    const toggle = screen.getByRole("button", { name: /Digitar/ });
+    const label = screen.getByText(/Apelido do status/).closest("div") as HTMLElement;
+    expect(label).not.toContainElement(toggle);
+    expect(getComputedStyle(screen.getByRole("group", { name: "Intensidade" }).parentElement as HTMLElement).width).toBe("100%");
+  });
+
   it("works as a sheet", () => {
     layout.value = { stacked: true, landscape: false };
     setup({ effect: eff({ kind: "stupefied" }) });
