@@ -1,7 +1,8 @@
 # Status na mesa (F3, só leitura)
 
 Os efeitos de status aparecem para ler em três lugares: a peça no mapa, o painel de ação e a lista de
-Personagens. Aplicar, editar e tirar é a F4 e já existe (`status-aplicar.md`); avisos e bloqueio são a F5 (ver "Limites conhecidos").
+Personagens. Aplicar, editar e tirar é a F4 e já existe (`status-aplicar.md`);
+avisos e bloqueio são a F5 (ver "Limites conhecidos").
 Regras e decisões: `docs/superpowers/specs/2026-11-29-status-effects-front-f3-notas.md`. Contrato do fio:
 `System_X_System/docs/dev/api/match-status-effects.md`. Código: `src/features/match/status/`.
 

@@ -95,8 +95,10 @@ carimba o `declaredSource` nas duas.
   redescrevê-la. Daí vêm o **item da fila e o fantasma no mapa**, ambos desenhados de `state.queue`. A linha "declarada"
   do NPC no Histórico **não volta**.
 - **`action_restored`, dono:** recria a `DeclaredAction` `queued` (move/attack/interact lidos da `Declaration`).
-- **`reaction_restored`:** sem `replacedReactionId`, entra em `ownReactions` como `attached`; com `replacedReactionId`
-  (só mestre) não toca `ownReactions`. O `declaredSource` evita que o mestre ganhe uma reação "própria".
+- **`reaction_restored`:** decide só por `declaredSource`. Mestre (`"queue"`): apenas tira a reação de
+  `knownReactions` (a fonte dele é o `resolution_updated` seguinte) e nunca toca `ownReactions`. Dono: reinsere em
+  `ownReactions` como `attached` (sem duplicar). `replacedReactionId` é opcional e **não** identifica o papel; por isso o
+  `declaredSource` é carimbado em `useMatchCombat`, e o mestre nunca ganha uma reação "própria".
 - `restore_refused` e `characterIds` passam por `WS_ERROR`/`lastError` como qualquer erro.
 
 ## Avisos de status na fila do mestre (`statusNotes.ts`)
