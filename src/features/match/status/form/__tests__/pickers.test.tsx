@@ -1,0 +1,168 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CharacterRow } from "../characterRow";
+import AliasField from "../AliasField";
+import WhoSeesField from "../WhoSeesField";
+import ApplyToBox from "../ApplyToBox";
+import ControllerPicker from "../ControllerPicker";
+
+const rows: CharacterRow[] = [
+  { characterId: "c1", name: "Gon", className: "Hunter", isNpc: false },
+  { characterId: "c2", name: "Bandido", className: "Capanga", isNpc: true },
+  { characterId: "c3", name: "Kurapika", className: "Chain", isNpc: false },
+];
+
+function mockPointer(fine: boolean) {
+  window.matchMedia = ((query: string) => ({
+    matches: fine && query.includes("hover: hover"),
+    media: query, onchange: null,
+    addListener: () => {}, removeListener: () => {},
+    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+}
+
+describe("AliasField", () => {
+  const original = window.matchMedia;
+  beforeEach(() => localStorage.clear());
+  afterEach(() => { window.matchMedia = original; });
+
+  it("without a mouse: closed, Digitar opens the field and remembers it (R11)", async () => {
+    mockPointer(false);
+    const onChange = vi.fn();
+    render(<AliasField alias="" suggestions={["Amarrado"]} onChange={onChange} />);
+    expect(screen.getByText("Apelido do status")).toBeInTheDocument();
+    expect(screen.getByText("(opcional)")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Digitar/ }));
+    expect(screen.getByRole("textbox", { name: "Apelido do status" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Digitar/ })).toBeNull();
+    expect(localStorage.getItem("statusAliasTyping")).toBe("1");
+  });
+
+  it("without a mouse but with the memory: starts open", () => {
+    mockPointer(false);
+    localStorage.setItem("statusAliasTyping", "1");
+    render(<AliasField alias="" suggestions={[]} onChange={() => {}} />);
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Digitar/ })).toBeNull();
+  });
+
+  it("with a mouse: open, no Digitar", () => {
+    mockPointer(true);
+    render(<AliasField alias="" suggestions={[]} onChange={() => {}} />);
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Digitar/ })).toBeNull();
+  });
+
+  it("with an alias already filled: open even without a mouse", () => {
+    mockPointer(false);
+    render(<AliasField alias="Amarrado" suggestions={[]} onChange={() => {}} />);
+    expect(screen.getByRole("textbox")).toHaveValue("Amarrado");
+  });
+
+  it("a suggestion pill picks the text; tapping again clears it", async () => {
+    mockPointer(true);
+    const onChange = vi.fn();
+    const { rerender } = render(<AliasField alias="" suggestions={["Amarrado", "Algemado"]} onChange={onChange} />);
+    await userEvent.click(screen.getByRole("button", { name: "Amarrado" }));
+    expect(onChange).toHaveBeenLastCalledWith("Amarrado");
+    rerender(<AliasField alias="Amarrado" suggestions={["Amarrado", "Algemado"]} onChange={onChange} />);
+    expect(screen.getByRole("button", { name: "Amarrado" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Amarrado" }));
+    expect(onChange).toHaveBeenLastCalledWith("");
+  });
+});
+
+describe("WhoSeesField", () => {
+  it("marks the default option of the kind with 'padrão'", () => {
+    const { rerender } = render(<WhoSeesField kind="restrained" value="everyone" onChange={() => {}} />);
+    expect(screen.getByRole("radio", { name: /Todos/ })).toHaveTextContent("padrão");
+    expect(screen.getByRole("radio", { name: /Mestre e alvo/ })).not.toHaveTextContent("padrão");
+    rerender(<WhoSeesField kind="paralyzed" value="ownerAndMaster" onChange={() => {}} />);
+    expect(screen.getByRole("radio", { name: /Mestre e alvo/ })).toHaveTextContent("padrão");
+    expect(screen.getByRole("radio", { name: /Todos/ })).not.toHaveTextContent("padrão");
+    expect(screen.getAllByText("padrão")).toHaveLength(1);
+  });
+
+  it("shows the fixed help line, and the eye line only with Escolher", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<WhoSeesField kind="paralyzed" value="masterOnly" onChange={onChange} />);
+    expect(screen.getByText("Quem vê")).toBeInTheDocument();
+    expect(screen.getByText("Quem enxerga este status daqui para frente. Para mostrar a todos o que ficou escondido, use Revelar, no histórico.")).toBeInTheDocument();
+    expect(screen.queryByText(/veem os status aplicados/)).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Escolher" }));
+    expect(onChange).toHaveBeenLastCalledWith("choose");
+    rerender(<WhoSeesField kind="paralyzed" value="choose" onChange={onChange} />);
+    expect(screen.getByText(/Marcados com/)).toHaveTextContent("Marcados com veem os status aplicados.");
+  });
+});
+
+describe("ApplyToBox", () => {
+  const base = { rows, recipientIds: [] as string[], seers: [] as string[], showSeers: false, alreadyHasIds: [] as string[] };
+
+  it("summarises the names and the count; opens the list inside the box", async () => {
+    render(<ApplyToBox {...base} recipientIds={["c1", "c3"]} onChange={() => {}} />);
+    expect(screen.getByText("Aplicar em")).toBeInTheDocument();
+    expect(screen.getByText("Gon, Kurapika")).toBeInTheDocument();
+    expect(screen.getByText("2 personagens")).toBeInTheDocument();
+    expect(screen.queryByText("Personagem")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Aplicar em/ }));
+    expect(screen.getByText("Personagem")).toBeInTheDocument();
+    expect(screen.getByText("Recebe")).toBeInTheDocument();
+    expect(screen.queryByText("Vê")).toBeNull();
+  });
+
+  it("toggles a recipient and brings a player's eye along", async () => {
+    const onChange = vi.fn();
+    render(<ApplyToBox {...base} defaultOpen onChange={onChange} />);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Gon" }));
+    expect(onChange).toHaveBeenLastCalledWith({ recipientIds: ["c1"], seers: ["c1"] });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Bandido" }));
+    expect(onChange).toHaveBeenLastCalledWith({ recipientIds: ["c2"], seers: [] });
+  });
+
+  it("shows the eye column only with Escolher; NPC gets the badge instead of the eye", async () => {
+    const onChange = vi.fn();
+    render(<ApplyToBox {...base} defaultOpen showSeers seers={["c3"]} onChange={onChange} />);
+    expect(screen.getByText("Vê")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Vê Kurapika" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("checkbox", { name: "Vê Bandido" })).toBeNull();
+    expect(screen.getByText("NPC")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vê Gon" }));
+    expect(onChange).toHaveBeenLastCalledWith({ recipientIds: [], seers: ["c3", "c1"] });
+  });
+
+  it("does not let the user mark who already has the status", async () => {
+    const onChange = vi.fn();
+    render(<ApplyToBox {...base} defaultOpen alreadyHasIds={["c1"]} onChange={onChange} />);
+    expect(screen.getByText("já tem")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Recebe Gon" })).toBeNull();
+    await userEvent.click(screen.getByText("Gon"));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("seers-only mode has no Recebe column", async () => {
+    const onChange = vi.fn();
+    render(<ApplyToBox {...base} mode="seersOnly" title="Quem vê" defaultOpen showSeers seers={[]} onChange={onChange} />);
+    expect(screen.queryByText("Recebe")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /^Recebe/ })).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vê Gon" }));
+    expect(onChange).toHaveBeenLastCalledWith({ recipientIds: [], seers: ["c1"] });
+  });
+});
+
+describe("ControllerPicker", () => {
+  it("is optional, single choice, and tapping again clears it", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<ControllerPicker rows={rows} value={undefined} onChange={onChange} />);
+    expect(screen.getByText("Quem controla")).toBeInTheDocument();
+    expect(screen.getByText("(opcional)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: /Kurapika/ }));
+    expect(onChange).toHaveBeenLastCalledWith("c3");
+    rerender(<ControllerPicker rows={rows} value="c3" onChange={onChange} />);
+    expect(screen.getByRole("radio", { name: /Kurapika/ })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(screen.getByRole("radio", { name: /Kurapika/ }));
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+});
