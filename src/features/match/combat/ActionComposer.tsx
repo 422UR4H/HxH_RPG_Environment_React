@@ -217,7 +217,9 @@ export default function ActionComposer({
               ))}
             </S.Segmented>
           )}
-          {farTarget && !moveOn && (
+          {/* Com o Mover impedido por status, "ligue Mover" e "escolha um destino" não adiantam: a dica de alcance
+              já diz que está fora; só o "ataque à distância" (que não precisa de Mover) continua valendo. */}
+          {farTarget && !moveOn && !(moveBlockedReason && (resolved.approachBlocked || actKind !== "attack")) && (
             <S.Muted>
               {resolved.approachBlocked
                 ? `Não há espaço livre ao lado de ${nameOf(primaryTarget)} — escolha um destino no mapa, ou ataque à distância.`

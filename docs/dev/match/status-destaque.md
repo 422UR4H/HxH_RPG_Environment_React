@@ -195,7 +195,9 @@ entrada sai do estado.
   (ver as perguntas nas notas).
 - **Dicas de alcance:** `needs_destination` ainda manda "ligue/desligue Mover" com o Mover bloqueado (pendente do PO).
   `out_of_reach` com o Mover bloqueado (`moveBlockedReason`) já não manda ligar Mover nem escolher destino: diz só
-  "{Alvo} está fora do alcance." (`NotReadyHint` em `ActionComposer.tsx`).
+  "{Alvo} está fora do alcance." (`NotReadyHint` em `ActionComposer.tsx`). Nesse caso o `S.Muted` de distância da
+  seção do alvo (`farTarget`) também não aparece quando manda ligar Mover ou escolher destino (verbo de parede, ou
+  `approachBlocked`); o "ataque à distância" segue, pois não precisa de Mover.
 - **Esconder não é tirar:** quando o mestre só esconde do dono um status que trava (sem tirar), o jogador recebe
   "Já pode agir" e o cadeado some, mas o servidor continua recusando a ação. O cliente não distingue esconder de tirar.
 - **Jogador com 2 ou mais personagens e o atual travado:** o balão do cadeado é a única saída; o painel de

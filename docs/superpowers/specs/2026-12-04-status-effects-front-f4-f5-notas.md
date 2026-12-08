@@ -540,8 +540,10 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
     ação já está de volta). Avisos de outras ações ficam.
 46. **Dica de "fora do alcance" com o deslocamento bloqueado.** Para abrir, fechar ou arrombar uma parede longe, a
     dica normal manda ligar Mover ou escolher um destino. Se o jogador está sem poder se deslocar (preso, por
-    exemplo), isso não adianta: a dica diz só "{Alvo} está fora do alcance.". A dica de "escolha um destino"
-    (rascunho sem destino) segue como estava, à espera do PO.
+    exemplo), isso não adianta: a dica diz só "{Alvo} está fora do alcance.". O aviso miúdo de distância na seção
+    do alvo ("está a N espaços — ligue Mover…" e "escolha um destino no mapa…") também some nesse caso; o "ataque à
+    distância" continua, porque não precisa de Mover. A dica de "escolha um destino" (rascunho sem destino) segue
+    como estava, à espera do PO.
 
 **Cópia nova para o PD conferir** (o resto veio do mockup ou do prompt do PD):
 

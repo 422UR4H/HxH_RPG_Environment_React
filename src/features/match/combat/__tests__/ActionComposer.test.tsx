@@ -363,6 +363,26 @@ describe("ActionComposer — wall distance hint", () => {
     expect(screen.getByTestId("composer-hint")).not.toHaveTextContent(/ligue Mover|destino/);
   });
 
+  it("with Mover blocked, nothing in the whole composer asks for Mover or a destination, and the reach line appears once", () => {
+    renderWith(true, "Você está preso e não pode se deslocar.");
+    const text = screen.getByLabelText("Compor ação").textContent ?? "";
+    expect(text).not.toMatch(/ligue Mover|destino/);
+    expect(text.match(/está fora do alcance/g)).toHaveLength(1);
+  });
+
+  it("with Mover blocked and no free square next to the wall, it still does not ask for a destination", () => {
+    const draft: ActionDraft = { ...chooseWallTarget(emptyDraft(), door), moveMode: "stay" };
+    const resolved = { act: { targets: ["door"], kind: "open" as const, verbs: ["open" as const, "attack" as const] }, targetSteps: 6, approachBlocked: true, outOfReach: true };
+    render(
+      <ActionComposer
+        draft={draft} resolved={resolved} verdict={draftVerdict(resolved)} catalogue={catalogue}
+        defaultCategory="Dash" nameOf={nameOf} onDraftChange={() => {}} onDeclare={() => {}} canDeclare
+        moveBlockedReason="Você está preso e não pode se deslocar."
+      />,
+    );
+    expect(screen.getByLabelText("Compor ação").textContent ?? "").not.toMatch(/ligue Mover|destino/);
+  });
+
   it("asks to turn Move on only when the wall is actually out of reach", () => {
     renderWith(true);
     expect(screen.getByText("Porta está a 6 espaços — ligue Mover para chegar até lá.")).toBeInTheDocument();
