@@ -173,8 +173,8 @@ describe("gainNotice strength, tone and prefix", () => {
   });
   it("name prefix in bold only when given", () => {
     const withName = gainNotice([mk({ kind: "restrained" })], { ...ctx, characterName: "Gon" });
-    expect(flat(withName.parts)).toBe("**Gon: **Você está **preso**. Não se desloca, mas age e reage normalmente.");
-    expect(withName.parts[0]).toEqual({ text: "Gon: ", bold: true });
+    expect(flat(withName.parts)).toBe("**Gon:** Você está **preso**. Não se desloca, mas age e reage normalmente.");
+    expect(withName.parts.slice(0, 2)).toEqual([{ text: "Gon:", bold: true }, { text: " " }]);
     expect(notice(mk({ kind: "restrained" })).parts[0].text).toBe("Você está ");
   });
   it("refuses an empty list", () => {
@@ -195,7 +195,9 @@ describe("canActAgainNotice", () => {
     expect(CAN_ACT_AGAIN_TONE).toBe(colors.actionConfirm);
   });
   it("name prefix", () => {
-    expect(canActAgainNotice([mk({ kind: "stunned" })], "Gon")[0]).toEqual({ text: "Gon: ", bold: true });
+    const parts = canActAgainNotice([mk({ kind: "stunned" })], "Gon");
+    expect(parts.slice(0, 2)).toEqual([{ text: "Gon:", bold: true }, { text: " " }]);
+    expect(flat(parts)).toBe("**Gon:** Você não está mais atordoado. **Já pode agir.**");
   });
 });
 

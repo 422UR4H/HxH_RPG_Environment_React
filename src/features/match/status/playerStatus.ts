@@ -220,7 +220,7 @@ function gainParts(e: StatusEffect, ctx: GainNoticeContext): TextPart[] {
   }
 }
 
-const namePrefix = (name: string | undefined): TextPart[] => (name ? [b(`${name}: `)] : []);
+const namePrefix = (name: string | undefined): TextPart[] => (name ? [b(`${name}:`), t(" ")] : []);
 
 /**
  * Aviso de ganho (R3): UM aviso para todos os ganhos de uma mensagem, com a frase do mais importante.
