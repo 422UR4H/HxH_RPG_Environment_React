@@ -2088,6 +2088,36 @@ describe("GameMasterPage", () => {
       expect(within(card).getByRole("button", { name: "Revelar" })).toBeInTheDocument();
     });
 
+    it("clicking Revelar on a concealedBy turn posts the id of that effect", async () => {
+      const hidden = status("h1", "2026-06-01T00:00:30Z", { id: "hid-1", kind: "hidden", public: false }, { characterId: "npc1", revealed: false });
+      historyWith(() => ({
+        events: [roundEvent(hidden)],
+        turns: [{
+          uuid: "t1", createdAt: "2026-06-01T00:01:00Z", finishedAt: "2026-06-01T00:01:00Z",
+          action: { uuid: "a1", actorId: "npc1", reactionKind: "" }, masterActions: [], statusEffects: [],
+          concealedBy: ["hid-1", "hid-2"],
+        }],
+      }));
+      const posted: string[] = [];
+      server.use(
+        http.post(`${baseUrl}/matches/:id/status-effects/:effectId/reveal`, ({ params }) => {
+          posted.push(params.effectId as string);
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      await openHistory();
+      const turnCard = async () => (await screen.findAllByTestId("event-row")).find((r) => r.dataset.kind === "turn")!;
+
+      await user.click(within(await turnCard()).getByRole("button", { name: "Revelar Capanga" }));
+      await user.click(within(screen.getByRole("dialog", { name: "Revelar para todos?" })).getByRole("button", { name: "Revelar" }));
+      await waitFor(() => expect(posted).toEqual(["hid-1"]));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Revelar para todos?" })).not.toBeInTheDocument());
+
+      await user.click(within(await turnCard()).getByRole("button", { name: "Revelar" }));
+      await user.click(within(screen.getByRole("dialog", { name: "Revelar para todos?" })).getByRole("button", { name: "Revelar" }));
+      await waitFor(() => expect(posted).toEqual(["hid-1", "hid-2"]));
+    });
+
     it("status events inside a turn show as details, with their own Revelar", async () => {
       historyWith(() => ({
         turns: [{
@@ -2127,6 +2157,32 @@ describe("GameMasterPage", () => {
       expect(await screen.findByText("revelado")).toBeInTheDocument();
       expect(state.calls).toBeGreaterThanOrEqual(2);
       expect(screen.queryByRole("button", { name: "Revelar" })).not.toBeInTheDocument();
+    });
+
+    it("while the reveal is being sent it shows Revelando…, locks both buttons and ignores the backdrop", async () => {
+      historyWith(() => ({ events: [roundEvent(status("u1", "2026-06-01T00:01:00Z", { id: "eff-1", public: false }, { revealed: false }))] }));
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      server.use(
+        http.post(`${baseUrl}/matches/:id/status-effects/:effectId/reveal`, async () => {
+          await gate;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      await openHistory();
+      await user.click(await screen.findByRole("button", { name: "Revelar" }));
+      const dialog = screen.getByRole("dialog", { name: "Revelar para todos?" });
+      await user.click(within(dialog).getByRole("button", { name: "Revelar" }));
+
+      const sending = await within(dialog).findByRole("button", { name: "Revelando…" });
+      expect(sending).toBeDisabled();
+      expect(within(dialog).getByRole("button", { name: "Cancelar" })).toBeDisabled();
+      // O fundo (o pai do diálogo) não fecha enquanto envia.
+      await user.click(dialog.parentElement!);
+      expect(screen.getByRole("dialog", { name: "Revelar para todos?" })).toBeInTheDocument();
+
+      release();
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Revelar para todos?" })).not.toBeInTheDocument());
     });
 
     it("Cancelar closes the dialog without posting", async () => {
