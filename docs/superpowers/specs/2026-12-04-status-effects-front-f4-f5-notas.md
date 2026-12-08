@@ -461,19 +461,18 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
    não há pico: começa fraca e só some.
 10. **Cadeado:** com o personagem em ação morto, inconsciente, atordoado ou atônito, o item "Ação" fica apagado
     com um cadeado vermelho. Tocar nele (ou no mapa, onde abriria o painel) mostra o motivo num balão e não abre o
-    painel. Se o painel estava aberto, ele fecha e o rascunho fica guardado; o "Enviar ação" fica cinza.
-11. **Bloqueio parcial:** Preso (ou Paralisado sem movimento) apaga o Mover; Paralisado sem ataque apaga o toggle
-    de Atacar. O motivo aparece embaixo, na linha de dica, e na explicação do botão. Um rascunho que já tem a
+    painel. Se o painel estava aberto, ele fecha e a ação que ele estava montando fica guardada; o "Enviar ação" fica cinza.
+11. **Bloqueio parcial:** Preso (ou Paralisado sem movimento) apaga o Mover; Paralisado sem ataque apaga o botão
+    Atacar. O motivo aparece embaixo, no texto de ajuda, e na explicação do botão. Uma ação montada que já tem a
     parte bloqueada não envia. Tocar em casa vazia do mapa não compõe movimento com o Mover bloqueado. Reações
     não são bloqueadas antes: o servidor as troca ou recusa.
-12. **Recusa do servidor por status (`blocked_by_status`):** a frase do servidor aparece como veio, sem o "Não foi
+12. **Recusa do servidor por causa de status:** a frase do servidor aparece como veio, sem o "Não foi
     possível declarar a ação:" na frente e sem destaque parcial em vermelho.
 13. **"Sua ação saiu da fila":** o texto é "Sua ação **{Descrição}** saiu da fila porque você ficou {estados}."
     (sem "porque…" quando o servidor não diz os estados), com a primeira letra da descrição **maiúscula**, como no
-    mockup. Quando o próprio jogador cancela, não há aviso: o front guarda o pedido de cancelamento e o ignora na
-    volta; recusa do pedido tira esse registro.
-14. **Nomes de NPC para o jogador:** vêm só do `npc_cards`. A ordem é participantes, cards, mapa da campanha,
-    parede, e por fim **"Desconhecido"** (no lugar do "?" de antes). O rosto do NPC no mapa e no painel também vem
+    mockup. Quando o próprio jogador cancela, não há aviso: a mesa lembra que ele mesmo pediu e ignora a
+    resposta do servidor; se o servidor recusar o pedido, a lembrança é apagada.
+14. **Nomes de NPC para o jogador:** vêm do que o servidor manda ao jogador sobre os NPCs que ele percebe. A ordem de busca é: participantes da partida, esses dados do servidor, fichas da campanha, paredes, e por fim **"Desconhecido"** (no lugar do "?" de antes). O rosto do NPC no mapa e no painel também vem
     do card. A lista de Personagens do jogador mostra os dele e os que aparecem nas barras; NPC sem card entra como
     "Desconhecido", com o selo NPC e o avatar padrão.
 15. **Controlado:** "Você está sendo **controlado** por {nome}." só se o nome é conhecido; senão, "Você está sendo
@@ -492,12 +491,12 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
     o histórico é relido.
 20. **"Revelar?" ao tirar o Escondido:** depois de tirar, a mesa do mestre pergunta "Revelar o que {Nome} fez
     escondido?" com "Revelar" e "Agora não".
-21. **Histórico relê** também quando muda um status (nas duas telas). O jogador só vê o que o mestre revelou na
-    próxima releitura: não há aviso de revelação.
+21. **O histórico se atualiza** também quando muda um status (nas duas telas). O jogador só vê o que o mestre revelou na
+    próxima vez que o histórico se atualizar: não há aviso de revelação.
 
 **O que o plano não fechou e foi decidido ao implementar**
 
-22. **Verde do "Já pode agir":** o verde do botão de confirmar do site (`actionConfirm`). Trocar é uma linha.
+22. **Verde do "Já pode agir":** o verde do botão de confirmar do site. Trocar é uma linha.
 23. **Vermelho dos avisos fortes:** o mesmo dos erros do site (a borda do quadro de erro). O vermelho mais claro
     do combate foi recusado, como já estava dito.
 24. **Sem sombra nos avisos:** os avisos que já existiam não têm; o mockup tem. Ficou sem, igual aos vizinhos.
@@ -510,10 +509,10 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
 29. **Reduzir movimento** é lido na hora em que a luz dispara; a subida de 0,15 s é linear e só a descida usa a curva.
 30. **Aproximação com o Mover bloqueado:** tocar num alvo longe ligaria a aproximação automática, que não pode
     sair com o Mover apagado. A mesa troca por "ataca de onde está" enquanto o Mover estiver bloqueado, e o envio
-    funciona sem mover. Se o PO não quiser, remove-se um efeito de poucas linhas.
-31. **Casa vazia com o Mover bloqueado** ainda abre o painel (só não muda o rascunho): a dica mostra o motivo.
-32. **Duas linhas de dica no compositor:** o motivo do status fica acima da dica de sempre; a dica do rascunho
-    vazio deixa de mandar tocar no que está bloqueado.
+    funciona sem mover. É uma troca pequena, se o PO não quiser.
+31. **Casa vazia com o Mover bloqueado** ainda abre o painel (só não muda a ação que ele estava montando): o texto de ajuda mostra o motivo.
+32. **Duas linhas de ajuda no painel de montar a ação:** o motivo do status fica acima do texto de ajuda de sempre; o
+    texto de ajuda da ação ainda vazia deixa de mandar tocar no que está bloqueado.
 33. **Item "Ação" bloqueado com o balão aberto** fica "pressionado", como o mockup. Com a aba da Ficha aberta
     no painel (colunas), um bloqueio que chega não fecha o painel.
 34. **Palavras genéricas para sentido e debilitado** nos avisos de "saiu da fila" ("com um sentido afetado",
@@ -521,21 +520,21 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
 35. **Detalhes de cópia onde a tabela deixava aberto:** Lesionado lista Ataque, Defesa, Movimento e Esquiva nessa
     ordem; Paralisado lista na ordem que o servidor manda; Compelido fecha com ponto se a conduta não termina em
     pontuação; sem número (vida por rodada, redução do Lento) o aviso fica sem a parte do número.
-36. **Aviso "saiu da fila":** o aviso fica na pilha até fechar, e fechar também limpa o registro do estado.
-37. **Reconectar zera o registro de cancelamentos pedidos:** o aviso de volta do socket antigo nunca chega.
+36. **Aviso "saiu da fila":** o aviso fica na pilha até fechar, e fechar também apaga a lembrança do cancelamento.
+37. **Reconectar apaga a lembrança dos cancelamentos pedidos:** a resposta da conexão anterior nunca chega.
 38. **Cadeado e balão:** o balão fica por cima da navegação e dos véus e abaixo da gaveta; fecha no X, tocando
     fora e no Escape; tocar no item "Ação" alterna. Tocar numa peça do mapa com o balão aberto fecha e reabre.
 39. **Diálogo "Revelar" não usa o de confirmação do site:** aquele só tem texto e dois botões, sem título, sem
-    "Revelando…" e sem lugar para o erro. Montei com a casca dos diálogos da mesa (a do "Arrumar"), com o quadro de
+    "Revelando…" e sem lugar para o erro. Montei com o mesmo formato dos outros diálogos da mesa, com o quadro de
     erro do site e o botão de confirmar sem cor de perigo.
 40. **Cancelar enquanto o "Tirando…" está pendente** descarta a pergunta "Revelar?": se a remoção chegar depois, a
     tela já não existe e a pergunta não abre. Recusa do servidor também não pergunta.
 41. **"Revelar {Nome}"** só aparece quando o turno tem 2 ou mais efeitos escondidos; com um só, "Revelar". Dois
     Escondidos do mesmo personagem têm o mesmo rótulo.
 42. **"revelado" miúdo** aparece sempre que o evento já foi revelado, independentemente de ser público.
-43. **Mestre recalcula o histórico quando o status muda** (usa a lista viva para achar o dono do efeito escondido).
-44. **Personagem de outro jogador visto antes da releitura dos participantes** aparece como "Desconhecido" com o
-    selo NPC até a próxima releitura (limite conhecido).
+43. **Mestre recalcula o histórico quando o status muda** (para achar o dono de um status escondido, usa também os status atuais da mesa).
+44. **Personagem de outro jogador visto antes de a lista de participantes se atualizar** aparece como "Desconhecido" com o
+    selo NPC até a lista de participantes ser atualizada (limite conhecido).
 
 **Cópia nova para o PD conferir** (o resto veio do mockup ou do prompt do PD):
 
@@ -559,8 +558,8 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
 **Perguntas para o PO**
 
 - a) **Toggle bloqueado que já estava ligado não desliga.** Se o jogador montou "Mover" e depois ficou Preso (ou
-  montou "Atacar" e ficou Paralisado), o botão apagado ignora o toque e o rascunho não envia; só o "Limpar"
+  montou "Atacar" e ficou Paralisado), o botão apagado ignora o toque e a ação montada não envia; só o "Limpar"
   zera tudo. Devemos deixar o jogador desligar só aquela parte?
 - b) **Com Paralisado em ataque, tocar num personagem no mapa ainda compõe um ataque que não pode ser enviado.** O
-  R11 só pedia a casa vazia, então ficou como está, para o PO decidir (não fechei por simetria): o toque no
+  item 11 só pedia a casa vazia, então ficou como está, para o PO decidir (não fechei por simetria): o toque no
   personagem deve abrir o motivo, não compor, ou seguir como está?

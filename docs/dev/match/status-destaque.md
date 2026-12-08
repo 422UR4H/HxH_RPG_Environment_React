@@ -1,5 +1,7 @@
 # Destaque dos status no jogador e status no histórico (F5)
 
+> `R<n>` neste doc = número da decisão em "Respostas da implementação (F5)" nas notas do spec.
+
 O jogador **sente** o que acontece com o próprio personagem (avisos, luz na borda do mapa, cadeado, bloqueio
 parcial) e o histórico **conta** os status, com o "Revelar" do mestre. Leitura e aplicação vêm antes:
 `status-na-mesa.md` (F3) e `status-aplicar.md` (F4). Spec e decisões: "Seção da F5" e "Respostas da implementação
@@ -90,8 +92,8 @@ ao disparar; a página só passa `lastGain`, `state.events` e `myActorIds`.
   `StageNoticeBox` forte num portal no `body`, `position: fixed`, medido do item "Ação". `above` no empilhado
   (largura `min(vw - 40, 440)`), `beside` na coluna/deitado, com seta. Fecha no X, em `pointerdown` fora e no Escape;
   tocar no item alterna. `z-index: 58` (acima da navegação e dos véus, 55; abaixo da gaveta, 60). O toque no mapa que
-  abriria o painel (compor ação, reação) abre o balão em vez dele. Se o painel está aberto quando o bloqueio chega,
-  ele fecha (o rascunho fica guardado) e o "Enviar ação" fica cinza.
+  abriria o painel (compor ação, reação) abre o balão em vez dele. Tocar numa peça do mapa com o balão aberto fecha e reabre (resposta 38). Se o painel está aberto quando o bloqueio chega,
+  ele fecha (o rascunho fica guardado) e o "Enviar ação" fica cinza. Com a aba Ficha aberta no painel (colunas), o bloqueio que chega não fecha o painel (resposta 33).
 - **Bloqueio parcial** (o painel abre): `restrained` ou `paralyzed` com `movement` apaga o **Mover**;
   `paralyzed` com `attack` apaga o toggle de **Atacar**. O motivo aparece na linha `composer-status-hint`
   (`S.Hint`, acima da dica do rascunho) e no `Tooltip` do `BlockableButton`. `ActionComposer`/`PlayerActionPanel`
@@ -184,7 +186,7 @@ socket anterior nunca chega). `cancelledOwn` também enche no mestre; só a pág
   Atônito, Inconsciente, Morto, Paralisado, Lesionado, Lento, Sem ar, No ar, Guarda aberta, Escondido, os motivos
   do bloqueio parcial, "Desconhecido" e as formas genéricas de `kindState`.
 - **Toggle bloqueado já ligado não desliga:** o botão apagado ignora o clique; só "Limpar" zera o rascunho.
-  Paralisado/`attack` ainda deixa compor um ataque tocando num personagem no mapa (não se envia). Decisão do PO
+  Paralisado/`attack` ainda deixa compor um ataque tocando num personagem no mapa (não se envia). Pendente de decisão do PO
   (ver as perguntas nas notas).
 - **Dicas de alcance:** `needs_destination`/`out_of_reach` ainda mandam "ligue/desligue Mover" com o Mover bloqueado.
 - **Balão `beside`** não tem limite vertical (pode vazar pelo topo se o item estiver muito no alto) e mede só na
