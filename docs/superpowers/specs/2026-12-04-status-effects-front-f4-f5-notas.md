@@ -452,7 +452,7 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
    tempo; o 5º tira o mais antigo que some sozinho. Os que ficam até fechar nunca saem por isso.
 7. **Medidas da pilha:** largura de 440 px no computador e 20 px de cada lado no celular; 12 px entre avisos;
    o X, que vaza 10 px, fica 4 px abaixo da pílula do relógio.
-8. **Casca do aviso:** borda de 1 px na cor do status; o aviso forte (fora de ação e o balão do cadeado) tem
+8. **Moldura do aviso:** borda de 1 px na cor do status; o aviso forte (fora de ação e o balão do cadeado) tem
    borda de 2 px no vermelho dos erros do site, fonte maior e a palavra do estado em negrito vermelho. "Já pode
    agir" é verde. "Saiu da fila" usa a cor do primeiro status que a causou.
 9. **Luz na borda:** só o retângulo do mapa, por baixo dos avisos, do cartão e das barras. Pisca uma vez: sobe em
@@ -472,7 +472,7 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
     (sem "porque…" quando o servidor não diz os estados), com a primeira letra da descrição **maiúscula**, como no
     mockup. Quando o próprio jogador cancela, não há aviso: a mesa lembra que ele mesmo pediu e ignora a
     resposta do servidor; se o servidor recusar o pedido, a lembrança é apagada.
-14. **Nomes de NPC para o jogador:** vêm do que o servidor manda ao jogador sobre os NPCs que ele percebe. A ordem de busca é: participantes da partida, esses dados do servidor, fichas da campanha, paredes, e por fim **"Desconhecido"** (no lugar do "?" de antes). O rosto do NPC no mapa e no painel também vem
+14. **Nomes de NPC para o jogador:** vêm só do que o servidor manda ao jogador sobre os NPCs que ele percebe. A ordem de busca é: participantes da partida, esses dados do servidor, fichas da campanha, paredes, e por fim **"Desconhecido"** (no lugar do "?" de antes). O rosto do NPC no mapa e no painel também vem
     do card. A lista de Personagens do jogador mostra os dele e os que aparecem nas barras; NPC sem card entra como
     "Desconhecido", com o selo NPC e o avatar padrão.
 15. **Controlado:** "Você está sendo **controlado** por {nome}." só se o nome é conhecido; senão, "Você está sendo
@@ -523,7 +523,7 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
 36. **Aviso "saiu da fila":** o aviso fica na pilha até fechar, e fechar também apaga a lembrança do cancelamento.
 37. **Reconectar apaga a lembrança dos cancelamentos pedidos:** a resposta da conexão anterior nunca chega.
 38. **Cadeado e balão:** o balão fica por cima da navegação e dos véus e abaixo da gaveta; fecha no X, tocando
-    fora e no Escape; tocar no item "Ação" alterna. Tocar numa peça do mapa com o balão aberto fecha e reabre.
+    fora e na tecla Esc; tocar no item "Ação" alterna. Tocar numa peça do mapa com o balão aberto fecha e reabre.
 39. **Diálogo "Revelar" não usa o de confirmação do site:** aquele só tem texto e dois botões, sem título, sem
     "Revelando…" e sem lugar para o erro. Montei com o mesmo formato dos outros diálogos da mesa, com o quadro de
     erro do site e o botão de confirmar sem cor de perigo.
@@ -557,7 +557,7 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
 
 **Perguntas para o PO**
 
-- a) **Toggle bloqueado que já estava ligado não desliga.** Se o jogador montou "Mover" e depois ficou Preso (ou
+- a) **Botão bloqueado que já estava ligado não desliga.** Se o jogador montou "Mover" e depois ficou Preso (ou
   montou "Atacar" e ficou Paralisado), o botão apagado ignora o toque e a ação montada não envia; só o "Limpar"
   zera tudo. Devemos deixar o jogador desligar só aquela parte?
 - b) **Com Paralisado em ataque, tocar num personagem no mapa ainda compõe um ataque que não pode ser enviado.** O
