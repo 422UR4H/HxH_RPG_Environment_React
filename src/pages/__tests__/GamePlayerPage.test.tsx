@@ -659,7 +659,7 @@ describe("GamePlayerPage", () => {
         expect(found).toBeDefined();
         return found!;
       });
-      expect(notice).toHaveTextContent(/^Sua ação atacar Killua.* saiu da fila porque você ficou atordoado\.$/);
+      expect(notice).toHaveTextContent(/^Sua ação Atacar Killua.* saiu da fila porque você ficou atordoado\.$/);
       expect(screen.queryAllByTestId("declared-row")).toHaveLength(0);
 
       await user.click(within(notice).getByRole("button", { name: "Fechar aviso" }));

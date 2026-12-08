@@ -212,7 +212,7 @@ describe("usePlayerStatusNotices — action left the queue", () => {
     const h = setup();
     h.push({ cancelledOwn: [cancelled("a1", ["stunned"])] });
     const [n] = h.result.current.notices;
-    expect(flat(n.parts)).toBe("Sua ação **atacar o Capanga** saiu da fila porque você ficou atordoado.");
+    expect(flat(n.parts)).toBe("Sua ação **Atacar o Capanga** saiu da fila porque você ficou atordoado.");
     expect(n.durationMs).toBeNull();
     expect(n.strong).toBe(false);
     expect(n.effects).toEqual([]);
@@ -223,7 +223,7 @@ describe("usePlayerStatusNotices — action left the queue", () => {
     const h = setup();
     h.push({ cancelledOwn: [cancelled("a1")] });
     const [n] = h.result.current.notices;
-    expect(flat(n.parts)).toBe("Sua ação **atacar o Capanga** saiu da fila.");
+    expect(flat(n.parts)).toBe("Sua ação **Atacar o Capanga** saiu da fila.");
     expect(n.tone).toBe(colors.feedbackWarningBorder);
   });
 

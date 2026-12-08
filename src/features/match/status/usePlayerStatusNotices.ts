@@ -64,7 +64,6 @@ export type NoticeModel = {
 const NO_ITEMS: readonly StatusNotice[] = Object.freeze([]);
 const NO_CANCELLED: readonly CancelledOwnAction[] = Object.freeze([]);
 const CANCEL_PREFIX = "cancel:";
-const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
 export function initialNoticeModel(input: PlayerStatusNoticesInput): NoticeModel {
   return {
@@ -137,7 +136,7 @@ export function advanceNotices(model: NoticeModel, input: PlayerStatusNoticesInp
       const first = c.blockedBy?.[0];
       append(
         {
-          parts: cancelledNotice(lowerFirst(input.describeDeclared(c.declared)), c.blockedBy),
+          parts: cancelledNotice(input.describeDeclared(c.declared), c.blockedBy),
           tone: first ? statusColor({ id: "", kind: first, params: {}, appliedAt: "" }) : colors.feedbackWarningBorder,
           strong: false,
           effects: [],
