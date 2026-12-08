@@ -279,6 +279,7 @@ export default function ActionComposer({
           collapsible={collapsible}
           moveBlocked={statusBlock.move}
           attackBlocked={statusBlock.attack}
+          targetName={primaryTarget ? nameOf(primaryTarget) : undefined}
         />
       ) : (
         blockedReason && <S.Hint data-testid="composer-hint">{blockedReason}</S.Hint>
@@ -288,15 +289,20 @@ export default function ActionComposer({
 }
 
 function NotReadyHint({
-  verb, reason, collapsible, moveBlocked, attackBlocked,
+  verb, reason, collapsible, moveBlocked, attackBlocked, targetName,
 }: {
   verb: string;
   reason: Exclude<DraftVerdict, { ready: true }>["reason"];
   collapsible: boolean;
   moveBlocked: boolean;
   attackBlocked: boolean;
+  /** O alvo do rascunho (a parede fora de alcance), quando há. */
+  targetName?: string;
 }) {
+  // Com o Mover impedido por status, "ligue Mover" ou "escolha um destino" não adiantam: só diz que está longe.
   const text =
-    reason === "empty" ? emptyHint(verb, collapsible, moveBlocked, attackBlocked) : NOT_READY_HINTS[reason](verb);
+    reason === "empty" ? emptyHint(verb, collapsible, moveBlocked, attackBlocked)
+    : reason === "out_of_reach" && moveBlocked ? `${targetName ?? "O alvo"} está fora do alcance.`
+    : NOT_READY_HINTS[reason](verb);
   return text ? <S.Hint data-testid="composer-hint">{text}</S.Hint> : null;
 }

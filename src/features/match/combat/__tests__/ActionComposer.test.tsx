@@ -340,16 +340,28 @@ describe("ActionComposer — leaner panel", () => {
 });
 
 describe("ActionComposer — wall distance hint", () => {
-  const renderWith = (outOfReach: boolean) => {
+  const renderWith = (outOfReach: boolean, moveBlockedReason?: string) => {
     const draft: ActionDraft = { ...chooseWallTarget(emptyDraft(), door), moveMode: "stay" };
     const resolved = { act: { targets: ["door"], kind: "open" as const, verbs: ["open" as const, "attack" as const] }, targetSteps: 6, approachBlocked: false, outOfReach };
     render(
       <ActionComposer
         draft={draft} resolved={resolved} verdict={draftVerdict(resolved)} catalogue={catalogue}
         defaultCategory="Dash" nameOf={nameOf} onDraftChange={() => {}} onDeclare={() => {}} canDeclare
+        moveBlockedReason={moveBlockedReason}
       />,
     );
   };
+
+  it("asks to turn Move on in the out-of-reach hint when Mover is free", () => {
+    renderWith(true);
+    expect(screen.getByTestId("composer-hint")).toHaveTextContent(/ligue Mover/);
+  });
+
+  it("only says the wall is out of reach when Mover is blocked by a status", () => {
+    renderWith(true, "Você está preso e não pode se deslocar.");
+    expect(screen.getByTestId("composer-hint")).toHaveTextContent("Porta está fora do alcance.");
+    expect(screen.getByTestId("composer-hint")).not.toHaveTextContent(/ligue Mover|destino/);
+  });
 
   it("asks to turn Move on only when the wall is actually out of reach", () => {
     renderWith(true);
