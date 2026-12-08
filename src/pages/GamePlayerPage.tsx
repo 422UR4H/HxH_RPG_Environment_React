@@ -53,6 +53,7 @@ import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLa
 import { deadCharacterIds } from "../features/match/status/statusCatalog";
 import StageNotice from "../features/match/status/StageNotice";
 import { usePlayerStatusNotices } from "../features/match/status/usePlayerStatusNotices";
+import MapEdgeGlow from "../features/match/status/MapEdgeGlow";
 import { describeDeclared } from "../features/match/combat/combatText";
 import { useStableSet } from "../features/match/status/useStableSet";
 import { visibleRoster } from "../features/match/status/visibleRoster";
@@ -484,7 +485,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     [game.participants, game.npcCards],
   );
   const describeOwnDeclared = useCallback((d: DeclaredAction) => describeDeclared(d, nameOf, gridKind), [nameOf, gridKind]);
-  const { notices: statusNotices, dismiss: dismissStatusNotice } = usePlayerStatusNotices({
+  const { notices: statusNotices, dismiss: dismissStatusNotice, lastGain } = usePlayerStatusNotices({
     statusEffects: state.statusEffects,
     fullStateSeq: state.fullStateSeq,
     cancelledOwn: state.cancelledOwn,
@@ -636,6 +637,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 <NoMapMessage>Nenhum mapa anexado a esta partida.</NoMapMessage>
               ) : null}
             </CanvasWrapper>
+            <MapEdgeGlow gain={lastGain} events={state.events} myActorIds={myActorIds} />
             <PieceAnchoredLayer
               viewport={game.viewport}
               grid={map?.grid}

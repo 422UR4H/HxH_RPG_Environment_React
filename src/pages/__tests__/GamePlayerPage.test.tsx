@@ -13,6 +13,7 @@ import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
 import { mockScreen } from "../../test/mockScreen";
 import { mockReducedMotion } from "../../test/reducedMotion";
+import { colors } from "../../styles/tokens";
 import type { FakeWS } from "../../test/fakeWebSocket";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import { SEND_GUARD_MS } from "../../features/match/combat/useSendGuard";
@@ -2432,6 +2433,97 @@ describe("GamePlayerPage", () => {
       await waitFor(() => expect(screen.getAllByText("Killua").length).toBeGreaterThan(0));
       update(ws, "c2", [effect("prone")]);
       expect(stackNotice(/Killua:/)).toHaveTextContent("Killua: Você caiu.");
+    });
+  });
+
+  describe("F5: map edge glow", () => {
+    const effect = (kind: string, id = kind, extra: Record<string, unknown> = {}) => ({
+      id, kind, params: {}, appliedAt: "2026-06-01T00:00:00Z", ...extra,
+    });
+    const update = (ws: FakeWS, characterId: string, statusEffects: unknown[]) =>
+      act(() => ws.emit("status_effects_updated", { characterId, statusEffects }));
+    const fullState = (ws: FakeWS, statusEffects: Record<string, unknown[]> = {}) =>
+      act(() =>
+        ws.emit("match_full_state", {
+          roundMode: "Race", bars: { seq: 1, prices: {}, characters: [], order: [] }, ownQueue: [], statusEffects,
+        }),
+      );
+    const damage = (ws: FakeWS, characterId: string, hpChange: number) =>
+      act(() => ws.emit("character_hp_changed", { characterId, hp: 7, maxHp: 30, hpChange }));
+    const glow = () => screen.queryByTestId("map-edge-glow");
+    async function boot() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      fullState(ws);
+      await waitFor(() => expect(screen.getAllByText("Gon").length).toBeGreaterThan(0));
+      return ws;
+    }
+
+    it("flashes in the status color on a gain of my character and stays out of the way of touch", async () => {
+      const ws = await boot();
+      expect(glow()).toBeNull();
+      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 2 } })]);
+      expect(glow()).toHaveAttribute("data-color", colors.statusEffectLife);
+      expect(glow()).toHaveStyle({ pointerEvents: "none" });
+    });
+
+    it("uses the aptitude color for a weakened status", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("weakened", "w1", { aptitude: "spiritual" })]);
+      expect(glow()).toHaveAttribute("data-color", colors.statusEffectWeakenedSpiritual);
+    });
+
+    it("does not flash on an edit, on a full state or on a gain of someone else's character", async () => {
+      const ws = await boot();
+      fullState(ws, { c1: [effect("bleeding", "b1", { params: { hpPerRound: 2 } })] });
+      expect(glow()).toBeNull();
+      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 3 } })]);
+      expect(glow()).toBeNull();
+      update(ws, "c2", [effect("prone")]);
+      expect(glow()).toBeNull();
+    });
+
+    it("flashes red on damage to my character", async () => {
+      const ws = await boot();
+      damage(ws, "c1", -3);
+      expect(glow()).toHaveAttribute("data-color", colors.statusEffectLife);
+    });
+
+    it("does not flash on healing or on damage to someone else's character", async () => {
+      const ws = await boot();
+      damage(ws, "c1", 4);
+      damage(ws, "c2", -5);
+      expect(glow()).toBeNull();
+    });
+
+    it("a full state after a reconnection does not flash again for damage that was already counted", async () => {
+      const ws = await boot();
+      damage(ws, "c1", -3);
+      const first = glow();
+      expect(first).not.toBeNull();
+      fullState(ws);
+      expect(glow()).toBe(first);
+    });
+
+    it("the last trigger wins and restarts the glow", async () => {
+      const ws = await boot();
+      damage(ws, "c1", -3);
+      const first = glow();
+      update(ws, "c1", [effect("restrained")]);
+      expect(glow()).not.toBe(first);
+      expect(glow()).toHaveAttribute("data-color", colors.statusEffectBody);
+    });
+
+    it("uses the no-peak variant with reduced motion", async () => {
+      const restore = mockReducedMotion(true);
+      try {
+        const ws = await boot();
+        damage(ws, "c1", -3);
+        expect(glow()).toHaveAttribute("data-motion", "reduced");
+      } finally {
+        restore();
+      }
     });
   });
 
