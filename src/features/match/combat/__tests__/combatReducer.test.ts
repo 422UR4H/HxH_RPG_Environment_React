@@ -3,7 +3,7 @@ import { combatReducer, initialCombatState, pendingMoves, resolveLostCandidates 
 import type { CombatAction, CombatState, DeclaredAction, LostCandidate } from "../combatReducer";
 import type { HistoryAction, MatchHistory } from "../../../../types/matchHistory";
 import type { BarsPayload, MatchFullStatePayload, OwnReactionPayload, ReactionKind } from "../combatMessages";
-import type { ResolutionPayload } from "../combatMessages";
+import type { ResolutionPayload, StatusEffectKind } from "../combatMessages";
 
 const bars = (seq: number): BarsPayload => ({
   seq,
@@ -689,7 +689,7 @@ describe("combatReducer — action_cancelled", () => {
     expect(run([cancelled("zzz")], before)).toBe(before);
   });
 
-  const byStatus = (actionId: string, blockedBy?: string[]): CombatAction => ({ type: "action_cancelled", payload: { actionId, byStatus: true, blockedBy } });
+  const byStatus = (actionId: string, blockedBy?: StatusEffectKind[]): CombatAction => ({ type: "action_cancelled", payload: { actionId, byStatus: true, blockedBy } });
   const restored = (actionId: string): CombatAction => ({ type: "action_restored", payload: { actionId } as never });
 
   it("stores byStatus and the kinds by actionId", () => {

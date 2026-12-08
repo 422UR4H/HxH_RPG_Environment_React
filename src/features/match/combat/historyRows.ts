@@ -1,12 +1,17 @@
 import type { CancelCause, TableEvent } from "./combatReducer";
 import type { ClockChange } from "../clock/clockMessages";
 import type { RoundMode } from "./combatMessages";
-import type { HistoryAction, HistoryMasterAction, HistoryScene, HistoryTurn, MatchHistory } from "../../../types/matchHistory";
+import type { HistoryAction, HistoryMasterAction, HistoryScene, HistoryStatusEvent, HistoryTurn, MatchHistory } from "../../../types/matchHistory";
+import type { StatusEffect } from "./combatMessages";
 
 type RestBase = { source: "rest"; key: string; at: number };
 
+/** Um Escondido que ainda esconde algo do turno (`concealedBy`) e de quem ele é, se der para saber. */
+export type ConcealedRef = { effectId: string; characterId?: string };
+
 export type HistoryRow =
-  | (RestBase & { kind: "turn"; turn: HistoryTurn })
+  | (RestBase & { kind: "turn"; turn: HistoryTurn; concealed?: ConcealedRef[] })
+  | (RestBase & { kind: "status"; event: HistoryStatusEvent })
   | (RestBase & { kind: "scene"; scene: HistoryScene })
   | (RestBase & { kind: "round_closed" })
   | (RestBase & { kind: "round_mode_changed"; mode: RoundMode })
@@ -14,6 +19,8 @@ export type HistoryRow =
   | (RestBase & { kind: "master_action"; masterAction: HistoryMasterAction })
   | (RestBase & { kind: "action_cancelled"; actorId: string; action?: HistoryAction; byStatus?: boolean; blockedBy?: string[] })
   | { source: "live"; key: string; at: number; event: TableEvent };
+
+type TurnRow = Extract<HistoryRow, { kind: "turn" }>;
 
 /**
  * Eventos ao vivo que o REST cobre: o servidor grava ANTES de emitir — o turno antes de
@@ -34,8 +41,13 @@ export function historyRows(
   openTurnId: string | undefined,
   /** Ponte ao vivo: `actionId` → causa vista nesta sessão. Só vale quando o REST ainda não traz causa. */
   cancelCauses: Readonly<Record<string, CancelCause>> = {},
+  /** Só o mestre: a lista viva (`state.statusEffects`), para nomear de quem é um Escondido que o histórico não cita. */
+  liveStatusEffects?: Readonly<Record<string, readonly StatusEffect[]>>,
 ): HistoryRow[] {
   const rest: HistoryRow[] = [];
+  // id do efeito → personagem que o tem, pelos eventos de status do histórico (R18).
+  const holders = new Map<string, string>();
+  const concealedTurns: Array<{ row: TurnRow; ids: string[] }> = [];
   for (const scene of history?.scenes ?? []) {
     rest.push({ source: "rest", kind: "scene", key: `rest:scene:${scene.uuid}`, at: Date.parse(scene.createdAt), scene });
     scene.rounds.forEach((round, i) => {
@@ -57,10 +69,17 @@ export function historyRows(
           const blockedBy = recorded ? ev.blockedBy : live?.kinds;
           rest.push({ source: "rest", kind: "action_cancelled", key, at, actorId: ev.actorId, action: ev.action, byStatus, blockedBy: blockedBy && blockedBy.length > 0 ? blockedBy : undefined });
         }
+        else if (ev.kind === "statusEffect") {
+          rest.push({ source: "rest", kind: "status", key, at, event: ev.statusEffect });
+          holders.set(ev.statusEffect.statusEffect.id, ev.statusEffect.characterId);
+        }
         // Um `kind` que o servidor venha a acrescentar não tem linha aqui: some, sem quebrar a aba.
       }
       for (const turn of round.turns) {
-        rest.push({ source: "rest", kind: "turn", key: `rest:${turn.uuid}`, at: Date.parse(turn.finishedAt ?? turn.createdAt), turn });
+        const row: TurnRow = { source: "rest", kind: "turn", key: `rest:${turn.uuid}`, at: Date.parse(turn.finishedAt ?? turn.createdAt), turn };
+        rest.push(row);
+        for (const s of turn.statusEffects) holders.set(s.statusEffect.id, s.characterId);
+        if (turn.concealedBy?.length) concealedTurns.push({ row, ids: turn.concealedBy });
       }
       // O último round de uma cena fecha com a troca de cena, e ao vivo isso é só o
       // `scene_changed` — sem `round_closed`. Só o que acabou por falta de quem pagasse
@@ -69,6 +88,19 @@ export function historyRows(
         rest.push({ source: "rest", kind: "round_closed", key: `rest:round_closed:${round.uuid}`, at: Date.parse(round.finishedAt) });
       }
     });
+  }
+
+  // O dono de um Escondido: o histórico inteiro já foi lido (o evento pode vir depois do turno).
+  const holderOf = (effectId: string): string | undefined => {
+    const fromHistory = holders.get(effectId);
+    if (fromHistory) return fromHistory;
+    for (const [characterId, list] of Object.entries(liveStatusEffects ?? {})) {
+      if (list.some((e) => e.id === effectId)) return characterId;
+    }
+    return undefined;
+  };
+  for (const { row, ids } of concealedTurns) {
+    row.concealed = ids.map((effectId) => ({ effectId, characterId: holderOf(effectId) }));
   }
 
   const live: HistoryRow[] = [];

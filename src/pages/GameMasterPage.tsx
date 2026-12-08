@@ -55,6 +55,9 @@ import MasterStatusEditor from "../features/match/status/form/MasterStatusEditor
 import type { StatusScreen } from "../features/match/status/form/MasterStatusEditor";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
+import { historyNameOf } from "../features/match/combat/historyLines";
+import RevealDialog, { REVEAL_FOR_ALL_TITLE } from "../features/match/status/RevealDialog";
+import type { RevealTarget } from "../features/match/status/RevealDialog";
 import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
@@ -189,9 +192,19 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // entre turnos e a cada match_full_state), com os eventos ao vivo que ele ainda não cobre por cima.
   const { data: historyData, isError: historyFailed } = useMatchHistory(token, matchId);
   const rows = useMemo(
-    () => historyRows(historyData?.history, state.events, historyData?.fetchStartedAt, state.openTurn?.turnId, state.cancelCauses),
-    [historyData, state.events, state.openTurn, state.cancelCauses],
+    () => historyRows(historyData?.history, state.events, historyData?.fetchStartedAt, state.openTurn?.turnId, state.cancelCauses, state.statusEffects),
+    [historyData, state.events, state.openTurn, state.cancelCauses, state.statusEffects],
   );
+  // Os nomes do histórico: primeiro o `characters` que o servidor mandou, depois o da página.
+  const historyCharacters = historyData?.history.characters;
+  const historyNames = useMemo(() => historyNameOf(historyCharacters, nameOf), [historyCharacters, nameOf]);
+  // "Revelar" (R19): o alvo do diálogo; `setRevealTarget` é estável, então o EventStream (memo) não refaz.
+  const [revealTarget, setRevealTarget] = useState<RevealTarget | null>(null);
+  const openReveal = useCallback(
+    (effectId: string) => setRevealTarget({ effectId, title: REVEAL_FOR_ALL_TITLE }),
+    [],
+  );
+  const closeReveal = useCallback(() => setRevealTarget(null), []);
 
   // Só NPC (sem jogador) na partida pode ser ator do mestre — o servidor recusa o resto.
   const npcs = useMemo(
@@ -1407,12 +1420,13 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             historico={
               <HistoryTab
                 rows={rows}
-                nameOf={nameOf}
+                nameOf={historyNames}
                 gridKind={gridKind}
                 loadFailed={historyFailed}
                 declared={state.declared}
                 showActor
                 onCancel={cancelDeclared}
+                onReveal={openReveal}
               />
             }
             personagens={
@@ -1487,6 +1501,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onCancel={() => setEndMatchOpened(null)}
         onConfirm={(p) => combat.send.endMatch(p)}
       />
+      <RevealDialog target={revealTarget} token={token} matchId={matchId} onClose={closeReveal} />
       <MasterStatusEditor
         screen={statusScreen}
         behind={statusBehind}

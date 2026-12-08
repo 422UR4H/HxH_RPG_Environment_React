@@ -1,6 +1,7 @@
 import styled, { css } from "styled-components";
 import { alpha, colors } from "../../../styles/tokens";
-import type { HistoryCardKind, HistoryLine } from "./historyLines";
+import { kindIcon } from "../status/statusCatalog";
+import type { HistoryCardKind, HistoryLine, RevealAction } from "./historyLines";
 
 /**
  * Como cada tipo de card se apresenta. O tipo se lê pelo marrom do fundo e pela faixa na beira
@@ -28,6 +29,8 @@ const LOOK: Record<HistoryCardKind, Look> = {
   turnOpened: { background: colors.surfaceHistoryTurnOpened, frame: alpha(colors.borderHistoryTurnOpened, 0.35), stripe: colors.borderHistoryTurnOpened, strong: true },
   turn: { background: colors.surfaceHistoryTurn, frame: colors.borderHistoryFrame, stripe: colors.borderHistoryTurn, strong: true },
   master: { background: colors.surfaceHistoryMaster, frame: colors.borderHistoryFrameMaster, stripe: colors.borderHistoryMaster },
+  // Mudança de status fora de turno: o visual do card do mestre (R16).
+  status: { background: colors.surfaceHistoryMaster, frame: colors.borderHistoryFrameMaster, stripe: colors.borderHistoryMaster },
   damage: { background: colors.surfaceHistoryHp, frame: alpha(colors.borderHistoryDamage, 0.35), stripe: colors.borderHistoryDamage },
   heal: { background: colors.surfaceHistoryHp, frame: alpha(colors.borderHistoryHeal, 0.35), stripe: colors.borderHistoryHeal },
   hp: { background: colors.surfaceHistoryHp, frame: colors.borderHistoryFrameHp },
@@ -35,20 +38,58 @@ const LOOK: Record<HistoryCardKind, Look> = {
   system: { background: "transparent", frame: colors.borderHistoryFrameSystem, quiet: true, marker: true },
 };
 
+const HiddenIcon = kindIcon("hidden");
+
+/** O "Revelar" de cada efeito (só com `onReveal`, isto é, só no mestre) ou o "revelado" miúdo. */
+function RevealControls({ reveal, revealed, onReveal }: {
+  reveal?: RevealAction[];
+  revealed?: boolean;
+  onReveal?: (effectId: string) => void;
+}) {
+  return (
+    <>
+      {revealed && <Revealed>revelado</Revealed>}
+      {onReveal && reveal?.map((r) => (
+        <RevealButton key={r.effectId} type="button" onClick={() => onReveal(r.effectId)}>
+          {r.label}
+        </RevealButton>
+      ))}
+    </>
+  );
+}
+
+const hasReveal = (l: { reveal?: RevealAction[]; revealed?: boolean }, onReveal?: unknown) =>
+  l.revealed === true || (!!onReveal && !!l.reveal?.length);
+
 /**
  * Um acontecimento do Histórico. Só desenha: o texto vem pronto de `rowLine`. As master actions
- * feitas dentro de um turno (`details`) ficam dentro do card do turno, abaixo de um fio.
- * Não é clicável — herda a linguagem do card do site (raio, moldura, sombra), não o hover.
+ * e os status feitos dentro de um turno (`details`) ficam dentro do card do turno, abaixo de um fio.
+ * Não é clicável — herda a linguagem do card do site (raio, moldura, sombra), não o hover. A única
+ * ação é o "Revelar" do mestre (`onReveal`; no jogador a prop não existe e nada de revelar aparece).
  */
-export default function HistoryCard({ line }: { line: HistoryLine }) {
+export default function HistoryCard({ line, onReveal }: { line: HistoryLine; onReveal?: (effectId: string) => void }) {
   const look = LOOK[line.kind];
   return (
     <Card data-testid="event-row" data-kind={line.kind} $look={look}>
       {line.text}
+      {(line.concealed || hasReveal(line, onReveal)) && (
+        <Extras>
+          {line.concealed && (
+            <Mark>
+              <HiddenIcon aria-hidden />
+              Escondido
+            </Mark>
+          )}
+          <RevealControls reveal={line.reveal} revealed={line.revealed} onReveal={onReveal} />
+        </Extras>
+      )}
       {line.details && line.details.length > 0 && (
         <Details>
           {line.details.map((d, i) => (
-            <Detail key={i}>{d}</Detail>
+            <Detail key={i}>
+              <DetailText>{d.text}</DetailText>
+              {hasReveal(d, onReveal) && <RevealControls reveal={d.reveal} revealed={d.revealed} onReveal={onReveal} />}
+            </Detail>
           ))}
         </Details>
       )}
@@ -95,7 +136,65 @@ const Details = styled.div`
 `;
 
 const Detail = styled.div`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+
   & + & {
     margin-top: 2px;
+  }
+`;
+
+const DetailText = styled.span`
+  flex: 1 1 auto;
+  min-width: 0;
+`;
+
+/** Marca, "revelado" e botões, abaixo do texto do card. */
+const Extras = styled.div`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 400;
+`;
+
+const Mark = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: ${colors.textMuted};
+
+  svg {
+    width: 15px;
+    height: 15px;
+    color: ${colors.statusEffectPresence};
+  }
+`;
+
+const Revealed = styled.span`
+  font-size: 11px;
+  font-weight: 400;
+  font-style: italic;
+  color: ${colors.textMuted};
+`;
+
+const RevealButton = styled.button`
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid ${colors.textMuted};
+  border-radius: 6px;
+  background: transparent;
+  color: ${colors.textPrimary};
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover {
+    filter: brightness(1.15);
   }
 `;

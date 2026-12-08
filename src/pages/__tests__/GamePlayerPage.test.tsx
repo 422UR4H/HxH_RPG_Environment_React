@@ -1485,6 +1485,47 @@ describe("GamePlayerPage", () => {
     }
   });
 
+  it("the history shows status events (names from characters), in the turn card too, and never offers Revelar", async () => {
+    const at = (t: string) => `2026-06-01T${t}Z`;
+    const effect = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({ id, kind, params: {}, appliedAt: at("00:00:00"), ...extra });
+    server.use(
+      http.get(`${baseUrl}/matches/:id/history`, () =>
+        HttpResponse.json({
+          characters: { stranger: { nickName: "Forasteiro" } },
+          scenes: [{
+            uuid: "s1", category: "battle", briefDesc: "", createdAt: at("00:00:00"),
+            rounds: [{
+              uuid: "r1", mode: "Race", createdAt: at("00:00:00"),
+              events: [{
+                uuid: "re1", kind: "statusEffect", createdAt: at("00:00:30"),
+                statusEffect: { uuid: "u1", change: "applied", characterId: "stranger", happenedAt: at("00:00:30"), statusEffect: effect("e1", "restrained") },
+              }],
+              turns: [{
+                uuid: "t1", createdAt: at("00:01:00"), finishedAt: at("00:01:00"),
+                action: { uuid: "a1", actorId: "c1", reactionKind: "" }, masterActions: [],
+                statusEffects: [
+                  { uuid: "u2", change: "applied", characterId: "c2", happenedAt: at("00:00:50"), statusEffect: effect("e2", "dead") },
+                  { uuid: "u3", change: "removed", characterId: "c1", happenedAt: at("00:00:55"), statusEffect: effect("e3", "stunned", { params: { points: 2 }, alias: "Em choque" }) },
+                ],
+              }],
+            }],
+          }],
+        }),
+      ),
+    );
+    renderPlayerPage();
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
+
+    expect(await screen.findByText("Forasteiro ficou preso.")).toBeInTheDocument();
+    const turn = screen.getAllByTestId("event-row").find((r) => r.dataset.kind === "turn")!;
+    expect(turn).toHaveTextContent("Killua morreu.");
+    expect(turn).toHaveTextContent("Gon não está mais atordoado (Atordoado 2 · Em choque).");
+    expect(screen.queryByRole("button", { name: /Revelar/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Escondido")).not.toBeInTheDocument();
+  });
+
   // F5: MatchCharactersSidebar sempre renderiza CharacterSidebarItem — um participante sem
   // `private` (um NPC, aqui) usa só o dado público (toSidebarCharacter) e ganha o selo NPC.
   it("Personagens do jogador: um NPC sem private mostra o card com o selo NPC (F5)", async () => {

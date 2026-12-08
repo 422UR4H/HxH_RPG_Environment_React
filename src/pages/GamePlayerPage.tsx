@@ -36,6 +36,7 @@ import { useCardDismiss } from "../features/match/combat/useCardDismiss";
 import { useSendGuard } from "../features/match/combat/useSendGuard";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
+import { historyNameOf } from "../features/match/combat/historyLines";
 import { composerUnavailableReason } from "../features/match/combat/composerAvailability";
 import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
@@ -148,6 +149,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     () => historyRows(historyData?.history, state.events, historyData?.fetchStartedAt, state.openTurn?.turnId, state.cancelCauses),
     [historyData, state.events, state.openTurn, state.cancelCauses],
   );
+  // Os nomes do histórico: primeiro o `characters` que o servidor mandou, depois o da página.
+  const historyCharacters = historyData?.history.characters;
+  const historyNames = useMemo(() => historyNameOf(historyCharacters, nameOf), [historyCharacters, nameOf]);
 
   // ─── Reações (spec §4.5, §4.6) ─────────────────────────────────────────────
   // O jogador reage pelos personagens dele que são alvo da ação aberta: botões ao lado da
@@ -763,7 +767,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
             historico={
               <HistoryTab
                 rows={rows}
-                nameOf={nameOf}
+                nameOf={historyNames}
                 gridKind={map?.grid.kind ?? "square"}
                 loadFailed={historyFailed}
                 declared={state.declared}

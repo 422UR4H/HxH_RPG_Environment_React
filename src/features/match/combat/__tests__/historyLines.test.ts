@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { rowLine } from "../historyLines";
 import type { HistoryRow } from "../historyRows";
 import type { TableEvent } from "../combatReducer";
-import type { HistoryTurn } from "../../../../types/matchHistory";
+import type { HistoryStatusEvent, HistoryTurn } from "../../../../types/matchHistory";
+import type { StatusEffect } from "../combatMessages";
+import { historyNameOf } from "../historyLines";
 
 const nameOf = (id: string) => ({ c1: "Gon", c2: "Killua" })[id] ?? id;
 const stamp = { at: 1, receivedAt: 1 };
@@ -50,7 +52,7 @@ describe("rowLine", () => {
     const l = line({ ...restBase, kind: "turn", turn: restTurn });
     expect(l.kind).toBe("turn");
     expect(l.text).toBe("Turno de Gon");
-    expect(l.details).toEqual(["Mestre tirou Killua do mapa"]);
+    expect(l.details).toEqual([{ text: "Mestre tirou Killua do mapa" }]);
   });
 
   it("classifies round, regime, scene and clock as system", () => {
@@ -108,5 +110,95 @@ describe("rowLine", () => {
       expect(line(cancelled(["prone"])).text).toBe("Cancelada por queda");
       expect(line(cancelled(["toString"])).text).toBe("Cancelada por toString");
     });
+  });
+  describe("status events", () => {
+    const effect = (over: Partial<StatusEffect> = {}): StatusEffect => ({
+      id: "e1", kind: "stunned", params: {}, appliedAt: "2026-01-01T00:00:00Z", ...over,
+    });
+    const ev = (over: Partial<HistoryStatusEvent> = {}): HistoryStatusEvent => ({
+      uuid: "u1", change: "applied", characterId: "c1", happenedAt: "2026-01-01T00:00:10Z", statusEffect: effect(), ...over,
+    });
+    const statusLine = (e: HistoryStatusEvent) => line({ ...restBase, kind: "status", event: e });
+
+    it("round event becomes a status card with the applied text", () => {
+      expect(statusLine(ev())).toEqual({ kind: "status", text: "Gon ficou atordoado." });
+    });
+
+    it("writes the three changes (R17)", () => {
+      expect(statusLine(ev({ change: "edited" })).text).toBe("Atordoado de Gon mudou.");
+      expect(statusLine(ev({ change: "removed" })).text).toBe("Gon não está mais atordoado.");
+    });
+
+    it("uses the state form and label of senses and weakened", () => {
+      const sense = effect({ kind: "sense", sense: "vision", params: { level: "nullified" } });
+      expect(statusLine(ev({ statusEffect: sense })).text).toBe("Gon ficou com a visão anulada.");
+      expect(statusLine(ev({ change: "edited", statusEffect: sense })).text).toBe("Visão anulada de Gon mudou.");
+      const weak = effect({ kind: "weakened", aptitude: "mental" });
+      expect(statusLine(ev({ change: "removed", statusEffect: weak })).text).toBe("Gon não está mais com a mente debilitada.");
+    });
+
+    it("appends the label, number and alias when the effect has them", () => {
+      const e = effect({ params: { points: 2 }, alias: "Em choque" });
+      expect(statusLine(ev({ statusEffect: e })).text).toBe("Gon ficou atordoado (Atordoado 2 · Em choque).");
+      expect(statusLine(ev({ change: "edited", statusEffect: e })).text).toBe("Atordoado de Gon mudou (Atordoado 2 · Em choque).");
+      expect(statusLine(ev({ statusEffect: effect({ params: { points: 3 } }) })).text).toBe("Gon ficou atordoado (Atordoado 3).");
+      expect(statusLine(ev({ statusEffect: effect({ alias: "Em choque" }) })).text).toBe("Gon ficou atordoado (Atordoado · Em choque).");
+    });
+
+    it("Morto reads as died / came back to life and never offers reveal", () => {
+      const dead = effect({ kind: "dead", public: false });
+      expect(statusLine(ev({ statusEffect: dead, revealed: false }))).toEqual({ kind: "status", text: "Gon morreu." });
+      expect(statusLine(ev({ change: "removed", statusEffect: dead, revealed: false })).text).toBe("Gon voltou à vida.");
+    });
+
+    it("offers reveal only on a non-public, not yet revealed event (R18)", () => {
+      const hidden = effect({ id: "h1", kind: "hidden", public: false });
+      expect(statusLine(ev({ statusEffect: hidden, revealed: false })).reveal).toEqual([{ effectId: "h1", label: "Revelar" }]);
+      expect(statusLine(ev({ statusEffect: effect({ public: true }), revealed: false })).reveal).toBeUndefined();
+      expect(statusLine(ev({ statusEffect: hidden })).reveal).toBeUndefined();
+    });
+
+    it("an already revealed event says so, without the button", () => {
+      const l = statusLine(ev({ statusEffect: effect({ public: false }), revealed: true }));
+      expect(l.revealed).toBe(true);
+      expect(l.reveal).toBeUndefined();
+    });
+
+    it("turn card lists the status events after the master actions, in happenedAt order, with their reveal data", () => {
+      const late = ev({ uuid: "u2", characterId: "c2", happenedAt: "2026-01-01T00:00:50Z", change: "removed" });
+      const early = ev({ uuid: "u1", happenedAt: "2026-01-01T00:00:40Z", statusEffect: effect({ id: "e9", public: false }), revealed: false });
+      const turn = { ...restTurn, statusEffects: [late, early] };
+      const l = line({ ...restBase, kind: "turn", turn });
+      expect(l.details).toEqual([
+        { text: "Mestre tirou Killua do mapa" },
+        { text: "Gon ficou atordoado.", reveal: [{ effectId: "e9", label: "Revelar" }] },
+        { text: "Killua não está mais atordoado." },
+      ]);
+    });
+
+    it("a turn with concealedBy gets the Escondido mark and one Revelar per effect", () => {
+      const one = line({ ...restBase, kind: "turn", turn: { ...restTurn, concealedBy: ["h1"] }, concealed: [{ effectId: "h1", characterId: "c2" }] });
+      expect(one.concealed).toBe(true);
+      expect(one.reveal).toEqual([{ effectId: "h1", label: "Revelar" }]);
+      const two = line({
+        ...restBase, kind: "turn", turn: { ...restTurn, concealedBy: ["h1", "h2"] },
+        concealed: [{ effectId: "h1", characterId: "c2" }, { effectId: "h2" }],
+      });
+      expect(two.reveal).toEqual([{ effectId: "h1", label: "Revelar Killua" }, { effectId: "h2", label: "Revelar" }]);
+    });
+
+    it("a turn without concealed has neither the mark nor reveal", () => {
+      const l = line({ ...restBase, kind: "turn", turn: restTurn });
+      expect(l.concealed).toBeUndefined();
+      expect(l.reveal).toBeUndefined();
+    });
+  });
+
+  it("historyNameOf reads the history characters first, then the page nameOf", () => {
+    const names = historyNameOf({ c3: { nickName: "Gon do histórico" }, c1: { nickName: "Gon H" } }, nameOf);
+    expect(names("c3")).toBe("Gon do histórico");
+    expect(names("c1")).toBe("Gon H");
+    expect(names("c2")).toBe("Killua");
+    expect(historyNameOf(undefined, nameOf)).toBe(nameOf);
   });
 });

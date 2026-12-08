@@ -100,6 +100,11 @@ export function statusIcon(e: StatusEffect): IconType {
   return KINDS[e.kind].icon;
 }
 
+/** O ícone do tipo, sem precisar de um efeito (ex.: a marca "Escondido" do histórico). */
+export function kindIcon(kind: StatusEffectKind): IconType {
+  return KINDS[kind].icon;
+}
+
 export function statusNumber(e: StatusEffect): number | undefined {
   const p = e.params;
   switch (e.kind) {

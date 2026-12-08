@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { historyRows } from "../historyRows";
 import type { HistoryRow } from "../historyRows";
 import type { TableEvent } from "../combatReducer";
-import type { HistoryMasterAction, HistoryRound, HistoryTurn, MatchHistory } from "../../../../types/matchHistory";
+import type { HistoryMasterAction, HistoryRound, HistoryStatusEvent, HistoryTurn, MatchHistory } from "../../../../types/matchHistory";
+import type { StatusEffect } from "../combatMessages";
 
 const turn = (uuid: string, finishedAt: string): HistoryTurn => ({
   uuid, createdAt: finishedAt, finishedAt,
@@ -185,5 +186,44 @@ describe("historyRows", () => {
     expect(rows.map((r) => r.source === "rest" && r.kind === "clock" && r.change.kind)).toEqual(["start", "adjust", "pause"]);
     const pause = rows[2];
     expect(pause.source === "rest" && pause.kind === "clock" && pause.change.elapsedSeconds).toBe(192);
+  });
+
+  describe("status events", () => {
+    const eff = (id: string, over: Partial<StatusEffect> = {}): StatusEffect => ({ id, kind: "hidden", params: {}, appliedAt: SCENE_AT, ...over });
+    const statusEv = (uuid: string, at: string, effectId: string, characterId = "c1"): HistoryStatusEvent => ({
+      uuid, change: "applied", characterId, happenedAt: at, statusEffect: eff(effectId),
+    });
+
+    it("a status event of the round becomes its own row, in time order", () => {
+      const h = history(turn("t1", "2026-01-01T00:01:00Z"), turn("t2", "2026-01-01T00:03:00Z"));
+      const e = statusEv("s1", "2026-01-01T00:02:00Z", "e1");
+      h.scenes[0].rounds[0].events = [{ uuid: "re1", kind: "statusEffect", createdAt: e.happenedAt, statusEffect: e }];
+      const rows = historyRows(h, [], 0, undefined);
+      expect(keys(rows)).toEqual(["rest:scene:s1", "rest:t1", "rest:event:re1", "rest:t2"]);
+      expect(rows[2]).toMatchObject({ kind: "status", event: { uuid: "s1" }, at: T("2026-01-01T00:02:00Z") });
+    });
+
+    it("a concealed turn names the holder of each effect: history first, then the live list", () => {
+      const t1: HistoryTurn = { ...turn("t1", "2026-01-01T00:03:00Z"), concealedBy: ["h1", "h2", "h3"] };
+      const h = history(t1);
+      const e = statusEv("s1", "2026-01-01T00:02:00Z", "h1", "c2");
+      h.scenes[0].rounds[0].events = [{ uuid: "re1", kind: "statusEffect", createdAt: e.happenedAt, statusEffect: e }];
+      const inTurn: HistoryTurn = { ...turn("t0", "2026-01-01T00:01:00Z"), statusEffects: [statusEv("s0", "2026-01-01T00:00:30Z", "h2", "c3")] };
+      h.scenes[0].rounds[0].turns.unshift(inTurn);
+      const rows = historyRows(h, [], 0, undefined, {}, { c4: [eff("h3")] });
+      const turnRow = rows.find((r) => r.key === "rest:t1");
+      expect(turnRow).toMatchObject({
+        kind: "turn",
+        concealed: [{ effectId: "h1", characterId: "c2" }, { effectId: "h2", characterId: "c3" }, { effectId: "h3", characterId: "c4" }],
+      });
+      const nobody = historyRows(h, [], 0, undefined);
+      expect(nobody.find((r) => r.key === "rest:t1")).toMatchObject({ concealed: [{ effectId: "h1" }, { effectId: "h2" }, { effectId: "h3" }] });
+      expect((nobody.find((r) => r.key === "rest:t1") as { concealed: { characterId?: string }[] }).concealed[2].characterId).toBeUndefined();
+    });
+
+    it("a turn without concealedBy carries no concealed list", () => {
+      const row = historyRows(history(turn("t1", "2026-01-01T00:01:00Z")), [], 0, undefined).find((r) => r.key === "rest:t1");
+      expect(row && "concealed" in row ? row.concealed : undefined).toBeUndefined();
+    });
   });
 });

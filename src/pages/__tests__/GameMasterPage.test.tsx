@@ -2015,6 +2015,149 @@ describe("GameMasterPage", () => {
     ]));
   });
 
+  // F5: status no Histórico e o "Revelar" do mestre (R16–R19).
+  describe("F5: status in the Histórico and Revelar", () => {
+    const status = (uuid: string, at: string, effect: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+      uuid, change: "applied", characterId: "c1", happenedAt: at,
+      statusEffect: { id: `eff-${uuid}`, kind: "stunned", params: {}, appliedAt: at, ...effect }, ...extra,
+    });
+    const historyWith = (build: (calls: number) => { events?: unknown[]; turns?: unknown[] }, characters: unknown = {}) => {
+      const state = { calls: 0 };
+      server.use(
+        http.get(`${baseUrl}/matches/:id/history`, () => {
+          state.calls++;
+          const { events = [], turns = [] } = build(state.calls);
+          return HttpResponse.json({
+            characters,
+            scenes: [{
+              uuid: "s1", category: "battle", briefDesc: "", createdAt: "2026-06-01T00:00:00Z",
+              rounds: [{ uuid: "r1", mode: "Free", createdAt: "2026-06-01T00:00:00Z", turns, events }],
+            }],
+          });
+        }),
+      );
+      return state;
+    };
+    const roundEvent = (ev: ReturnType<typeof status>) => ({ uuid: `re-${ev.uuid}`, kind: "statusEffect", createdAt: ev.happenedAt, statusEffect: ev });
+    const openHistory = async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
+      return ws;
+    };
+
+    it("shows status events with names from the history characters; Revelar only on a not public, not revealed one", async () => {
+      historyWith(() => ({
+        events: [
+          roundEvent(status("u1", "2026-06-01T00:01:00Z", { public: false }, { revealed: false })),
+          roundEvent(status("u2", "2026-06-01T00:02:00Z", { kind: "hidden", public: false }, { revealed: true, characterId: "ghost" })),
+          roundEvent(status("u3", "2026-06-01T00:03:00Z", { kind: "prone", public: true }, { revealed: false })),
+          roundEvent(status("u4", "2026-06-01T00:04:00Z", { kind: "dead", public: false }, { revealed: false })),
+        ],
+      }), { ghost: { nickName: "Fantasma" } });
+      await openHistory();
+
+      expect(await screen.findByText("Gon ficou atordoado.")).toBeInTheDocument();
+      const rows = screen.getAllByTestId("event-row").filter((r) => r.dataset.kind === "status");
+      expect(rows.map((r) => r.textContent)).toEqual([
+        "Gon ficou atordoado.Revelar",
+        "Fantasma ficou escondido.revelado",
+        "Gon ficou caído.",
+        "Gon morreu.",
+      ]);
+      expect(screen.getAllByRole("button", { name: "Revelar" })).toHaveLength(1);
+    });
+
+    it("a turn with concealedBy shows the Escondido mark and one Revelar per effect, named when there is more than one", async () => {
+      const hidden = status("h1", "2026-06-01T00:00:30Z", { id: "hid-1", kind: "hidden", public: false }, { characterId: "npc1", revealed: false });
+      historyWith(() => ({
+        events: [roundEvent(hidden)],
+        turns: [{
+          uuid: "t1", createdAt: "2026-06-01T00:01:00Z", finishedAt: "2026-06-01T00:01:00Z",
+          action: { uuid: "a1", actorId: "npc1", reactionKind: "" }, masterActions: [], statusEffects: [],
+          concealedBy: ["hid-1", "hid-2"],
+        }],
+      }));
+      await openHistory();
+
+      const card = (await screen.findAllByTestId("event-row")).find((r) => r.dataset.kind === "turn")!;
+      expect(within(card).getByText("Escondido")).toBeInTheDocument();
+      // hid-1 é do Capanga (pelo evento do histórico); hid-2 ninguém sabe de quem é.
+      expect(within(card).getByRole("button", { name: "Revelar Capanga" })).toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Revelar" })).toBeInTheDocument();
+    });
+
+    it("status events inside a turn show as details, with their own Revelar", async () => {
+      historyWith(() => ({
+        turns: [{
+          uuid: "t1", createdAt: "2026-06-01T00:01:00Z", finishedAt: "2026-06-01T00:01:00Z",
+          action: { uuid: "a1", actorId: "npc1", reactionKind: "" }, masterActions: [],
+          statusEffects: [status("u1", "2026-06-01T00:00:50Z", { public: false }, { revealed: false })],
+        }],
+      }));
+      await openHistory();
+
+      const card = (await screen.findAllByTestId("event-row")).find((r) => r.dataset.kind === "turn")!;
+      expect(within(card).getByText("Gon ficou atordoado.")).toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Revelar" })).toBeInTheDocument();
+    });
+
+    it("Revelar asks for confirmation, posts the reveal and rereads the history", async () => {
+      const state = historyWith((calls) => ({
+        events: [roundEvent(status("u1", "2026-06-01T00:01:00Z", { id: "eff-1", public: false }, { revealed: calls >= 2 }))],
+      }));
+      let posted: string | undefined;
+      server.use(
+        http.post(`${baseUrl}/matches/:id/status-effects/:effectId/reveal`, ({ params }) => {
+          posted = params.effectId as string;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      await openHistory();
+      await user.click(await screen.findByRole("button", { name: "Revelar" }));
+
+      const dialog = screen.getByRole("dialog", { name: "Revelar para todos?" });
+      expect(within(dialog).getByText("Todos passam a ver isso no histórico, inclusive quem não estava vendo. Não se desfaz.")).toBeInTheDocument();
+      expect(posted).toBeUndefined();
+      await user.click(within(dialog).getByRole("button", { name: "Revelar" }));
+
+      await waitFor(() => expect(posted).toBe("eff-1"));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Revelar para todos?" })).not.toBeInTheDocument());
+      expect(await screen.findByText("revelado")).toBeInTheDocument();
+      expect(state.calls).toBeGreaterThanOrEqual(2);
+      expect(screen.queryByRole("button", { name: "Revelar" })).not.toBeInTheDocument();
+    });
+
+    it("Cancelar closes the dialog without posting", async () => {
+      historyWith(() => ({ events: [roundEvent(status("u1", "2026-06-01T00:01:00Z", { public: false }, { revealed: false }))] }));
+      const post = vi.fn();
+      server.use(http.post(`${baseUrl}/matches/:id/status-effects/:effectId/reveal`, () => { post(); return new HttpResponse(null, { status: 204 }); }));
+      await openHistory();
+      await user.click(await screen.findByRole("button", { name: "Revelar" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+
+      expect(screen.queryByRole("dialog", { name: "Revelar para todos?" })).not.toBeInTheDocument();
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it("a refusal shows the server detail inside the dialog, which stays open", async () => {
+      historyWith(() => ({ events: [roundEvent(status("u1", "2026-06-01T00:01:00Z", { public: false }, { revealed: false }))] }));
+      server.use(
+        http.post(`${baseUrl}/matches/:id/status-effects/:effectId/reveal`, () =>
+          HttpResponse.json({ detail: "Esse efeito não está mais no personagem." }, { status: 404 }),
+        ),
+      );
+      await openHistory();
+      await user.click(await screen.findByRole("button", { name: "Revelar" }));
+      const dialog = screen.getByRole("dialog", { name: "Revelar para todos?" });
+      await user.click(within(dialog).getByRole("button", { name: "Revelar" }));
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Esse efeito não está mais no personagem.");
+      expect(within(dialog).getByRole("button", { name: "Revelar" })).toBeEnabled();
+    });
+  });
+
   // F12: o mestre arruma o tabuleiro num modo próprio — fora dele nada arrasta (I1). Soltar,
   // pôr e tirar só abrem a confirmação; quem move a peça é o `piece_moved` do servidor.
   describe("F12: Arrumar o tabuleiro", () => {
