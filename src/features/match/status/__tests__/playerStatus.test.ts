@@ -3,7 +3,7 @@ import { colors } from "../../../../styles/tokens";
 import type { SenseKind, StatusEffect } from "../../combat/combatMessages";
 import {
   CAN_ACT_AGAIN_TONE, actionBlock, canActAgainFrom, canActAgainNotice, cancelledNotice, diffStatuses, gainNotice, glowColor, isOutOfAction, joinPt,
-  lockReason, statusState, type TextPart,
+  lockReason, partsText, statusState, type TextPart,
 } from "../playerStatus";
 
 const mk = (e: Partial<StatusEffect> & Pick<StatusEffect, "kind">): StatusEffect => ({
@@ -240,6 +240,10 @@ describe("isOutOfAction and actionBlock", () => {
     expect(flat(lockReason(mk({ kind: "stupefied" })))).toBe("Você está **atônito** e não pode agir nem reagir enquanto durar.");
     expect(flat(lockReason(mk({ kind: "unconscious" })))).toBe("Você está **inconsciente** e não pode agir nem reagir enquanto durar.");
     expect(flat(lockReason(mk({ kind: "dead" })))).toBe("Você está **morto** e não pode agir nem reagir.");
+  });
+  it("partsText joins the parts as plain text, without the bold", () => {
+    expect(partsText(lockReason(mk({ kind: "stunned" })))).toBe("Você está atordoado e não pode agir nem reagir enquanto durar.");
+    expect(partsText(actionBlock([mk({ kind: "restrained" })]).move!)).toBe("Você está preso e não pode se deslocar.");
   });
   it("nothing blocked on an empty or harmless list", () => {
     expect(actionBlock([])).toEqual({ locked: null, move: null, attack: null });

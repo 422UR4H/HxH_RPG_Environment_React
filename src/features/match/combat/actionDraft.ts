@@ -327,9 +327,24 @@ export function awaitsDestination(draft: ActionDraft): boolean {
 
 // ─── O que será declarado ────────────────────────────────────────────────────
 
-/** Declarar fica travado: rascunho incompleto, sem conexão/envio em andamento, ou sala indisponível. */
-export function sendBlocked(a: { verdict: DraftVerdict; canDeclare: boolean; unavailableReason?: string }): boolean {
-  return !!a.unavailableReason || !a.verdict.ready || !a.canDeclare;
+/** O que os status do ator impedem (F5): fora de ação, só mover, só atacar. */
+export type StatusBlock = { locked?: boolean; move?: boolean; attack?: boolean };
+
+/**
+ * Declarar fica travado: rascunho incompleto, sem conexão/envio em andamento, sala indisponível, ator
+ * fora de ação, ou um rascunho que já traz a metade que o status impede (Mover/Atacar ficam apagados,
+ * mas o que já estava no rascunho não pode sair).
+ */
+export function sendBlocked(a: {
+  verdict: DraftVerdict;
+  canDeclare: boolean;
+  unavailableReason?: string;
+  statusBlock?: StatusBlock;
+}): boolean {
+  if (a.unavailableReason || !a.verdict.ready || !a.canDeclare) return true;
+  const b = a.statusBlock;
+  if (!b) return false;
+  return !!b.locked || (!!b.move && a.verdict.kind !== "act") || (!!b.attack && a.verdict.kind !== "move");
 }
 
 export type DraftKind = "move" | "act" | "combined";

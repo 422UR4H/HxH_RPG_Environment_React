@@ -282,6 +282,11 @@ export function diffStatuses(
 
 // ---- Cadeado (R10) e bloqueio parcial (R11) ----
 
+/** O texto corrido das partes, sem o negrito (para o `S.Hint` e o `Tooltip`, que só têm texto simples). */
+export function partsText(parts: readonly TextPart[]): string {
+  return parts.map((p) => p.text).join("");
+}
+
 /** Motivo do cadeado (aviso forte). */
 export function lockReason(e: StatusEffect): TextPart[] {
   if (e.kind === "dead") return [t("Você está "), b("morto"), t(" e não pode agir nem reagir.")];

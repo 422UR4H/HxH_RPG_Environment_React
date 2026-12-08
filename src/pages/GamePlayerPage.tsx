@@ -52,6 +52,8 @@ import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
 import { deadCharacterIds } from "../features/match/status/statusCatalog";
 import StageNotice from "../features/match/status/StageNotice";
+import ActionLockBalloon from "../features/match/status/ActionLockBalloon";
+import { actionBlock, partsText } from "../features/match/status/playerStatus";
 import { usePlayerStatusNotices } from "../features/match/status/usePlayerStatusNotices";
 import MapEdgeGlow from "../features/match/status/MapEdgeGlow";
 import { describeDeclared } from "../features/match/combat/combatText";
@@ -110,6 +112,23 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const { combat, composer, live, map, nameOf, subjectOf } = game;
   const { state } = combat;
   const clockStore = useStoryClockStore(state.clock, { escalate: false }); // tique fora da página
+  // O que os status do ator impedem (F5): só o que o servidor mandou dele. Fora de ação = cadeado no "Ação";
+  // preso ou paralisado = o painel abre com Mover ou Atacar apagado. Os motivos são texto simples e estáveis
+  // (o painel é `memo`).
+  const actorStatuses = (actorId && state.statusEffects[actorId]) || NO_STATUS_EFFECTS;
+  const block = useMemo(() => actionBlock(actorStatuses), [actorStatuses]);
+  const locked = block.locked;
+  const moveBlockedReason = block.move ? partsText(block.move) : undefined;
+  const attackBlockedReason = block.attack ? partsText(block.attack) : undefined;
+  const statusBlock = { locked: !!locked, move: !!moveBlockedReason, attack: !!attackBlockedReason };
+  // O balão do motivo (o cadeado tocado). Só vale enquanto há cadeado: ao sair o status ele some e não volta sozinho.
+  const [lockBalloon, setLockBalloon] = useState(false);
+  const showLockBalloon = lockBalloon && !!locked;
+  useEffect(() => {
+    if (!locked) setLockBalloon(false);
+  }, [locked]);
+  const toggleLockBalloon = useCallback(() => setLockBalloon((o) => !o), []);
+  const closeLockBalloon = useCallback(() => setLockBalloon(false), []);
   // O mestre encerrou a partida: a mesa sai do histórico e o jogador vai para a página dela.
   useMatchEndedRedirect({
     token,
@@ -231,6 +250,11 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
 
   const handleRailSelect = useCallback(
     (id: string) => {
+      // Fora de ação: o "Ação" não abre o painel, mostra o motivo.
+      if (id === "acao" && locked) {
+        toggleLockBalloon();
+        return;
+      }
       // O 2º toque de um toque duplo em "Enviar ação" ou Mover: o mapa fica à mostra.
       if (id === "acao" && reopenHeld()) return;
       if (sheetAsZone) {
@@ -250,7 +274,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       setRailActive(id as RailTab);
       setPanelOpen(true);
     },
-    [sheetAsZone, sheetOpen, openSheet, layout.stacked, railActive, setPanelOpen, setSheetOpen, reopenHeld],
+    [locked, toggleLockBalloon, sheetAsZone, sheetOpen, openSheet, layout.stacked, railActive, setPanelOpen, setSheetOpen, reopenHeld],
   );
 
   const pieceCharacter = useCallback(
@@ -268,12 +292,18 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // estava por baixo do controle.
   const composeFromMap = useCallback(
     (compose: () => void) => {
-      if (!actorId || composerClosed || (card && reopenHeld())) return;
+      if (!actorId || composerClosed) return;
+      // Fora de ação o toque no mapa não compõe nada: mostra o motivo no lugar do painel.
+      if (locked) {
+        setLockBalloon(true);
+        return;
+      }
+      if (card && reopenHeld()) return;
       compose();
       setRailActive("acao");
       setPanelOpen(true);
     },
-    [actorId, composerClosed, card, reopenHeld, setPanelOpen],
+    [actorId, composerClosed, locked, card, reopenHeld, setPanelOpen],
   );
 
   const handlePieceTap = useLatestCallback(
@@ -325,7 +355,10 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       if (onSlotForPick(slot)) return;
       // Com o cartão aberto o toque também escolhe a casa (o cartão segue aberto); tocar fora da
       // grade é que o recolhe (useCardDismiss).
-      composeFromMap(() => composer.onSlotTap(slot));
+      // Com o Mover apagado a casa vazia não é destino: o painel abre (a dica diz por quê), o rascunho não muda.
+      composeFromMap(() => {
+        if (!moveBlockedReason) composer.onSlotTap(slot);
+      });
     },
   );
   // Ligar Mover sem destino recolhe o cartão: a casa se escolhe no mapa.
@@ -333,6 +366,20 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     composer.updateDraft(next);
     if (card && !awaiting && awaitsDestination(next)) collapseCard();
   });
+
+  // O bloqueio chegou com o painel de ação aberto: ele fecha (o rascunho fica guardado). Com a ficha no
+  // painel (colunas, aba "Ficha") não há o que fechar.
+  useEffect(() => {
+    if (locked && panelOpen && (sheetAsZone || railActive === "acao")) setPanelOpen(false);
+  }, [locked, panelOpen, sheetAsZone, railActive, setPanelOpen]);
+
+  // Com o Mover apagado nada se aproxima: tocar num alvo longe liga a aproximação, e ela não poderia sair
+  // (nem se desligar, o botão está apagado). Vira "ataca de onde está", como quem desliga Mover com alvo.
+  const draft = composer.draft;
+  const updateDraft = composer.updateDraft;
+  useEffect(() => {
+    if (moveBlockedReason && draft.moveMode === "approach") updateDraft({ ...draft, moveMode: "stay" });
+  }, [moveBlockedReason, draft, updateDraft]);
 
   // O Esc é da escolha da casa só quando não é de outra coisa: um diálogo aberto ou um campo
   // de texto com foco ficam com ele (o mesmo filtro do mestre).
@@ -375,11 +422,15 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const showReactionHint =
     !!map && !picking && waitingIds.length > 0 && !reactionSectionShown && (layout.stacked || !reactionPiecesOnScreen);
   const showReactionSection = useCallback(() => {
+    if (locked) {
+      setLockBalloon(true);
+      return;
+    }
     if (card && reopenHeld()) return;
     setSheetOpen(false);
     setRailActive("acao");
     setPanelOpen(true);
-  }, [card, reopenHeld, setPanelOpen, setSheetOpen]);
+  }, [locked, card, reopenHeld, setPanelOpen, setSheetOpen]);
 
   // A pilha sobre as peças (faixa de status, barras e balão). O jogador só vê o que o servidor manda nas
   // barras e os próprios: o reducer pode ainda guardar a última lista de quem saiu da vista.
@@ -452,9 +503,15 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     liveHp: state.hp,
   });
 
-  const blockedInput = { verdict: composer.verdict, canDeclare: game.canDeclare };
+  const blockedInput = { verdict: composer.verdict, canDeclare: game.canDeclare, statusBlock };
   const actionItem: RailNavItem = {
-    id: "acao", label: "Ação", icon: "⚔", pressed: sheetAsZone ? panelOpen : undefined, ref: actionItemRef,
+    id: "acao",
+    label: "Ação",
+    icon: "⚔",
+    // Bloqueado, "pressionado" é o balão do motivo aberto.
+    pressed: locked ? showLockBalloon : sheetAsZone ? panelOpen : undefined,
+    locked: !!locked,
+    ref: actionItemRef,
   };
   const sheetItem: RailNavItem = {
     id: "ficha", label: "Ficha", icon: "📜", pressed: sheetAsZone ? sheetOpen : undefined, ref: sheetItemRef,
@@ -546,7 +603,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                     itemId: "acao",
                     label: "Enviar ação",
                     // Descendo, o botão mantém o aspecto normal (a pessoa não o tocou); só o envio é ignorado (`onSend`).
-                    disabled: cardOpen && sendBlocked({ ...blockedInput, unavailableReason: composerUnavailable }),
+                    // Fora de ação o botão fica cinza também na descida do cartão (o bloqueio chegou com ele aberto).
+                    disabled: (cardOpen || !!locked) && sendBlocked({ ...blockedInput, unavailableReason: composerUnavailable }),
                     onSend: () => {
                       if (!cardOpen || sendHeld()) return;
                       game.declare();
@@ -572,6 +630,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
               onFocus={focusTarget}
               showFoot={!layout.stacked}
               unavailableReason={composerUnavailable}
+              moveBlockedReason={moveBlockedReason}
+              attackBlockedReason={attackBlockedReason}
               onDeclare={game.declare}
               canDeclare={game.canDeclare}
               blockedReason={game.blockedReason}
@@ -724,6 +784,14 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
           />
         }
       />
+      {showLockBalloon && locked && (
+        <ActionLockBalloon
+          anchorRef={actionItemRef}
+          effect={locked}
+          placement={layout.stacked ? "above" : "beside"}
+          onClose={closeLockBalloon}
+        />
+      )}
       <ReactionDialogHost token={token} matchId={matchId} controls={controls} nameOf={nameOf} />
       <CancelDeclaredDialog
         pending={cancelPending}

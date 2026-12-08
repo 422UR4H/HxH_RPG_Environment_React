@@ -2327,6 +2327,200 @@ describe("GamePlayerPage", () => {
       barsOf(2, ["c1"]);
       await waitFor(() => expect(within(panel).queryByText("Caído")).not.toBeInTheDocument());
     });
+
+    describe("F5: lock and partial block by status", () => {
+      const effect = (kind: string, id = kind, params: Record<string, unknown> = {}) => ({
+        id, kind, params, appliedAt: "2026-06-01T00:00:00Z",
+      });
+      const setStatuses = (ws: FakeWS, statusEffects: unknown[], characterId = "c1") =>
+        act(() => ws.emit("status_effects_updated", { characterId, statusEffects }));
+      const balloon = () => screen.queryByTestId("lock-balloon");
+      const STUNNED_REASON = "Você está atordoado e não pode agir nem reagir enquanto durar.";
+      const PRESO = "Você está preso e não pode se deslocar.";
+      const PARALISADO_ATACAR = "Você está paralisado e não pode atacar.";
+      const PARALISADO_MOVER = "Você está paralisado e não pode se mover.";
+
+      it("a stunned actor: the Ação item gets the lock and aria-disabled, and tapping shows the reason instead of the panel", async () => {
+        const ws = await openBoard();
+        expect(within(railButton("Ação")).queryByTestId("rail-lock")).toBeNull();
+        setStatuses(ws, [effect("stunned", "s1", { points: 6 })]);
+        expect(railButton("Ação")).toHaveAttribute("aria-disabled", "true");
+        expect(within(railButton("Ação")).getByTestId("rail-lock")).toBeInTheDocument();
+
+        act(() => railButton("Ação").click());
+        expect(panelIsOpen()).toBe(false);
+        expect(within(balloon()!).getByRole("status")).toHaveTextContent(STUNNED_REASON);
+        expect(within(balloon()!).getByText("Atordoado")).toBeInTheDocument();
+      });
+
+      it("the balloon closes on the X, on a tap outside, on Escape, and a second tap on the item toggles it", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        act(() => railButton("Ação").click());
+        fireEvent.click(within(balloon()!).getByRole("button", { name: "Fechar aviso" }));
+        expect(balloon()).toBeNull();
+
+        act(() => railButton("Ação").click());
+        expect(balloon()).not.toBeNull();
+        fireEvent.pointerDown(document.body);
+        expect(balloon()).toBeNull();
+
+        act(() => railButton("Ação").click());
+        fireEvent.keyDown(document, { key: "Escape" });
+        expect(balloon()).toBeNull();
+
+        // O toque no item (pointerdown + click) alterna: abre e fecha.
+        for (const open of [true, false]) {
+          fireEvent.pointerDown(railButton("Ação"));
+          act(() => railButton("Ação").click());
+          expect(balloon() !== null).toBe(open);
+        }
+        expect(panelIsOpen()).toBe(false);
+      });
+
+      it("a tap on the map that would compose an action opens the balloon, not the panel, and leaves the draft alone", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        tapPiece("c2");
+        expect(balloon()).not.toBeNull();
+        expect(panelIsOpen()).toBe(false);
+        expect(storedDraft()).toBeNull();
+        fireEvent.click(within(balloon()!).getByRole("button", { name: "Fechar aviso" }));
+        tapEmpty();
+        expect(balloon()).not.toBeNull();
+        expect(panelIsOpen()).toBe(false);
+        expect(storedDraft()).toBeNull();
+      });
+
+      it("opening and closing the balloon does not re-render the panel content", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        const frame = contentRenders.frame;
+        act(() => railButton("Ação").click());
+        expect(balloon()).not.toBeNull();
+        fireEvent.click(within(balloon()!).getByRole("button", { name: "Fechar aviso" }));
+        expect(balloon()).toBeNull();
+        expect(contentRenders.frame).toBe(frame);
+      });
+
+      it("a dead actor gets the lock with its own reason", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("dead")]);
+        act(() => railButton("Ação").click());
+        expect(within(balloon()!).getByRole("status")).toHaveTextContent("Você está morto e não pode agir nem reagir.");
+      });
+
+      it("when the status leaves the lock and the balloon go away, and the panel opens again", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        act(() => railButton("Ação").click());
+        expect(balloon()).not.toBeNull();
+        setStatuses(ws, []);
+        expect(balloon()).toBeNull();
+        expect(railButton("Ação")).not.toHaveAttribute("aria-disabled");
+        expect(within(railButton("Ação")).queryByTestId("rail-lock")).toBeNull();
+        act(() => railButton("Ação").click());
+        expect(panelIsOpen()).toBe(true);
+        // Voltar a travar não reabre o balão sozinho.
+        act(() => sendButton().click());
+        setStatuses(ws, [effect("stunned", "s2")]);
+        expect(balloon()).toBeNull();
+      });
+
+      it("a status of another character does not lock the acting one", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")], "c2");
+        expect(railButton("Ação")).not.toHaveAttribute("aria-disabled");
+        tapPiece("c2");
+        expect(panelIsOpen()).toBe(true);
+        expect(balloon()).toBeNull();
+      });
+
+      it("the lock arriving with the panel open closes it and keeps the draft", async () => {
+        const ws = await openBoard();
+        tapPiece("c2");
+        expect(panelIsOpen()).toBe(true);
+        const draft = storedDraft();
+        expect(draft).toMatchObject({ act: { targets: ["c2"] } });
+        setStatuses(ws, [effect("stunned")]);
+        expect(panelIsOpen()).toBe(false);
+        expect(storedDraft()).toEqual(draft);
+        expect(railButton("Ação")).toHaveAttribute("aria-disabled", "true");
+      });
+
+      it("the send button turns grey, and does not send, while the card still goes down after the lock arrived", async () => {
+        const ws = await openBoard();
+        tapPiece("c2");
+        expect(sendButton()).toHaveAttribute("aria-disabled", "false");
+        // O cartão ainda aparece descendo: o botão redondo segue no lugar do item.
+        cardDescending.current = true;
+        setStatuses(ws, [effect("stunned")]);
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+        passSendGuard();
+        act(() => sendButton().click());
+        expect(ws.sent("enqueue_action")).toEqual([]);
+      });
+
+      it("Preso: the panel opens, Mover is greyed with the reason below and Atacar stays free", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("restrained")]);
+        expect(railButton("Ação")).not.toHaveAttribute("aria-disabled");
+        act(() => railButton("Ação").click());
+        expect(panelIsOpen()).toBe(true);
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-disabled", "true");
+        expect(composerToggle(/Mover/)).toHaveAccessibleDescription(PRESO);
+        expect(composerToggle(/Atacar/)).not.toHaveAttribute("aria-disabled");
+        expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PRESO);
+        fireEvent.click(composerToggle(/Mover/));
+        expect(storedDraft()).toBeNull();
+      });
+
+      it("Paralisado with attack: Atacar is greyed; with movement: Mover is greyed", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("paralyzed", "p1", { domains: ["attack", "defense"] })]);
+        act(() => railButton("Ação").click());
+        expect(composerToggle(/Atacar/)).toHaveAttribute("aria-disabled", "true");
+        expect(composerToggle(/Atacar/)).toHaveAccessibleDescription(PARALISADO_ATACAR);
+        expect(composerToggle(/Mover/)).not.toHaveAttribute("aria-disabled");
+        expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PARALISADO_ATACAR);
+
+        setStatuses(ws, [effect("paralyzed", "p1", { domains: ["movement"] })]);
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-disabled", "true");
+        expect(composerToggle(/Atacar/)).not.toHaveAttribute("aria-disabled");
+        expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PARALISADO_MOVER);
+      });
+
+      it("an empty square does not compose a move while Mover is blocked (the panel still opens to show why)", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("restrained")]);
+        tapEmpty();
+        expect(storedDraft()).toBeNull();
+        expect(panelIsOpen()).toBe(true);
+        expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PRESO);
+      });
+
+      it("a far target does not queue an approach while Mover is blocked: the attack stays where the actor is", async () => {
+        const ws = await openBoard({ far: true });
+        setStatuses(ws, [effect("restrained")]);
+        tapPiece("c2");
+        await waitFor(() => expect(storedDraft()).toMatchObject({ moveMode: "stay", act: { targets: ["c2"] } }));
+        passSendGuard();
+        act(() => sendButton().click());
+        expect(ws.sent("enqueue_action")).toEqual([{ actorId: "c1", targetId: ["c2"], attack: {} }]);
+      });
+
+      it("a draft that already holds the blocked move does not send", async () => {
+        const ws = await openBoard();
+        tapEmpty();
+        expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+        setStatuses(ws, [effect("restrained")]);
+        expect(panelIsOpen()).toBe(true);
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+        passSendGuard();
+        act(() => sendButton().click());
+        expect(ws.sent("enqueue_action")).toEqual([]);
+      });
+    });
   });
 
   describe("F5: status notices on the stage stack", () => {

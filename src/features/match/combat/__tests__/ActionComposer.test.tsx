@@ -49,6 +49,8 @@ function Harness({
   canDeclare = true,
   blockedReason,
   unavailableReason,
+  moveBlockedReason,
+  attackBlockedReason,
   spy,
   balances,
   showDeclare,
@@ -62,6 +64,8 @@ function Harness({
   canDeclare?: boolean;
   blockedReason?: string;
   unavailableReason?: string;
+  moveBlockedReason?: string;
+  attackBlockedReason?: string;
   spy?: (d: ActionDraft) => void;
 }) {
   const [draft, setDraft] = useState(initial);
@@ -85,6 +89,8 @@ function Harness({
       canDeclare={canDeclare}
       blockedReason={blockedReason}
       unavailableReason={unavailableReason}
+      moveBlockedReason={moveBlockedReason}
+      attackBlockedReason={attackBlockedReason}
     />
   );
 }
@@ -104,6 +110,60 @@ describe("ActionComposer", () => {
     expect(screen.getByTestId("composer-hint")).toHaveTextContent(WAIT);
     fireEvent.click(moveToggle());
     expect(moveToggle()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  describe("partial block by status", () => {
+    const PRESO = "Você está preso e não pode se deslocar.";
+    const PARALISADO = "Você está paralisado e não pode atacar.";
+    const reasonHint = () => screen.getByTestId("composer-status-hint");
+
+    it("greys out only Mover, keeps Atacar free and shows the reason below", () => {
+      render(<Harness moveBlockedReason={PRESO} />);
+      expect(moveToggle()).toHaveAttribute("aria-disabled", "true");
+      expect(attackToggle()).not.toHaveAttribute("aria-disabled");
+      expect(reasonHint()).toHaveTextContent(PRESO);
+      fireEvent.click(moveToggle());
+      expect(moveToggle()).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(attackToggle());
+      expect(attackToggle()).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("greys out only Atacar when the attack is blocked", () => {
+      render(<Harness attackBlockedReason={PARALISADO} />);
+      expect(attackToggle()).toHaveAttribute("aria-disabled", "true");
+      expect(moveToggle()).not.toHaveAttribute("aria-disabled");
+      expect(reasonHint()).toHaveTextContent(PARALISADO);
+      fireEvent.click(attackToggle());
+      expect(attackToggle()).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("shows both reasons when both halves are blocked", () => {
+      render(<Harness moveBlockedReason={PRESO} attackBlockedReason={PARALISADO} />);
+      expect(reasonHint()).toHaveTextContent(`${PRESO} ${PARALISADO}`);
+    });
+
+    it("the starting hint no longer asks for the blocked half", () => {
+      const { rerender } = render(<Harness moveBlockedReason={PRESO} />);
+      expect(screen.getByTestId("composer-hint")).toHaveTextContent("Toque em alguém (ou numa parede) para agir.");
+      expect(screen.getByTestId("composer-hint")).not.toHaveTextContent("espaço vazio");
+      rerender(<Harness attackBlockedReason={PARALISADO} />);
+      expect(screen.getByTestId("composer-hint")).toHaveTextContent("Toque num espaço vazio do mapa para se mover.");
+      rerender(<Harness moveBlockedReason={PRESO} attackBlockedReason={PARALISADO} />);
+      expect(screen.queryByTestId("composer-hint")).toBeNull();
+    });
+
+    it("a draft that already holds the blocked half cannot be declared", () => {
+      render(<Harness showDeclare moveBlockedReason={PRESO} initial={{ moveMode: "manual", to: [4, 4, 0] }} />);
+      expect(declare()).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Limpar" }));
+      expect(reasonHint()).toHaveTextContent(PRESO);
+    });
+
+    it("the room-unavailable reason wins over the status reason", () => {
+      render(<Harness unavailableReason={WAIT} moveBlockedReason={PRESO} />);
+      expect(screen.getByTestId("composer-hint")).toHaveTextContent(WAIT);
+      expect(screen.queryByTestId("composer-status-hint")).toBeNull();
+    });
   });
 
   it("makes the blocked wrappers fill their cell", () => {
