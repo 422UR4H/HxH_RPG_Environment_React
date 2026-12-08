@@ -2,7 +2,7 @@ import type { Participant } from "../../../types/match";
 import type { NpcCard } from "../combat/combatMessages";
 
 /** Nome de quem a mesa não sabe nomear: um NPC sem card (o servidor não o mandou). */
-const UNKNOWN_NPC_NAME = "Desconhecido";
+export const UNKNOWN_NAME = "Desconhecido";
 
 /**
  * O NPC do `npc_cards` (ou só o id, sem card) no formato que a lista de Personagens espera. Sem
@@ -14,7 +14,7 @@ export function npcCardParticipant(id: string, card?: NpcCard): Participant {
     joinedAt: "",
     characterSheet: {
       uuid: id,
-      nickName: card?.nickName ?? UNKNOWN_NPC_NAME,
+      nickName: card?.nickName ?? UNKNOWN_NAME,
       avatarUrl: card?.avatarUrl,
       masterUuid: card?.masterUuid,
       createdAt: "",

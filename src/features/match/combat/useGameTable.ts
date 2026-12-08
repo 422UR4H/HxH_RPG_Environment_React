@@ -28,11 +28,9 @@ import { actionMechanicsText, actorResultText, reactionMechanicsText, targetResu
 import type { BalloonTone } from "./balloonText";
 import type { FocusSubject } from "./panelFocus";
 import type { NpcCard } from "./combatMessages";
+import { UNKNOWN_NAME } from "../status/visibleRoster";
 
 export type TableBalloon = { characterId: string; text: string; tone: BalloonTone };
-
-// Quem a mesa não sabe nomear (sem card, sem ficha, sem parede).
-const UNKNOWN_NAME = "Desconhecido";
 
 // Sem nenhum card: o `Map` vazio de antes do primeiro `npc_cards`, uma referência só.
 const NO_NPC_CARDS: ReadonlyMap<string, NpcCard> = new Map();
