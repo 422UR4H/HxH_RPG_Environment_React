@@ -30,6 +30,11 @@ describe("StageNoticeBox", () => {
     expect(screen.getByText("atordoado")).toHaveStyle({ color: colors.feedbackDanger });
   });
 
+  it("bold parts carry their own font weight (the global reset zeroes b)", () => {
+    render(<StageNoticeBox parts={parts} tone={colors.statusEffectBody} onClose={() => {}} />);
+    expect(screen.getByText("atordoado")).toHaveStyle({ fontWeight: "bold" });
+  });
+
   it("common variant: 1 px border and plain bold", () => {
     render(<StageNoticeBox parts={parts} tone={colors.statusEffectBody} onClose={() => {}} />);
     expect(screen.getByRole("status")).toHaveStyle({ borderWidth: "1px" });

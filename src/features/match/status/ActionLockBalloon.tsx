@@ -33,17 +33,22 @@ export default function ActionLockBalloon({
 }) {
   const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
   const [box, setBox] = useState<BalloonBox | null>(null);
+  // Altura do balão, medida depois de pintado: ao lado, ele não pode subir por cima da barra da página.
+  const [height, setHeight] = useState(0);
   const close = useLatestCallback(onClose);
 
   const measure = useLatestCallback(() => {
     const item = anchorRef.current?.getBoundingClientRect();
-    setBox(item ? placeBalloon(item, placement, window.innerWidth, window.innerHeight) : null);
+    setBox(item ? placeBalloon(item, placement, window.innerWidth, window.innerHeight, height) : null);
   });
   useLayoutEffect(() => {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [measure, placement]);
+  }, [measure, placement, height]);
+  useLayoutEffect(() => {
+    if (wrap) setHeight(wrap.offsetHeight);
+  }, [wrap, box]);
 
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
@@ -70,7 +75,7 @@ export default function ActionLockBalloon({
       ref={setWrap}
       data-testid="lock-balloon"
       $placement={placement}
-      style={{ left: box.left, width: box.width, bottom: box.bottom, top: box.top, "--arrow": `${box.arrow ?? 0}px` } as CSSProperties}
+      style={{ left: box.left, width: box.width, bottom: box.bottom, top: box.top, "--arrow": box.arrow === undefined ? undefined : `${box.arrow}px` } as CSSProperties}
     >
       <StageNoticeBox parts={lockReason(effect)} tone={colors.feedbackDanger} strong effects={[effect]} onClose={close} />
       <Arrow aria-hidden $placement={placement} />
@@ -108,7 +113,7 @@ const Arrow = styled.span<{ $placement: BalloonPlacement }>`
         `
       : css`
           left: -8px;
-          top: 50%;
+          top: var(--arrow, 50%);
           transform: translateY(-50%) rotate(45deg);
           border-left-width: 2px;
           border-bottom-width: 2px;

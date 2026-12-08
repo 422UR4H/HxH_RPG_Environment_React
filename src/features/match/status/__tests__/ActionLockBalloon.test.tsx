@@ -39,6 +39,26 @@ describe("placeBalloon", () => {
     expect(p.width).toBe(440);
   });
 
+  it("beside the item: pushed down so its top (and the X) stays below the item top, arrow still on the item centre", () => {
+    // Item no topo da coluna (top 44, 64 de altura): centrado, um balão de 120 subiria até y = 16.
+    const p = placeBalloon(rect(0, 44, 64, 64), "beside", 1280, 800, 120);
+    // Topo do balão = topo do item + 10 (o X vaza 10 para cima); o centro vertical é o topo mais metade da altura.
+    expect(p.top).toBe(54 + 60);
+    // Centro do item (76) menos o topo do balão (54).
+    expect(p.arrow).toBe(22);
+  });
+
+  it("beside the item: a balloon that fits keeps the centred spot and needs no arrow offset", () => {
+    const p = placeBalloon(rect(0, 300, 64, 64), "beside", 1280, 800, 40);
+    expect(p.top).toBe(332);
+    expect(p.arrow).toBeUndefined();
+  });
+
+  it("beside the item: the pushed arrow stays off the balloon corner", () => {
+    const p = placeBalloon(rect(0, 44, 64, 10), "beside", 1280, 800, 120);
+    expect(p.arrow).toBe(16);
+  });
+
   it("beside the item: never wider than the room left on the screen", () => {
     const p = placeBalloon(rect(0, 100, 64, 64), "beside", 400, 800);
     expect(p.width).toBe(400 - 78 - 20);

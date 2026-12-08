@@ -98,7 +98,9 @@ const Box = styled.div<{ $tone: string; $strong: boolean }>`
   font-size: ${({ $strong }) => ($strong ? 14 : 13)}px;
   line-height: 1.4;
 
+  /* O reset zera o peso do b: o negrito do texto corrido do site volta aqui. */
   b {
+    font-weight: bold;
     ${({ $strong }) => $strong && `color: ${colors.feedbackDanger};`}
   }
 `;
