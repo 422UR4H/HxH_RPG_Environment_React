@@ -667,6 +667,27 @@ describe("GamePlayerPage", () => {
       expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
     });
 
+    it("action_restored takes the left-the-queue notice away and the action is declared again", async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      board(ws);
+      await declare(ws, attackC2, "action-1");
+      act(() => ws.emit("action_cancelled", { actionId: "action-1", blockedBy: ["stunned"] }));
+      await waitFor(() => {
+        expect(screen.getAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(true);
+      });
+
+      act(() => ws.emit("action_restored", {
+        actionId: "action-1",
+        action: { uuid: "action-1", actorId: "c1", targetId: ["c2"], attack: { weapon: "Fist" } },
+      }));
+      await waitFor(() => {
+        expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
+      });
+      expect(screen.getAllByTestId("declared-row")).toHaveLength(1);
+    });
+
     it("cancelling an action myself does not raise the notice", async () => {
       renderPlayerPage();
       const ws = await waitForSocket();

@@ -282,6 +282,13 @@ function reconcileDeclared(
   return { declared: kept, lost };
 }
 
+/** Tira de `cancelledOwn` os avisos cuja ação voltou (`ids`); esvaziada, devolve a lista estável. */
+function withoutRestored(list: CancelledOwnAction[], ids: Set<string>): CancelledOwnAction[] {
+  if (!list.some((c) => ids.has(c.id))) return list;
+  const rest = list.filter((c) => !ids.has(c.id));
+  return rest.length ? rest : NO_CANCELLED_OWN;
+}
+
 export function combatReducer(state: CombatState, action: CombatAction): CombatState {
   switch (action.type) {
     case "match_full_state": {
@@ -308,6 +315,8 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         openTurn,
         queue: p.queue ?? [],
         declared,
+        // A ação que voltou a estar entre as declaradas não "saiu da fila" mais: o aviso some.
+        cancelledOwn: withoutRestored(state.cancelledOwn, new Set(declared.map((d) => d.id))),
         lostCandidates: [
           ...state.lostCandidates,
           ...lost.filter((d) => !known.has(d.id)).map((d) => ({ ...d, detectedAt })),
@@ -472,8 +481,10 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
           : insertBefore(state.queue, queued, beforeActionId, (q) => q.actionId);
         return { ...state, queue, cancelledActions, cancelCauses };
       }
-      // Dono: volta para `declared` como a reconciliação B12 a conheceria (na fila, `queued`).
-      if (!detail || state.declared.some((d) => d.id === actionId)) return { ...state, cancelledActions, cancelCauses };
+      // Dono: o mestre desfez o cancelamento, então o aviso "saiu da fila" dessa ação não vale mais.
+      const cancelledOwn = withoutRestored(state.cancelledOwn, new Set([actionId]));
+      // Volta para `declared` como a reconciliação B12 a conheceria (na fila, `queued`).
+      if (!detail || state.declared.some((d) => d.id === actionId)) return { ...state, cancelledActions, cancelCauses, cancelledOwn };
       const restored: DeclaredAction = {
         id: actionId,
         actorId: detail.actorId,
@@ -491,6 +502,7 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         declared: insertBefore(state.declared, restored, beforeActionId, (d) => d.id),
         cancelledActions,
         cancelCauses,
+        cancelledOwn,
       };
     }
 

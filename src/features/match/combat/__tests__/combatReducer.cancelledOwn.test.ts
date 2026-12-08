@@ -68,6 +68,51 @@ describe("combatReducer — cancelledOwn", () => {
   });
 });
 
+describe("combatReducer — cancelledOwn and action_restored", () => {
+  const restoredOf = (actionId: string): CombatAction => ({
+    type: "action_restored",
+    payload: {
+      actionId,
+      action: { actorId: "c1", move: { category: "Dash", from: [1, 1, 0], position: [3, 1, 0] } },
+    },
+  } as unknown as CombatAction);
+
+  it("action_restored of my own action removes its notice and puts the action back in declared", () => {
+    const cancelledState = combatReducer(withDeclared(declaredOf("a1"), declaredOf("a2")), cancelled("a1", ["stunned"]));
+    const s = combatReducer(cancelledState, restoredOf("a1"));
+    expect(s.cancelledOwn).toEqual([]);
+    expect(s.declared.map((d) => d.id)).toContain("a1");
+  });
+
+  it("returns the stable empty list when the restored notice was the last one", () => {
+    const cancelledState = combatReducer(withDeclared(declaredOf("a1")), cancelled("a1", ["stunned"]));
+    expect(combatReducer(cancelledState, restoredOf("a1")).cancelledOwn).toBe(initialCombatState.cancelledOwn);
+  });
+
+  it("keeps the notices of the other actions", () => {
+    const cancelledState = [cancelled("a1", ["stunned"]), cancelled("a2")].reduce(
+      combatReducer, withDeclared(declaredOf("a1"), declaredOf("a2")),
+    );
+    const s = combatReducer(cancelledState, restoredOf("a1"));
+    expect(s.cancelledOwn.map((c) => c.id)).toEqual(["a2"]);
+  });
+
+  it("match_full_state drops the notices whose action is back in declared", () => {
+    const a1 = declaredOf("a1");
+    const before: CombatState = {
+      ...withDeclared(a1),
+      cancelledOwn: [{ id: "a1", declared: a1 }, { id: "a2", declared: declaredOf("a2") }],
+    };
+    const full = {
+      type: "match_full_state",
+      payload: { scene: "battle", roundMode: "free", ownQueue: [{ actionId: "a1", actorId: "c1" }] },
+    } as unknown as CombatAction;
+    const s = combatReducer(before, full);
+    expect(s.declared.map((d) => d.id)).toEqual(["a1"]);
+    expect(s.cancelledOwn.map((c) => c.id)).toEqual(["a2"]);
+  });
+});
+
 describe("combatReducer — own cancel request", () => {
   it("a cancel the player asked for gives no notice and clears the registration", () => {
     const s = [
