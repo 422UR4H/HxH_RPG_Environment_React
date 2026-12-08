@@ -2624,6 +2624,24 @@ describe("GamePlayerPage", () => {
       expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
     });
 
+    it("a notice appearing and expiring does not re-render the panel nor the Histórico beyond the status itself", async () => {
+      const ws = await boot();
+      await act(async () => {});
+      const history = contentRenders.history;
+      const frame = contentRenders.frame;
+      // O próprio status do personagem muda o painel (etiquetas): é a única renderização permitida na chegada.
+      update(ws, "c1", [effect("prone")]);
+      expect(stackNotice(/Você caiu/)).toBeInTheDocument();
+      expect(contentRenders.history).toBe(history);
+      const afterGain = contentRenders.frame;
+      expect(afterGain - frame).toBeLessThanOrEqual(1);
+      // O aviso expirando (ou entrando por cima) é do avisador, fora do painel: zero renderizações.
+      act(() => { vi.advanceTimersByTime(10_000); });
+      expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
+      expect(contentRenders.frame).toBe(afterGain);
+      expect(contentRenders.history).toBe(history);
+    });
+
     it("the X closes it", async () => {
       const ws = await boot();
       update(ws, "c1", [effect("prone")]);
