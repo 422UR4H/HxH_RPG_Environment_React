@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CharacterPrivateSummary } from "../../../types/characterSheet";
+import type { PieceIdentity } from "../../../types/tacticalMap";
 
 // Shared drag-state machine for the two token-drag gestures on the tactical
 // map: roster → canvas (placing an NPC) and canvas → roster (dragging a
@@ -12,7 +13,8 @@ export function useRosterDrag(opts: { enableRosterDrop: boolean }) {
   const [placingNpcId, setPlacingNpcId] = useState<string | null>(null);
   const [placingNpcData, setPlacingNpcData] = useState<CharacterPrivateSummary | null>(null);
   const [isDraggingPieceToRoster, setIsDraggingPieceToRoster] = useState(false);
-  const [draggingCanvasPieceNpc, setDraggingCanvasPieceNpc] = useState<CharacterPrivateSummary | null>(null);
+  // O fantasma do arrasto só lê o rosto: basta a identidade da peça.
+  const [draggingCanvasPieceNpc, setDraggingCanvasPieceNpc] = useState<PieceIdentity | null>(null);
 
   const ghostRef = useRef<HTMLDivElement>(null);
   const canvasDragGhostRef = useRef<HTMLDivElement>(null);
@@ -67,7 +69,7 @@ export function useRosterDrag(opts: { enableRosterDrop: boolean }) {
   // so isDraggingPieceToRoster stays false while draggingCanvasPieceNpc still
   // tracks the drag for the ghost.
   const startCanvasDrag = useCallback(
-    (npc: CharacterPrivateSummary | undefined) => {
+    (npc: PieceIdentity | undefined) => {
       if (enableRosterDrop) setIsDraggingPieceToRoster(true);
       setDraggingCanvasPieceNpc(npc ?? null);
     },

@@ -1492,6 +1492,125 @@ describe("GamePlayerPage", () => {
     expect(screen.getByText("NPC")).toBeInTheDocument();
   });
 
+  describe("NPC cards (npc_cards)", () => {
+    let restoreMotion = () => {};
+    beforeEach(() => {
+      restoreMotion = mockReducedMotion(true);
+    });
+    afterEach(() => restoreMotion());
+    const card = (characterId: string, nickName: string, avatarUrl?: string) => ({
+      characterId, nickName, masterUuid: "master-1", ...(avatarUrl ? { avatarUrl } : {}),
+    });
+    const showNpc = (ws: FakeWS) => {
+      act(() =>
+        ws.emit("map_full_state", {
+          grid: mapApiFixture.grid, bg: null,
+          pieces: [
+            { pieceId: "piece-c1", slot: { kind: "square", col: 1, row: 1 }, characterId: "c1", visible: true, z: 0 },
+            { pieceId: "piece-npc-1", slot: { kind: "square", col: 2, row: 2 }, characterId: "npc-1", visible: true, z: 0 },
+          ],
+          walls: [], visiblePolygons: [], fogMode: "explored",
+        }),
+      );
+      act(() =>
+        ws.emit("bars_updated", {
+          seq: 1, prices: {}, order: [],
+          characters: [{ characterId: "c1", carry: 0, bars: [] }, { characterId: "npc-1", carry: 0, bars: [] }],
+        }),
+      );
+    };
+    const openRoster = async () => {
+      act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
+      act(() => screen.getByRole("button", { name: "Personagens" }).click());
+    };
+    const boot = async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      return ws;
+    };
+
+    it("an NPC without a card is Desconhecido in the panel and in the Personagens list (the REST list has no NPC)", async () => {
+      const ws = await boot();
+      showNpc(ws);
+      await screen.findByTestId("map-stub");
+      act(() => railButton("Ação").click());
+      act(() => screen.getByTestId("select-actor-npc-1").click());
+      expect(headNick("Desconhecido")).toBeInTheDocument();
+      await openRoster();
+      const row = await screen.findByTestId("character-row-npc-1");
+      expect(within(row).getByText("Desconhecido")).toBeInTheDocument();
+      expect(within(row).getByText("NPC")).toBeInTheDocument();
+    });
+
+    it("the card that arrives before bars_updated names the NPC in the panel and in the list, with its face", async () => {
+      const ws = await boot();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin", "https://cdn.test/uvogin.png")] }));
+      showNpc(ws);
+      await screen.findByTestId("map-stub");
+      act(() => railButton("Ação").click());
+      act(() => screen.getByTestId("select-actor-npc-1").click());
+      expect(headNick("Uvogin")).toBeInTheDocument();
+      expect(headNick("Desconhecido")).toBeNull();
+      await openRoster();
+      const row = await screen.findByTestId("character-row-npc-1");
+      expect(within(row).getByText("Uvogin")).toBeInTheDocument();
+      expect(row.querySelector('img[src="https://cdn.test/uvogin.png"]')).not.toBeNull();
+    });
+
+    it("a card that arrives after the NPC was already on the table renames it", async () => {
+      const ws = await boot();
+      showNpc(ws);
+      await openRoster();
+      const row = await screen.findByTestId("character-row-npc-1");
+      expect(within(row).getByText("Desconhecido")).toBeInTheDocument();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin")] }));
+      expect(within(await screen.findByTestId("character-row-npc-1")).getByText("Uvogin")).toBeInTheDocument();
+    });
+
+    it("keeps the cards across a reconnection full state", async () => {
+      const ws = await boot();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin")] }));
+      showNpc(ws);
+      act(() =>
+        ws.emit("match_full_state", {
+          roundMode: "Race",
+          bars: { seq: 2, prices: {}, order: [], characters: [{ characterId: "c1", carry: 0, bars: [] }, { characterId: "npc-1", carry: 0, bars: [] }] },
+          ownQueue: [],
+        }),
+      );
+      await openRoster();
+      expect(within(await screen.findByTestId("character-row-npc-1")).getByText("Uvogin")).toBeInTheDocument();
+    });
+
+    it("does not put an NPC with a card on the list while the server does not show it in the bars", async () => {
+      const ws = await boot();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin")] }));
+      act(() => ws.emit("bars_updated", { seq: 1, prices: {}, order: [], characters: [{ characterId: "c1", carry: 0, bars: [] }] }));
+      await openRoster();
+      await screen.findByTestId("character-row-c1");
+      expect(screen.queryByTestId("character-row-npc-1")).toBeNull();
+    });
+
+    it("the balloon and the history name an NPC by its card, or Desconhecido without one", async () => {
+      const ws = await boot();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin")] }));
+      showNpc(ws);
+      await screen.findByTestId("map-stub");
+      act(() => screen.getByTestId("report-viewport").click());
+      act(() =>
+        ws.emit("turn_opened", {
+          turnId: "t1", actorId: "c1", actionId: "a1", actionType: "",
+          action: { uuid: "a1", actorId: "c1", reactionKind: "", targetId: ["npc-1", "npc-2"], attack: {} },
+        }),
+      );
+      const text = document.body.textContent ?? "";
+      expect(text).toContain("Uvogin");
+      expect(text).toContain("Desconhecido");
+      expect(text).not.toMatch(/\?/);
+    });
+  });
+
   describe("Fase 7: o jogador é alvo", () => {
     const mapStub = () => screen.getByTestId("map-stub");
     const reactionGroup = () => screen.getByRole("group", { name: "Reagir — Gon" });

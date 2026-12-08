@@ -1,7 +1,6 @@
 import { memo } from "react";
 import TacticalMapStage from "./TacticalMapStage";
-import type { TacticalMap, WallSegment, FogState, SlotCoord } from "../../types/tacticalMap";
-import type { CharacterPrivateSummary } from "../../types/characterSheet";
+import type { TacticalMap, WallSegment, FogState, SlotCoord, PieceIdentity } from "../../types/tacticalMap";
 import type { SlotTriple } from "./utils/coords";
 import type { IntentPreview } from "./utils/intentGeometry";
 import type { ViewportTransform } from "./utils/screenAnchor";
@@ -10,7 +9,7 @@ type Props = {
   map: TacticalMap;
   width: number;
   height: number;
-  npcMap?: Map<string, CharacterPrivateSummary>;
+  npcMap?: ReadonlyMap<string, PieceIdentity>;
   onWallClick?: (wall: WallSegment) => void;
   onWallLongPress?: (wall: WallSegment) => void;
   isWallTappable?: (wall: WallSegment) => boolean;
@@ -46,7 +45,7 @@ type Props = {
   onNpcPlacementCancel?: () => void;
   // Peça arrastada para fora do canvas (o Arrumar do mestre a tira do mapa pela lista de Personagens).
   onPieceDragToRoster?: (pieceId: string) => void;
-  onPieceDragStart?: (pieceId: string, npc: CharacterPrivateSummary | undefined, point: { x: number; y: number }) => void;
+  onPieceDragStart?: (pieceId: string, npc: PieceIdentity | undefined, point: { x: number; y: number }) => void;
   onPieceDragEnd?: () => void;
   // See stageProps.ts — the HTML layer anchors reaction buttons and balloons on the pieces.
   onViewportTransform?: (t: ViewportTransform) => void;

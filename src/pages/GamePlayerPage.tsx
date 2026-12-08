@@ -392,8 +392,12 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     [myActorIds, game.participants, state.hp],
   );
   const ownerOf = useCallback(
-    (id: string): StatusOwner => ({ isNpc: false, ownerUserId: game.participants.find((p) => p.characterSheet.uuid === id)?.characterSheet.playerUuid }),
-    [game.participants],
+    (id: string): StatusOwner => ({
+      // O NPC do jogador é o id que tem card (`npc_cards`); os personagens de jogador vêm dos participantes.
+      isNpc: game.npcCards.has(id),
+      ownerUserId: game.participants.find((p) => p.characterSheet.uuid === id)?.characterSheet.playerUuid,
+    }),
+    [game.participants, game.npcCards],
   );
   const stackItems = usePieceStackItems({
     pieces: game.boardPieces,
@@ -420,9 +424,11 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     [game.boardPieces, myActorIds],
   );
   // A lista do jogador segue a visão: os dele e os que o servidor manda nas barras (com ou sem peça no mapa).
+  // Os NPCs das barras entram com o card (o REST não os manda ao jogador) — só depois da lista de participantes,
+  // para um personagem de jogador ainda não carregado não aparecer como NPC "Desconhecido".
   const visibleParticipants = useMemo(
-    () => visibleRoster(game.participants, seenIds),
-    [game.participants, seenIds],
+    () => visibleRoster(game.participants, seenIds, game.participantsLoaded ? game.npcCards : undefined),
+    [game.participants, game.participantsLoaded, game.npcCards, seenIds],
   );
 
   // Quem está no círculo do painel: o alvo em foco; sem alvo, quem age.
@@ -579,7 +585,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                   fog={live.fog}
                   width={width}
                   height={height}
-                  npcMap={live.npcMap}
+                  npcMap={game.pieceIdentities}
                   // Na escolha da casa da fuga a parede não é tocável: o toque é da fuga.
                   onWallClick={actorId && !picking ? handleWallTap : undefined}
                   onWallLongPress={actorId && !picking ? handleWallHold : undefined}
