@@ -7,11 +7,11 @@ import type { HistoryMasterAction, HistoryRound, HistoryTurn, MatchHistory } fro
 const turn = (uuid: string, finishedAt: string): HistoryTurn => ({
   uuid, createdAt: finishedAt, finishedAt,
   action: { uuid: `a-${uuid}`, actorId: "c1", reactionKind: "" },
-  masterActions: [],
+  statusEffects: [], masterActions: [],
 });
 const SCENE_AT = "2026-01-01T00:00:00Z";
 const history = (...turns: HistoryTurn[]): MatchHistory => ({
-  scenes: [{
+  characters: {}, scenes: [{
     uuid: "s1", category: "battle", briefDesc: "", createdAt: SCENE_AT,
     rounds: [{ uuid: "r1", mode: "Race", createdAt: SCENE_AT, turns, events: [] }],
   }],
@@ -92,7 +92,7 @@ describe("historyRows", () => {
     };
     const nextRound: HistoryRound = { uuid: "r2", mode: "Race", createdAt: "2026-01-01T00:05:00Z", finishedAt: "2026-01-01T00:09:00Z", turns: [], events: [] };
     const h: MatchHistory = {
-      scenes: [
+      characters: {}, scenes: [
         { uuid: "s1", category: "roleplay", briefDesc: "Taverna", createdAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:09:00Z", rounds: [closedRound, nextRound] },
         {
           uuid: "s2", category: "battle", briefDesc: "Arena", createdAt: "2026-01-01T00:09:00Z",

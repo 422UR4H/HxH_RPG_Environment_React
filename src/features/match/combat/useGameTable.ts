@@ -27,12 +27,20 @@ import { wallName } from "./wallVerbs";
 import { actionMechanicsText, actorResultText, reactionMechanicsText, targetResultText } from "./balloonText";
 import type { BalloonTone } from "./balloonText";
 import type { FocusSubject } from "./panelFocus";
+import type { NpcCard } from "./combatMessages";
 
 export type TableBalloon = { characterId: string; text: string; tone: BalloonTone };
+
+// Sem nenhum card: o `Map` vazio de antes do primeiro `npc_cards`, uma referência só.
+const NO_NPC_CARDS: ReadonlyMap<string, NpcCard> = new Map();
 
 // Antes do tabuleiro chegar, a mesma lista vazia a cada render: um `[]` novo refaria a cadeia toda do compositor
 // (peças → contexto → rascunho resolvido) e derrubaria o memo do painel e do mapa.
 const NO_PIECES: Piece[] = [];
+
+function sameCard(a: NpcCard | undefined, b: NpcCard): boolean {
+  return !!a && a.nickName === b.nickName && a.avatarUrl === b.avatarUrl && a.masterUuid === b.masterUuid;
+}
 
 export function useGameTable({
   token,
@@ -104,6 +112,18 @@ export function useGameTable({
   const [fullStateSeq, setFullStateSeq] = useState(0);
   // Mestre: o último `piece_view` recebido; some a cada `match_full_state` (reconexão).
   const [pieceView, setPieceView] = useState<PieceView | undefined>(undefined);
+  // Nome e rosto dos NPCs que o jogador percebe (`npc_cards`). Chegam por conexão, antes da primeira
+  // mensagem que cita o NPC, e valem até o fim da partida: reconectar não os apaga (o servidor os
+  // manda de novo, e um card novo do mesmo id substitui o antigo). Só substitui o `Map` quando algo mudou.
+  const [npcCards, setNpcCards] = useState<ReadonlyMap<string, NpcCard>>(NO_NPC_CARDS);
+  const onNpcCards = useCallback((cards: NpcCard[]) => {
+    setNpcCards((prev) => {
+      if (cards.every((c) => sameCard(prev.get(c.characterId), c))) return prev;
+      const next = new Map(prev);
+      for (const c of cards) next.set(c.characterId, c);
+      return next;
+    });
+  }, []);
   const combat = useMatchCombat({
     matchUuid: matchId,
     userUuid: user?.uuid,
@@ -113,6 +133,7 @@ export function useGameTable({
     onWallHpChanged: live.handleWallHpChanged,
     onMapFullState,
     onBoardUnavailable,
+    onNpcCards,
     onVisibilityUpdated: live.handleVisibilityUpdated,
     onPieceView: setPieceView,
     onWallRevealed: live.handleWallRevealed,
@@ -338,6 +359,7 @@ export function useGameTable({
     balloons,
     nameOf,
     subjectOf,
+    npcCards,
     canDeclare,
     blockedReason,
     declare,

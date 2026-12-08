@@ -13,7 +13,7 @@ const line = (row: HistoryRow) => rowLine(row, nameOf, "square");
 const restTurn: HistoryTurn = {
   uuid: "t1", createdAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:01:00Z",
   action: { uuid: "a1", actorId: "c1", reactionKind: "" },
-  masterActions: [{
+  statusEffects: [], masterActions: [{
     uuid: "m1", kind: "removePiece", happenedAt: "2026-01-01T00:00:30Z",
     content: { characterId: "c2", pieceId: "p2" },
   }],

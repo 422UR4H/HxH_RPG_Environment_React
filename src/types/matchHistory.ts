@@ -1,7 +1,7 @@
 // 1:1 com `System_X_System/docs/dev/api/match-history.md`. A resposta já vem
 // projetada por leitor — não filtre no cliente.
 import type { PauseReason } from "../features/match/clock/clockMessages";
-import type { ResolutionPayload, RoundMode, SceneCategory } from "../features/match/combat/combatMessages";
+import type { ResolutionPayload, RoundMode, SceneCategory, StatusEffect } from "../features/match/combat/combatMessages";
 
 export type RollCheck = {
   skillName: string;
@@ -78,6 +78,26 @@ export type HistoryMasterAction = MasterActionBase & (
   | { kind: "turnNote"; content: { targetIds?: string[] } & Record<string, unknown> }
 );
 
+/**
+ * Uma mudança de efeito de status no histórico (`rounds[].events[].statusEffect` e `turns[].statusEffects[]`).
+ * `statusEffect` é o efeito como ficou (numa remoção, como era); `visibility` e `public` só vão ao mestre.
+ */
+export type HistoryStatusEvent = {
+  /** Do evento, não do efeito. */
+  uuid: string;
+  change: "applied" | "edited" | "removed";
+  characterId: string;
+  /** O turno aberto no instante; ausente fora de turno. */
+  turnId?: string;
+  /** A causa (ação ou reação do turno); ausente = o turno ou o round como um todo. */
+  actionId?: string;
+  /** RFC3339Nano, instante real. */
+  happenedAt: string;
+  statusEffect: StatusEffect;
+  /** Só do mestre: `true` quando uma revelação do próprio efeito cobre este evento. */
+  revealed?: boolean;
+};
+
 /** `rounds[].events[]`: o que aconteceu no round sem ser turno, em ordem de tempo. */
 export type HistoryRoundEvent =
   | { uuid: string; kind: "clockStarted"; createdAt: string; payload: { at: string } }
@@ -91,7 +111,9 @@ export type HistoryRoundEvent =
    * para o mestre, só os que o dono via no instante; omitido quando vazio). Cancelamento comum não traz
    * nenhum dos dois, e linhas antigas também não.
    */
-  | { uuid: string; kind: "actionCancelled"; createdAt: string; actorId: string; action?: HistoryAction; byStatus?: boolean; blockedBy?: string[] };
+  | { uuid: string; kind: "actionCancelled"; createdAt: string; actorId: string; action?: HistoryAction; byStatus?: boolean; blockedBy?: string[] }
+  /** Mudança de status fora de turno (`createdAt` = `happenedAt` do evento). */
+  | { uuid: string; kind: "statusEffect"; createdAt: string; statusEffect: HistoryStatusEvent };
 
 export type HistoryTurn = {
   uuid: string;
@@ -104,6 +126,13 @@ export type HistoryTurn = {
   resolution?: HistoryResolution;
   /** Sempre lista. As master actions aplicadas com este turno aberto. */
   masterActions: HistoryMasterAction[];
+  /** Mudanças de status feitas com este turno aberto, em ordem de `happenedAt` (o serviço garante a lista). */
+  statusEffects: HistoryStatusEvent[];
+  /**
+   * Só do mestre: os efeitos Escondido que ainda escondem algo deste turno de alguém (omitido
+   * quando vazio). Cada id pede um "revelar".
+   */
+  concealedBy?: string[];
 };
 
 export type HistoryRound = {
@@ -132,4 +161,11 @@ export type HistoryScene = {
   rounds: HistoryRound[];
 };
 
-export type MatchHistory = { scenes: HistoryScene[] };
+/** `id` do personagem → nome e avatar (`avatarUrl` omitido quando não tem). */
+export type HistoryCharacters = Record<string, { nickName: string; avatarUrl?: string }>;
+
+export type MatchHistory = {
+  scenes: HistoryScene[];
+  /** Os personagens que a árvore deste leitor cita. O serviço garante o objeto (`{}` se ausente). */
+  characters: HistoryCharacters;
+};

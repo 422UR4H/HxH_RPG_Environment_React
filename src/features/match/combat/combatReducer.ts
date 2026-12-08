@@ -1,6 +1,6 @@
 import type {
   ActionCancelledPayload, ActionEnqueuedPayload, ActionRestoredPayload, PendingReaction, ReactionRestoredPayload, BarsPayload, CloseTurnRefusedPayload, HpChangedPayload,
-  MatchFullStatePayload, MoveCategory, StatusEffect, StatusEffectsUpdatedPayload, QueuedAction, ReactionAttachedPayload, ReactionKind,
+  MatchFullStatePayload, MoveCategory, StatusEffect, StatusEffectKind, StatusEffectsUpdatedPayload, QueuedAction, ReactionAttachedPayload, ReactionKind,
   ReactionOpenedPayload, ResolutionPayload, RoundClosedPayload,
   RoundModeChangedPayload, RoundMode, ScenePayload, TurnClosedPayload, TurnOpenedPayload,
 } from "./combatMessages";
@@ -64,6 +64,13 @@ export type OwnReaction = {
   to?: SlotTriple;
 };
 
+/**
+ * Uma ação MINHA que saiu da fila sem eu pedir (um status a derrubou): `declared` é a ação como
+ * eu a declarei (para descrevê-la no aviso), `blockedBy` os status que o servidor me mostrou.
+ * Fica até a pessoa fechar o aviso (`CANCELLED_OWN_DISMISSED`); não vai para o `localStorage`.
+ */
+export type CancelledOwnAction = { id: string; declared: DeclaredAction; blockedBy?: StatusEffectKind[] };
+
 export type TableEvent =
   | { kind: "turn_opened"; at: number; receivedAt: number; turnId: string; actorId: string; mine?: DeclaredAction }
   | { kind: "turn_closed"; at: number; receivedAt: number; turnId: string; actorId?: string; resolution?: ResolutionPayload }
@@ -113,6 +120,13 @@ export type CombatState = {
   lastSettled: { turnId: string; actorId?: string; action?: HistoryAction; resolution: ResolutionPayload } | null;
   /** `characterId` → efeitos de status como ESTE destinatário os vê. Personagem sem entrada = nada visível. */
   statusEffects: Record<string, StatusEffect[]>;
+  /** Minhas ações que saíram da fila por um status e ainda esperam o aviso ser fechado. */
+  cancelledOwn: CancelledOwnAction[];
+  /**
+   * Os `cancel_action` que ESTE navegador mandou e o servidor ainda não confirmou, na ordem do
+   * envio: o `action_cancelled` de um id aqui é o cancelamento do próprio jogador, que não avisa.
+   */
+  cancelRequested: string[];
   /**
    * Mestre: `actionId` → a ação como a fila a mostrava no instante do `action_cancelled`. É o que o
    * "Tirar status" usa para dizer, em uma linha, que ação o efeito derrubou (`cancelledActionIds`).
@@ -139,6 +153,10 @@ export type CombatState = {
 /** A lista vazia dos consumidores: uma referência só, para o `memo` não ver `[]` novo a cada render. */
 export const NO_STATUS_EFFECTS: StatusEffect[] = Object.freeze([]) as unknown as StatusEffect[];
 
+/** As listas vazias de `cancelledOwn`/`cancelRequested`: uma referência só, para o `memo` não ver `[]` novo. */
+export const NO_CANCELLED_OWN: CancelledOwnAction[] = Object.freeze([]) as unknown as CancelledOwnAction[];
+const NO_CANCEL_REQUESTED: string[] = Object.freeze([]) as unknown as string[];
+
 export const initialCombatState: CombatState = {
   roundMode: "",
   bars: null,
@@ -161,6 +179,8 @@ export const initialCombatState: CombatState = {
   combatSummary: null,
   matchEnded: null,
   statusEffects: {},
+  cancelledOwn: NO_CANCELLED_OWN,
+  cancelRequested: NO_CANCEL_REQUESTED,
   cancelledActions: {},
   cancelCauses: {},
   knownReactions: {},
@@ -194,6 +214,8 @@ export type CombatAction =
   | { type: "REACTION_SENT"; payload: { actorId: string; turnId: string; kind: ReactionKind; to?: SlotTriple } }
   | { type: "ACTION_SENT"; payload: DeclaredAction }
   | { type: "DECLARED_DISMISSED"; payload: { ids: string[] } }
+  | { type: "CANCEL_REQUESTED"; payload: { actionId: string } }
+  | { type: "CANCELLED_OWN_DISMISSED"; payload: { id: string } }
   | { type: "LOST_CANDIDATES_RESOLVED"; payload: { ran: string[]; lost: string[]; restored: string[] } }
   | { type: "LOST_DECLARED_DISMISSED" }
   | { type: "WS_ERROR"; payload: WsError }
@@ -217,6 +239,11 @@ function acceptBars(state: CombatState, incoming: BarsPayload | undefined): Bars
   if (!incoming) return state.bars;
   if (state.bars && incoming.seq <= state.bars.seq) return state.bars;
   return incoming;
+}
+
+function withoutIndex(list: string[], i: number): string[] {
+  const rest = list.filter((_, j) => j !== i);
+  return rest.length ? rest : NO_CANCEL_REQUESTED;
 }
 
 function oldestSendingIndex(declared: DeclaredAction[]): number {
@@ -303,6 +330,8 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         hp: {},
         // Reconexão troca o mapa inteiro: personagem ausente = sem status visível.
         statusEffects: p.statusEffects ?? {},
+        // Socket novo: o ack do `cancel_action` mandado pelo anterior nunca vai chegar por ele.
+        cancelRequested: NO_CANCEL_REQUESTED,
         knownReactions: rememberReactions(state.knownReactions, p.resolution),
         clock: p.clock && !isStaleClock(state, p.clock)
           ? { ...state.clock, value: p.clock, receivedAt: stampOf(action).receivedAt }
@@ -403,7 +432,9 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         const { [actionId]: _stale, ...rest } = cancelCauses;
         cancelCauses = rest;
       }
-      if (!state.queue.some((q) => q.actionId === actionId) && !state.declared.some((d) => d.id === actionId)) {
+      const own = state.declared.find((d) => d.id === actionId);
+      const requested = state.cancelRequested.includes(actionId);
+      if (!own && !requested && !state.queue.some((q) => q.actionId === actionId)) {
         return cancelCauses === state.cancelCauses ? state : { ...state, cancelCauses };
       }
       const wasQueued = state.queue.find((q) => q.actionId === actionId);
@@ -412,6 +443,13 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         cancelCauses,
         queue: state.queue.filter((q) => q.actionId !== actionId),
         declared: state.declared.filter((d) => d.id !== actionId),
+        // A ação MINHA que um status derrubou avisa; o cancelamento que eu pedi (registrado em
+        // `cancelRequested`) só tira o registro.
+        cancelledOwn: own && !requested
+          ? [...state.cancelledOwn, { id: actionId, declared: own, ...(blockedBy?.length ? { blockedBy } : {}) }]
+          : state.cancelledOwn,
+        cancelRequested: requested
+          ? withoutIndex(state.cancelRequested, state.cancelRequested.indexOf(actionId)) : state.cancelRequested,
         cancelledActions: wasQueued ? { ...state.cancelledActions, [actionId]: wasQueued } : state.cancelledActions,
       };
     }
@@ -660,9 +698,28 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
     case "CLOSE_TURN_DIALOG_DISMISSED":
       return { ...state, pendingCloseTurn: null };
 
+    case "CANCEL_REQUESTED":
+      return state.cancelRequested.includes(action.payload.actionId)
+        ? state
+        : { ...state, cancelRequested: [...state.cancelRequested, action.payload.actionId] };
+
+    case "CANCELLED_OWN_DISMISSED": {
+      if (!state.cancelledOwn.some((c) => c.id === action.payload.id)) return state;
+      const rest = state.cancelledOwn.filter((c) => c.id !== action.payload.id);
+      return { ...state, cancelledOwn: rest.length ? rest : NO_CANCELLED_OWN };
+    }
+
     case "WS_ERROR": {
       // `error` é sempre sobre o último envio deste socket; se foi um enqueue, o envio mais
       // antigo ainda sem ack é o recusado.
+      if (action.payload.sentType === "cancel_action") {
+        // O `cancel_action` recusado nunca vai virar `action_cancelled`: sai o registro mais antigo.
+        return {
+          ...state,
+          lastError: action.payload,
+          cancelRequested: state.cancelRequested.length ? withoutIndex(state.cancelRequested, 0) : state.cancelRequested,
+        };
+      }
       if (action.payload.sentType === "attach_reaction") {
         // Mesma regra do enqueue: o erro é do envio mais antigo ainda sem ack.
         const i = state.ownReactions.findIndex((r) => r.status === "sending");

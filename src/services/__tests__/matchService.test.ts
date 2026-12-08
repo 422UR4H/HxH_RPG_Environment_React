@@ -345,4 +345,77 @@ describe("matchService", () => {
       expect(result).toBeUndefined();
     });
   });
+
+  describe("getHistory", () => {
+    const history = (body: Record<string, unknown>) =>
+      server.use(http.get(`${baseUrl}/matches/m1/history`, () => HttpResponse.json(body)));
+    const scene = (turns: unknown[]) => ({
+      uuid: "s1", category: "battle", briefDesc: "", createdAt: "", rounds: [{ uuid: "r1", mode: "Race", createdAt: "", turns, events: [] }],
+    });
+    const turn = (extra: Record<string, unknown> = {}) => ({ uuid: "t1", createdAt: "", action: { uuid: "a1", actorId: "c1", reactionKind: "" }, masterActions: [], ...extra });
+    const status = { uuid: "ev1", change: "applied", characterId: "c1", happenedAt: "2026-11-18T14:01:20.123456Z", statusEffect: { id: "e1", kind: "stunned" } };
+
+    it("GETs /matches/:matchId/history with Authorization header", async () => {
+      let auth: string | null = null;
+      server.use(http.get(`${baseUrl}/matches/m1/history`, ({ request }) => {
+        auth = request.headers.get("authorization");
+        return HttpResponse.json({ scenes: [], characters: {} });
+      }));
+      await matchService.getHistory(token, "m1");
+      expect(auth).toBe(`Bearer ${token}`);
+    });
+
+    it("keeps characters and the status events of a turn as they come", async () => {
+      const characters = { c1: { nickName: "Gon", avatarUrl: "https://x/a.png" }, c2: { nickName: "Guarda" } };
+      history({ scenes: [scene([turn({ statusEffects: [status], concealedBy: ["h1"] })])], characters });
+      const result = await matchService.getHistory(token, "m1");
+      expect(result.characters).toEqual(characters);
+      expect(result.scenes[0].rounds[0].turns[0].statusEffects).toEqual([status]);
+      expect(result.scenes[0].rounds[0].turns[0].concealedBy).toEqual(["h1"]);
+    });
+
+    it("normalizes an absent characters to {} and a null or absent turn statusEffects to []", async () => {
+      history({ scenes: [scene([turn({ statusEffects: null }), turn({ uuid: "t2" })])] });
+      const result = await matchService.getHistory(token, "m1");
+      expect(result.characters).toEqual({});
+      expect(result.scenes[0].rounds[0].turns.map((t) => t.statusEffects)).toEqual([[], []]);
+    });
+
+    it("keeps a statusEffect round event untouched", async () => {
+      const event = { uuid: "ev2", kind: "statusEffect", createdAt: status.happenedAt, statusEffect: { ...status, revealed: false } };
+      history({
+        scenes: [{ ...scene([]), rounds: [{ uuid: "r1", mode: "Free", createdAt: "", turns: [], events: [event] }] }],
+        characters: {},
+      });
+      const result = await matchService.getHistory(token, "m1");
+      expect(result.scenes[0].rounds[0].events).toEqual([event]);
+    });
+  });
+
+  describe("revealStatusEffect", () => {
+    it("POSTs an empty body to /matches/:matchId/status-effects/:effectId/reveal and resolves on 204", async () => {
+      let body: unknown;
+      let auth: string | null = null;
+      let url = "";
+      server.use(http.post(`${baseUrl}/matches/:matchId/status-effects/:effectId/reveal`, async ({ request }) => {
+        body = await request.json();
+        auth = request.headers.get("authorization");
+        url = new URL(request.url).pathname;
+        return new HttpResponse(null, { status: 204 });
+      }));
+      const result = await matchService.revealStatusEffect(token, "m1", "e1");
+      expect(result).toBeUndefined();
+      expect(url).toBe("/matches/m1/status-effects/e1/reveal");
+      expect(body).toEqual({});
+      expect(auth).toBe(`Bearer ${token}`);
+    });
+
+    it("rejects with the server error (detail) on 403", async () => {
+      server.use(http.post(`${baseUrl}/matches/:matchId/status-effects/:effectId/reveal`, () =>
+        HttpResponse.json({ detail: "Só o mestre da partida pode revelar." }, { status: 403 })));
+      await expect(matchService.revealStatusEffect(token, "m1", "e1")).rejects.toMatchObject({
+        response: { status: 403, data: { detail: "Só o mestre da partida pode revelar." } },
+      });
+    });
+  });
 });

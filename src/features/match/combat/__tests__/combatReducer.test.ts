@@ -420,7 +420,7 @@ describe("resolveLostCandidates (F10)", () => {
     id, actorId: "c1", status: "queued", fromComposer: true, at: 0, detectedAt,
   });
   const history = (actionIds: string[], reactionIds: string[] = []): MatchHistory => ({
-    scenes: [{
+    characters: {}, scenes: [{
       uuid: "s1", category: "battle", briefDesc: "", createdAt: "",
       rounds: [{
         uuid: "r1", mode: "Race", createdAt: "",
@@ -428,7 +428,7 @@ describe("resolveLostCandidates (F10)", () => {
           uuid: `t${i}`, createdAt: "",
           action: { uuid: id, actorId: "c1", reactionKind: "" },
           reactions: reactionIds.map((r) => ({ uuid: r, actorId: "c2", reactionKind: "dodge" })),
-          masterActions: [],
+          statusEffects: [], masterActions: [],
         })),
         events: [],
       }],
@@ -641,12 +641,12 @@ describe("combatReducer — reações (Fase 7)", () => {
   it("resolveLostCandidates: o consumido por uma reação do histórico rodou", () => {
     const cand: LostCandidate = { id: "a9", actorId: "c1", status: "queued", fromComposer: true, at: 0, detectedAt: 100 };
     const history: MatchHistory = {
-      scenes: [{
+      characters: {}, scenes: [{
         uuid: "s1", category: "battle", briefDesc: "", createdAt: "",
         rounds: [{
           uuid: "r1", mode: "Race", createdAt: "", events: [],
           turns: [{
-            uuid: "t1", createdAt: "", masterActions: [],
+            uuid: "t1", createdAt: "", statusEffects: [], masterActions: [],
             action: { uuid: "a1", actorId: "c1", reactionKind: "" },
             reactions: [{ uuid: "r1", actorId: "c2", reactionKind: "closedEscape", consumedActionIds: ["a9"] }],
           }],
