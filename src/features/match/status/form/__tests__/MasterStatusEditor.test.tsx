@@ -1,0 +1,84 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
+import { describe, expect, it, vi } from "vitest";
+import type { Participant } from "../../../../../types/match";
+import type { WsError } from "../../../combat/combatErrorMessages";
+import type { StatusEffect } from "../../../combat/combatMessages";
+import MasterStatusEditor from "../MasterStatusEditor";
+
+vi.mock("../../../combat/useMatchLayout", () => ({ useMatchLayout: () => ({ stacked: false, landscape: false }) }));
+
+const participants = [
+  { characterSheet: { uuid: "c1", nickName: "Gon", playerUuid: "p1" } },
+] as unknown as Participant[];
+const eff = (over: Partial<StatusEffect> & Pick<StatusEffect, "kind">): StatusEffect => ({
+  id: `e-${over.kind}`, params: {}, appliedAt: "", ...over,
+});
+const hidden = eff({ kind: "hidden" });
+const hiddenWithActions = eff({ kind: "hidden", cancelledActionIds: ["a1"] });
+
+function setup(effect: StatusEffect, extra: Partial<ComponentProps<typeof MasterStatusEditor>> = {}) {
+  const calls: string[] = [];
+  const onRemoved = vi.fn(() => { calls.push("removed"); });
+  const onClose = vi.fn(() => { calls.push("close"); });
+  const removeStatusEffect = vi.fn();
+  const ui = (statusEffects: Record<string, StatusEffect[]>, lastError: WsError | null = null) => (
+    <MasterStatusEditor
+      screen={{ mode: "edit", characterId: "c1", effectId: effect.id }}
+      onClose={onClose} onRemoved={onRemoved} participants={participants} statusEffects={statusEffects}
+      lastError={lastError} cancelledActions={{}} knownReactions={{}}
+      ownerOf={() => ({ isNpc: false, ownerUserId: "u1" })} nameOf={() => "Gon"} gridKind="square"
+      applyStatusEffect={vi.fn()} editStatusEffect={vi.fn()} removeStatusEffect={removeStatusEffect} {...extra}
+    />
+  );
+  const view = render(ui({ c1: [effect] }));
+  return { calls, onRemoved, onClose, removeStatusEffect, rerender: (s: Record<string, StatusEffect[]>, e?: WsError | null) => view.rerender(ui(s, e)) };
+}
+
+describe("MasterStatusEditor onRemoved", () => {
+  it("reports the removed effect once, before onClose, after a direct remove", async () => {
+    const view = setup(hidden);
+    await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
+    expect(view.onRemoved).not.toHaveBeenCalled();
+    view.rerender({ c1: [] });
+    expect(view.onRemoved).toHaveBeenCalledTimes(1);
+    expect(view.onRemoved).toHaveBeenCalledWith(hidden, "c1");
+    expect(view.calls[0]).toBe("removed");
+    expect(view.calls.slice(1).every((c) => c === "close")).toBe(true);
+  });
+
+  it("reports it after the Tirar dialog too", async () => {
+    const view = setup(hiddenWithActions);
+    await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
+    await userEvent.click(screen.getByRole("button", { name: /Tirar sem devolver/ }));
+    view.rerender({ c1: [] });
+    expect(view.onRemoved).toHaveBeenCalledTimes(1);
+    expect(view.onRemoved).toHaveBeenCalledWith(hiddenWithActions, "c1");
+    expect(view.calls[0]).toBe("removed");
+  });
+
+  it("does not report a refused removal, even if the effect leaves later by another cause", async () => {
+    const view = setup(hidden);
+    await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
+    view.rerender({ c1: [hidden] }, { code: "nope", message: "Falhou.", sentType: "remove_status_effect", at: 1 });
+    expect(view.onRemoved).not.toHaveBeenCalled();
+    view.rerender({ c1: [] }, { code: "nope", message: "Falhou.", sentType: "remove_status_effect", at: 1 });
+    expect(view.onRemoved).not.toHaveBeenCalled();
+    expect(view.onClose).toHaveBeenCalled();
+  });
+
+  it("does not report an effect that left without a removal sent by this editor", () => {
+    const view = setup(hidden);
+    view.rerender({ c1: [] });
+    expect(view.onRemoved).not.toHaveBeenCalled();
+    expect(view.onClose).toHaveBeenCalled();
+  });
+
+  it("does not report when the editor is dismissed while the removal is still pending", async () => {
+    const view = setup(hidden);
+    await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(view.onRemoved).not.toHaveBeenCalled();
+  });
+});

@@ -3402,6 +3402,82 @@ describe("GameMasterPage", () => {
         .toHaveTextContent("Esse efeito não está mais no personagem.");
     });
 
+    describe("Revelar? after removing the Escondido (R20)", () => {
+      const hiddenFx = [{ id: "hid-1", kind: "hidden", params: {}, appliedAt: "2026-06-01T00:00:00Z" }];
+      const revealTitle = "Revelar o que Gon fez escondido?";
+      const watchReveal = () => {
+        const posted: string[] = [];
+        server.use(
+          http.post(`${baseUrl}/matches/:id/status-effects/:effectId/reveal`, ({ params }) => {
+            posted.push(params.effectId as string);
+            return new HttpResponse(null, { status: 204 });
+          }),
+        );
+        return posted;
+      };
+      async function removeFirst(effects: unknown[], tag: RegExp) {
+        renderMasterPage();
+        const ws = await waitForSocket();
+        openWithServerBoard(ws);
+        act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: effects }));
+        const row = await openCharacters();
+        await user.click(within(row).getByRole("button", { name: tag }));
+        await user.click(await screen.findByRole("button", { name: "Tirar status" }));
+        expect(ws.sent("remove_status_effect")).toHaveLength(1);
+        return ws;
+      }
+
+      it("asks with the name after the Escondido leaves; Agora não closes without posting", async () => {
+        const posted = watchReveal();
+        const ws = await removeFirst(hiddenFx, /Escondido/);
+        expect(screen.queryByRole("dialog", { name: revealTitle })).not.toBeInTheDocument();
+        act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: [] }));
+        const dialog = await screen.findByRole("dialog", { name: revealTitle });
+        expect(screen.queryByRole("button", { name: "Tirar status" })).not.toBeInTheDocument();
+        expect(within(dialog).getByText("Todos passam a ver isso no histórico, inclusive quem não estava vendo. Não se desfaz.")).toBeInTheDocument();
+        await user.click(within(dialog).getByRole("button", { name: "Agora não" }));
+        expect(screen.queryByRole("dialog", { name: revealTitle })).not.toBeInTheDocument();
+        expect(posted).toEqual([]);
+      });
+
+      it("Revelar posts the id of the removed effect", async () => {
+        const posted = watchReveal();
+        const ws = await removeFirst(hiddenFx, /Escondido/);
+        act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: [] }));
+        const dialog = await screen.findByRole("dialog", { name: revealTitle });
+        await user.click(within(dialog).getByRole("button", { name: "Revelar" }));
+        await waitFor(() => expect(posted).toEqual(["hid-1"]));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: revealTitle })).not.toBeInTheDocument());
+      });
+
+      it("removing another status does not ask", async () => {
+        const ws = await removeFirst(prone, /Caído/);
+        act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: [] }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Tirar status" })).not.toBeInTheDocument());
+        expect(screen.queryByRole("dialog", { name: revealTitle })).not.toBeInTheDocument();
+      });
+
+      it("a refused removal does not ask", async () => {
+        const ws = await removeFirst(hiddenFx, /Escondido/);
+        act(() => ws.emit("error", { code: "status_effect_not_found", message: "Recusado." }));
+        expect(await screen.findByText("Recusado.")).toBeInTheDocument();
+        expect(screen.queryByRole("dialog", { name: revealTitle })).not.toBeInTheDocument();
+      });
+
+      it("a Escondido that leaves without a removal from this screen does not ask", async () => {
+        renderMasterPage();
+        const ws = await waitForSocket();
+        openWithServerBoard(ws);
+        act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: hiddenFx }));
+        const row = await openCharacters();
+        await user.click(within(row).getByRole("button", { name: /Escondido/ }));
+        await screen.findByRole("button", { name: "Tirar status" });
+        act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: [] }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Tirar status" })).not.toBeInTheDocument());
+        expect(screen.queryByRole("dialog", { name: revealTitle })).not.toBeInTheDocument();
+      });
+    });
+
     it("an earlier status refusal stays on the banner while another status screen is open", async () => {
       renderMasterPage();
       const ws = await waitForSocket();

@@ -71,7 +71,7 @@ import ArrangeConfirmDialog from "../features/match/combat/ArrangeConfirmDialog"
 import type { Participant } from "../types/match";
 import type { ArrangePending } from "../features/match/combat/ArrangeConfirmDialog";
 import MapPickConfirm from "../features/match/combat/MapPickConfirm";
-import type { MasterActionPayload } from "../features/match/combat/combatMessages";
+import type { MasterActionPayload, StatusEffect } from "../features/match/combat/combatMessages";
 import { sceneTitle } from "../features/match/combat/sceneLabels";
 import MatchTabPanel from "../features/match/combat/MatchTabPanel";
 import MatchErrorBanner from "../features/match/combat/MatchErrorBanner";
@@ -205,6 +205,13 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     [],
   );
   const closeReveal = useCallback(() => setRevealTarget(null), []);
+  // R20: tirar o Escondido pergunta se revela o que o personagem fez escondido (o editor só avisa o que saiu).
+  const onStatusRemoved = useLatestCallback((effect: StatusEffect, characterId: string) => {
+    if (effect.kind !== "hidden") return;
+    setRevealTarget({
+      effectId: effect.id, title: `Revelar o que ${nameOf(characterId)} fez escondido?`, cancelLabel: "Agora não",
+    });
+  });
 
   // Só NPC (sem jogador) na partida pode ser ator do mestre — o servidor recusa o resto.
   const npcs = useMemo(
@@ -1506,6 +1513,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         screen={statusScreen}
         behind={statusBehind}
         onClose={closeStatusScreen}
+        onRemoved={onStatusRemoved}
         participants={participants}
         statusEffects={state.statusEffects}
         lastError={state.lastError}
