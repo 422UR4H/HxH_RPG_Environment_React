@@ -108,8 +108,7 @@ R13. **"Sua ação saiu da fila":** quando chega `action_cancelled` de uma açã
     o reducer guarda `{ id, declared: DeclaredAction, blockedBy?: StatusEffectKind[] }` numa lista
     `cancelledOwn`. Texto: "Sua ação **{descrição}** saiu da fila porque você ficou {estados}." (estados por
     `blockedBy`, ligados com ", " e " e "); sem `blockedBy`: "Sua ação **{descrição}** saiu da fila." A descrição é
-    `describeDeclared(d, nameOf, gridKind)` com a primeira letra minúscula conforme `historyLines` já faz quando cabe no
-    meio da frase. O cancelamento **do próprio jogador** não avisa: hoje ele manda `cancel_action` e a linha só sai
+    `describeDeclared(d, nameOf, gridKind)` como ela sai, **com a primeira letra maiúscula** (a cópia aprovada do mockup: "Sua ação **Atacar o Capanga** saiu da fila"). O cancelamento **do próprio jogador** não avisa: hoje ele manda `cancel_action` e a linha só sai
     quando o `action_cancelled` volta (sem `blockedBy`, igual ao de um status que ele não vê). Por isso o envio de
     `cancel_action` registra o id no reducer (`CANCEL_REQUESTED` → `state.cancelRequested: string[]`); o
     `action_cancelled` de um id registrado tira o registro e **não** gera aviso; qualquer outro de ação minha gera.
