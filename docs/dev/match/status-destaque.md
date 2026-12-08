@@ -168,6 +168,11 @@ O cancelamento **do próprio jogador** não avisa: `send.cancelAction` registra 
 (`WS_ERROR` com `sentType: "cancel_action"`) limpa o registro mais antigo; `match_full_state` zera a lista (o ack do
 socket anterior nunca chega). `cancelledOwn` também enche no mestre; só a página do jogador o lê.
 
+**Quando o mestre desfaz:** o `action_restored` do dono (`declaredSource` diferente de `"queue"`) tira de
+`cancelledOwn` o aviso do mesmo `actionId` (esvaziada, volta a `NO_CANCELLED_OWN`) e a ação volta para `declared`;
+o `match_full_state` descarta os avisos cujo id já está em `declared`. O hook de avisos tira o aviso da tela quando a
+entrada sai do estado.
+
 ## Limites conhecidos
 
 - **Visual sem teste:** a luz, a geometria da pilha e do balão, o cadeado e a casca do diálogo só têm o navegador
@@ -188,7 +193,14 @@ socket anterior nunca chega). `cancelledOwn` também enche no mestre; só a pág
 - **Toggle bloqueado já ligado não desliga:** o botão apagado ignora o clique; só "Limpar" zera o rascunho.
   Paralisado/`attack` ainda deixa compor um ataque tocando num personagem no mapa (não se envia). Pendente de decisão do PO
   (ver as perguntas nas notas).
-- **Dicas de alcance:** `needs_destination`/`out_of_reach` ainda mandam "ligue/desligue Mover" com o Mover bloqueado.
+- **Dicas de alcance:** `needs_destination` ainda manda "ligue/desligue Mover" com o Mover bloqueado (pendente do PO).
+  `out_of_reach` com o Mover bloqueado (`moveBlockedReason`) já não manda ligar Mover nem escolher destino: diz só
+  "{Alvo} está fora do alcance." (`NotReadyHint` em `ActionComposer.tsx`).
+- **Esconder não é tirar:** quando o mestre só esconde do dono um status que trava (sem tirar), o jogador recebe
+  "Já pode agir" e o cadeado some, mas o servidor continua recusando a ação. O cliente não distingue esconder de tirar.
+- **Jogador com 2 ou mais personagens e o atual travado:** o balão do cadeado é a única saída; o painel de
+  "Agindo como" não abre e o balão não nomeia o personagem travado. Só se troca tocando em outro na lista de
+  Personagens. Pendente de decisão do PO (pergunta c nas notas).
 - **Balão `beside`** não tem limite vertical (pode vazar pelo topo se o item estiver muito no alto) e mede só na
   montagem e no `resize`; o `RevealDialog` não fecha com Escape nem prende o foco (igual aos outros diálogos da mesa);
   o botão "Revelar" tem ~24 px de altura.

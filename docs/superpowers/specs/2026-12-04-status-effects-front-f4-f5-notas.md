@@ -535,6 +535,13 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
 43. **Mestre recalcula o histórico quando o status muda** (para achar o dono de um status escondido, usa também os status atuais da mesa).
 44. **Personagem de outro jogador visto antes de a lista de participantes se atualizar** aparece como "Desconhecido" com o
     selo NPC até a lista de participantes ser atualizada (limite conhecido).
+45. **O aviso "Sua ação saiu da fila" some quando o mestre desfaz.** Se o mestre tira o status e devolve as ações
+    canceladas, a ação volta para as declaradas e o aviso dela sai da tela sozinho (também numa reconexão, se a
+    ação já está de volta). Avisos de outras ações ficam.
+46. **Dica de "fora do alcance" com o deslocamento bloqueado.** Para abrir, fechar ou arrombar uma parede longe, a
+    dica normal manda ligar Mover ou escolher um destino. Se o jogador está sem poder se deslocar (preso, por
+    exemplo), isso não adianta: a dica diz só "{Alvo} está fora do alcance.". A dica de "escolha um destino"
+    (rascunho sem destino) segue como estava, à espera do PO.
 
 **Cópia nova para o PD conferir** (o resto veio do mockup ou do prompt do PD):
 
@@ -563,3 +570,8 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
 - b) **Com Paralisado em ataque, tocar num personagem no mapa ainda compõe um ataque que não pode ser enviado.** O
   item 11 só pedia a casa vazia, então ficou como está, para o PO decidir (não fechei por simetria): o toque no
   personagem deve abrir o motivo, não compor, ou seguir como está?
+- c) **Jogador com mais de um personagem e o que está agindo agora ficou fora de ação (atordoado, inconsciente…):**
+  hoje o item Ação, o mapa e a reação só abrem o balão do cadeado, e o painel onde se escolhe "Agindo como" não
+  abre. O único jeito de trocar é tocar no outro personagem na lista de Personagens. O balão também não diz qual
+  personagem está travado (os avisos dizem). O balão deve oferecer a troca de personagem? E deve levar o nome?
+  Deixei como está até você decidir.
