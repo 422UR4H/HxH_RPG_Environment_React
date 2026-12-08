@@ -120,6 +120,8 @@ export type CombatState = {
   lastSettled: { turnId: string; actorId?: string; action?: HistoryAction; resolution: ResolutionPayload } | null;
   /** `characterId` → efeitos de status como ESTE destinatário os vê. Personagem sem entrada = nada visível. */
   statusEffects: Record<string, StatusEffect[]>;
+  /** Conta os `match_full_state` (primeira carga e reconexões): quem observa mudanças do estado troca a base por ele. */
+  fullStateSeq: number;
   /** Minhas ações que saíram da fila por um status e ainda esperam o aviso ser fechado. */
   cancelledOwn: CancelledOwnAction[];
   /**
@@ -179,6 +181,7 @@ export const initialCombatState: CombatState = {
   combatSummary: null,
   matchEnded: null,
   statusEffects: {},
+  fullStateSeq: 0,
   cancelledOwn: NO_CANCELLED_OWN,
   cancelRequested: NO_CANCEL_REQUESTED,
   cancelledActions: {},
@@ -330,6 +333,7 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         hp: {},
         // Reconexão troca o mapa inteiro: personagem ausente = sem status visível.
         statusEffects: p.statusEffects ?? {},
+        fullStateSeq: state.fullStateSeq + 1,
         // Socket novo: o ack do `cancel_action` mandado pelo anterior nunca vai chegar por ele.
         cancelRequested: NO_CANCEL_REQUESTED,
         knownReactions: rememberReactions(state.knownReactions, p.resolution),

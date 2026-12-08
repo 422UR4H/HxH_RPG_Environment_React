@@ -58,3 +58,18 @@ describe("combatErrorText: clock_below_limit when ending", () => {
     );
   });
 });
+
+describe("combatErrorText: blocked_by_status", () => {
+  const message = "Você está atordoado e não pode declarar ações.";
+
+  it("shows the server message with no send prefix", () => {
+    expect(combatErrorText("blocked_by_status", message, "enqueue_action")).toBe(message);
+    expect(combatErrorText("blocked_by_status", message, "attach_reaction")).toBe(message);
+  });
+
+  it("keeps the prefix for every other code", () => {
+    expect(combatErrorText("invalid_action", message, "enqueue_action")).toBe(
+      `Não foi possível declarar a ação: ${message}`,
+    );
+  });
+});

@@ -98,6 +98,19 @@ export function isOutOfAction(list: readonly StatusEffect[]): StatusEffect | nul
   return byImportance(list).find((e) => OUT_OF_ACTION.has(e.kind)) ?? null;
 }
 
+/**
+ * R4: o personagem deixou de estar fora de ação? Devolve os impeditivos que saíram (para a frase do
+ * "Já pode agir") quando `prev` tinha algum e `next` não tem nenhum; senão, null.
+ */
+export function canActAgainFrom(
+  prev: readonly StatusEffect[] | undefined,
+  next: readonly StatusEffect[],
+): StatusEffect[] | null {
+  if (!prev || isOutOfAction(next)) return null;
+  const removed = prev.filter((e) => OUT_OF_ACTION.has(e.kind));
+  return removed.length > 0 ? byImportance(removed) : null;
+}
+
 /** Cor da luz na borda (R9): a do efeito principal. */
 export function glowColor(effects: readonly StatusEffect[]): string {
   return statusColor(mainOf(effects));

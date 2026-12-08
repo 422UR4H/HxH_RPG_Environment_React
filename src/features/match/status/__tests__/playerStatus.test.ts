@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { colors } from "../../../../styles/tokens";
 import type { SenseKind, StatusEffect } from "../../combat/combatMessages";
 import {
-  CAN_ACT_AGAIN_TONE, actionBlock, canActAgainNotice, cancelledNotice, diffStatuses, gainNotice, glowColor, isOutOfAction, joinPt,
+  CAN_ACT_AGAIN_TONE, actionBlock, canActAgainFrom, canActAgainNotice, cancelledNotice, diffStatuses, gainNotice, glowColor, isOutOfAction, joinPt,
   lockReason, statusState, type TextPart,
 } from "../playerStatus";
 
@@ -274,5 +274,30 @@ describe("glowColor", () => {
     expect(glowColor([mk({ kind: "prone" }), mk({ kind: "unconscious" })])).toBe(colors.statusEffectBody);
     expect(glowColor([mk({ kind: "weakened", aptitude: "spiritual" })])).toBe(colors.statusEffectWeakenedSpiritual);
     expect(glowColor([mk({ kind: "dead" })])).toBe(colors.statusEffectDead);
+  });
+});
+
+describe("canActAgainFrom", () => {
+  const stunned = mk({ kind: "stunned" });
+  const prone = mk({ kind: "prone" });
+  const unconscious = mk({ kind: "unconscious" });
+
+  it("returns the removed blockers when the last one is gone", () => {
+    expect(canActAgainFrom([stunned, prone], [prone])).toEqual([stunned]);
+    expect(canActAgainFrom([stunned], [])).toEqual([stunned]);
+  });
+  it("returns all the blockers that left together, most important first", () => {
+    expect(canActAgainFrom([unconscious, stunned, prone], [prone])).toEqual([stunned, unconscious]);
+  });
+  it("is null while another blocker remains", () => {
+    expect(canActAgainFrom([stunned, unconscious], [unconscious])).toBeNull();
+  });
+  it("is null when there was no blocker before", () => {
+    expect(canActAgainFrom([prone], [])).toBeNull();
+    expect(canActAgainFrom(undefined, [])).toBeNull();
+    expect(canActAgainFrom([], [])).toBeNull();
+  });
+  it("is null when the blocker only changed (same id)", () => {
+    expect(canActAgainFrom([stunned], [{ ...stunned, params: { points: 3 } }])).toBeNull();
   });
 });

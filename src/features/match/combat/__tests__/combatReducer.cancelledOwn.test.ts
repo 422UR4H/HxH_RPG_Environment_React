@@ -119,3 +119,15 @@ describe("combatReducer — own cancel request", () => {
     expect(s.cancelRequested).toEqual([]);
   });
 });
+
+describe("combatReducer — fullStateSeq", () => {
+  it("counts each match_full_state and nothing else", () => {
+    expect(initialCombatState.fullStateSeq).toBe(0);
+    const full = { type: "match_full_state", payload: { scene: "battle", roundMode: "free" } } as unknown as CombatAction;
+    const once = combatReducer(initialCombatState, full);
+    expect(once.fullStateSeq).toBe(1);
+    expect(combatReducer(once, full).fullStateSeq).toBe(2);
+    const other = combatReducer(once, { type: "ERROR_DISMISSED" } as CombatAction);
+    expect(other.fullStateSeq).toBe(1);
+  });
+});

@@ -646,6 +646,40 @@ describe("GamePlayerPage", () => {
       await waitFor(() => expect(screen.queryAllByTestId("declared-row")).toHaveLength(0));
     });
 
+    it("an action a status took out of the queue raises a notice that stays until closed", async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      board(ws);
+      await declare(ws, attackC2, "action-1");
+
+      act(() => ws.emit("action_cancelled", { actionId: "action-1", blockedBy: ["stunned"] }));
+      const notice = await waitFor(() => {
+        const found = screen.getAllByRole("status").find((el) => /saiu da fila/.test(el.textContent ?? ""));
+        expect(found).toBeDefined();
+        return found!;
+      });
+      expect(notice).toHaveTextContent(/^Sua ação atacar Killua.* saiu da fila porque você ficou atordoado\.$/);
+      expect(screen.queryAllByTestId("declared-row")).toHaveLength(0);
+
+      await user.click(within(notice).getByRole("button", { name: "Fechar aviso" }));
+      expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
+    });
+
+    it("cancelling an action myself does not raise the notice", async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      board(ws);
+      await declare(ws, attackC2, "action-1");
+      act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
+      await user.click(await screen.findByRole("button", { name: "Cancelar" }));
+      await user.click(await screen.findByRole("button", { name: "Cancelar ação" }));
+      act(() => ws.emit("action_cancelled", { actionId: "action-1" }));
+      await waitFor(() => expect(screen.queryAllByTestId("declared-row")).toHaveLength(0));
+      expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
+    });
+
     it("perdida de verdade: aviso, o rascunho volta e nada é reenviado", async () => {
       renderPlayerPage();
       const ws = await waitForSocket();
@@ -2291,6 +2325,113 @@ describe("GamePlayerPage", () => {
       expect(await within(panel).findByText("Caído")).toBeInTheDocument();
       barsOf(2, ["c1"]);
       await waitFor(() => expect(within(panel).queryByText("Caído")).not.toBeInTheDocument());
+    });
+  });
+
+  describe("F5: status notices on the stage stack", () => {
+    const effect = (kind: string, id = kind, extra: Record<string, unknown> = {}) => ({
+      id, kind, params: {}, appliedAt: "2026-06-01T00:00:00Z", ...extra,
+    });
+    const update = (ws: FakeWS, characterId: string, statusEffects: unknown[]) =>
+      act(() => ws.emit("status_effects_updated", { characterId, statusEffects }));
+    const fullState = (ws: FakeWS, statusEffects: Record<string, unknown[]> = {}) =>
+      act(() =>
+        ws.emit("match_full_state", {
+          roundMode: "Race", bars: { seq: 1, prices: {}, characters: [], order: [] }, ownQueue: [], statusEffects,
+        }),
+      );
+    /** Sobe a mesa, espera os participantes e liga o relógio falso só depois (a rede de teste usa timers de verdade). */
+    async function boot() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      fullState(ws);
+      await waitFor(() => expect(screen.getAllByText("Gon").length).toBeGreaterThan(0));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      return ws;
+    }
+    // O texto do aviso é quebrado em <b>: acha-se pelo papel e pelo texto corrido.
+    const stackNotice = (text: RegExp) =>
+      screen.queryAllByRole("status").find((el) => text.test(el.textContent ?? "")) ?? null;
+    afterEach(() => vi.useRealTimers());
+
+    it("shows a notice with the status tag, and it goes away by itself after 10 s", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("prone")]);
+      const notice = stackNotice(/Você caiu/)!;
+      expect(notice).toBeInTheDocument();
+      expect(within(notice).getByText("Caído")).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(9_999); });
+      expect(stackNotice(/Você caiu/)).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
+    });
+
+    it("the X closes it", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("prone")]);
+      fireEvent.click(within(stackNotice(/Você caiu/)!).getByRole("button", { name: "Fechar aviso" }));
+      expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
+    });
+
+    it("holding the notice with the mouse stops the clock and gives the whole time back", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("prone")]);
+      const notice = stackNotice(/Você caiu/)!;
+      act(() => { vi.advanceTimersByTime(9_000); });
+      fireEvent.pointerEnter(notice, { pointerType: "mouse" });
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(stackNotice(/Você caiu/)).toBeInTheDocument();
+      fireEvent.pointerLeave(notice, { pointerType: "mouse" });
+      act(() => { vi.advanceTimersByTime(9_999); });
+      expect(stackNotice(/Você caiu/)).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
+    });
+
+    it("an edit of the same status does not notice, and a full state only swaps the base", async () => {
+      const ws = await boot();
+      fullState(ws, { c1: [effect("bleeding", "b1", { params: { hpPerRound: 2 } })] });
+      expect(stackNotice(/sangrando/)).toBeNull();
+      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 3 }, alias: "Fundo" })]);
+      expect(stackNotice(/sangrando/)).toBeNull();
+    });
+
+    it("several gains in one message are one notice with every tag", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("prone"), effect("unconscious")]);
+      expect(screen.queryAllByRole("status").filter((el) => /Você está inconsciente/.test(el.textContent ?? ""))).toHaveLength(1);
+      const notice = stackNotice(/Você está inconsciente/)!;
+      expect(within(notice).getByText("Caído")).toBeInTheDocument();
+      expect(within(notice).getByText("Inconsciente")).toBeInTheDocument();
+    });
+
+    it("says 'Já pode agir' for 6 s when the last blocker leaves", async () => {
+      const ws = await boot();
+      fullState(ws, { c1: [effect("stunned")] });
+      update(ws, "c1", []);
+      expect(stackNotice(/Você não está mais atordoado/)).toHaveTextContent("Já pode agir.");
+      act(() => { vi.advanceTimersByTime(6_000); });
+      expect(stackNotice(/Você não está mais atordoado/)).not.toBeInTheDocument();
+    });
+
+    it("starts the notice with the name when the player has more than one character", async () => {
+      server.use(
+        http.get(`${baseUrl}/matches/:id/participants`, () =>
+          HttpResponse.json({
+            participants: participantsFixture.map((p) => ({
+              ...p, characterSheet: { ...p.characterSheet, playerUuid: "user-1" },
+            })),
+          }),
+        ),
+      );
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      fullState(ws);
+      await waitFor(() => expect(screen.getAllByText("Killua").length).toBeGreaterThan(0));
+      update(ws, "c2", [effect("prone")]);
+      expect(stackNotice(/Killua:/)).toHaveTextContent("Killua: Você caiu.");
     });
   });
 

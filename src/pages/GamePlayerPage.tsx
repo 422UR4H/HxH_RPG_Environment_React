@@ -51,6 +51,9 @@ import PieceAnchoredLayer from "../features/match/combat/PieceAnchoredLayer";
 import usePiecesOnScreen from "../features/match/combat/usePiecesOnScreen";
 import type { PieceAnchoredItem } from "../features/match/combat/PieceAnchoredLayer";
 import { deadCharacterIds } from "../features/match/status/statusCatalog";
+import StageNotice from "../features/match/status/StageNotice";
+import { usePlayerStatusNotices } from "../features/match/status/usePlayerStatusNotices";
+import { describeDeclared } from "../features/match/combat/combatText";
 import { useStableSet } from "../features/match/status/useStableSet";
 import { visibleRoster } from "../features/match/status/visibleRoster";
 import MatchCharactersSidebar from "../features/match/MatchCharactersSidebar";
@@ -472,6 +475,25 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     [myCharacters],
   );
 
+  // Avisos do jogador sobre os próprios status e ações (F5): na pilha do palco, depois dos de sempre.
+  const gridKind = map?.grid.kind ?? "square";
+  // O `nameOf` da página devolve "Desconhecido" para quem não conhece; o aviso precisa saber a diferença.
+  const knownNameOf = useCallback(
+    (id: string) =>
+      game.participants.find((p) => p.characterSheet.uuid === id)?.characterSheet.nickName ?? game.npcCards.get(id)?.nickName,
+    [game.participants, game.npcCards],
+  );
+  const describeOwnDeclared = useCallback((d: DeclaredAction) => describeDeclared(d, nameOf, gridKind), [nameOf, gridKind]);
+  const { notices: statusNotices, dismiss: dismissStatusNotice } = usePlayerStatusNotices({
+    statusEffects: state.statusEffects,
+    fullStateSeq: state.fullStateSeq,
+    cancelledOwn: state.cancelledOwn,
+    characters: actorChoices,
+    knownNameOf,
+    describeDeclared: describeOwnDeclared,
+    dismissCancelledOwn: combat.dismissCancelledOwn,
+  });
+
   return (
     <>
       <MatchStageTemplate
@@ -638,6 +660,17 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 restoredCount={state.lostDeclared.filter((d) => d.draftRestored).length}
                 onDismiss={combat.dismissLostDeclared}
               />
+              {statusNotices.map((n) => (
+                <StageNotice
+                  key={n.key}
+                  parts={n.parts}
+                  tone={n.tone}
+                  strong={n.strong}
+                  effects={n.effects}
+                  durationMs={n.durationMs}
+                  onClose={() => dismissStatusNotice(n.key)}
+                />
+              ))}
             </StageNotices>
             {map && controls.pick && (
               <MapHint>{verb} na casa para onde {nameOf(controls.pick.actorId)} escapa.</MapHint>
