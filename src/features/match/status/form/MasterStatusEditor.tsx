@@ -87,6 +87,14 @@ export default function MasterStatusEditor({
     }
     removeStatusEffect(payload);
   });
+  // Outra tela (outro modo, personagem ou efeito): o Tirar pendente era da tela anterior e não vale mais, senão o
+  // fechamento da nova tela avisaria a página de uma remoção que ela nunca pediu.
+  const screenMode = screen?.mode;
+  const screenCharacterId = screen?.characterId;
+  const screenEffectId = screen?.mode === "edit" ? screen.effectId : undefined;
+  useEffect(() => {
+    asked.current = null;
+  }, [screenMode, screenCharacterId, screenEffectId]);
   // Recusa do Tirar: nada saiu. (`restore_refused` vem depois de a remoção dar certo.)
   useEffect(() => {
     if (lastError?.sentType === REMOVE_SENT_TYPE && lastError.code !== "restore_refused") asked.current = null;

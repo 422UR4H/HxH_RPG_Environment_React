@@ -19,13 +19,17 @@ const hidden = eff({ kind: "hidden" });
 const hiddenWithActions = eff({ kind: "hidden", cancelledActionIds: ["a1"] });
 
 function setup(effect: StatusEffect, extra: Partial<ComponentProps<typeof MasterStatusEditor>> = {}) {
+  type Screen = ComponentProps<typeof MasterStatusEditor>["screen"];
   const calls: string[] = [];
   const onRemoved = vi.fn(() => { calls.push("removed"); });
   const onClose = vi.fn(() => { calls.push("close"); });
   const removeStatusEffect = vi.fn();
-  const ui = (statusEffects: Record<string, StatusEffect[]>, lastError: WsError | null = null) => (
+  const ui = (
+    statusEffects: Record<string, StatusEffect[]>, lastError: WsError | null = null,
+    screen: Screen = { mode: "edit", characterId: "c1", effectId: effect.id },
+  ) => (
     <MasterStatusEditor
-      screen={{ mode: "edit", characterId: "c1", effectId: effect.id }}
+      screen={screen}
       onClose={onClose} onRemoved={onRemoved} participants={participants} statusEffects={statusEffects}
       lastError={lastError} cancelledActions={{}} knownReactions={{}}
       ownerOf={() => ({ isNpc: false, ownerUserId: "u1" })} nameOf={() => "Gon"} gridKind="square"
@@ -33,7 +37,7 @@ function setup(effect: StatusEffect, extra: Partial<ComponentProps<typeof Master
     />
   );
   const view = render(ui({ c1: [effect] }));
-  return { calls, onRemoved, onClose, removeStatusEffect, rerender: (s: Record<string, StatusEffect[]>, e?: WsError | null) => view.rerender(ui(s, e)) };
+  return { calls, onRemoved, onClose, removeStatusEffect, rerender: (s: Record<string, StatusEffect[]>, e?: WsError | null, screen?: Screen) => view.rerender(ui(s, e, screen)) };
 }
 
 describe("MasterStatusEditor onRemoved", () => {
@@ -80,5 +84,17 @@ describe("MasterStatusEditor onRemoved", () => {
     await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(view.onRemoved).not.toHaveBeenCalled();
+  });
+
+  it("forgets the pending removal when the page switches to another screen", async () => {
+    const other = eff({ kind: "stunned" });
+    const view = setup(hidden);
+    await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
+    // A página troca para a tela de outro efeito antes de o efeito mandado tirar sair.
+    view.rerender({ c1: [hidden, other] }, null, { mode: "edit", characterId: "c1", effectId: other.id });
+    view.rerender({ c1: [other] }, null, { mode: "edit", characterId: "c1", effectId: other.id });
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(view.onRemoved).not.toHaveBeenCalled();
+    expect(view.onClose).toHaveBeenCalled();
   });
 });
