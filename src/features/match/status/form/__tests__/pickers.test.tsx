@@ -88,11 +88,20 @@ describe("WhoSeesField", () => {
     expect(screen.getAllByText("padrão")).toHaveLength(1);
   });
 
-  it("shows the fixed help line, and the eye line only with Escolher", async () => {
+  it("puts the help behind a ? next to the label, and the eye line only with Escolher", async () => {
     const onChange = vi.fn();
+    const help = "Quem enxerga este status daqui para frente. Para mostrar a todos o que ficou escondido, use Revelar, no histórico.";
     const { rerender } = render(<WhoSeesField kind="paralyzed" value="masterOnly" onChange={onChange} />);
     expect(screen.getByText("Quem vê")).toBeInTheDocument();
-    expect(screen.getByText("Quem enxerga este status daqui para frente. Para mostrar a todos o que ficou escondido, use Revelar, no histórico.")).toBeInTheDocument();
+    const mark = screen.getByRole("button", { name: "Ajuda: Quem vê" });
+    expect(mark).toHaveAccessibleDescription(help);
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+    await userEvent.hover(mark);
+    expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent(help);
+    await userEvent.unhover(mark);
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+    await userEvent.tab();
+    expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent(help);
     expect(screen.queryByText(/veem os status aplicados/)).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Escolher" }));
     expect(onChange).toHaveBeenLastCalledWith("choose");
@@ -139,7 +148,7 @@ describe("ApplyToBox", () => {
   it("does not let the user mark who already has the status", async () => {
     const onChange = vi.fn();
     render(<ApplyToBox {...base} defaultOpen alreadyHasIds={["c1"]} onChange={onChange} />);
-    expect(screen.getByText("já tem")).toBeInTheDocument();
+    expect(screen.getByText("já aplicado")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Recebe Gon" })).toBeNull();
     await userEvent.click(screen.getByText("Gon"));
     expect(onChange).not.toHaveBeenCalled();

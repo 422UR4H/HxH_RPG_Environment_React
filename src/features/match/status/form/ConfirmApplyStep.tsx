@@ -165,7 +165,11 @@ export const Primary = styled(BlockableButton)`
   font-weight: 700;
   cursor: pointer;
 
-  &:disabled, &[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+  &:disabled, &[aria-disabled="true"] {
+    background: ${colors.surfaceDisabled};
+    color: ${colors.textDisabledOnDark};
+    cursor: not-allowed;
+  }
 `;
 
 export const Ghost = styled.button`

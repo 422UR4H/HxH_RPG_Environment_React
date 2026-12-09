@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
-import styled from "styled-components";
+import styled, { css, keyframes } from "styled-components";
 import { RAIL_BAR_HEIGHT, SHEET_SCRIM_Z_INDEX, SHEET_Z_INDEX, TOP_BAR_HEIGHT } from "../../../../components/templates/MatchStageTemplate.styles";
 import OverhangClose from "../../../../components/molecules/OverhangClose";
 import { media, RAIL_WIDTH } from "../../../../styles/breakpoints";
+import { MOTION_OPEN_EASING, MOTION_OPEN_MS } from "../../../../styles/motion";
+import { scopedScrollbar, scrollbarPalettes } from "../../../../styles/scrollbar";
 import { colors } from "../../../../styles/tokens";
 import { SHEET_BORDER, SHEET_CLOSE, SHEET_PADDING, WINDOW_BORDER, WINDOW_CLOSE } from "./closePlacement";
 
@@ -11,6 +13,12 @@ type Props = {
   asSheet: boolean;
   /** Largura da janela (a folha ocupa a tela). */
   width?: number;
+  /**
+   * Largura estreita de onde a janela cresce até `width` (a lista de status vira lista + formulário). A janela
+   * troca de largura de uma vez; para o que já estava na tela não saltar para o lado, ela entra deslizando
+   * (só `transform`) da posição que o conteúdo antigo ocupava.
+   */
+  growFrom?: number;
   label: string;
   /** Toque fora da janela/folha. */
   onDismiss?: () => void;
@@ -22,7 +30,7 @@ type Props = {
  * do conteúdo, rolando por dentro; fica na camada da ficha (54), com o véu transparente em 53. Janela: diálogo
  * central com véu, na camada dos diálogos da partida (100).
  */
-export default function StatusLayer({ asSheet, width = 440, label, onDismiss, children }: Props) {
+export default function StatusLayer({ asSheet, width = 440, growFrom, label, onDismiss, children }: Props) {
   if (asSheet) {
     return (
       <>
@@ -33,7 +41,9 @@ export default function StatusLayer({ asSheet, width = 440, label, onDismiss, ch
   }
   return (
     <Overlay onClick={onDismiss}>
-      <Window role="dialog" aria-label={label} $width={width} onClick={(e) => e.stopPropagation()}>{children}</Window>
+      <Window role="dialog" aria-label={label} $width={width} $growFrom={growFrom} onClick={(e) => e.stopPropagation()}>
+        {children}
+      </Window>
     </Overlay>
   );
 }
@@ -65,6 +75,7 @@ const Sheet = styled.div`
   background: ${colors.surfaceSidebar};
   border-top: ${SHEET_BORDER}px solid ${colors.borderInput};
   color: ${colors.textPrimary};
+  ${scopedScrollbar(scrollbarPalettes.earth)}
 
   /* Celular deitado: a navegação é uma coluna à esquerda, não uma barra embaixo. */
   ${media.landscapePhone} {
@@ -86,7 +97,15 @@ const Overlay = styled.div`
   touch-action: pan-x pan-y;
 `;
 
-const Window = styled.div<{ $width: number }>`
+/** A largura real da janela (limitada pela tela, como no `Window`). */
+const windowWidth = (px: number) => `min(${px}px, 100vw - 32px)`;
+
+const growIn = keyframes`
+  from { transform: translateX(var(--grow-shift)); }
+  to   { transform: translateX(0); }
+`;
+
+const Window = styled.div<{ $width: number; $growFrom?: number }>`
   position: relative;
   display: flex;
   flex-direction: column;
@@ -97,6 +116,18 @@ const Window = styled.div<{ $width: number }>`
   background: ${colors.surfaceSidebar};
   border: ${WINDOW_BORDER}px solid ${colors.borderInput};
   color: ${colors.textPrimary};
+  ${scopedScrollbar(scrollbarPalettes.earth)}
+
+  ${({ $width, $growFrom }) =>
+    $growFrom !== undefined &&
+    css`
+      /* A janela é centrada: ao alargar, o conteúdo antigo andaria metade da diferença para a esquerda. */
+      --grow-shift: calc((${windowWidth($width)} - ${windowWidth($growFrom)}) / 2);
+      animation: ${growIn} ${MOTION_OPEN_MS}ms ${MOTION_OPEN_EASING} none;
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+      }
+    `}
 `;
 
 /** O corpo que rola por dentro (folha e janela), entre o cabeçalho e o rodapé fixos. */

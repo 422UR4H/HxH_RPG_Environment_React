@@ -28,7 +28,11 @@ fica ao lado do trilho esquerdo e **abaixo da barra de cima** (`TOP_BAR_HEIGHT`,
 é controle global da mesa e nenhuma folha a cobre. O mesmo campo (`StatusFormFields`) serve às duas telas, com
 `layout: "stack" | "grid"`. Na **edição em janela** é uma grade só, rótulo à esquerda e controle à direita (inclui o
 "Digitar" do apelido na coluna do controle); no Paralisado, Intensidade e Afeta empilham como duas linhas. No Aplicar
-em janela, Intensidade e Afeta ficam lado a lado.
+em janela, Intensidade e Afeta ficam lado a lado. A janela de Aplicar abre **só com a lista de status** (540 px); ao escolher o
+primeiro, ela alarga até 1060 px (a largura troca de uma vez; `StatusLayer` anima um `transform` curto para o que já
+estava na tela não saltar, `growFrom`) e o formulário entra da esquerda com `opacity`, nos números de `motion.ts`.
+Barra de rolagem: a marrom (`earth`) vale para tudo dentro da folha e da janela. A ajuda do "Quem vê" fica num "?" ao
+lado do rótulo (`FieldHelp`, Tooltip), não mais como frase embaixo.
 
 ## O modelo (`statusForm.ts`)
 
@@ -63,7 +67,7 @@ O comando enviado fica **pendente** (botão `disabled`, "Aplicando…"). `run(ch
   envio: chama `onSuccess` e a tela fecha. Tirar o último efeito também conta (a entrada some do mapa).
 - **Recusa** = `state.lastError` novo (outra referência) cujo `sentType` é o do comando: a tela fica aberta e mostra o
   `errorBox` com a `message` do servidor. Decide-se só por `code`/`characterIds`/`sentType`, nunca pela prosa.
-- `status_effect_exists` com `characterIds` marca esses personagens "já tem", tira-os de "Recebe", volta ao formulário
+- `status_effect_exists` com `characterIds` marca esses personagens como "já aplicado", tira-os de "Recebe", volta ao formulário
   e **não aplica em ninguém** (nada é reenviado).
 - **Banner da mesa:** `GameMasterPage` esconde do `MatchErrorBanner` as recusas de apply/edit/remove **só enquanto a
   tela delas está aberta** (a recusa aparece no `errorBox`). Fechou a tela, o banner volta ao normal.

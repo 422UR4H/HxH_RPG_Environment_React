@@ -41,10 +41,25 @@ beforeEach(() => {
 });
 
 describe("ApplyStatusSheet (window)", () => {
-  it("says to choose a status first and keeps the button blocked", () => {
+  it("shows only the status list before a choice: no empty pane, no form, button blocked with the reason", () => {
     setup();
-    expect(screen.getAllByText("Escolha um status.").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Aplicar" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("group", { name: "Status" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
+    // O texto "Escolha um status." existe só como motivo do botão (descrição acessível), não como painel vazio.
+    const apply = screen.getByRole("button", { name: "Aplicar" });
+    expect(apply).toHaveAttribute("aria-disabled", "true");
+    expect(apply).toHaveAccessibleDescription("Escolha um status.");
+    expect(document.querySelector("p")).toBeNull();
+    expect(screen.queryByText("Quem vê")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Aplicar em" })).toBeNull();
+  });
+
+  it("brings the form in on the first pick and keeps the list", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
+    expect(screen.getByText("Quem vê")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Status" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
   });
 
   it("applies to one character with the exact payload and closes when the list changes", async () => {
@@ -102,13 +117,13 @@ describe("ApplyStatusSheet (window)", () => {
       },
     });
     expect(screen.getByRole("alert")).toHaveTextContent("Kurapika já está preso.");
-    expect(screen.getByText("já tem")).toBeInTheDocument();
+    expect(screen.getByText("já aplicado")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Recebe Kurapika" })).toBeNull();
     expect(screen.getByRole("button", { name: "Aplicar em Gon" })).toBeInTheDocument();
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the Vê eye of a row that became 'já tem', toggleable, and sends what the screen shows", async () => {
+  it("keeps the Vê eye of a row that became 'já aplicado', toggleable, and sends what the screen shows", async () => {
     const { send, rerender } = setup();
     await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
     await userEvent.click(screen.getByRole("radio", { name: /^Escolher/ }));
@@ -123,7 +138,7 @@ describe("ApplyStatusSheet (window)", () => {
         characterIds: ["c3"], at: 1,
       },
     });
-    expect(screen.getByText("já tem")).toBeInTheDocument();
+    expect(screen.getByText("já aplicado")).toBeInTheDocument();
     const eye = screen.getByRole("checkbox", { name: "Vê Kurapika" });
     expect(eye).toHaveAttribute("aria-checked", "true");
     await userEvent.click(eye);
@@ -140,7 +155,7 @@ describe("ApplyStatusSheet (window)", () => {
     await userEvent.click(screen.getByRole("radio", { name: /^Escolher/ }));
     await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
     rerender({ statusEffects: { c1: [effect("restrained")] } });
-    expect(within(screen.getByTestId("status-row-c1")).getByText("já tem")).toBeInTheDocument();
+    expect(within(screen.getByTestId("status-row-c1")).getByText("já aplicado")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Vê Gon" })).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByRole("checkbox", { name: "Recebe Gon" })).toBeNull();
   });
@@ -250,7 +265,7 @@ describe("ApplyStatusSheet (window)", () => {
     setup({ statusEffects: { c1: [effect("restrained")] } });
     const item = screen.getByRole("button", { name: /^Preso/ });
     expect(item).toHaveAttribute("aria-disabled", "true");
-    expect(item).toHaveTextContent("já tem");
+    expect(item).toHaveTextContent("já aplicado");
   });
 });
 

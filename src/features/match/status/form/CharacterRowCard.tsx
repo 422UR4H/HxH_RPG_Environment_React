@@ -9,7 +9,7 @@ type Props = {
   /** Borda verde (linha selecionada). */
   selected?: boolean;
   dimmed?: boolean;
-  /** Colunas à direita (caixas, selo "já tem"…); cada uma ocupa os 48 px da coluna. */
+  /** Colunas à direita (caixas, selo "já aplicado"…); cada uma ocupa os 48 px da coluna. */
   children?: ReactNode;
   columns?: number;
 };
@@ -55,17 +55,18 @@ const Cover = styled.div<{ $url?: string }>`
     position: absolute;
     inset: 0;
     background: ${({ $url }) => ($url ? `url("${$url}") center / cover` : "none")};
-    opacity: 0.55;
+    opacity: 1;
   }
   &::after {
     content: "";
     position: absolute;
     inset: 0;
+    /* Sólido atrás da peça e do nome (legibilidade); some à direita para a capa aparecer de verdade. */
     background: linear-gradient(
       90deg,
-      ${colors.surfaceSidebar} 10%,
-      ${alpha(colors.surfaceSidebar, 0.8)} 55%,
-      ${alpha(colors.surfaceSidebar, 0.93)} 100%
+      ${colors.surfaceSidebar} 30%,
+      ${alpha(colors.surfaceSidebar, 0.6)} 55%,
+      transparent 100%
     );
   }
 `;

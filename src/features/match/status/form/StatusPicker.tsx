@@ -4,7 +4,7 @@ import { PICKER_GROUPS, type StatusPickerItem } from "../statusForm";
 
 type Props = {
   selectedKey: string | undefined;
-  /** Itens que todos os marcados em "Aplicar em" já têm: apagados, com "já tem", não escolhíveis. */
+  /** Itens que todos os marcados em "Aplicar em" já têm: apagados, com "já aplicado", não escolhíveis. */
   hasKeys: ReadonlySet<string>;
   onPick: (item: StatusPickerItem) => void;
   /** `grid`: 3 colunas de famílias (janela); `list`: uma coluna de famílias, itens em duas (folha). */
@@ -38,7 +38,7 @@ export default function StatusPicker({ selectedKey, hasKeys, onPick, layout }: P
                 >
                   <Icon aria-hidden />
                   <span>{item.name}</span>
-                  {has && <Has>já tem</Has>}
+                  {has && <Has>já aplicado</Has>}
                 </Item>
               );
             })}

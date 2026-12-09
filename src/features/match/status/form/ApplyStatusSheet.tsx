@@ -1,6 +1,7 @@
 import { useState } from "react";
-import styled from "styled-components";
+import styled, { css, keyframes } from "styled-components";
 import { MASTER_COLUMN_WIDTH } from "../../../../components/templates/MatchStageTemplate.styles";
+import { MOTION_OPEN_EASING, MOTION_OPEN_MS } from "../../../../styles/motion";
 import { colors } from "../../../../styles/tokens";
 import type { WsError } from "../../combat/combatErrorMessages";
 import type { ApplyStatusEffectPayload, StatusEffect } from "../../combat/combatMessages";
@@ -12,6 +13,7 @@ import {
 import type { StatusOwner } from "../statusVisibility";
 import ApplyToBox from "./ApplyToBox";
 import type { CharacterRow } from "./characterRow";
+import { WINDOW_BORDER } from "./closePlacement";
 import ConfirmApplyStep, { ErrorBox, Ghost, Primary } from "./ConfirmApplyStep";
 import StatusFormFields from "./StatusFormFields";
 import StatusLayer, { ScrollBody, WindowClose, WindowHead } from "./StatusLayer";
@@ -34,10 +36,15 @@ export type ApplyStatusSheetProps = {
 type Step = "pick" | "form" | "confirm";
 const SENT_TYPE = "apply_status_effect";
 const EMPTY: readonly string[] = [];
+/** A coluna da lista de status, na janela; sem status escolhido a janela é só ela. */
+const PICKER_WIDTH = 540;
+const NARROW_WINDOW_WIDTH = PICKER_WIDTH + 2 * WINDOW_BORDER;
+const WIDE_WINDOW_WIDTH = 1060;
 
 /**
  * Aplicar status (mestre). R1: folha quando a mesa está empilhada ou no celular deitado; janela nos demais.
- * Folha: escolha do status → formulário (Voltar volta à escolha). Janela: lista à esquerda, formulário à direita.
+ * Folha: escolha do status → formulário (Voltar volta à escolha). Janela: só a lista até escolher um status; aí a
+ * janela alarga e o formulário entra à direita.
  * Mais de um em "Aplicar em" passa pelo Confira. R8: o envio fica pendente até o servidor responder.
  */
 export default function ApplyStatusSheet({
@@ -56,7 +63,7 @@ export default function ApplyStatusSheet({
 
   const command = useStatusCommand({ statusEffects, lastError, sentType: SENT_TYPE, onSuccess: onClose });
 
-  // Recusa por "já tem": marca esses personagens, tira-os de Recebe e volta ao formulário (nada foi aplicado).
+  // Recusa por status já aplicado (status_effect_exists): marca esses personagens, tira-os de Recebe e volta ao formulário (nada foi aplicado).
   const [seenError, setSeenError] = useState<WsError | null>(null);
   if (command.error !== seenError) {
     setSeenError(command.error);
@@ -185,27 +192,30 @@ export default function ApplyStatusSheet({
   if (step === "confirm" && item && values) {
     return <StatusLayer asSheet={false} width={440} label="Confira" onDismiss={onClose}><ConfirmBox>{confirm(true)}</ConfirmBox></StatusLayer>;
   }
+  const chosen = item !== null && values !== null;
   return (
-    <StatusLayer asSheet={false} width={1060} label="Aplicar status" onDismiss={onClose}>
+    <StatusLayer
+      asSheet={false}
+      width={chosen ? WIDE_WINDOW_WIDTH : NARROW_WINDOW_WIDTH}
+      growFrom={chosen ? NARROW_WINDOW_WIDTH : undefined}
+      label="Aplicar status"
+      onDismiss={onClose}
+    >
       <WindowHead>
         <WindowTitle>Aplicar status<small>em {names.join(", ")}</small></WindowTitle>
         <WindowClose onClose={onClose} />
       </WindowHead>
-      <Columns>
-        <PickerPane>
+      <Columns $split={chosen}>
+        <PickerPane $split={chosen}>
           <StatusPicker layout="grid" selectedKey={item?.key} hasKeys={hasKeys} onPick={pick} />
         </PickerPane>
-        <FormPane>
-          {item && values ? (
-            <>
-              <StatusTitle icon={item.icon} color={item.color} title={item.name} description={describeItem(item)} />
-              <StatusFormFields item={item} values={values} onChange={patch} rows={rows} sideBySide />
-              {applyTo}
-            </>
-          ) : (
-            <Empty>Escolha um status.</Empty>
-          )}
-        </FormPane>
+        {chosen && (
+          <FormPane>
+            <StatusTitle icon={item.icon} color={item.color} title={item.name} description={describeItem(item)} />
+            <StatusFormFields item={item} values={values} onChange={patch} rows={rows} sideBySide />
+            {applyTo}
+          </FormPane>
+        )}
       </Columns>
       {errorBox && <ErrorWrap>{errorBox}</ErrorWrap>}
       <WindowFootRow>{footer}</WindowFootRow>
@@ -225,23 +235,33 @@ const Title = styled.div`
 `;
 
 const WindowTitle = styled.span`
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 16px;
   font-weight: 700;
 
   small { margin-left: 6px; font-size: 12.5px; font-weight: 400; color: ${colors.textMuted}; }
 `;
 
-const Columns = styled.div`
+const Columns = styled.div<{ $split: boolean }>`
   display: grid;
-  grid-template-columns: minmax(0, 540px) minmax(0, 1fr);
+  grid-template-columns: ${({ $split }) => ($split ? `minmax(0, ${PICKER_WIDTH}px) minmax(0, 1fr)` : "minmax(0, 1fr)")};
   min-height: 0;
   overflow: hidden;
 `;
 
-const PickerPane = styled.div`
+const PickerPane = styled.div<{ $split: boolean }>`
   padding: 12px 14px;
   overflow-y: auto;
-  border-right: 1px solid ${colors.borderInput};
+  ${({ $split }) => $split && css`border-right: 1px solid ${colors.borderInput};`}
+`;
+
+/* O formulário entra ao escolher o 1º status: sai da esquerda (da lista) e aparece. Só transform/opacity. */
+const formEnter = keyframes`
+  from { opacity: 0; transform: translateX(-24px); }
+  to   { opacity: 1; transform: translateX(0); }
 `;
 
 const FormPane = styled.div`
@@ -250,11 +270,10 @@ const FormPane = styled.div`
   gap: 18px;
   padding: 12px 16px;
   overflow-y: auto;
-`;
-
-const Empty = styled.p`
-  margin: 0;
-  color: ${colors.textMuted};
+  animation: ${formEnter} ${MOTION_OPEN_MS}ms ${MOTION_OPEN_EASING} none;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 `;
 
 const ErrorWrap = styled.div`

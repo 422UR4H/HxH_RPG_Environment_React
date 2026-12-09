@@ -1,4 +1,7 @@
 import styled, { css } from "styled-components";
+import questionMark from "../../../../assets/icons/questionmark-sm.svg";
+import Tooltip from "../../../../components/ions/Tooltip";
+import { iconButtonFx, iconFxTransition } from "../../../../styles/iconButtonFx";
 import { alpha, colors } from "../../../../styles/tokens";
 
 /** Bloco de um campo: rótulo em cima, conteúdo embaixo (o espaço entre grupos é maior que o entre rótulo e conteúdo). */
@@ -19,6 +22,56 @@ export const FieldLabel = styled.div`
   text-transform: uppercase;
   color: ${colors.textMuted};
 `;
+
+/** O "?" do designer (o do BlockableButton), grande e vazando acima e abaixo da linha do rótulo. */
+const HELP_SIZE = 28;
+/** Altura da linha do rótulo (FieldLabel): o "?" não pode aumentá-la. */
+const LABEL_ROW = 18;
+
+const HelpAnchor = styled.span`
+  display: flex;
+  flex: none;
+  /* A margem negativa tira do cálculo da linha o que o "?" passa dos 18 px: ele vaza sobre o respiro vizinho. */
+  margin: -${(HELP_SIZE - LABEL_ROW) / 2}px 0;
+`;
+
+const HelpButton = styled.button.attrs({ type: "button" })`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: ${HELP_SIZE}px;
+  height: ${HELP_SIZE}px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: help;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transition: ${iconFxTransition};
+  }
+  ${iconButtonFx(1.15)}
+  &:focus-visible {
+    outline: 2px solid ${colors.actionHighlight};
+    outline-offset: 1px;
+  }
+`;
+
+/** Ajuda de um campo: "?" ao lado do rótulo; a frase abre no Tooltip (mouse, foco e toque). Vai dentro de `FieldLabel`. */
+export function FieldHelp({ label, text }: { label: string; text: string }) {
+  return (
+    <HelpAnchor>
+      <Tooltip label={text}>
+        <HelpButton aria-label={label}>
+          <img src={questionMark} alt="" />
+        </HelpButton>
+      </Tooltip>
+    </HelpAnchor>
+  );
+}
 
 export const OptionalNote = styled.span`
   font-weight: 400;
