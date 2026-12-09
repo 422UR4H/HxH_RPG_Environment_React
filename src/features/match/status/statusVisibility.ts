@@ -1,12 +1,8 @@
 import type { Participant } from "../../../types/match";
+import { joinPt } from "../../../utils/joinPt";
 import type { StatusEffect } from "../combat/combatMessages";
 
 export type StatusOwner = { isNpc: boolean; ownerUserId?: string };
-
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
-}
 
 /** O que o cartão do mestre diz sobre quem vê. */
 export function whoSeesLabel(
@@ -22,7 +18,7 @@ export function whoSeesLabel(
     const isOwner = (id: string) => !owner.isNpc && id === owner.ownerUserId;
     // "dono" vem primeiro; os demais na ordem recebida.
     const names = [...ids.filter(isOwner).map(() => "dono"), ...ids.filter((id) => !isOwner(id)).map(playerName)];
-    return joinNames(["mestre", ...names]);
+    return joinPt(["mestre", ...names]);
   }
   return owner.isNpc ? "só o mestre" : "mestre e dono";
 }

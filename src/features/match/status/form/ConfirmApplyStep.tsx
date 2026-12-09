@@ -3,6 +3,7 @@ import PieceIcon from "../../../../components/atoms/PieceIcon";
 import BlockableButton from "../../../../components/molecules/BlockableButton";
 import { errorBox } from "../../../../styles/errorBox";
 import { colors } from "../../../../styles/tokens";
+import { joinPt } from "../../../../utils/joinPt";
 import type { WsError } from "../../combat/combatErrorMessages";
 import { confirmApplyLabel, type StatusFormValues, type StatusPickerItem } from "../statusForm";
 import type { CharacterRow } from "./characterRow";
@@ -24,11 +25,6 @@ type Props = {
   /** Na janela o Confira cola no topo e o X vaza do canto dela; na folha, do topo do conteúdo. */
   inWindow?: boolean;
 };
-
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
-}
 
 // Concordância: defesa e esquiva são femininas; ataque e movimento, masculinos. Visão e audição são femininas.
 const FEMININE_DOMAINS: ReadonlySet<string> = new Set(["defense", "dodge"]);
@@ -94,11 +90,11 @@ function whoSeesSummary(v: StatusFormValues, recipients: readonly CharacterRow[]
     case "masterOnly": return "Só o mestre";
     case "ownerAndMaster": {
       const owners = recipients.filter((r) => !r.isNpc).map((r) => r.name);
-      return owners.length === 0 ? "Só o mestre" : `O mestre e ${joinNames(owners)}`;
+      return owners.length === 0 ? "Só o mestre" : `O mestre e ${joinPt(owners)}`;
     }
     case "choose": {
       const names = rows.filter((r) => v.seers.includes(r.characterId)).map((r) => r.name);
-      return names.length === 0 ? "Só o mestre" : `O mestre, ${joinNames(names)}`;
+      return names.length === 0 ? "Só o mestre" : `O mestre, ${joinPt(names)}`;
     }
   }
 }
