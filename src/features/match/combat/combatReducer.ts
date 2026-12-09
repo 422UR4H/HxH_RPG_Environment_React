@@ -118,6 +118,12 @@ export type CombatState = {
    */
   cancelledActions: Record<string, QueuedAction>;
   /**
+   * `actionId` → os status que a derrubaram (`blockedBy` do `action_cancelled`, só quando não vazio). O
+   * histórico gravado não tem a causa: a linha "Cancelada por …" a busca aqui pelo uuid do evento, que é o
+   * `actionId`. Só da sessão e NÃO limpa no `turn_closed` (a linha do histórico sobrevive ao turno).
+   */
+  cancelCauses: Record<string, string[]>;
+  /**
    * Mestre: `reactionId` → a última descrição conhecida da reação pendente (ator e tipo), colhida de
    * toda `resolution_updated` não liquidada. Uma reação trocada por status sai das pendentes, então
    * `swappedReactionIds` só se lê aqui. Limpa no `turn_closed` e quando a reação volta.
@@ -151,6 +157,7 @@ export const initialCombatState: CombatState = {
   matchEnded: null,
   statusEffects: {},
   cancelledActions: {},
+  cancelCauses: {},
   knownReactions: {},
 };
 
@@ -381,11 +388,16 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
     case "action_cancelled": {
       // Sem estado otimista: a linha só some quando o servidor confirma. O fantasma do mapa
       // deriva de `declared`, então sai junto. Id desconhecido (já abriu, já saiu) não muda nada.
-      const { actionId } = action.payload;
-      if (!state.queue.some((q) => q.actionId === actionId) && !state.declared.some((d) => d.id === actionId)) return state;
+      const { actionId, blockedBy } = action.payload;
+      // A causa vale mesmo se a ação já não está aqui: a linha do histórico a pede pelo id.
+      const cancelCauses = blockedBy && blockedBy.length > 0 ? { ...state.cancelCauses, [actionId]: blockedBy } : state.cancelCauses;
+      if (!state.queue.some((q) => q.actionId === actionId) && !state.declared.some((d) => d.id === actionId)) {
+        return cancelCauses === state.cancelCauses ? state : { ...state, cancelCauses };
+      }
       const wasQueued = state.queue.find((q) => q.actionId === actionId);
       return {
         ...state,
+        cancelCauses,
         queue: state.queue.filter((q) => q.actionId !== actionId),
         declared: state.declared.filter((d) => d.id !== actionId),
         cancelledActions: wasQueued ? { ...state.cancelledActions, [actionId]: wasQueued } : state.cancelledActions,

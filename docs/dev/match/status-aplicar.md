@@ -114,6 +114,11 @@ mestre, cai nos `statusNotes` do fio.
 
 ## Limites conhecidos
 
+- **"Cancelada por …" só para o que foi visto ao vivo:** o histórico gravado (`GET /history`) não guarda a causa
+  do cancelamento. O reducer guarda `blockedBy` do `action_cancelled` em `cancelCauses[actionId]` (só da sessão) e
+  `historyRows` o casa pelo uuid do evento `actionCancelled`. Depois de recarregar, ou para quem não vê o status
+  (o dono só recebe os tipos que vê), a linha cai no texto antigo ("{nome} cancelou…") até o back gravar a causa.
+  Cancelamentos em cascata sem status (movimento empilhado, `attach_reaction`) nunca trazem causa.
 - **Sem "Ligado a"/`actionId`:** o mockup tem, a F4 não. Os payloads não levam `actionId`.
 - **Revelar é da F5** (junto com avisos, luz na borda, cadeado e histórico).
 - **Lento como está no back:** `penalty` sem teto e mínimo 1 só na tela; o front não o reinterpreta.

@@ -12,7 +12,7 @@ export type HistoryRow =
   | (RestBase & { kind: "round_mode_changed"; mode: RoundMode })
   | (RestBase & { kind: "clock"; change: ClockChange })
   | (RestBase & { kind: "master_action"; masterAction: HistoryMasterAction })
-  | (RestBase & { kind: "action_cancelled"; actorId: string; action?: HistoryAction })
+  | (RestBase & { kind: "action_cancelled"; actorId: string; action?: HistoryAction; blockedBy?: string[] })
   | { source: "live"; key: string; at: number; event: TableEvent };
 
 /**
@@ -32,6 +32,8 @@ export function historyRows(
   events: TableEvent[],
   fetchStartedAt: number | undefined,
   openTurnId: string | undefined,
+  /** `actionId` → status que derrubaram a ação, vistos ao vivo nesta sessão (o REST não guarda a causa). */
+  cancelCauses: Readonly<Record<string, string[]>> = {},
 ): HistoryRow[] {
   const rest: HistoryRow[] = [];
   for (const scene of history?.scenes ?? []) {
@@ -47,7 +49,7 @@ export function historyRows(
           const { from, to, reason, elapsedSeconds } = ev.payload;
           rest.push({ source: "rest", kind: "clock", key, at, change: { kind: "pause", from, to, reason, elapsedSeconds } });
         } else if (ev.kind === "masterAction") rest.push({ source: "rest", kind: "master_action", key, at, masterAction: ev.masterAction });
-        else if (ev.kind === "actionCancelled") rest.push({ source: "rest", kind: "action_cancelled", key, at, actorId: ev.actorId, action: ev.action });
+        else if (ev.kind === "actionCancelled") rest.push({ source: "rest", kind: "action_cancelled", key, at, actorId: ev.actorId, action: ev.action, blockedBy: cancelCauses[ev.uuid] });
         // Um `kind` que o servidor venha a acrescentar não tem linha aqui: some, sem quebrar a aba.
       }
       for (const turn of round.turns) {

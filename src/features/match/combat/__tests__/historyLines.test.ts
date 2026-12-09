@@ -72,4 +72,31 @@ describe("rowLine", () => {
     const l = line({ ...restBase, kind: "action_cancelled", actorId: "c1" });
     expect(l).toEqual({ kind: "cancelled", text: "Gon cancelou uma ação" });
   });
+
+  describe("action_cancelled with a status cause", () => {
+    const cancelled = (blockedBy?: string[]): Extract<HistoryRow, { kind: "action_cancelled" }> => ({ ...restBase, kind: "action_cancelled", actorId: "c1", blockedBy });
+
+    it("names one cause", () => {
+      expect(line(cancelled(["stunned"]))).toEqual({ kind: "cancelled", text: "Cancelada por atordoamento" });
+    });
+
+    it("joins two causes", () => {
+      expect(line(cancelled(["stunned", "paralyzed"])).text).toBe("Cancelada por atordoamento e paralisia");
+    });
+
+    it("adds the action when it can be described", () => {
+      const l = line({ ...cancelled(["restrained"]), action: { uuid: "a1", actorId: "c1", reactionKind: "", targetId: ["c2"], attack: { weapon: "" } } as never });
+      expect(l.text).toMatch(/^Cancelada por prisão: /);
+    });
+
+    it("keeps the old text without a cause", () => {
+      expect(line(cancelled(undefined)).text).toBe("Gon cancelou uma ação");
+      expect(line(cancelled([])).text).toBe("Gon cancelou uma ação");
+    });
+
+    it("falls back to the lowercase status label for a kind outside the table", () => {
+      expect(line(cancelled(["openGuard"])).text).toBe("Cancelada por guarda aberta");
+      expect(line(cancelled(["prone"])).text).toBe("Cancelada por queda");
+    });
+  });
 });

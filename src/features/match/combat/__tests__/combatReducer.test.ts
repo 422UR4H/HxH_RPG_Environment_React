@@ -688,6 +688,18 @@ describe("combatReducer — action_cancelled", () => {
     const before = run([queued("a1")]);
     expect(run([cancelled("zzz")], before)).toBe(before);
   });
+
+  it("stores blockedBy by actionId and ignores an empty or missing one", () => {
+    const withCause = (actionId: string, blockedBy?: string[]): CombatAction => ({ type: "action_cancelled", payload: { actionId, blockedBy } });
+    const s = run([queued("a1"), queued("a2"), withCause("a1", ["stunned", "paralyzed"]), withCause("a2", [])]);
+    expect(s.cancelCauses).toEqual({ a1: ["stunned", "paralyzed"] });
+    expect(run([queued("a3"), cancelled("a3")]).cancelCauses).toEqual({});
+  });
+
+  it("stores the cause even for an action no longer known", () => {
+    const withCause: CombatAction = { type: "action_cancelled", payload: { actionId: "gone", blockedBy: ["dead"] } };
+    expect(run([withCause]).cancelCauses).toEqual({ gone: ["dead"] });
+  });
 });
 
 describe("combatReducer: story clock", () => {

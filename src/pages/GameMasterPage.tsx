@@ -189,8 +189,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // entre turnos e a cada match_full_state), com os eventos ao vivo que ele ainda não cobre por cima.
   const { data: historyData, isError: historyFailed } = useMatchHistory(token, matchId);
   const rows = useMemo(
-    () => historyRows(historyData?.history, state.events, historyData?.fetchStartedAt, state.openTurn?.turnId),
-    [historyData, state.events, state.openTurn],
+    () => historyRows(historyData?.history, state.events, historyData?.fetchStartedAt, state.openTurn?.turnId, state.cancelCauses),
+    [historyData, state.events, state.openTurn, state.cancelCauses],
   );
 
   // Só NPC (sem jogador) na partida pode ser ator do mestre — o servidor recusa o resto.

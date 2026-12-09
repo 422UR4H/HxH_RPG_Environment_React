@@ -149,7 +149,15 @@ export type RoundClosedPayload = { roundMode: RoundMode };
 export type RoundModeChangedPayload = { mode: RoundMode };
 export type ActionEnqueuedPayload = { actionId: string };
 /** `action_cancelled`: só o mestre e quem pediu recebem — a fila é secreta. */
-export type ActionCancelledPayload = { actionId: string };
+export type ActionCancelledPayload = {
+  actionId: string;
+  /**
+   * Só quando um status derrubou a ação: os tipos (valores do fio, ex. `"stunned"`) que a recusaram. O mestre
+   * recebe todos; o dono, só os que vê. Ausente no `cancel_action` de quem declarou — e nos movimentos
+   * empilhados que caem em cascata sem status.
+   */
+  blockedBy?: string[];
+};
 /** `cancel_action`: só ação ainda na fila; a autorização é por ação (cada um cancela o que declarou). */
 export type CancelActionPayload = { actionId: string };
 export type HpChangedPayload = {
