@@ -226,15 +226,20 @@ const Mini = styled.div`
   span {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 11px 3px 3px;
-    border-radius: 18px;
+    gap: 8px;
+    height: 38px;
+    padding: 0 14px 0 0;
+    /* A peça encosta na borda esquerda e o raio da pílula a recorta. */
+    overflow: hidden;
+    border-radius: 19px;
     background: ${colors.surfaceSidebar};
   }
 `;
 
+// Altura da peça = altura da pílula, sem margem até a borda.
 const Piece = styled.span`
   display: block;
-  width: 30px;
-  height: 30px;
+  flex: none;
+  width: 38px;
+  height: 38px;
 `;

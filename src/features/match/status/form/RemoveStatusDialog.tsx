@@ -106,7 +106,7 @@ export default function RemoveStatusDialog({
       <>
         <Question>Tirar {status} de {characterName}?</Question>
         <Lead>Quando ficou {state} neste turno, {characterName} perdeu estas ações:</Lead>
-        <Lost>{lost.map((l, i) => <li key={i}>{l}</li>)}</Lost>
+        <Lost role="list">{lost.map((l, i) => <li key={i}>{l}</li>)}</Lost>
         {error}
         <Choice type="button" disabled={pending} onClick={() => remove({ restoreCancelledActions: true })}>
           <b>{pending ? "Tirando…" : "Tirar e devolver as ações"}</b>
@@ -147,13 +147,24 @@ const Lead = styled.p`
   color: ${colors.textMuted};
 `;
 
+// Texto de lista, não botão: sem borda nem fundo, alinhado com a frase de cima.
 const Lost = styled.ul`
   margin: 0;
-  padding: 8px 12px 8px 28px;
-  border: 1px solid ${colors.borderInput};
-  border-radius: 8px;
-  background: ${colors.surfaceInput};
+  padding: 0;
+  list-style: none;
   font-size: 13px;
+  color: ${colors.textPrimary};
+
+  li {
+    display: flex;
+    gap: 8px;
+  }
+  li + li { margin-top: 4px; }
+  li::before {
+    content: "•";
+    flex: none;
+    color: ${colors.textMuted};
+  }
 `;
 
 const Label = styled.div`

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PendingReaction, QueuedAction, StatusEffect } from "../../../combat/combatMessages";
@@ -187,6 +187,10 @@ describe("RemoveStatusDialog (through the edit)", () => {
     expect(screen.getByText(/Atacar Bandido/)).toBeInTheDocument();
     expect(screen.getByText("Uma ação da fila")).toBeInTheDocument();
     expect(screen.getByText(/Reação:.*Gon/)).toBeInTheDocument();
+    // As perdas são itens de lista, não botões.
+    const items = within(screen.getByRole("list")).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /Uma ação da fila/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Tirar e devolver as ações/ }));
     expect(view.send).toHaveBeenLastCalledWith({ statusEffectId: withActions.id, restoreCancelledActions: true });
   });
