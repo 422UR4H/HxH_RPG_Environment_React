@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import styled, { css, keyframes } from "styled-components";
 import { MASTER_COLUMN_WIDTH } from "../../../../components/templates/MatchStageTemplate.styles";
 import { MOTION_OPEN_EASING, MOTION_OPEN_MS } from "../../../../styles/motion";
@@ -57,6 +57,9 @@ export default function ApplyStatusSheet({
   const [item, setItem] = useState<StatusPickerItem | null>(null);
   const [values, setValues] = useState<StatusFormValues | null>(null);
   const [step, setStep] = useState<Step>("pick");
+  // A janela só cresce (e o formulário só entra) na 1ª escolha de status: voltar do Confira ou de uma recusa
+  // reaproveita a janela já larga e não reanima.
+  const grew = useRef(false);
   // A lista em bottom sheet sobe de baixo só na abertura; de volta do formulário (Voltar), aparece no lugar.
   const [backFromForm, setBackFromForm] = useState(false);
   const [recipientIds, setRecipientIds] = useState<readonly string[]>([initialRecipientId]);
@@ -216,7 +219,8 @@ export default function ApplyStatusSheet({
     <StatusLayer
       asSheet={false}
       width={chosen ? WIDE_WINDOW_WIDTH : NARROW_WINDOW_WIDTH}
-      growFrom={chosen ? NARROW_WINDOW_WIDTH : undefined}
+      growFrom={chosen && !grew.current ? NARROW_WINDOW_WIDTH : undefined}
+      onGrown={() => { grew.current = true; }}
       label="Aplicar status"
       onDismiss={onClose}
     >
@@ -229,7 +233,7 @@ export default function ApplyStatusSheet({
           <StatusPicker layout="grid" selectedKey={item?.key} hasKeys={hasKeys} onPick={pick} />
         </PickerPane>
         {chosen && (
-          <FormPane>
+          <FormPane $enter={!grew.current}>
             <StatusTitle icon={item.icon} color={item.color} title={item.name} description={describeItem(item)} />
             <StatusFormFields item={item} values={values} onChange={patch} rows={rows} />
             {applyTo}
@@ -282,16 +286,20 @@ const formEnter = keyframes`
   to   { opacity: 1; transform: translateX(0); }
 `;
 
-const FormPane = styled.div`
+const FormPane = styled.div<{ $enter: boolean }>`
   display: flex;
   flex-direction: column;
   gap: 18px;
   padding: 12px 16px;
   overflow-y: auto;
-  animation: ${formEnter} ${MOTION_OPEN_MS}ms ${MOTION_OPEN_EASING} none;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
+  ${({ $enter }) =>
+    $enter &&
+    css`
+      animation: ${formEnter} ${MOTION_OPEN_MS}ms ${MOTION_OPEN_EASING} none;
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+      }
+    `}
 `;
 
 const ErrorWrap = styled.div`

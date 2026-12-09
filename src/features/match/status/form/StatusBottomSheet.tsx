@@ -91,7 +91,7 @@ export default function StatusBottomSheet({ label, title, animateIn = true, onDi
     const height = sheetRef.current?.offsetHeight ?? 0;
     const velocity = releaseVelocity(d.samples, performance.now());
     if (!cancelled && dragDismisses({ offset: d.offset, height, velocity })) dismiss();
-    else placeAt(0, `translate ${MOTION_OPEN_MS}ms ${MOTION_OPEN_EASING}`);
+    else placeAt(0, prefersReducedMotion() ? "none" : `translate ${MOTION_OPEN_MS}ms ${MOTION_OPEN_EASING}`);
   };
 
   return (

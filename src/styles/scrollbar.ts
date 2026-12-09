@@ -47,12 +47,15 @@ export const scrollbarPalettes = {
   },
 } as const satisfies Record<string, ScrollbarPalette>;
 
+/** Largura da barra de rolagem estilizada (px); quem reserva respiro para ela importa daqui. */
+export const SCROLLBAR_SIZE = 12;
+
 function webkitRules(scopes: string[], p: ScrollbarPalette) {
   const on = (pseudo: string) => scopes.map((s) => `${s}${pseudo}`).join(", ");
   return css`
     ${on("::-webkit-scrollbar")} {
-      width: 12px;
-      height: 12px;
+      width: ${SCROLLBAR_SIZE}px;
+      height: ${SCROLLBAR_SIZE}px;
     }
     ${on("::-webkit-scrollbar-track")} {
       background: ${p.track};

@@ -127,6 +127,16 @@ describe("NumberStepper with mouse (typing)", () => {
     expect(onValue).toHaveBeenLastCalledWith(30);
   });
 
+  it("snaps a negative number below the minimum to the minimum as soon as it is typed", async () => {
+    usePointer("mouse");
+    const onValue = setup({ min: -10, max: 30, initial: 0 });
+    const input = screen.getByRole("spinbutton", { name: "Campo" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "-15");
+    expect(input).toHaveValue("-10");
+    expect(onValue).toHaveBeenLastCalledWith(-10);
+  });
+
   it("accepts a minus sign only when the minimum is negative", async () => {
     usePointer("mouse");
     const onValue = setup({ min: -10, max: 30, initial: 0 });

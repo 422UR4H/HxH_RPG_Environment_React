@@ -7,6 +7,7 @@ import WhoSeesField from "../WhoSeesField";
 import ApplyToBox from "../ApplyToBox";
 import ControllerPicker from "../ControllerPicker";
 import StatusPicker from "../StatusPicker";
+import { mockPointer } from "../../../../../test/mockPointer";
 import { PICKER_GROUPS } from "../../statusForm";
 
 const rows: CharacterRow[] = [
@@ -15,22 +16,13 @@ const rows: CharacterRow[] = [
   { characterId: "c3", name: "Kurapika", className: "Chain", isNpc: false },
 ];
 
-function mockPointer(fine: boolean) {
-  window.matchMedia = ((query: string) => ({
-    matches: fine && query.includes("hover: hover"),
-    media: query, onchange: null,
-    addListener: () => {}, removeListener: () => {},
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-  })) as typeof window.matchMedia;
-}
-
 describe("AliasField", () => {
-  const original = window.matchMedia;
+  let restore = () => {};
   beforeEach(() => localStorage.clear());
-  afterEach(() => { window.matchMedia = original; });
+  afterEach(() => restore());
 
   it("without a mouse: closed, Digitar opens the field and remembers it (R11)", async () => {
-    mockPointer(false);
+    restore = mockPointer("touch");
     const onChange = vi.fn();
     render(<AliasField alias="" suggestions={["Amarrado"]} onChange={onChange} />);
     expect(screen.getByText("Apelido do status")).toBeInTheDocument();
@@ -44,7 +36,7 @@ describe("AliasField", () => {
   });
 
   it("without a mouse but with the memory: starts open", () => {
-    mockPointer(false);
+    restore = mockPointer("touch");
     localStorage.setItem("statusAliasTyping", "1");
     render(<AliasField alias="" suggestions={[]} onChange={() => {}} />);
     expect(screen.getByRole("textbox")).toBeInTheDocument();
@@ -53,7 +45,7 @@ describe("AliasField", () => {
   });
 
   it("with a mouse: open, no Digitar", () => {
-    mockPointer(true);
+    restore = mockPointer("mouse");
     render(<AliasField alias="" suggestions={[]} onChange={() => {}} />);
     expect(screen.getByRole("textbox")).toBeInTheDocument();
     expect(screen.getByRole("textbox")).not.toHaveFocus();
@@ -61,13 +53,13 @@ describe("AliasField", () => {
   });
 
   it("with an alias already filled: open even without a mouse", () => {
-    mockPointer(false);
+    restore = mockPointer("touch");
     render(<AliasField alias="Amarrado" suggestions={[]} onChange={() => {}} />);
     expect(screen.getByRole("textbox")).toHaveValue("Amarrado");
   });
 
   it("a suggestion pill picks the text; tapping again clears it", async () => {
-    mockPointer(true);
+    restore = mockPointer("mouse");
     const onChange = vi.fn();
     const { rerender } = render(<AliasField alias="" suggestions={["Amarrado", "Algemado"]} onChange={onChange} />);
     await userEvent.click(screen.getByRole("button", { name: "Amarrado" }));

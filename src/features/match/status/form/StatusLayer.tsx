@@ -4,13 +4,10 @@ import { SHEET_SCRIM_Z_INDEX } from "../../../../components/templates/MatchStage
 import OverhangClose from "../../../../components/molecules/OverhangClose";
 import { media, RAIL_WIDTH } from "../../../../styles/breakpoints";
 import { MOTION_OPEN_EASING, MOTION_OPEN_MS } from "../../../../styles/motion";
-import { scopedScrollbar, scrollbarPalettes } from "../../../../styles/scrollbar";
+import { SCROLLBAR_SIZE, scopedScrollbar, scrollbarPalettes } from "../../../../styles/scrollbar";
 import { colors } from "../../../../styles/tokens";
 import { SHEET_BORDER, SHEET_PADDING, WINDOW_BORDER, WINDOW_CLOSE } from "./closePlacement";
 import { SHEET_GAP, sheetFrame } from "./sheetFrame";
-
-/** Largura da barra de rolagem marrom (`scrollbar.ts`). */
-const SCROLLBAR_WIDTH = 12;
 
 type Props = {
   /** R1: folha (celular em pé, tablet em pé, celular deitado) ou janela (colunas laterais). */
@@ -23,6 +20,8 @@ type Props = {
    * (só `transform`) da posição que o conteúdo antigo ocupava.
    */
   growFrom?: number;
+  /** A janela terminou de crescer (fim da animação do `growFrom`): quem chama não pede de novo. */
+  onGrown?: () => void;
   label: string;
   /** Toque fora da janela/folha. */
   onDismiss?: () => void;
@@ -34,7 +33,7 @@ type Props = {
  * do conteúdo até logo abaixo da barra do topo, rolando por dentro; fica na camada da ficha (54), com o véu transparente em 53. Janela: diálogo
  * central com véu, na camada dos diálogos da partida (100).
  */
-export default function StatusLayer({ asSheet, width = 440, growFrom, label, onDismiss, children }: Props) {
+export default function StatusLayer({ asSheet, width = 440, growFrom, onGrown, label, onDismiss, children }: Props) {
   if (asSheet) {
     return (
       <>
@@ -45,14 +44,15 @@ export default function StatusLayer({ asSheet, width = 440, growFrom, label, onD
   }
   return (
     <Overlay onClick={onDismiss}>
-      <Window role="dialog" aria-label={label} $width={width} $growFrom={growFrom} onClick={(e) => e.stopPropagation()}>
+      <Window role="dialog" aria-label={label} $width={width} $growFrom={growFrom} onAnimationEnd={onGrown} onClick={(e) => e.stopPropagation()}>
         {children}
       </Window>
     </Overlay>
   );
 }
 
-export const SheetScrim = styled.div`
+/** O véu atrás da folha (`data-testid` para os testes acharem pelo papel, não pela ordem do DOM). */
+export const SheetScrim = styled.div.attrs<{ "data-testid"?: string }>({ "data-testid": "status-sheet-scrim" })`
   position: fixed;
   inset: 0;
   z-index: ${SHEET_SCRIM_Z_INDEX};
@@ -116,7 +116,8 @@ const Window = styled.div<{ $width: number; $growFrom?: number }>`
 `;
 
 /**
- * O corpo que rola por dentro da folha, entre o cabeçalho e o rodapé fixos. A área de rolagem vai até as bordas da
+ * O corpo que rola por dentro da folha, entre o cabeçalho e o rodapé fixos (no celular deitado o rodapé rola
+ * dentro dele, junto com o resto). A área de rolagem vai até as bordas da
  * folha (a barra encosta na borda direita) e devolve o respiro por dentro. A calha da barra fica sempre reservada
  * (`scrollbar-gutter`), e o respiro da direita é o que sobra dela: o conteúdo termina na mesma linha do X e dos
  * botões, com ou sem barra.
@@ -130,7 +131,7 @@ export const ScrollBody = styled.div`
   overflow-y: auto;
   scrollbar-gutter: stable;
   margin: 0 -${SHEET_PADDING}px;
-  padding: 0 ${SHEET_PADDING - SCROLLBAR_WIDTH}px 0 ${SHEET_PADDING}px;
+  padding: 0 ${SHEET_PADDING - SCROLLBAR_SIZE}px 0 ${SHEET_PADDING}px;
 `;
 
 /** As faixas da janela (cabeçalho, corpo, rodapé). */

@@ -49,7 +49,7 @@ describe("ApplyStatusSheet (window)", () => {
     const apply = screen.getByRole("button", { name: "Aplicar" });
     expect(apply).toHaveAttribute("aria-disabled", "true");
     expect(apply).toHaveAccessibleDescription("Escolha um status.");
-    expect(document.querySelector("p")).toBeNull();
+    expect(screen.queryAllByText("Escolha um status.")).toHaveLength(1);
     expect(screen.queryByText("Quem vê")).toBeNull();
     expect(screen.queryByRole("group", { name: "Aplicar em" })).toBeNull();
   });
@@ -291,7 +291,7 @@ describe("ApplyStatusSheet (sheet)", () => {
     expect(within(sheet).getByText("Aplicar status")).toBeInTheDocument();
     expect(within(sheet).getByText("· em Gon")).toBeInTheDocument();
     fireEvent.animationEnd(sheet); // fim da subida
-    fireEvent.click(sheet.previousElementSibling as Element);
+    fireEvent.click(screen.getByTestId("status-sheet-scrim"));
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.animationEnd(sheet); // fim da descida
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -311,6 +311,33 @@ describe("ApplyStatusSheet (sheet)", () => {
     fireEvent.pointerUp(zone, { pointerId: 2, pointerType: "touch", clientY: 300 });
     fireEvent.animationEnd(sheet);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("a short drag snaps back with a transition, and without one under reduced motion", () => {
+    setup();
+    const sheet = screen.getByRole("dialog", { name: "Aplicar status" });
+    const zone = within(sheet).getByText("Aplicar status").closest("[data-drag-zone]") as Element;
+    Object.defineProperty(sheet, "offsetHeight", { value: 600 }); // o jsdom não mede: sem altura, qualquer arraste fecharia
+    // Relógio controlado: 10 px em 1 ms seria um arremesso (velocidade) e fecharia.
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
+    const shortDrag = (id: number) => {
+      fireEvent.pointerDown(zone, { pointerId: id, pointerType: "touch", clientY: 100 });
+      fireEvent.pointerMove(zone, { pointerId: id, pointerType: "touch", clientY: 110 });
+      fireEvent.pointerUp(zone, { pointerId: id, pointerType: "touch", clientY: 110 });
+    };
+    shortDrag(1);
+    expect(sheet.style.transition).toContain("translate");
+
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("prefers-reduced-motion"), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      shortDrag(2);
+      expect(sheet.style.transition).toBe("none");
+    } finally {
+      window.matchMedia = real;
+      clock.mockRestore();
+    }
   });
 
   it("Voltar from the form brings the list back", async () => {

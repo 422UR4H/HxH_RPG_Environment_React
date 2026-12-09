@@ -78,8 +78,10 @@ function TypedValue({ value, draft, setDraft, onChange, min, max, allowUndefined
     }
     if (text === "-") return;
     const n = Number.parseInt(text, 10);
-    // Acima do teto nenhum dígito a mais conserta: já mostra o teto. Abaixo do mínimo pode ser o começo de "15".
+    // Acima do teto nenhum dígito a mais conserta: já mostra o teto. Abaixo do mínimo positivo pode ser o
+    // começo de "15"; já um negativo abaixo do mínimo só piora com mais dígitos, então também mostra o mínimo.
     if (max !== undefined && n > max) setDraft(String(max));
+    else if (min !== undefined && n < min && n < 0) setDraft(String(min));
     const next = Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min ?? Number.NEGATIVE_INFINITY, n));
     if (next !== value) onChange(next);
   };
