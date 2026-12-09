@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterRow } from "../characterRow";
@@ -6,6 +6,8 @@ import AliasField from "../AliasField";
 import WhoSeesField from "../WhoSeesField";
 import ApplyToBox from "../ApplyToBox";
 import ControllerPicker from "../ControllerPicker";
+import StatusPicker from "../StatusPicker";
+import { PICKER_GROUPS } from "../../statusForm";
 
 const rows: CharacterRow[] = [
   { characterId: "c1", name: "Gon", className: "Hunter", isNpc: false },
@@ -176,5 +178,15 @@ describe("ControllerPicker", () => {
     expect(screen.getByRole("radio", { name: /Kurapika/ })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(screen.getByRole("radio", { name: /Kurapika/ }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+});
+
+describe("StatusPicker", () => {
+  it.each(["list", "grid"] as const)("keeps each family whole in one labelled group (%s)", (layout) => {
+    render(<StatusPicker layout={layout} selectedKey={undefined} hasKeys={new Set()} onPick={() => {}} />);
+    for (const group of PICKER_GROUPS) {
+      const family = screen.getByRole("group", { name: group.label });
+      expect(within(family).getAllByRole("button").map((b) => b.textContent)).toEqual(group.items.map((i) => i.name));
+    }
   });
 });

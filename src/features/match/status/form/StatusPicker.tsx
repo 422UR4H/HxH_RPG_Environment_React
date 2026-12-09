@@ -1,4 +1,5 @@
-import styled from "styled-components";
+import styled, { css } from "styled-components";
+import { media } from "../../../../styles/breakpoints";
 import { alpha, colors } from "../../../../styles/tokens";
 import { PICKER_GROUPS, type StatusPickerItem } from "../statusForm";
 
@@ -7,7 +8,10 @@ type Props = {
   /** Itens que todos os marcados em "Aplicar em" já têm: apagados, com "já aplicado", não escolhíveis. */
   hasKeys: ReadonlySet<string>;
   onPick: (item: StatusPickerItem) => void;
-  /** `grid`: 3 colunas de famílias (janela); `list`: uma coluna de famílias, itens em duas (folha). */
+  /**
+   * `grid`: 3 colunas de famílias (janela); `list`: a folha, famílias distribuídas em duas colunas (três no celular
+   * deitado). Nas duas, cada família fica inteira numa coluna, com os status empilhados.
+   */
   layout: "grid" | "list";
 };
 
@@ -16,12 +20,12 @@ export default function StatusPicker({ selectedKey, hasKeys, onPick, layout }: P
   return (
     <Root $layout={layout} role="group" aria-label="Status">
       {PICKER_GROUPS.map((group) => (
-        <div key={group.family}>
+        <Family key={group.family} $layout={layout} role="group" aria-label={group.label}>
           <FamilyTitle>
             <Dot $color={group.items[0].color} />
             {group.label}
           </FamilyTitle>
-          <Items $layout={layout}>
+          <Items>
             {group.items.map((item) => {
               const Icon = item.icon;
               const has = hasKeys.has(item.key);
@@ -43,17 +47,40 @@ export default function StatusPicker({ selectedKey, hasKeys, onPick, layout }: P
               );
             })}
           </Items>
-        </div>
+        </Family>
       ))}
     </Root>
   );
 }
 
 const Root = styled.div<{ $layout: "grid" | "list" }>`
+  ${({ $layout }) => ($layout === "grid" ? gridRoot : listRoot)}
+`;
+
+const gridRoot = css`
   display: grid;
-  grid-template-columns: ${({ $layout }) => ($layout === "grid" ? "repeat(3, minmax(0, 1fr))" : "1fr")};
-  gap: ${({ $layout }) => ($layout === "grid" ? "12px 14px" : "16px")};
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 14px;
   align-content: start;
+`;
+
+/* Colunas de texto: as famílias correm de cima para baixo e o navegador equilibra as alturas. */
+const listRoot = css`
+  columns: 2;
+  column-gap: 14px;
+
+  ${media.landscapePhone} {
+    columns: 3;
+  }
+`;
+
+/* Uma família nunca começa numa coluna e continua na outra. */
+const Family = styled.div<{ $layout: "grid" | "list" }>`
+  break-inside: avoid;
+  ${({ $layout }) => $layout === "list" && css`
+    /* Respiro entre famílias da mesma coluna (as colunas não têm gap vertical). */
+    padding-bottom: 14px;
+  `}
 `;
 
 const FamilyTitle = styled.div`
@@ -75,9 +102,9 @@ const Dot = styled.i<{ $color: string }>`
   background: ${({ $color }) => $color};
 `;
 
-const Items = styled.div<{ $layout: "grid" | "list" }>`
+const Items = styled.div`
   display: grid;
-  grid-template-columns: ${({ $layout }) => ($layout === "grid" ? "1fr" : "repeat(2, minmax(0, 1fr))")};
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 `;
 
