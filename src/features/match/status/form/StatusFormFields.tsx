@@ -1,5 +1,4 @@
-import { Fragment } from "react";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import { aliasSuggestions, type StatusFormValues, type StatusPickerItem } from "../statusForm";
 import AffectsToggles from "./AffectsToggles";
 import AliasField from "./AliasField";
@@ -25,15 +24,31 @@ type Props = {
   layout?: "stack" | "grid";
 };
 
+/**
+ * Nome do contêiner de container query do formulário. Quem põe campos lado a lado pela largura do formulário
+ * (e não da tela) usa este nome: a mesma regra vale na janela, na folha do tablet e em qualquer largura.
+ */
+export const STATUS_FORM_CONTAINER = "status-form";
+/**
+ * Largura mínima do formulário para a Intensidade ir ao lado do Apelido. As janelas do computador dão ~470 px
+ * de formulário (edição 500 − 32; aplicar 1060 − 540 − 32), então o corte fica abaixo disso; o celular em pé
+ * (~360 px) continua empilhado.
+ */
+export const STATUS_FORM_PAIR_MIN = 440;
+
+/** Os tipos cujo único campo é a Intensidade: ela divide a linha com o Apelido quando cabe. */
+const LONE_INTENSITY_KINDS: readonly string[] = ["stupefied", "stunned", "bleeding", "burning", "freezing", "poisoned", "slowed"];
+
 /** Os campos do kind, depois Apelido e Quem vê. "Aplicar em" é da tela de aplicar. */
 export default function StatusFormFields({ item, values, onChange, rows, sideBySide, layout = "stack" }: Props) {
-  const Wrap = layout === "grid" ? LabelGrid : Fragment;
   return (
-    <Wrap>
-      <KindFields item={item} values={values} onChange={onChange} rows={rows} sideBySide={sideBySide} />
-      <AliasField alias={values.alias} suggestions={aliasSuggestions(item)} onChange={(alias) => onChange({ alias })} />
-      <WhoSeesField kind={item.kind} value={values.whoSees} onChange={(whoSees) => onChange({ whoSees })} />
-    </Wrap>
+    <FormContainer>
+      <FormBody $grid={layout === "grid"} $pair={LONE_INTENSITY_KINDS.includes(item.kind)}>
+        <KindFields item={item} values={values} onChange={onChange} rows={rows} sideBySide={sideBySide} />
+        <AliasField alias={values.alias} suggestions={aliasSuggestions(item)} onChange={(alias) => onChange({ alias })} />
+        <WhoSeesField kind={item.kind} value={values.whoSees} onChange={(whoSees) => onChange({ whoSees })} />
+      </FormBody>
+    </FormContainer>
   );
 }
 
@@ -80,12 +95,32 @@ const Row = styled.div<{ $sideBySide: boolean }>`
   align-items: start;
 `;
 
-// Edição na janela: cada campo vira "rótulo | controle"; ajuda e demais filhos ficam na coluna do controle.
-const LabelGrid = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+// Contêiner da container query: mede a largura do formulário, não a da tela.
+const FormContainer = styled.div`
+  container: ${STATUS_FORM_CONTAINER} / inline-size;
+  min-width: 0;
+`;
 
+const FormBody = styled.div<{ $grid: boolean; $pair: boolean }>`
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  ${({ $grid }) => $grid && gridLayout}
+
+  /* Intensidade e Apelido na mesma linha onde cabem; Quem vê (e o resto) segue em linha cheia. */
+  ${({ $pair, $grid }) => $pair && css`
+    @container ${STATUS_FORM_CONTAINER} (min-width: ${STATUS_FORM_PAIR_MIN}px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 16px;
+      > :nth-child(n + 3) { grid-column: 1 / -1; }
+      ${$grid && gridPairReset}
+    }
+  `}
+`;
+
+// Edição na janela: cada campo vira "rótulo | controle"; ajuda e demais filhos ficam na coluna do controle.
+const gridLayout = css`
   ${Field} {
     display: grid;
     grid-template-columns: 130px minmax(0, 1fr);
@@ -98,4 +133,13 @@ const LabelGrid = styled.div`
   ${Field} > ${FieldLabel} { flex-wrap: wrap; }
   ${Field} > ${FieldLabel} ${OptionalNote} { flex-basis: 100%; font-size: 10.5px; }
   ${Field} > [data-alias-toggle] { position: static; grid-column: 2; justify-self: end; }
+`;
+
+// Meia largura não comporta "rótulo | controle": Intensidade e Apelido voltam a rótulo em cima (só eles; o Quem vê segue em grade).
+const gridPairReset = css`
+  > :nth-child(-n + 2) { display: flex; flex-direction: column; align-items: stretch; }
+  > :nth-child(-n + 2) > ${FieldLabel} { margin-bottom: 8px; }
+  > :nth-child(-n + 2) > ${FieldLabel} ${OptionalNote} { flex-basis: auto; }
+  > :nth-child(-n + 2) > :not(${FieldLabel}) { grid-column: auto; }
+  > :nth-child(-n + 2) > [data-alias-toggle] { position: absolute; top: 0; right: 0; }
 `;

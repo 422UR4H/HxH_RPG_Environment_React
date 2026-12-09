@@ -10,6 +10,7 @@ import { describeHistoryAction, REACTION_KIND_LABELS } from "../../combat/combat
 import { useMatchLayout } from "../../combat/useMatchLayout";
 import { statusLabel } from "../statusCatalog";
 import { ErrorBox, Ghost } from "./ConfirmApplyStep";
+import NumberStepper from "./NumberStepper";
 import StatusLayer from "./StatusLayer";
 import { REMOVE_SENT_TYPE, withoutRestoreRefused } from "./removeStatus";
 import { useStatusCommand } from "./useStatusCommand";
@@ -48,7 +49,7 @@ export default function RemoveStatusDialog({
   const command = useStatusCommand({
     statusEffects, lastError: withoutRestoreRefused(lastError), sentType: REMOVE_SENT_TYPE, onSuccess: onClose,
   });
-  const [hpText, setHpText] = useState("");
+  const [hp, setHp] = useState<number | undefined>(undefined);
 
   const status = statusLabel(effect);
   const state = status.toLowerCase();
@@ -71,23 +72,13 @@ export default function RemoveStatusDialog({
   let body;
 
   if (effect.kind === "dead") {
-    const trimmed = hpText.trim();
-    const hp = trimmed === "" ? undefined : Number(trimmed);
-    let reason: string | undefined;
-    if (hp !== undefined) {
-      if (!Number.isInteger(hp)) reason = "A vida ao voltar tem de ser um número inteiro.";
-      else if (hpRange && (hp < hpRange.min || hp > hpRange.max)) reason = `A vida ao voltar vai de ${hpRange.min} a ${hpRange.max}.`;
-    }
     body = (
       <>
         <Question>Tirar {status} de {characterName}?</Question>
-        <label>
+        <div>
           <Label>Vida ao voltar</Label>
-          <HpInput
-            type="number" inputMode="numeric" aria-label="Vida ao voltar" value={hpText}
-            min={hpRange?.min} max={hpRange?.max} onChange={(e) => setHpText(e.target.value)}
-          />
-        </label>
+          <NumberStepper ariaLabel="Vida ao voltar" value={hp} onChange={setHp} min={hpRange?.min} max={hpRange?.max} allowUndefined />
+        </div>
         <Help>
           {`Vazio: a vida fica onde está, nunca abaixo ${hpRange ? `de ${hpRange.min}` : "do mínimo"}.`}
           {hpRange && ` Vai de ${hpRange.min} a ${hpRange.max}.`}
@@ -95,7 +86,7 @@ export default function RemoveStatusDialog({
         {error}
         <Foot>
           <Ghost type="button" onClick={onCancel}>Cancelar</Ghost>
-          <Danger blockedReason={reason} disabled={pending} onClick={() => remove(hp === undefined ? {} : { hp })}>
+          <Danger disabled={pending} onClick={() => remove(hp === undefined ? {} : { hp })}>
             {pending ? "Tirando…" : "Tirar"}
           </Danger>
         </Foot>
@@ -171,18 +162,6 @@ const Label = styled.div`
   margin-bottom: 6px;
   font-size: 13px;
   font-weight: 700;
-`;
-
-const HpInput = styled.input`
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid ${colors.borderInput};
-  border-radius: 8px;
-  background: ${colors.surfaceInput};
-  color: ${colors.textPrimary};
-  font-size: 14px;
 `;
 
 const Help = styled.p`

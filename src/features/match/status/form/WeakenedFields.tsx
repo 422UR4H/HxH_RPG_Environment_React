@@ -1,5 +1,6 @@
 import type { StatusFormValues } from "../statusForm";
-import { Field, FieldLabel, NumberStepper, ToggleButton, ToggleRow } from "./formControls";
+import { Field, FieldLabel, ToggleButton, ToggleRow } from "./formControls";
+import NumberStepper from "./NumberStepper";
 
 type Props = {
   values: Pick<StatusFormValues, "disadvantage" | "penalty">;
@@ -28,9 +29,8 @@ export default function WeakenedFields({ values, onChange }: Props) {
         <NumberStepper
           ariaLabel="Penalidade"
           value={values.penalty}
-          decrementDisabled={values.penalty <= 0}
-          onDecrement={() => onChange({ penalty: Math.max(0, values.penalty - 1) })}
-          onIncrement={() => onChange({ penalty: values.penalty + 1 })}
+          min={0}
+          onChange={(penalty) => onChange({ penalty: penalty ?? 0 })}
         />
       </Field>
     </>

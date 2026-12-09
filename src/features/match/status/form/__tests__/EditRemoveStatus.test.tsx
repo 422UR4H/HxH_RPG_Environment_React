@@ -1,11 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockPointer } from "../../../../../test/mockPointer";
 import type { PendingReaction, QueuedAction, StatusEffect } from "../../../combat/combatMessages";
 import type { WsError } from "../../../combat/combatErrorMessages";
 import type { StatusOwner } from "../../statusVisibility";
 import type { CharacterRow } from "../characterRow";
 import EditStatusSheet from "../EditStatusSheet";
+
+let restorePointer = () => {};
+afterEach(() => restorePointer());
+const usePointer = (kind: "mouse" | "touch") => { restorePointer = mockPointer(kind); };
 
 const layout = vi.hoisted(() => ({ value: { stacked: false, landscape: false } }));
 vi.mock("../../../combat/useMatchLayout", () => ({ useMatchLayout: () => layout.value }));
@@ -247,18 +252,34 @@ describe("RemoveStatusDialog (through the edit)", () => {
     expect(screen.getByText("Vazio: a vida fica onde está, nunca abaixo do mínimo.")).toBeInTheDocument();
   });
 
-  it("Morto: sends hp when filled and blocks values out of range with the reason", async () => {
+  it("Morto: sends the typed hp on the desktop, capped at the top of the bar", async () => {
+    usePointer("mouse");
     const view = setup({ effect: dead, hpRange: { min: -10, max: 30 } });
     await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
     const input = screen.getByRole("spinbutton", { name: "Vida ao voltar" });
+    expect(input.tagName).toBe("INPUT");
     await userEvent.type(input, "99");
-    const go = screen.getByRole("button", { name: "Tirar" });
-    expect(go).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(go);
-    expect(view.send).not.toHaveBeenCalled();
+    expect(input).toHaveValue("30");
     await userEvent.clear(input);
     await userEvent.type(input, "5");
     await userEvent.click(screen.getByRole("button", { name: "Tirar" }));
     expect(view.send).toHaveBeenCalledWith({ statusEffectId: dead.id, hp: 5 });
+  });
+
+  it("Morto: on touch the bar is dragged (no text field), empty until moved, never leaves the range", async () => {
+    const view = setup({ effect: dead, hpRange: { min: -10, max: 30 } });
+    await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
+    const strip = screen.getByRole("spinbutton", { name: "Vida ao voltar" });
+    expect(strip.tagName).not.toBe("INPUT");
+    expect(strip).not.toHaveAttribute("aria-valuenow");
+    await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
+    expect(strip).toHaveAttribute("aria-valuenow", "-10");
+    const touch = { pointerId: 1, pointerType: "touch", button: 0 };
+    fireEvent.pointerDown(strip, { ...touch, clientX: 0 });
+    fireEvent.pointerMove(strip, { ...touch, clientX: 800 });
+    expect(strip).toHaveAttribute("aria-valuenow", "30");
+    fireEvent.pointerUp(strip, { ...touch, clientX: 800 });
+    await userEvent.click(screen.getByRole("button", { name: "Tirar" }));
+    expect(view.send).toHaveBeenCalledWith({ statusEffectId: dead.id, hp: 30 });
   });
 });

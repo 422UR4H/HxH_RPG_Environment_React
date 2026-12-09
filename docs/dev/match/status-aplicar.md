@@ -112,6 +112,14 @@ Cada linha do `QueuePanel` mostra, entre os detalhes e o "Ajustada:", os avisos 
 {conduta}" + " · irresistível"). A fila só re-renderiza quando muda um status de quem tem ação nela. Sem a lista do
 mestre, cai nos `statusNotes` do fio.
 
+## Campos numéricos (`NumberStepper`)
+
+Um controle só para Intensidade, Penalidade e "Vida ao voltar": `−` valor `＋`.
+- **Computador** (`useFinePointer`: `(hover: hover) and (pointer: fine)`): o número é um campo de digitar (`inputMode="numeric"`, só dígitos; `-` só com mínimo negativo). Aplica ao digitar, respeitando `min`/`max`: abaixo do mínimo o texto fica como digitado até sair do campo (pode ser o começo de "15"); acima do teto mostra o teto na hora. Vazio = "não definida" quando `allowUndefined`, senão volta ao último válido ao sair.
+- **Toque**: o número é uma faixa (`role="spinbutton"`, sem teclado virtual) que se arrasta na horizontal, relativa ao ponto onde o dedo começou: devagar 1 unidade a cada 8 px, rápido até 5 por 8 px (constantes e curva em `numberStepperMath.ts`). Riscos de dial andam com o dedo e "‹ ›" esmaecidos marcam que arrasta. Sem inércia; `touch-action: pan-y` deixa a folha rolar na vertical. Com `allowUndefined`, passar do mínimo à esquerda chega a "não definida" (o degrau abaixo do mínimo).
+- Os botões `−`/`＋` ficam nos dois modos (ajuste fino); setas do teclado mudam a faixa focada.
+- Intensidade ao lado do Apelido: `StatusFormFields` é um contêiner de container query (`status-form`, `STATUS_FORM_PAIR_MIN` = 440 px) e vale só para os tipos cujo único campo é a Intensidade. O Paralisado (Intensidade + Afeta) não muda.
+
 ## Limites conhecidos
 
 - **"Cancelada por …" só para o que foi visto ao vivo:** o histórico gravado (`GET /history`) não guarda a causa

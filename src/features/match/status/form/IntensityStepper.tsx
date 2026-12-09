@@ -1,4 +1,5 @@
-import { Field, FieldLabel, HelpLine, NumberStepper } from "./formControls";
+import { Field, FieldLabel, HelpLine } from "./formControls";
+import NumberStepper from "./NumberStepper";
 
 type Props = {
   value: number | undefined;
@@ -10,30 +11,13 @@ type Props = {
   label?: string;
 };
 
-/** "Intensidade": − valor ＋. Sem teto no front (o contrato não dá). */
+/** "Intensidade": − valor ＋ (digitar no computador, arrastar no toque). Sem teto no front (o contrato não dá). */
 export default function IntensityStepper({ value, onChange, allowUndefined = false, min = 1, label = "Intensidade" }: Props) {
-  const decrement = () => {
-    if (value === undefined) return;
-    if (value <= min) {
-      if (allowUndefined) onChange(undefined);
-      return;
-    }
-    onChange(value - 1);
-  };
-  const increment = () => onChange(value === undefined ? min : value + 1);
-  const isUndefined = value === undefined;
-
   return (
     <Field>
       <FieldLabel>{label}</FieldLabel>
-      <NumberStepper
-        ariaLabel={label}
-        value={value}
-        onDecrement={decrement}
-        onIncrement={increment}
-        decrementDisabled={isUndefined || (value <= min && !allowUndefined)}
-      />
-      {allowUndefined && isUndefined && (
+      <NumberStepper ariaLabel={label} value={value} onChange={onChange} min={min} allowUndefined={allowUndefined} />
+      {allowUndefined && value === undefined && (
         <HelpLine>Não definida: não se recupera sozinho e segue impedindo até você definir ou tirar.</HelpLine>
       )}
     </Field>

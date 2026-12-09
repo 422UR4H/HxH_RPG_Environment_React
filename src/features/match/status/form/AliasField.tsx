@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import ExpandButton from "../../../../components/ions/ExpandButton";
 import FormInput from "../../../../components/ions/FormInput";
-import useMediaQuery from "../../../../hooks/useMediaQuery";
+import useFinePointer from "../../../../hooks/useFinePointer";
 import { iconButtonFx } from "../../../../styles/iconButtonFx";
 import { colors } from "../../../../styles/tokens";
 import { Field, FieldLabel, OptionalNote } from "./formControls";
@@ -18,7 +18,7 @@ type Props = { alias: string; suggestions: readonly string[]; onChange: (alias: 
 
 /** "Apelido do status": pílulas de sugestão + campo (que no toque começa fechado atrás de "Digitar"). */
 export default function AliasField({ alias, suggestions, onChange }: Props) {
-  const hasMouse = useMediaQuery("(hover: hover) and (pointer: fine)");
+  const hasMouse = useFinePointer();
   const [tapped, setTapped] = useState(() => readTyping() || alias !== "");
   const open = hasMouse || tapped;
   const inputRef = useRef<HTMLInputElement>(null);
