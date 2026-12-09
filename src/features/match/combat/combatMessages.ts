@@ -157,6 +157,11 @@ export type ActionCancelledPayload = {
    * empilhados que caem em cascata sem status.
    */
   blockedBy?: string[];
+  /**
+   * `true` quando um status (ou a morte) tirou a ação da fila — também quando o `blockedBy` do dono não vem
+   * (ele não vê o status). Ausente no `cancel_action`.
+   */
+  byStatus?: boolean;
 };
 /** `cancel_action`: só ação ainda na fila; a autorização é por ação (cada um cancela o que declarou). */
 export type CancelActionPayload = { actionId: string };

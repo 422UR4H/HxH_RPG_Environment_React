@@ -1,4 +1,4 @@
-import type { TableEvent } from "./combatReducer";
+import type { CancelCause, TableEvent } from "./combatReducer";
 import type { ClockChange } from "../clock/clockMessages";
 import type { RoundMode } from "./combatMessages";
 import type { HistoryAction, HistoryMasterAction, HistoryScene, HistoryTurn, MatchHistory } from "../../../types/matchHistory";
@@ -12,7 +12,7 @@ export type HistoryRow =
   | (RestBase & { kind: "round_mode_changed"; mode: RoundMode })
   | (RestBase & { kind: "clock"; change: ClockChange })
   | (RestBase & { kind: "master_action"; masterAction: HistoryMasterAction })
-  | (RestBase & { kind: "action_cancelled"; actorId: string; action?: HistoryAction; blockedBy?: string[] })
+  | (RestBase & { kind: "action_cancelled"; actorId: string; action?: HistoryAction; byStatus?: boolean; blockedBy?: string[] })
   | { source: "live"; key: string; at: number; event: TableEvent };
 
 /**
@@ -32,8 +32,8 @@ export function historyRows(
   events: TableEvent[],
   fetchStartedAt: number | undefined,
   openTurnId: string | undefined,
-  /** `actionId` → status que derrubaram a ação, vistos ao vivo nesta sessão (o REST não guarda a causa). */
-  cancelCauses: Readonly<Record<string, string[]>> = {},
+  /** Ponte ao vivo: `actionId` → causa vista nesta sessão. Só vale quando o REST ainda não traz causa. */
+  cancelCauses: Readonly<Record<string, CancelCause>> = {},
 ): HistoryRow[] {
   const rest: HistoryRow[] = [];
   for (const scene of history?.scenes ?? []) {
@@ -49,7 +49,14 @@ export function historyRows(
           const { from, to, reason, elapsedSeconds } = ev.payload;
           rest.push({ source: "rest", kind: "clock", key, at, change: { kind: "pause", from, to, reason, elapsedSeconds } });
         } else if (ev.kind === "masterAction") rest.push({ source: "rest", kind: "master_action", key, at, masterAction: ev.masterAction });
-        else if (ev.kind === "actionCancelled") rest.push({ source: "rest", kind: "action_cancelled", key, at, actorId: ev.actorId, action: ev.action, blockedBy: cancelCauses[ev.uuid] });
+        else if (ev.kind === "actionCancelled") {
+          // O REST manda: a causa gravada vence a ponte ao vivo, que só cobre o intervalo até o refetch.
+          const recorded = ev.byStatus || (ev.blockedBy?.length ?? 0) > 0;
+          const live = recorded ? undefined : cancelCauses[ev.uuid];
+          const byStatus = recorded || live ? true : undefined;
+          const blockedBy = recorded ? ev.blockedBy : live?.kinds;
+          rest.push({ source: "rest", kind: "action_cancelled", key, at, actorId: ev.actorId, action: ev.action, byStatus, blockedBy: blockedBy && blockedBy.length > 0 ? blockedBy : undefined });
+        }
         // Um `kind` que o servidor venha a acrescentar não tem linha aqui: some, sem quebrar a aba.
       }
       for (const turn of round.turns) {

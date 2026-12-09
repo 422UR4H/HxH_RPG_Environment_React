@@ -74,7 +74,7 @@ describe("rowLine", () => {
   });
 
   describe("action_cancelled with a status cause", () => {
-    const cancelled = (blockedBy?: string[]): Extract<HistoryRow, { kind: "action_cancelled" }> => ({ ...restBase, kind: "action_cancelled", actorId: "c1", blockedBy });
+    const cancelled = (blockedBy?: string[], byStatus: boolean | undefined = blockedBy && blockedBy.length > 0 ? true : undefined): Extract<HistoryRow, { kind: "action_cancelled" }> => ({ ...restBase, kind: "action_cancelled", actorId: "c1", byStatus, blockedBy });
 
     it("names one cause", () => {
       expect(line(cancelled(["stunned"]))).toEqual({ kind: "cancelled", text: "Cancelada por atordoamento" });
@@ -87,6 +87,15 @@ describe("rowLine", () => {
     it("adds the action when it can be described", () => {
       const l = line({ ...cancelled(["restrained"]), action: { uuid: "a1", actorId: "c1", reactionKind: "", targetId: ["c2"], attack: { weapon: "" } } as never });
       expect(l.text).toMatch(/^Cancelada por prisão: /);
+    });
+
+    it("says only 'um status' when byStatus has no visible kinds", () => {
+      expect(line(cancelled(undefined, true))).toEqual({ kind: "cancelled", text: "Cancelada por um status" });
+      expect(line(cancelled([], true)).text).toBe("Cancelada por um status");
+    });
+
+    it("joins three causes", () => {
+      expect(line(cancelled(["stunned", "paralyzed", "restrained"])).text).toBe("Cancelada por atordoamento, paralisia e prisão");
     });
 
     it("keeps the old text without a cause", () => {

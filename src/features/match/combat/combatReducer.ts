@@ -42,6 +42,9 @@ export type LostCandidate = DeclaredAction & { detectedAt: number };
 export type LostDeclared = DeclaredAction & { draftRestored: boolean };
 
 /** De onde vem o que o servidor ainda tem de MEU: jogador `ownQueue`, mestre `queue`. */
+/** A causa de um cancelamento por status: `kinds` pode vir vazio (o dono não vê o status). */
+export type CancelCause = { byStatus: true; kinds: string[] };
+
 export type DeclaredSource = "ownQueue" | "queue";
 
 /**
@@ -118,11 +121,13 @@ export type CombatState = {
    */
   cancelledActions: Record<string, QueuedAction>;
   /**
-   * `actionId` → os status que a derrubaram (`blockedBy` do `action_cancelled`, só quando não vazio). O
-   * histórico gravado não tem a causa: a linha "Cancelada por …" a busca aqui pelo uuid do evento, que é o
-   * `actionId`. Só da sessão e NÃO limpa no `turn_closed` (a linha do histórico sobrevive ao turno).
+   * `actionId` → a causa de um cancelamento por status vista ao vivo (`byStatus` e os `blockedBy` do
+   * `action_cancelled`). É só uma ponte: o histórico gravado traz a causa, mas a linha REST do turno aberto
+   * ainda não existe (ou o refetch não voltou), e a linha "Cancelada por …" busca aqui pelo uuid do evento,
+   * que é o `actionId`. O REST manda quando traz causa. O último cancelamento vale: `action_restored` e um
+   * `action_cancelled` sem `byStatus` apagam a entrada. NÃO limpa no `turn_closed` (a linha sobrevive ao turno).
    */
-  cancelCauses: Record<string, string[]>;
+  cancelCauses: Record<string, CancelCause>;
   /**
    * Mestre: `reactionId` → a última descrição conhecida da reação pendente (ator e tipo), colhida de
    * toda `resolution_updated` não liquidada. Uma reação trocada por status sai das pendentes, então
@@ -388,9 +393,16 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
     case "action_cancelled": {
       // Sem estado otimista: a linha só some quando o servidor confirma. O fantasma do mapa
       // deriva de `declared`, então sai junto. Id desconhecido (já abriu, já saiu) não muda nada.
-      const { actionId, blockedBy } = action.payload;
-      // A causa vale mesmo se a ação já não está aqui: a linha do histórico a pede pelo id.
-      const cancelCauses = blockedBy && blockedBy.length > 0 ? { ...state.cancelCauses, [actionId]: blockedBy } : state.cancelCauses;
+      const { actionId, blockedBy, byStatus } = action.payload;
+      // A causa vale mesmo se a ação já não está aqui: a linha do histórico a pede pelo id. Sem `byStatus`
+      // (um `cancel_action`), o último cancelamento vale: some a causa velha que a mesma id tenha deixado.
+      let cancelCauses = state.cancelCauses;
+      if (byStatus || (blockedBy && blockedBy.length > 0)) {
+        cancelCauses = { ...cancelCauses, [actionId]: { byStatus: true, kinds: blockedBy ?? [] } };
+      } else if (actionId in cancelCauses) {
+        const { [actionId]: _stale, ...rest } = cancelCauses;
+        cancelCauses = rest;
+      }
       if (!state.queue.some((q) => q.actionId === actionId) && !state.declared.some((d) => d.id === actionId)) {
         return cancelCauses === state.cancelCauses ? state : { ...state, cancelCauses };
       }
@@ -407,6 +419,8 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
     case "action_restored": {
       const { actionId, beforeActionId } = action.payload;
       const { [actionId]: _forgotten, ...cancelledActions } = state.cancelledActions;
+      // A ação voltou com o mesmo id: a causa do cancelamento anterior já não vale.
+      const { [actionId]: _staleCause, ...cancelCauses } = state.cancelCauses;
       const detail = action.payload.action as HistoryAction | undefined;
       if (action.declaredSource === "queue") {
         // Mestre: o `action_queued` que vem logo depois só redescreve (mesma posição).
@@ -414,10 +428,10 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         const queue = state.queue.some((q) => q.actionId === actionId)
           ? state.queue.map((q) => (q.actionId === actionId ? { ...q, ...queued, bars: q.bars } : q))
           : insertBefore(state.queue, queued, beforeActionId, (q) => q.actionId);
-        return { ...state, queue, cancelledActions };
+        return { ...state, queue, cancelledActions, cancelCauses };
       }
       // Dono: volta para `declared` como a reconciliação B12 a conheceria (na fila, `queued`).
-      if (!detail || state.declared.some((d) => d.id === actionId)) return { ...state, cancelledActions };
+      if (!detail || state.declared.some((d) => d.id === actionId)) return { ...state, cancelledActions, cancelCauses };
       const restored: DeclaredAction = {
         id: actionId,
         actorId: detail.actorId,
@@ -434,6 +448,7 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         ...state,
         declared: insertBefore(state.declared, restored, beforeActionId, (d) => d.id),
         cancelledActions,
+        cancelCauses,
       };
     }
 

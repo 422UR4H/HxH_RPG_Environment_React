@@ -220,14 +220,17 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
     ações?" só aparece quando o status foi aplicado e tirado **no mesmo turno aberto**; fora de turno o cancelamento
     é definitivo no servidor, então não há o que devolver.
 31. **"Cancelada por …" no histórico:** quando um status tira uma ação da fila, a linha diz "Cancelada por
-    atordoamento" (o nome do status em forma de substantivo; vários unidos por "e"). A causa vem da mensagem ao vivo
-    (`action_cancelled.blockedBy`) e é guardada por ação. Depois de recarregar a página ela se perde e a linha volta a
-    "Fulano cancelou", porque o histórico gravado não traz a causa: lacuna do back, levada ao dono. Não existe
-    "Cancelada por um status": sem a causa ao vivo não dá para saber se foi um status.
+    atordoamento" (o nome do status em forma de substantivo; vários unidos por "e"). Com o back novo a causa vem
+    gravada no evento do histórico (`byStatus` e `blockedBy`), então "Cancelada por …" sobrevive a recarregar a página.
+    Quando o dono não vê o status que derrubou a ação, a linha diz "Cancelada por um status". A mensagem ao vivo
+    (`action_cancelled`, também com `byStatus`) só serve de ponte até o histórico rebuscar, e o REST manda quando traz
+    causa. O último cancelamento vale: ação devolvida, ou cancelada depois por quem a declarou, perde a causa velha.
+    Linhas gravadas antes da migração não têm causa e saem como "Fulano cancelou".
 32. **Campos numéricos** (Intensidade, Penalidade, Vida ao voltar): no computador (mouse), um campo de digitar com −
     e ＋; no toque, uma faixa que se arrasta para os lados (relativa, acelera com a velocidade do dedo) com − e ＋ para
-    o ajuste fino. Começa de "Não definida" no primeiro valor válido; acima do máximo encosta no máximo. Valores
-    miúdos seguem com os botões que já tinham.
+    o ajuste fino. Partindo de "Não definida", o primeiro passo vale 1 (ou o limite
+    mais próximo). Acima do máximo encosta no máximo, e um negativo abaixo do mínimo também encosta no mínimo, já ao
+    digitar. Os outros campos do formulário não são número livre e seguem com botões e segmentos.
 33. **Intensidade e Apelido lado a lado** quando o formulário mede 440 px ou mais (container query `status-form`);
     empilhados abaixo disso.
 34. **Intensidade e Afeta lado a lado** (Paralisado) a partir de 470 px; o Afeta ocupa o resto da linha, e no

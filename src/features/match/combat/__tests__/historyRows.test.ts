@@ -135,15 +135,35 @@ describe("historyRows", () => {
     expect(rows[2]).toHaveProperty("blockedBy", undefined);
   });
 
-  it("a cancelled action gets its live cause by uuid", () => {
+  it("a cancelled action gets its live cause by uuid while the REST carries none", () => {
     const h = history(turn("t1", "2026-01-01T00:01:00Z"));
     h.scenes[0].rounds[0].events = [
       { uuid: "x1", kind: "actionCancelled", createdAt: "2026-01-01T00:02:00Z", actorId: "c1" },
       { uuid: "x2", kind: "actionCancelled", createdAt: "2026-01-01T00:03:00Z", actorId: "c1" },
     ];
-    const rows = historyRows(h, [], 0, undefined, { x1: ["stunned"] });
-    expect(rows.find((r) => r.key === "rest:event:x1")).toMatchObject({ blockedBy: ["stunned"] });
-    expect(rows.find((r) => r.key === "rest:event:x2")).toMatchObject({ blockedBy: undefined });
+    const rows = historyRows(h, [], 0, undefined, { x1: { byStatus: true, kinds: ["stunned"] } });
+    expect(rows.find((r) => r.key === "rest:event:x1")).toMatchObject({ byStatus: true, blockedBy: ["stunned"] });
+    expect(rows.find((r) => r.key === "rest:event:x2")).toMatchObject({ byStatus: undefined, blockedBy: undefined });
+  });
+
+  it("the recorded cause comes straight from the REST event", () => {
+    const h = history(turn("t1", "2026-01-01T00:01:00Z"));
+    h.scenes[0].rounds[0].events = [
+      { uuid: "x1", kind: "actionCancelled", createdAt: "2026-01-01T00:02:00Z", actorId: "c1", byStatus: true, blockedBy: ["stunned"] },
+      { uuid: "x2", kind: "actionCancelled", createdAt: "2026-01-01T00:03:00Z", actorId: "c1", byStatus: true },
+    ];
+    const rows = historyRows(h, [], 0, undefined);
+    expect(rows.find((r) => r.key === "rest:event:x1")).toMatchObject({ byStatus: true, blockedBy: ["stunned"] });
+    expect(rows.find((r) => r.key === "rest:event:x2")).toMatchObject({ byStatus: true, blockedBy: undefined });
+  });
+
+  it("the REST cause wins over the live map", () => {
+    const h = history(turn("t1", "2026-01-01T00:01:00Z"));
+    h.scenes[0].rounds[0].events = [
+      { uuid: "x1", kind: "actionCancelled", createdAt: "2026-01-01T00:02:00Z", actorId: "c1", byStatus: true, blockedBy: ["paralyzed"] },
+    ];
+    const rows = historyRows(h, [], 0, undefined, { x1: { byStatus: true, kinds: ["stunned"] } });
+    expect(rows.find((r) => r.key === "rest:event:x1")).toMatchObject({ blockedBy: ["paralyzed"] });
   });
 
   it("um kind de evento que o front não conhece é ignorado, sem quebrar", () => {

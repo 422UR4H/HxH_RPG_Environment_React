@@ -47,10 +47,11 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
   coluna (`break-inside: avoid`).
 
 ### Janela
-- **Aplicar** abre **só com a lista** (`PICKER_WIDTH` + bordas, 540 px). Ao escolher um status a janela alarga até
+- **Aplicar** abre **só com a lista** (`PICKER_WIDTH` + bordas, 542 px). Ao escolher um status a janela alarga até
   1060 px e o painel da direita (título do status, campos, "Aplicar em") entra da esquerda com `opacity`/`transform`, nos
   números de `motion.ts`. A largura troca de uma vez; `StatusLayer` anima um `transform` curto (`growFrom`) para o que já
-  estava na tela não saltar. Enquanto nada foi escolhido não existe o painel: ele só é montado depois do `pick`.
+  estava na tela não saltar; só na 1ª escolha de status (um `useRef` "já cresceu"): voltar do Confira ou de uma recusa
+  reaproveita a janela larga e não reanima. Enquanto nada foi escolhido não existe o painel: ele só é montado depois do `pick`.
   `StatusPicker layout="grid"` (3 colunas de famílias).
 - **Editar** é uma janela de 500 px, com uma grade só: rótulo à esquerda e controle à direita (inclui o "Digitar" do
   apelido na coluna do controle). No Paralisado, Intensidade e Afeta ficam empilhados nesse modo.
@@ -176,22 +177,30 @@ Um controle só para Intensidade, Penalidade e "Vida ao voltar": `−` valor `�
 - **Toque**: o número é uma faixa (`role="spinbutton"`, sem teclado virtual) que se arrasta na horizontal, relativa ao ponto onde o dedo começou: devagar 1 unidade a cada 8 px, rápido até 5 por 8 px (constantes e curva em `numberStepperMath.ts`). Riscos de dial andam com o dedo e "‹ ›" esmaecidos marcam que arrasta. Sem inércia; `touch-action: pan-y` deixa a folha rolar na vertical. Com `allowUndefined`, passar do mínimo à esquerda chega a "não definida" (o degrau abaixo do mínimo).
 - Os botões `−`/`＋` ficam nos dois modos (ajuste fino); setas do teclado mudam a faixa focada.
 - Onde ficam lado a lado com outros campos: ver "Campos em duas colunas por container query".
-- Começa de "não definida" (quando `allowUndefined`) e vira o primeiro valor válido ao mexer; acima do máximo encosta no máximo.
+- Começa de "não definida" (quando `allowUndefined`) e vira o primeiro valor válido ao mexer; acima do máximo encosta no máximo, e um negativo abaixo do mínimo
+  encosta no mínimo já ao digitar (o campo mostra o mínimo na hora; mínimo positivo segue como rascunho, pode ser o começo de
+  "15").
 
 ## Limites conhecidos
 
-- **"Cancelada por …" só para o que foi visto ao vivo:** o histórico gravado (`GET /history`) não guarda a causa
-  do cancelamento (lacuna do back, levada ao dono). O reducer guarda `blockedBy` do `action_cancelled` em
-  `cancelCauses[actionId]` (só da sessão, mesmo se a ação já não está na fila) e `historyRows` o casa pelo uuid do evento
-  `actionCancelled`; `historyLines` monta o texto com `blockedByNoun` (`statusCatalog.ts`): o nome do status em forma de
-  substantivo ("Cancelada por atordoamento"), vários unidos por vírgula e "e". Chave fora da tabela cai no nome do
-  status em minúsculas. Depois de recarregar, ou para quem não vê o status (o dono só recebe os tipos que vê), a linha
-  volta ao texto antigo ("{nome} cancelou…") até o back gravar a causa. Não existe "Cancelada por um status": sem a causa
-  ao vivo não dá para saber se foi um status. Cancelamentos em cascata sem status (movimento empilhado, `attach_reaction`)
-  nunca trazem causa.
+- **"Cancelada por …" e a ponte ao vivo:** o back grava a causa no evento `actionCancelled` do histórico
+  (`GET /history`): `byStatus` (status ou morte tirou a ação) e `blockedBy` (os tipos; todos para o mestre, só os que o
+  dono via no instante; omitido quando vazio). **O REST manda:** `historyRows` copia os dois campos do evento, e
+  `historyLines` monta o texto: com tipos, "Cancelada por atordoamento e paralisia: …" (`blockedByNoun` em
+  `statusCatalog.ts`, unidos por `joinPt`; chave fora da tabela cai no nome do status em minúsculas); só `byStatus`
+  (o dono não vê o status), "Cancelada por um status: …"; sem causa, "{nome} cancelou: …". Linhas gravadas antes da
+  migração não têm causa e saem como cancelamento comum. A causa é a do instante: um status revelado depois não muda o
+  que o dono lê. Cancelamentos em cascata sem status (movimento empilhado, `attach_reaction`) nunca trazem causa.
+  A linha REST de um turno aberto só nasce no `turn_closed`, então há uma **ponte ao vivo**: o reducer guarda
+  `{ byStatus, kinds }` do `action_cancelled` em `cancelCauses[actionId]` (mesmo se a ação já não está na fila) e
+  `historyRows` a usa só enquanto o evento REST não traz causa. O último cancelamento vale: `action_restored` apaga a
+  entrada do id, e um `action_cancelled` sem `byStatus` (o `cancel_action` de quem declarou) apaga a que houver.
+  Sobrevive ao `turn_closed` e some ao recarregar a página (aí o REST já traz a causa).
 - **Cancelamento fora de turno não recarrega o histórico sozinho:** o histórico rebusca em `turn_closed`,
   `scene_changed`, `round_mode_changed`, `round_closed`, nas master actions e em algumas mudanças do relógio, mas não no
-  `action_cancelled`. A linha aparece na próxima recarga, já com a causa se a página estava aberta.
+  `action_cancelled`. A linha aparece na próxima recarga, já com a causa gravada.
+- **Sem `hpRange`, no toque não dá para voltar a "vazio" arrastando** ("Vida ao voltar"): sem mínimo a régua nunca
+  devolve "não definida". Cancelar e reabrir devolve o vazio; no computador, apagar o campo resolve.
 - **A folha da lista não fecha com Esc nem gere foco** (as outras folhas também não); fecha pela alça, pelo véu ou
   tocando fora.
 - **Sem "Ligado a"/`actionId`:** o mockup tem, a F4 não. Os payloads não levam `actionId`.

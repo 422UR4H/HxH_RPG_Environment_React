@@ -2,6 +2,7 @@ import type { GridKind } from "../../../types/tacticalMap";
 import type { TableEvent } from "./combatReducer";
 import type { ResolutionTarget, SceneCategory, WallTurnResult } from "./combatMessages";
 import type { HistoryMasterAction, HistoryMove, HistoryTurn } from "../../../types/matchHistory";
+import { joinPt } from "../../../utils/joinPt";
 import { blockedByNoun } from "../status/statusCatalog";
 import { noticeText } from "../clock/clockNotice";
 import type { HistoryRow } from "./historyRows";
@@ -166,10 +167,10 @@ export function rowLine(row: HistoryRow, nameOf: (id: string) => string, gridKin
       // Sem `action` (quem não é mestre nem dono) o contrato só entrega quem cancelou; uma
       // ação sem nada descritível (ex.: só uma perícia) cai no mesmo texto genérico.
       const what = row.action ? describeHistoryAction(row.action, nameOf, gridKind) : "";
-      // Derrubada por status (causa vista ao vivo): não é "{nome} cancelou".
-      if (row.blockedBy && row.blockedBy.length > 0) {
-        const nouns = row.blockedBy.map(blockedByNoun);
-        const cause = nouns.length > 1 ? `${nouns.slice(0, -1).join(", ")} e ${nouns[nouns.length - 1]}` : nouns[0];
+      // Derrubada por status (ou pela morte): não é "{nome} cancelou". Sem tipos visíveis (o dono não vê o
+      // status), só "um status".
+      if (row.byStatus || (row.blockedBy && row.blockedBy.length > 0)) {
+        const cause = row.blockedBy && row.blockedBy.length > 0 ? joinPt(row.blockedBy.map(blockedByNoun)) : "um status";
         return { kind: "cancelled", text: what ? `Cancelada por ${cause}: ${lowerFirst(what)}` : `Cancelada por ${cause}` };
       }
       return { kind: "cancelled", text: what ? `${nameOf(row.actorId)} cancelou: ${lowerFirst(what)}` : `${nameOf(row.actorId)} cancelou uma ação` };

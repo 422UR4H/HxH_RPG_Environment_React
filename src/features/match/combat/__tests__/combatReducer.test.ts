@@ -689,16 +689,35 @@ describe("combatReducer — action_cancelled", () => {
     expect(run([cancelled("zzz")], before)).toBe(before);
   });
 
-  it("stores blockedBy by actionId and ignores an empty or missing one", () => {
-    const withCause = (actionId: string, blockedBy?: string[]): CombatAction => ({ type: "action_cancelled", payload: { actionId, blockedBy } });
-    const s = run([queued("a1"), queued("a2"), withCause("a1", ["stunned", "paralyzed"]), withCause("a2", [])]);
-    expect(s.cancelCauses).toEqual({ a1: ["stunned", "paralyzed"] });
+  const byStatus = (actionId: string, blockedBy?: string[]): CombatAction => ({ type: "action_cancelled", payload: { actionId, byStatus: true, blockedBy } });
+  const restored = (actionId: string): CombatAction => ({ type: "action_restored", payload: { actionId } as never });
+
+  it("stores byStatus and the kinds by actionId", () => {
+    const s = run([queued("a1"), queued("a2"), byStatus("a1", ["stunned", "paralyzed"]), byStatus("a2", [])]);
+    expect(s.cancelCauses).toEqual({ a1: { byStatus: true, kinds: ["stunned", "paralyzed"] }, a2: { byStatus: true, kinds: [] } });
+  });
+
+  it("stores byStatus alone when the owner does not see the status", () => {
+    expect(run([queued("a1"), byStatus("a1")]).cancelCauses).toEqual({ a1: { byStatus: true, kinds: [] } });
+  });
+
+  it("a plain cancel stores no cause", () => {
     expect(run([queued("a3"), cancelled("a3")]).cancelCauses).toEqual({});
   });
 
   it("stores the cause even for an action no longer known", () => {
-    const withCause: CombatAction = { type: "action_cancelled", payload: { actionId: "gone", blockedBy: ["dead"] } };
-    expect(run([withCause]).cancelCauses).toEqual({ gone: ["dead"] });
+    expect(run([byStatus("gone", ["dead"])]).cancelCauses).toEqual({ gone: { byStatus: true, kinds: ["dead"] } });
+  });
+
+  it("restored drops the cause", () => {
+    const s = run([queued("a1"), byStatus("a1", ["stunned"]), restored("a1")]);
+    expect(s.cancelCauses).toEqual({});
+  });
+
+  it("a later cancel without byStatus drops the stale cause", () => {
+    const s = run([queued("a1"), byStatus("a1", ["stunned"]), restored("a1"), queued("a1"), cancelled("a1")]);
+    expect(s.cancelCauses).toEqual({});
+    expect(run([byStatus("a1", ["stunned"]), cancelled("a1")]).cancelCauses).toEqual({});
   });
 });
 
