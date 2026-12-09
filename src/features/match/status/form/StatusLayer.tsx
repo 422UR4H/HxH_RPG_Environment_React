@@ -1,12 +1,16 @@
 import type { ReactNode } from "react";
 import styled, { css, keyframes } from "styled-components";
-import { RAIL_BAR_HEIGHT, SHEET_SCRIM_Z_INDEX, SHEET_Z_INDEX, TOP_BAR_HEIGHT } from "../../../../components/templates/MatchStageTemplate.styles";
+import { SHEET_SCRIM_Z_INDEX } from "../../../../components/templates/MatchStageTemplate.styles";
 import OverhangClose from "../../../../components/molecules/OverhangClose";
 import { media, RAIL_WIDTH } from "../../../../styles/breakpoints";
 import { MOTION_OPEN_EASING, MOTION_OPEN_MS } from "../../../../styles/motion";
 import { scopedScrollbar, scrollbarPalettes } from "../../../../styles/scrollbar";
 import { colors } from "../../../../styles/tokens";
-import { SHEET_BORDER, SHEET_CLOSE, SHEET_PADDING, WINDOW_BORDER, WINDOW_CLOSE } from "./closePlacement";
+import { SHEET_BORDER, SHEET_PADDING, WINDOW_BORDER, WINDOW_CLOSE } from "./closePlacement";
+import { SHEET_GAP, sheetFrame } from "./sheetFrame";
+
+/** Largura da barra de rolagem marrom (`scrollbar.ts`). */
+const SCROLLBAR_WIDTH = 12;
 
 type Props = {
   /** R1: folha (celular em pé, tablet em pé, celular deitado) ou janela (colunas laterais). */
@@ -27,7 +31,7 @@ type Props = {
 
 /**
  * A casca das telas de status do mestre. Folha: ancorada acima da navegação (`bottom` = altura dela), na altura
- * do conteúdo, rolando por dentro; fica na camada da ficha (54), com o véu transparente em 53. Janela: diálogo
+ * do conteúdo até logo abaixo da barra do topo, rolando por dentro; fica na camada da ficha (54), com o véu transparente em 53. Janela: diálogo
  * central com véu, na camada dos diálogos da partida (100).
  */
 export default function StatusLayer({ asSheet, width = 440, growFrom, label, onDismiss, children }: Props) {
@@ -48,7 +52,7 @@ export default function StatusLayer({ asSheet, width = 440, growFrom, label, onD
   );
 }
 
-const SheetScrim = styled.div`
+export const SheetScrim = styled.div`
   position: fixed;
   inset: 0;
   z-index: ${SHEET_SCRIM_Z_INDEX};
@@ -60,30 +64,11 @@ const SheetScrim = styled.div`
 `;
 
 const Sheet = styled.div`
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: ${RAIL_BAR_HEIGHT}px;
-  z-index: ${SHEET_Z_INDEX};
-  box-sizing: border-box;
-  max-height: calc(100% - 96px);
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  ${sheetFrame}
+  gap: ${SHEET_GAP}px;
   padding: ${SHEET_PADDING}px;
   /* Visível: o X e o Voltar vazam acima da folha. Quem rola é o corpo (ScrollBody). */
-  background: ${colors.surfaceSidebar};
   border-top: ${SHEET_BORDER}px solid ${colors.borderInput};
-  color: ${colors.textPrimary};
-  ${scopedScrollbar(scrollbarPalettes.earth)}
-
-  /* Celular deitado: a navegação é uma coluna à esquerda, não uma barra embaixo. */
-  ${media.landscapePhone} {
-    left: ${RAIL_WIDTH}px;
-    bottom: 0;
-    /* Para sob a barra do topo; os 12 px extras dão lugar ao X, que vaza 10 px acima da folha. */
-    max-height: calc(100% - ${TOP_BAR_HEIGHT + 12}px);
-  }
 `;
 
 const Overlay = styled.div`
@@ -130,14 +115,22 @@ const Window = styled.div<{ $width: number; $growFrom?: number }>`
     `}
 `;
 
-/** O corpo que rola por dentro (folha e janela), entre o cabeçalho e o rodapé fixos. */
+/**
+ * O corpo que rola por dentro da folha, entre o cabeçalho e o rodapé fixos. A área de rolagem vai até as bordas da
+ * folha (a barra encosta na borda direita) e devolve o respiro por dentro. A calha da barra fica sempre reservada
+ * (`scrollbar-gutter`), e o respiro da direita é o que sobra dela: o conteúdo termina na mesma linha do X e dos
+ * botões, com ou sem barra.
+ */
 export const ScrollBody = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: ${SHEET_GAP}px;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin: 0 -${SHEET_PADDING}px;
+  padding: 0 ${SHEET_PADDING - SCROLLBAR_WIDTH}px 0 ${SHEET_PADDING}px;
 `;
 
 /** As faixas da janela (cabeçalho, corpo, rodapé). */
@@ -168,9 +161,9 @@ export const WindowFoot = styled.div`
 `;
 
 /**
- * O X do diálogo. Na janela (padrão) vaza do canto, 10 px para cima e para a direita; na folha (`inSheet`) só
- * sobe e alinha com a margem direita. Precisa estar dentro de `WindowHead`/do 1º bloco da folha (`position: relative`).
+ * O X da janela: vaza do canto, 10 px para cima e para a direita. Precisa estar dentro de `WindowHead` (posicionado)
+ * ou direto na janela. (Na folha, o X é o do `StatusSheetHeader`.)
  */
-export function WindowClose({ onClose, inSheet = false }: { onClose: () => void; inSheet?: boolean }) {
-  return <OverhangClose onClose={onClose} {...(inSheet ? SHEET_CLOSE : WINDOW_CLOSE)} />;
+export function WindowClose({ onClose }: { onClose: () => void }) {
+  return <OverhangClose onClose={onClose} {...WINDOW_CLOSE} />;
 }

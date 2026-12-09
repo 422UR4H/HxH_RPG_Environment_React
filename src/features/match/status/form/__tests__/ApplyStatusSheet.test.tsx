@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StatusEffect } from "../../../combat/combatMessages";
@@ -282,6 +282,57 @@ describe("ApplyStatusSheet (sheet)", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
     await userEvent.click(screen.getByRole("button", { name: "Aplicar em Gon" }));
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the list as a bottom sheet with no close button; tapping the scrim closes it after the exit", () => {
+    const { onClose } = setup();
+    const sheet = screen.getByRole("dialog", { name: "Aplicar status" });
+    expect(within(sheet).queryByRole("button", { name: "Fechar" })).toBeNull();
+    expect(within(sheet).getByText("Aplicar status")).toBeInTheDocument();
+    expect(within(sheet).getByText("· em Gon")).toBeInTheDocument();
+    fireEvent.animationEnd(sheet); // fim da subida
+    fireEvent.click(sheet.previousElementSibling as Element);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.animationEnd(sheet); // fim da descida
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes when the handle is dragged down, and stays when it is only tapped", () => {
+    const { onClose } = setup();
+    const sheet = screen.getByRole("dialog", { name: "Aplicar status" });
+    const zone = within(sheet).getByText("Aplicar status").closest("[data-drag-zone]") as Element;
+    fireEvent.pointerDown(zone, { pointerId: 1, pointerType: "touch", clientY: 100 });
+    fireEvent.pointerUp(zone, { pointerId: 1, pointerType: "touch", clientY: 100 });
+    fireEvent.animationEnd(sheet);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(zone, { pointerId: 2, pointerType: "touch", clientY: 100 });
+    fireEvent.pointerMove(zone, { pointerId: 2, pointerType: "touch", clientY: 300 });
+    fireEvent.pointerUp(zone, { pointerId: 2, pointerType: "touch", clientY: 300 });
+    fireEvent.animationEnd(sheet);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("Voltar from the form brings the list back", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
+    expect(screen.queryByRole("group", { name: "Status" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getByRole("group", { name: "Status" })).toBeInTheDocument();
+  });
+
+  it("on a landscape phone the form scrolls whole: title, fields and Apply share the scroll body", async () => {
+    layout.value = { stacked: false, landscape: true };
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
+    const apply = screen.getByRole("button", { name: "Aplicar em Gon" });
+    const title = screen.getByText("Preso", { selector: "b" });
+    const sheet = screen.getByRole("dialog", { name: "Aplicar status" });
+    const body = [...sheet.children].find((c) => c.contains(apply));
+    expect(body).toBeDefined();
+    expect(body).toContainElement(title);
+    expect(body).not.toContainElement(screen.getByRole("button", { name: "Voltar" }));
+    expect(body).not.toContainElement(screen.getByRole("button", { name: "Fechar" }));
   });
 
   it("uses the sheet on a landscape phone too", () => {

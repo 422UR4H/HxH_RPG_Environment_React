@@ -3310,7 +3310,9 @@ describe("GameMasterPage", () => {
       const characters = contentRenders.characters;
       await user.click(within(row).getByRole("button", { name: "＋ status" }));
       await screen.findByText(/em Gon/);
-      await user.click(screen.getByRole("button", { name: /Fechar/ }));
+      // A lista é um bottom sheet sem X (jsdom = celular em pé): fecha tocando no véu, ao fim da descida.
+      const sheet = screen.getByRole("dialog", { name: "Aplicar status" });
+      await user.click(sheet.previousElementSibling as Element);
       await waitFor(() => expect(screen.queryByText(/em Gon/)).not.toBeInTheDocument());
       await settleMotion();
       expect(contentRenders.frame).toBe(frame);

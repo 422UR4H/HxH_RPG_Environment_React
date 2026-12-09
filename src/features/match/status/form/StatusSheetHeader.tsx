@@ -1,10 +1,11 @@
 import type { IconType } from "react-icons";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import OverhangClose from "../../../../components/molecules/OverhangClose";
 import backArrow from "../../../../assets/icons/setavoltarcomponta.svg";
 import { iconButtonFx, iconFxTransition } from "../../../../styles/iconButtonFx";
+import { CLOSE_SIZE } from "../../../../styles/overhangClose";
 import { alpha, colors } from "../../../../styles/tokens";
-import { SHEET_CLOSE, WINDOW_CLOSE } from "./closePlacement";
+import { BESIDE_CLOSE_ROOM, SHEET_BAR_GAP, SHEET_BAR_HEIGHT, SHEET_CLOSE, WINDOW_CLOSE } from "./closePlacement";
 
 type Props = {
   icon: IconType;
@@ -22,18 +23,42 @@ type Props = {
   inWindow?: boolean;
 };
 
-/** Cabeçalho da folha/janela: Voltar e X alinhados no topo; abaixo, o ícone na altura de título + descrição. */
+/**
+ * Cabeçalho da folha/janela. Com Voltar (formulário de aplicar): a faixa do Voltar e do X em cima e, 12 px abaixo
+ * do pé do Voltar, o ícone com título + descrição. Sem Voltar (editar, Confira): o ícone e o título sobem para a
+ * linha do X, à esquerda dele.
+ */
 export default function StatusSheetHeader({ icon, color, title, description, onClose, onBack, inWindow = false }: Props) {
+  const statusTitle = <StatusTitle icon={icon} color={color} title={title} description={description} />;
+  if (onBack) {
+    return (
+      <div>
+        <SheetHeaderBar onBack={onBack} onClose={onClose} />
+        <BelowBar>{statusTitle}</BelowBar>
+      </div>
+    );
+  }
   return (
-    <Root $inWindow={inWindow}>
-      {onBack && (
-        <BackBtn type="button" aria-label="Voltar" onClick={onBack}>
-          <img src={backArrow} alt="" />
-        </BackBtn>
-      )}
+    <BesideClose $inWindow={inWindow}>
       <OverhangClose onClose={onClose} {...(inWindow ? WINDOW_CLOSE : SHEET_CLOSE)} />
-      <StatusTitle icon={icon} color={color} title={title} description={description} />
-    </Root>
+      {statusTitle}
+    </BesideClose>
+  );
+}
+
+/**
+ * A faixa de cima da folha: Voltar à esquerda e X à direita, os dois subindo 10 px acima da folha e alinhados com
+ * as margens do conteúdo. Tem só a altura do que sobra deles abaixo do topo do conteúdo (11 px); tem de ser o 1º
+ * filho da folha. Sozinha, deixa o título do status rolar com o resto (celular deitado).
+ */
+export function SheetHeaderBar({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
+  return (
+    <Bar>
+      <BackBtn type="button" aria-label="Voltar" onClick={onBack}>
+        <img src={backArrow} alt="" />
+      </BackBtn>
+      <OverhangClose onClose={onClose} {...SHEET_CLOSE} />
+    </Bar>
   );
 }
 
@@ -50,32 +75,37 @@ export function StatusTitle({ icon: Icon, color, title, description }: Pick<Prop
   );
 }
 
-const Root = styled.div<{ $inWindow: boolean }>`
-  /* Folha: referência do Voltar e do X. Janela: sem posição, o X ancora no canto da janela. */
-  ${({ $inWindow }) => ($inWindow ? "" : "position: relative;")}
-  padding-top: ${({ $inWindow }) => ($inWindow ? 0 : 26)}px;
+const Bar = styled.div`
+  position: relative;
+  height: ${SHEET_BAR_HEIGHT}px;
 `;
 
-// O Voltar segue a medida antiga da gaveta (36 px, 10 px para cima do cabeçalho, 8 px para dentro): o
-// alinhamento dele com o X é de outra tarefa.
-const barButton = `
+const BelowBar = styled.div`
+  margin-top: ${SHEET_BAR_GAP}px;
+`;
+
+/* Folha: referência do X, e o título deixa a largura dele. Janela: sem posição, o X ancora no canto da janela. */
+const BesideClose = styled.div<{ $inWindow: boolean }>`
+  ${({ $inWindow }) => !$inWindow && css`
+    position: relative;
+    padding-right: ${BESIDE_CLOSE_ROOM}px;
+  `}
+`;
+
+const BackBtn = styled.button`
   position: absolute;
-  top: -10px;
+  top: -${SHEET_CLOSE.up}px;
+  left: 0;
   z-index: 2;
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
   line-height: 0;
-`;
-
-const BackBtn = styled.button`
-  ${barButton}
-  left: 8px;
   ${iconButtonFx(1.05, "brightness(1.1)")}
 
   img {
-    height: 36px;
+    height: ${CLOSE_SIZE}px;
     width: auto;
     display: block;
     filter: brightness(1.1);

@@ -18,8 +18,6 @@ type Props = {
   onChange: (patch: Partial<StatusFormValues>) => void;
   /** A lista da partida (só o Controlado usa). */
   rows: readonly CharacterRow[];
-  /** Janela: no Paralisado, Intensidade e Afeta na mesma linha. */
-  sideBySide: boolean;
   /** `grid` (janela de edição): uma grade só, rótulo à esquerda e controle (com a ajuda embaixo) à direita. */
   layout?: "stack" | "grid";
 };
@@ -35,16 +33,25 @@ export const STATUS_FORM_CONTAINER = "status-form";
  * (~360 px) continua empilhado.
  */
 export const STATUS_FORM_PAIR_MIN = 440;
+/**
+ * Largura mínima do formulário para a Intensidade (150 px) ir ao lado do Afeta no Paralisado. Com 470 px, os
+ * quatro botões do Afeta ganham (470 − 150 − 16 − 3 × 6) / 4 ≈ 72 px cada, o que "Movimento" pede; abaixo disso
+ * ele aperta. A janela de aplicar dá 486 px de formulário (474 com a barra de rolagem), a folha do tablet em pé
+ * ~725 e a do celular deitado ~744; o celular em pé (até ~400) fica empilhado.
+ */
+export const STATUS_FORM_AFFECTS_PAIR_MIN = 470;
+/** Respiro vertical entre os campos; a folha aperta (`--status-form-gap`, 14 px). */
+const FORM_GAP = "var(--status-form-gap, 18px)";
 
 /** Os tipos cujo único campo é a Intensidade: ela divide a linha com o Apelido quando cabe. */
 const LONE_INTENSITY_KINDS: readonly string[] = ["stupefied", "stunned", "bleeding", "burning", "freezing", "poisoned", "slowed"];
 
 /** Os campos do kind, depois Apelido e Quem vê. "Aplicar em" é da tela de aplicar. */
-export default function StatusFormFields({ item, values, onChange, rows, sideBySide, layout = "stack" }: Props) {
+export default function StatusFormFields({ item, values, onChange, rows, layout = "stack" }: Props) {
   return (
     <FormContainer>
       <FormBody $grid={layout === "grid"} $pair={LONE_INTENSITY_KINDS.includes(item.kind)}>
-        <KindFields item={item} values={values} onChange={onChange} rows={rows} sideBySide={sideBySide} />
+        <KindFields item={item} values={values} onChange={onChange} rows={rows} layout={layout} />
         <AliasField alias={values.alias} suggestions={aliasSuggestions(item)} onChange={(alias) => onChange({ alias })} />
         <WhoSeesField kind={item.kind} value={values.whoSees} onChange={(whoSees) => onChange({ whoSees })} />
       </FormBody>
@@ -52,11 +59,11 @@ export default function StatusFormFields({ item, values, onChange, rows, sideByS
   );
 }
 
-function KindFields({ item, values, onChange, rows, sideBySide }: Props) {
+function KindFields({ item, values, onChange, rows, layout }: Props) {
   switch (item.kind) {
     case "paralyzed":
       return (
-        <Row $sideBySide={sideBySide}>
+        <Row $pair={layout !== "grid"}>
           <IntensityStepper allowUndefined value={values.points} onChange={(points) => onChange({ points })} />
           <AffectsToggles domains={values.domains} onChange={(domains) => onChange({ domains })} />
         </Row>
@@ -86,13 +93,22 @@ function KindFields({ item, values, onChange, rows, sideBySide }: Props) {
   }
 }
 
-// Janela: a Intensidade fica estreita e o Afeta, encostado à esquerda dela, com 4 botões iguais.
-const Row = styled.div<{ $sideBySide: boolean }>`
-  display: ${({ $sideBySide }) => ($sideBySide ? "grid" : "flex")};
-  grid-template-columns: 150px minmax(0, 340px);
-  flex-direction: column;
-  gap: 18px 16px;
+/*
+ * Paralisado: Intensidade e Afeta empilhados, o Afeta com os quatro botões na largura toda. Onde o formulário tem
+ * largura (janela de aplicar, folha do tablet em pé, celular deitado), lado a lado: a Intensidade estreita e o Afeta
+ * esticado no resto. A edição em janela (`grid`, rótulo | controle) continua empilhada.
+ */
+const Row = styled.div<{ $pair: boolean }>`
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: ${FORM_GAP} 16px;
   align-items: start;
+
+  ${({ $pair }) => $pair && css`
+    @container ${STATUS_FORM_CONTAINER} (min-width: ${STATUS_FORM_AFFECTS_PAIR_MIN}px) {
+      grid-template-columns: 150px minmax(0, 1fr);
+    }
+  `}
 `;
 
 // Contêiner da container query: mede a largura do formulário, não a da tela.
@@ -104,7 +120,7 @@ const FormContainer = styled.div`
 const FormBody = styled.div<{ $grid: boolean; $pair: boolean }>`
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: ${FORM_GAP};
   align-items: start;
   ${({ $grid }) => $grid && gridLayout}
 
@@ -112,7 +128,7 @@ const FormBody = styled.div<{ $grid: boolean; $pair: boolean }>`
   ${({ $pair, $grid }) => $pair && css`
     @container ${STATUS_FORM_CONTAINER} (min-width: ${STATUS_FORM_PAIR_MIN}px) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 18px 16px;
+      gap: ${FORM_GAP} 16px;
       > :nth-child(n + 3) { grid-column: 1 / -1; }
       ${$grid && gridPairReset}
     }

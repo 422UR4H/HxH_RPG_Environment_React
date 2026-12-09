@@ -18,7 +18,8 @@ import ConfirmApplyStep, { ErrorBox, Ghost, Primary } from "./ConfirmApplyStep";
 import StatusFormFields from "./StatusFormFields";
 import StatusLayer, { ScrollBody, WindowClose, WindowHead } from "./StatusLayer";
 import StatusPicker from "./StatusPicker";
-import StatusSheetHeader, { StatusTitle } from "./StatusSheetHeader";
+import StatusBottomSheet from "./StatusBottomSheet";
+import StatusSheetHeader, { SheetHeaderBar, StatusTitle } from "./StatusSheetHeader";
 import { useStatusCommand } from "./useStatusCommand";
 
 export type ApplyStatusSheetProps = {
@@ -43,7 +44,7 @@ const WIDE_WINDOW_WIDTH = 1060;
 
 /**
  * Aplicar status (mestre). R1: folha quando a mesa está empilhada ou no celular deitado; janela nos demais.
- * Folha: escolha do status → formulário (Voltar volta à escolha). Janela: só a lista até escolher um status; aí a
+ * Folha: a lista de status em bottom sheet → formulário (Voltar volta à lista). Janela: só a lista até escolher um status; aí a
  * janela alarga e o formulário entra à direita.
  * Mais de um em "Aplicar em" passa pelo Confira. R8: o envio fica pendente até o servidor responder.
  */
@@ -56,6 +57,8 @@ export default function ApplyStatusSheet({
   const [item, setItem] = useState<StatusPickerItem | null>(null);
   const [values, setValues] = useState<StatusFormValues | null>(null);
   const [step, setStep] = useState<Step>("pick");
+  // A lista em bottom sheet sobe de baixo só na abertura; de volta do formulário (Voltar), aparece no lugar.
+  const [backFromForm, setBackFromForm] = useState(false);
   const [recipientIds, setRecipientIds] = useState<readonly string[]>([initialRecipientId]);
   // Quem o servidor disse que já tem o efeito (status_effect_exists): vale só para o status escolhido.
   const [knownHave, setKnownHave] = useState<readonly string[]>(EMPTY);
@@ -161,14 +164,30 @@ export default function ApplyStatusSheet({
     }
     if (step === "pick" || !item || !values) {
       return (
+        <StatusBottomSheet
+          label="Aplicar status"
+          animateIn={!backFromForm}
+          onDismiss={onClose}
+          title={<Title><b>Aplicar status</b><small>· em {names.join(", ")}</small></Title>}
+        >
+          <StatusPicker layout="list" selectedKey={item?.key} hasKeys={hasKeys} onPick={pick} />
+        </StatusBottomSheet>
+      );
+    }
+    const back = () => { setStep("pick"); setBackFromForm(true); };
+    const statusTitle = <StatusTitle icon={item.icon} color={item.color} title={item.name} description={describeItem(item)} />;
+    const fields = <StatusFormFields item={item} values={values} onChange={patch} rows={rows} />;
+    // Celular deitado: rola a folha inteira (título, campos, "Aplicar em", erro e o Aplicar); só o Voltar e o X ficam.
+    if (layout.landscape) {
+      return (
         <StatusLayer asSheet label="Aplicar status" onDismiss={onClose}>
-          <Title>
-            <b>Aplicar status</b>
-            <small>em {names.join(", ")}</small>
-            <WindowClose inSheet onClose={onClose} />
-          </Title>
+          <SheetHeaderBar onBack={back} onClose={onClose} />
           <ScrollBody>
-            <StatusPicker layout="list" selectedKey={item?.key} hasKeys={hasKeys} onPick={pick} />
+            {statusTitle}
+            {fields}
+            {applyTo}
+            {errorBox}
+            {footer}
           </ScrollBody>
         </StatusLayer>
       );
@@ -177,10 +196,10 @@ export default function ApplyStatusSheet({
       <StatusLayer asSheet label="Aplicar status" onDismiss={onClose}>
         <StatusSheetHeader
           icon={item.icon} color={item.color} title={item.name} description={describeItem(item)}
-          onClose={onClose} onBack={() => setStep("pick")}
+          onClose={onClose} onBack={back}
         />
         <ScrollBody>
-          <StatusFormFields item={item} values={values} onChange={patch} rows={rows} sideBySide={false} />
+          {fields}
           {applyTo}
         </ScrollBody>
         {errorBox}
@@ -212,7 +231,7 @@ export default function ApplyStatusSheet({
         {chosen && (
           <FormPane>
             <StatusTitle icon={item.icon} color={item.color} title={item.name} description={describeItem(item)} />
-            <StatusFormFields item={item} values={values} onChange={patch} rows={rows} sideBySide />
+            <StatusFormFields item={item} values={values} onChange={patch} rows={rows} />
             {applyTo}
           </FormPane>
         )}
@@ -224,11 +243,10 @@ export default function ApplyStatusSheet({
 }
 
 const Title = styled.div`
-  position: relative;
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding-top: 18px;
+  flex-wrap: wrap;
+  gap: 0 6px;
   font-size: 16px;
 
   small { font-size: 12.5px; color: ${colors.textMuted}; }
