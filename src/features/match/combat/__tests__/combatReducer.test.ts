@@ -705,8 +705,8 @@ describe("combatReducer — action_cancelled", () => {
     expect(run([queued("a3"), cancelled("a3")]).cancelCauses).toEqual({});
   });
 
-  it("stores the cause even for an action no longer known", () => {
-    expect(run([byStatus("gone", ["dead"])]).cancelCauses).toEqual({ gone: { byStatus: true, kinds: ["dead"] } });
+  it("ignores an action this page does not know (its cause comes recorded in the history)", () => {
+    expect(run([byStatus("gone", ["dead"])]).cancelCauses).toEqual({});
   });
 
   it("restored drops the cause", () => {

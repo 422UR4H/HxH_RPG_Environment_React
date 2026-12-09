@@ -436,8 +436,8 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
       // Sem estado otimista: a linha só some quando o servidor confirma. O fantasma do mapa
       // deriva de `declared`, então sai junto. Id desconhecido (já abriu, já saiu) não muda nada.
       const { actionId, blockedBy, byStatus } = action.payload;
-      // A causa vale mesmo se a ação já não está aqui: a linha do histórico a pede pelo id. Sem `byStatus`
-      // (um `cancel_action`), o último cancelamento vale: some a causa velha que a mesma id tenha deixado.
+      // A causa é a ponte até o histórico rebuscar (o REST a traz gravada). Sem `byStatus` (um `cancel_action`),
+      // o último cancelamento vale: some a causa velha que a mesma id tenha deixado.
       let cancelCauses = state.cancelCauses;
       if (byStatus || (blockedBy && blockedBy.length > 0)) {
         cancelCauses = { ...cancelCauses, [actionId]: { byStatus: true, kinds: blockedBy ?? [] } };
@@ -447,9 +447,8 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
       }
       const own = state.declared.find((d) => d.id === actionId);
       const requested = state.cancelRequested.includes(actionId);
-      if (!own && !requested && !state.queue.some((q) => q.actionId === actionId)) {
-        return cancelCauses === state.cancelCauses ? state : { ...state, cancelCauses };
-      }
+      // Uma ação que esta página não conhece não muda nada: a causa dela, se houver, vem gravada no histórico.
+      if (!own && !requested && !state.queue.some((q) => q.actionId === actionId)) return state;
       const wasQueued = state.queue.find((q) => q.actionId === actionId);
       return {
         ...state,
