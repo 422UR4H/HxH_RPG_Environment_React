@@ -176,7 +176,13 @@ const BLOCK_NOUNS: Readonly<Record<string, string>> = {
   slowed: "lentidão",
 };
 
-/** O substantivo da causa; fora da tabela, o nome do status em minúsculas (tipo desconhecido, o próprio tipo). */
+const has = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
+
+/**
+ * O substantivo da causa; fora da tabela, o nome do status em minúsculas (tipo desconhecido, o próprio tipo).
+ * `hasOwnProperty` (o lib do projeto é ES2020, sem `Object.hasOwn`): um tipo como "toString" não pode cair no protótipo.
+ */
 export function blockedByNoun(kind: string): string {
-  return BLOCK_NOUNS[kind] ?? (kind in KINDS ? KINDS[kind as StatusEffectKind].label.toLowerCase() : kind);
+  if (has(BLOCK_NOUNS, kind)) return BLOCK_NOUNS[kind];
+  return has(KINDS, kind) ? KINDS[kind as StatusEffectKind].label.toLowerCase() : kind;
 }

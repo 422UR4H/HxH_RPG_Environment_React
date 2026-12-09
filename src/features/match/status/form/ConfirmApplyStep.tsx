@@ -137,10 +137,10 @@ export default function ConfirmApplyStep({
         <Label>Em quem</Label>
         <Mini>
           {recipients.map((r) => (
-            <span key={r.characterId}>
+            <Pill key={r.characterId}>
               <Piece><PieceIcon avatarUrl={r.avatarUrl} shadow={false} /></Piece>
               {r.name}
-            </span>
+            </Pill>
           ))}
         </Mini>
         <Label>Quem vê</Label>
@@ -222,18 +222,19 @@ const Mini = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+`;
 
-  span {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    height: 38px;
-    padding: 0 14px 0 0;
-    /* A peça encosta na borda esquerda e o raio da pílula a recorta. */
-    overflow: hidden;
-    border-radius: 19px;
-    background: ${colors.surfaceSidebar};
-  }
+// A pílula é um componente próprio (sem seletor descendente): a regra dela não alcança a `Piece` de dentro.
+const Pill = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px 0 0;
+  /* A peça encosta na borda esquerda e o raio da pílula a recorta. */
+  overflow: hidden;
+  border-radius: 19px;
+  background: ${colors.surfaceSidebar};
 `;
 
 // Altura da peça = altura da pílula, sem margem até a borda.

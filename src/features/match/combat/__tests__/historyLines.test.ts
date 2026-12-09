@@ -97,6 +97,7 @@ describe("rowLine", () => {
     it("falls back to the lowercase status label for a kind outside the table", () => {
       expect(line(cancelled(["openGuard"])).text).toBe("Cancelada por guarda aberta");
       expect(line(cancelled(["prone"])).text).toBe("Cancelada por queda");
+      expect(line(cancelled(["toString"])).text).toBe("Cancelada por toString");
     });
   });
 });
