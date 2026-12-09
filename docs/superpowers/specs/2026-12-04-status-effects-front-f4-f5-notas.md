@@ -199,6 +199,49 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
 21. **Escolher com quem "já tem":** a linha fica apagada e sem "Recebe", mas o olho de "Vê" continua nela, para
     o mestre ver e desmarcar quem enxerga o status.
 
+### Rodada de ajustes do dono (2026-12-09)
+
+22. **X de fechar:** o desenho de 36 px vaza 10 px para cima e 10 px para a direita do canto da caixa, na mesma
+    medida. Na borda da tela (folha que encosta na lateral) só sobe 10 px e alinha à margem direita do conteúdo.
+    Um ajudante só para posicionar (`closeAnchor`/`OverhangClose`); a regra está em `src/components/CLAUDE.md` e no
+    Design System.
+23. **Janela de aplicar no computador:** abre só com a lista; ao escolher um status a janela cresce e o painel da
+    direita entra com a animação padrão da casa (`motion.ts`).
+24. **Aplicar desativado:** usa as cores de desativado da casa (`surfaceDisabled` + `textDisabledOnDark`). O "?"
+    centralizado com o texto fica, porque é o padrão do `BlockableButton`.
+25. **Ajuda do "Quem vê":** o texto vai para um "?" ao lado do rótulo (dica ao passar o mouse ou tocar). A frase
+    "Marcados com… veem os status aplicados" continua embaixo quando "Escolher" está marcado.
+26. **Barra de rolagem** marrom da casa (`scopedScrollbar(earth)`) na folha e na janela.
+27. **"já tem" virou "já aplicado".**
+28. **Capas da lista de personagens** com opacidade 1; o degradê por cima foi afinado para o texto continuar legível.
+29. **Confira:** a margem do título é igual à da tela de aplicar; as pílulas de personagem têm a peça encostada à
+    esquerda, sem margem.
+30. **"Tirar" com ações perdidas:** as ações aparecem como lista de texto, não como botões. A pergunta "devolver as
+    ações?" só aparece quando o status foi aplicado e tirado **no mesmo turno aberto**; fora de turno o cancelamento
+    é definitivo no servidor, então não há o que devolver.
+31. **"Cancelada por …" no histórico:** quando um status tira uma ação da fila, a linha diz "Cancelada por
+    atordoamento" (o nome do status em forma de substantivo; vários unidos por "e"). A causa vem da mensagem ao vivo
+    (`action_cancelled.blockedBy`) e é guardada por ação. Depois de recarregar a página ela se perde e a linha volta a
+    "Fulano cancelou", porque o histórico gravado não traz a causa: lacuna do back, levada ao dono. Não existe
+    "Cancelada por um status": sem a causa ao vivo não dá para saber se foi um status.
+32. **Campos numéricos** (Intensidade, Penalidade, Vida ao voltar): no computador (mouse), um campo de digitar com −
+    e ＋; no toque, uma faixa que se arrasta para os lados (relativa, acelera com a velocidade do dedo) com − e ＋ para
+    o ajuste fino. Começa de "Não definida" no primeiro valor válido; acima do máximo encosta no máximo. Valores
+    miúdos seguem com os botões que já tinham.
+33. **Intensidade e Apelido lado a lado** quando o formulário mede 440 px ou mais (container query `status-form`);
+    empilhados abaixo disso.
+34. **Intensidade e Afeta lado a lado** (Paralisado) a partir de 470 px; o Afeta ocupa o resto da linha, e no
+    celular os 4 botões ocupam a largura toda.
+35. **Lista de status em folha que sobe de baixo** (bottom sheet) em toda tela de folha, em pé e deitado: alça para
+    arrastar e fechar, toque no véu fecha, sem X.
+36. **Famílias inteiras numa coluna** só (nunca partidas entre colunas): 2 colunas em pé, 3 no celular deitado.
+37. **Voltar e X da folha** alinhados às margens do conteúdo (Voltar à esquerda, X à direita), com 12 px entre o
+    Voltar e o título do status.
+38. **Editar na folha:** o nome do status sobe para a linha do X (não há Voltar).
+39. **Teto da folha** logo abaixo da barra do topo; respiros entre os blocos de 14 px na folha.
+40. **Celular deitado:** a tela de aplicar rola inteira, inclusive o botão Aplicar; só Voltar e X ficam parados. Na
+    de editar o cabeçalho fica e só os campos rolam. A barra de rolagem encosta na borda direita.
+
 ---
 
 # Seção da F5 — para quem implementa

@@ -22,17 +22,68 @@ se ele sumiu.
 ## Folha × janela (R1)
 
 Cada tela decide sozinha com `useMatchLayout({ columnWidth: MASTER_COLUMN_WIDTH, queue: true })`: **folha** se
-`stacked || landscape` (celular em pé, tablet em pé até 1279 px, celular deitado); **janela** nos demais
-(`StatusLayer`). A folha é `fixed` acima da barra de baixo (`RAIL_BAR_HEIGHT`), com X/Voltar vazando; no celular deitado
-fica ao lado do trilho esquerdo e **abaixo da barra de cima** (`TOP_BAR_HEIGHT`, `MatchStageTemplate.styles.ts`): a barra
-é controle global da mesa e nenhuma folha a cobre. O mesmo campo (`StatusFormFields`) serve às duas telas, com
-`layout: "stack" | "grid"`. Na **edição em janela** é uma grade só, rótulo à esquerda e controle à direita (inclui o
-"Digitar" do apelido na coluna do controle); no Paralisado, Intensidade e Afeta empilham como duas linhas. No Aplicar
-em janela, Intensidade e Afeta ficam lado a lado. A janela de Aplicar abre **só com a lista de status** (540 px); ao escolher o
-primeiro, ela alarga até 1060 px (a largura troca de uma vez; `StatusLayer` anima um `transform` curto para o que já
-estava na tela não saltar, `growFrom`) e o formulário entra da esquerda com `opacity`, nos números de `motion.ts`.
-Barra de rolagem: a marrom (`earth`) vale para tudo dentro da folha e da janela. A ajuda do "Quem vê" fica num "?" ao
-lado do rótulo (`FieldHelp`, Tooltip), não mais como frase embaixo.
+`stacked || landscape` (celular em pé, tablet em pé até 1279 px, celular deitado); **janela** nos demais. O mesmo
+campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
+
+### Folha
+- Quadro comum em `form/sheetFrame.ts` (`sheetFrame`): `fixed` acima da barra de baixo (`RAIL_BAR_HEIGHT`), na altura do
+  conteúdo, crescendo até logo abaixo da barra do topo (`TOP_BAR_HEIGHT` + `SHEET_TOP_ROOM`) e só então rolando. A
+  barra do topo é controle global da mesa e nenhuma folha a cobre. No celular deitado a folha começa ao lado do trilho
+  esquerdo (`RAIL_WIDTH`). Respiro entre blocos: `SHEET_GAP` (14 px), que também entra nos campos do formulário
+  (`--status-form-gap`).
+- **A lista de status** (Aplicar, 1ª etapa) é um bottom sheet (`StatusBottomSheet`): sobe de baixo com o movimento de
+  `motion.ts`, tem alça, e fecha arrastando a alça ou o título para baixo (`dragDismiss.ts`: passou de 25% da altura ou
+  soltou num arremesso) ou tocando no véu. **Não tem X.** Só a alça e o título arrastam (`touch-action: none`); a lista
+  rola com o dedo. Ao voltar do formulário (Voltar) ela aparece no lugar, sem subir de novo (`animateIn`).
+- **O formulário** (Aplicar, 2ª etapa; e o Editar) usa `StatusLayer` + `ScrollBody` (o corpo que rola entre o cabeçalho
+  e o rodapé). `StatusSheetHeader` põe Voltar à esquerda e X à direita, alinhados às margens do conteúdo, com 12 px
+  (`SHEET_BAR_GAP`) entre o pé do Voltar e o título do status. No **Editar** não há Voltar: o nome do status sobe para a
+  linha do X, à esquerda dele.
+- **Celular deitado:** a tela de aplicar rola inteira (título, campos, "Aplicar em", erro e o botão Aplicar); só o Voltar
+  e o X ficam parados (`SheetHeaderBar` sozinho, tudo o mais dentro do `ScrollBody`). Na de editar o cabeçalho fica e só os
+  campos rolam. A barra de rolagem encosta na borda direita da folha: o `ScrollBody` vai até as bordas e devolve o
+  respiro por dentro, com a calha reservada (`scrollbar-gutter`).
+- A lista em folha usa `StatusPicker layout="list"`: 2 colunas (3 no celular deitado), e cada família fica inteira numa
+  coluna (`break-inside: avoid`).
+
+### Janela
+- **Aplicar** abre **só com a lista** (`PICKER_WIDTH` + bordas, 540 px). Ao escolher um status a janela alarga até
+  1060 px e o painel da direita (título do status, campos, "Aplicar em") entra da esquerda com `opacity`/`transform`, nos
+  números de `motion.ts`. A largura troca de uma vez; `StatusLayer` anima um `transform` curto (`growFrom`) para o que já
+  estava na tela não saltar. Enquanto nada foi escolhido não existe o painel: ele só é montado depois do `pick`.
+  `StatusPicker layout="grid"` (3 colunas de famílias).
+- **Editar** é uma janela de 500 px, com uma grade só: rótulo à esquerda e controle à direita (inclui o "Digitar" do
+  apelido na coluna do controle). No Paralisado, Intensidade e Afeta ficam empilhados nesse modo.
+- A **barra de rolagem** marrom (`scopedScrollbar(earth)`) vale para tudo dentro da folha e da janela.
+
+### O X de fechar
+Uma regra só, em `src/styles/overhangClose.ts` (`closeAnchor`, `CLOSE_OVERHANG` = 10, `CLOSE_SIZE` = 36) e
+`components/molecules/OverhangClose`: o desenho do X vaza **10 px para cima e 10 px para a direita** do canto da
+caixa, na mesma medida (o SVG não tem folga transparente). Aqui as posições ficam em `form/closePlacement.ts`:
+`WINDOW_CLOSE` (10 px + a borda de 1 px, para fora, em cima e à direita) e `SHEET_CLOSE` (na folha a borda direita é a da
+tela: o X só sobe e `out: 0` alinha o desenho com a margem direita do conteúdo). O Voltar sobe o mesmo que o X. O X
+é posicionado, então a caixa que o hospeda precisa ser `position: relative` (ou ser a janela). Não escreva `top/right`
+do X à mão. A regra geral está em `src/components/CLAUDE.md`.
+
+### Campos em duas colunas por container query
+`StatusFormFields` é um contêiner (`status-form`, `container-type: inline-size`): quem divide a linha mede a largura
+do **formulário**, não da tela, então a mesma regra vale na janela e nas folhas.
+- Intensidade ao lado do Apelido a partir de `STATUS_FORM_PAIR_MIN` (440 px), só nos tipos cujo único campo é a
+  Intensidade (`LONE_INTENSITY_KINDS`); abaixo, empilhados.
+- Intensidade (150 px) ao lado do Afeta (Paralisado) a partir de `STATUS_FORM_AFFECTS_PAIR_MIN` (470 px); o Afeta ocupa o
+  resto da linha. Abaixo disso empilham e os 4 botões do Afeta ocupam a largura toda. A edição em janela (`grid`) não
+  muda para o Paralisado.
+
+### "Quem vê": a ajuda
+O texto de ajuda mora num "?" ao lado do rótulo (`FieldHelp` em `formControls.tsx`, aberto por `Tooltip`: mouse, foco e
+toque). A única frase que continua embaixo é "Marcados com [olho] veem os status aplicados.", e só com "Escolher"
+marcado.
+
+### "já aplicado"
+Na lista (`StatusPicker`), o status que todos os marcados em "Aplicar em" já têm fica apagado, com a etiqueta
+"já aplicado", e não pode ser escolhido (`aria-disabled`).
+O botão Aplicar bloqueado usa as cores de desativado da casa (`surfaceDisabled` + `textDisabledOnDark`), com o "?" do motivo
+centralizado com o texto (padrão do `BlockableButton`).
 
 ## O modelo (`statusForm.ts`)
 
@@ -87,7 +138,13 @@ reducer guarda a última descrição conhecida:
 
 `RemoveStatusDialog` mostra duas saídas ("Tirar e devolver as ações" / "Tirar sem devolver as ações") quando
 `cancelledActionIds` **ou** `swappedReactionIds` não está vazio, ou o kind é Morto (dialog próprio, com o intervalo de
-vida em `hpRange`, vindo do resumo da ficha que o mestre já tem). Nos outros casos, "Tirar status" remove direto, sem pergunta.
+vida em `hpRange`, vindo do resumo da ficha que o mestre já tem). Nos outros casos, "Tirar status" remove direto, sem pergunta
+(`needsRemoveDialog`, em `removeStatus.ts`).
+
+As ações perdidas aparecem como **lista de texto** (`<ul role="list">`), uma linha por ação ou reação, não como botões.
+A pergunta "devolver as ações?" só existe quando o status foi aplicado e tirado **no mesmo turno aberto**: é o servidor
+quem decide, mandando os ids só nesse caso (fora de turno o cancelamento é definitivo e não há o que devolver). O front
+não compara turnos; só reage à presença de `cancelledActionIds`/`swappedReactionIds`.
 
 ## `action_restored` / `reaction_restored` (reducer)
 
@@ -118,15 +175,25 @@ Um controle só para Intensidade, Penalidade e "Vida ao voltar": `−` valor `�
 - **Computador** (`useFinePointer`: `(hover: hover) and (pointer: fine)`): o número é um campo de digitar (`inputMode="numeric"`, só dígitos; `-` só com mínimo negativo). Aplica ao digitar, respeitando `min`/`max`: abaixo do mínimo o texto fica como digitado até sair do campo (pode ser o começo de "15"); acima do teto mostra o teto na hora. Vazio = "não definida" quando `allowUndefined`, senão volta ao último válido ao sair.
 - **Toque**: o número é uma faixa (`role="spinbutton"`, sem teclado virtual) que se arrasta na horizontal, relativa ao ponto onde o dedo começou: devagar 1 unidade a cada 8 px, rápido até 5 por 8 px (constantes e curva em `numberStepperMath.ts`). Riscos de dial andam com o dedo e "‹ ›" esmaecidos marcam que arrasta. Sem inércia; `touch-action: pan-y` deixa a folha rolar na vertical. Com `allowUndefined`, passar do mínimo à esquerda chega a "não definida" (o degrau abaixo do mínimo).
 - Os botões `−`/`＋` ficam nos dois modos (ajuste fino); setas do teclado mudam a faixa focada.
-- Intensidade ao lado do Apelido: `StatusFormFields` é um contêiner de container query (`status-form`, `STATUS_FORM_PAIR_MIN` = 440 px) e vale só para os tipos cujo único campo é a Intensidade. O Paralisado (Intensidade + Afeta) não muda.
+- Onde ficam lado a lado com outros campos: ver "Campos em duas colunas por container query".
+- Começa de "não definida" (quando `allowUndefined`) e vira o primeiro valor válido ao mexer; acima do máximo encosta no máximo.
 
 ## Limites conhecidos
 
 - **"Cancelada por …" só para o que foi visto ao vivo:** o histórico gravado (`GET /history`) não guarda a causa
-  do cancelamento. O reducer guarda `blockedBy` do `action_cancelled` em `cancelCauses[actionId]` (só da sessão) e
-  `historyRows` o casa pelo uuid do evento `actionCancelled`. Depois de recarregar, ou para quem não vê o status
-  (o dono só recebe os tipos que vê), a linha cai no texto antigo ("{nome} cancelou…") até o back gravar a causa.
-  Cancelamentos em cascata sem status (movimento empilhado, `attach_reaction`) nunca trazem causa.
+  do cancelamento (lacuna do back, levada ao dono). O reducer guarda `blockedBy` do `action_cancelled` em
+  `cancelCauses[actionId]` (só da sessão, mesmo se a ação já não está na fila) e `historyRows` o casa pelo uuid do evento
+  `actionCancelled`; `historyLines` monta o texto com `blockedByNoun` (`statusCatalog.ts`): o nome do status em forma de
+  substantivo ("Cancelada por atordoamento"), vários unidos por vírgula e "e". Chave fora da tabela cai no nome do
+  status em minúsculas. Depois de recarregar, ou para quem não vê o status (o dono só recebe os tipos que vê), a linha
+  volta ao texto antigo ("{nome} cancelou…") até o back gravar a causa. Não existe "Cancelada por um status": sem a causa
+  ao vivo não dá para saber se foi um status. Cancelamentos em cascata sem status (movimento empilhado, `attach_reaction`)
+  nunca trazem causa.
+- **Cancelamento fora de turno não recarrega o histórico sozinho:** o histórico rebusca em `turn_closed`,
+  `scene_changed`, `round_mode_changed`, `round_closed`, nas master actions e em algumas mudanças do relógio, mas não no
+  `action_cancelled`. A linha aparece na próxima recarga, já com a causa se a página estava aberta.
+- **A folha da lista não fecha com Esc nem gere foco** (as outras folhas também não); fecha pela alça, pelo véu ou
+  tocando fora.
 - **Sem "Ligado a"/`actionId`:** o mockup tem, a F4 não. Os payloads não levam `actionId`.
 - **Revelar é da F5** (junto com avisos, luz na borda, cadeado e histórico).
 - **Lento como está no back:** `penalty` sem teto e mínimo 1 só na tela; o front não o reinterpreta.
