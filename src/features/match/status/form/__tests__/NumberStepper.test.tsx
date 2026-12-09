@@ -283,6 +283,21 @@ describe("NumberStepper with touch (drag)", () => {
     expect(strip).toHaveAttribute("aria-valuenow", "-1");
   });
 
+  it("in one gesture from empty, past 1 and back left reaches 0 and negatives (only the first step out of empty is special)", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: -10, max: 30, allowUndefined: true, initial: undefined });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    for (const x of [108, 116, 124]) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    expect(strip).toHaveAttribute("aria-valuenow", "3");
+    for (const x of [116, 108, 100, 92, 84]) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    expect(strip).toHaveAttribute("aria-valuenow", "-2");
+    expect(onValue).toHaveBeenLastCalledWith(-2);
+    for (let x = 76, i = 0; i < 9; i++, x -= 8) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    expect(onValue).toHaveBeenLastCalledWith(undefined);
+  });
+
   it("does nothing after the finger lifts (no inertia) and ignores other pointers", () => {
     usePointer("touch");
     const tick = clock();

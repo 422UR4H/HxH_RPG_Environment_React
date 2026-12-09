@@ -19,7 +19,7 @@ type Props = {
   ariaLabel: string;
 };
 
-type Drag = { id: number; bounds: Bounds; lastX: number; lastT: number; speed: number | null; acc: number; pos: number };
+type Drag = { id: number; bounds: Bounds; origin: Bounds; lastX: number; lastT: number; speed: number | null; acc: number; pos: number };
 
 /**
  * Campo numérico da mesa. Computador (mouse e teclado): o número é um campo de digitar. Toque: o número é uma
@@ -67,6 +67,8 @@ function TypedValue({ value, draft, setDraft, onChange, min, max, allowUndefined
   allowUndefined?: boolean;
   ariaLabel: string;
 }) {
+  // O Chrome desfaz o `select()` do foco no mouseup do clique que deu o foco: o primeiro mouseup é consumido.
+  const clickedIn = useRef(false);
   const change = (raw: string) => {
     const text = sanitizeDigits(raw, min !== undefined && min < 0);
     setDraft(text);
@@ -104,7 +106,13 @@ function TypedValue({ value, draft, setDraft, onChange, min, max, allowUndefined
       placeholder="—"
       value={draft ?? (value === undefined ? "" : String(value))}
       onChange={(e) => change(e.target.value)}
+      onMouseDown={(e) => { clickedIn.current = document.activeElement !== e.currentTarget; }}
       onFocus={(e) => e.target.select()}
+      onMouseUp={(e) => {
+        if (!clickedIn.current) return;
+        clickedIn.current = false;
+        e.preventDefault();
+      }}
       onKeyDown={onKeyDown}
       onBlur={() => setDraft(null)}
     />
@@ -133,7 +141,7 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     // Partindo de "não definida", a régua deste arrasto começa em clamp(1, min, max) (ver `emptyEntryBounds`).
     const b = value === undefined ? emptyEntryBounds(bounds) : bounds;
     const start = toPosition(value, b);
-    drag.current = { id: e.pointerId, bounds: b, lastX: e.clientX, lastT: performance.now(), speed: null, acc: 0, pos: start };
+    drag.current = { id: e.pointerId, bounds: b, origin: bounds, lastX: e.clientX, lastT: performance.now(), speed: null, acc: 0, pos: start };
     setPhase(start);
   };
 
@@ -154,6 +162,9 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     // Encostou num limite: a sobra do arrasto não fica guardada (voltar já desfaz).
     if (clamped !== d.pos + whole) d.acc = 0;
     d.pos = clamped;
+    // A entrada em clamp(1, min, max) só decide o primeiro valor que sai de "não definida"; dali em diante a régua
+    // é a de sempre (voltar à esquerda passa por 0 e negativos e só esvazia abaixo do mínimo de verdade).
+    if (d.bounds !== d.origin && d.bounds.min !== undefined && d.pos >= d.bounds.min) d.bounds = d.origin;
     setPhase(d.pos + d.acc);
     apply(d.pos, d.bounds);
   };
