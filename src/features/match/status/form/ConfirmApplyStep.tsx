@@ -21,6 +21,8 @@ type Props = {
   onBack: () => void;
   onConfirm: () => void;
   onClose: () => void;
+  /** Na janela o Confira cola no topo e o X vaza do canto dela; na folha, do topo do conteúdo. */
+  inWindow?: boolean;
 };
 
 function joinNames(names: string[]): string {
@@ -103,7 +105,7 @@ function whoSeesSummary(v: StatusFormValues, recipients: readonly CharacterRow[]
 
 /** O "Confira" antes de aplicar em mais de um personagem. */
 export default function ConfirmApplyStep({
-  item, values, recipients, rows, pending, error, onBack, onConfirm, onClose,
+  item, values, recipients, rows, pending, error, onBack, onConfirm, onClose, inWindow = false,
 }: Props) {
   const parts = paramSummary(values, rows);
   const alias = values.alias.trim();
@@ -123,6 +125,7 @@ export default function ConfirmApplyStep({
         title="Confira"
         description={`${item.name}, antes de aplicar`}
         onClose={onClose}
+        inWindow={inWindow}
       />
       <Summary>
         <Label>O status</Label>

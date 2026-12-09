@@ -133,7 +133,7 @@ export default function ApplyStatusSheet({
   );
   const errorBox = command.error && step !== "confirm" && <ErrorBox role="alert">{command.error.message}</ErrorBox>;
 
-  const confirm = item && values && (
+  const confirm = (inWindow: boolean) => item && values && (
     <ConfirmApplyStep
       item={item}
       values={values}
@@ -144,12 +144,13 @@ export default function ApplyStatusSheet({
       onBack={() => setStep("form")}
       onConfirm={submit}
       onClose={onClose}
+      inWindow={inWindow}
     />
   );
 
   if (asSheet) {
-    if (step === "confirm" && confirm) {
-      return <StatusLayer asSheet label="Confira" onDismiss={onClose}>{confirm}</StatusLayer>;
+    if (step === "confirm" && item && values) {
+      return <StatusLayer asSheet label="Confira" onDismiss={onClose}>{confirm(false)}</StatusLayer>;
     }
     if (step === "pick" || !item || !values) {
       return (
@@ -157,7 +158,7 @@ export default function ApplyStatusSheet({
           <Title>
             <b>Aplicar status</b>
             <small>em {names.join(", ")}</small>
-            <WindowClose onClose={onClose} />
+            <WindowClose inSheet onClose={onClose} />
           </Title>
           <ScrollBody>
             <StatusPicker layout="list" selectedKey={item?.key} hasKeys={hasKeys} onPick={pick} />
@@ -181,8 +182,8 @@ export default function ApplyStatusSheet({
     );
   }
 
-  if (step === "confirm" && confirm) {
-    return <StatusLayer asSheet={false} width={440} label="Confira" onDismiss={onClose}><ConfirmBox>{confirm}</ConfirmBox></StatusLayer>;
+  if (step === "confirm" && item && values) {
+    return <StatusLayer asSheet={false} width={440} label="Confira" onDismiss={onClose}><ConfirmBox>{confirm(true)}</ConfirmBox></StatusLayer>;
   }
   return (
     <StatusLayer asSheet={false} width={1060} label="Aplicar status" onDismiss={onClose}>
@@ -265,8 +266,9 @@ const WindowFootRow = styled.div`
   border-top: 1px solid ${colors.borderInput};
 `;
 
+/* O título do Confira cola no topo na mesma margem do "Aplicar status" da janela (12 px de cima, 14 de lado). */
 const ConfirmBox = styled.div`
-  padding: 14px;
+  padding: 12px 14px 14px;
 `;
 
 const Foot = styled.div`

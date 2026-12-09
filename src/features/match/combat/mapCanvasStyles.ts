@@ -49,7 +49,8 @@ export const StageNotices = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  /* 14 px: o X de cada aviso sobe 11 px acima dele e não pode cobrir o de cima. */
+  gap: 14px;
   pointer-events: none;
 
   & > * {

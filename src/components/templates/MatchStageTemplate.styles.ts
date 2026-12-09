@@ -14,6 +14,7 @@ import {
 import { colors } from "../../styles/tokens";
 import { fadeMotion, slideBottomMotion, slideRightMotion, type MotionPhase } from "../../styles/motion";
 import { iconButtonFx } from "../../styles/iconButtonFx";
+import { closeAnchor, CLOSE_SIZE } from "../../styles/overhangClose";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
 import { CARD_MIN_VISIBLE, RAIL_BAR_HEIGHT, SHEET_INITIAL_RATIO, SHEET_TAIL } from "./cardSheet";
@@ -694,10 +695,12 @@ export const SheetBody = styled.div`
   }
 `;
 
+/*
+ * O X da ficha: o desenho vaza 10 px acima e 10 px à direita da folha (a medida única de `closeAnchor`). A folha
+ * tem 16 px de margem até a borda da tela, então os 10 px cabem sem cortar na zona.
+ */
 export const SheetCloseX = styled.button`
-  position: absolute;
-  top: -10px;
-  right: -5px;
+  ${closeAnchor()}
   z-index: 1;
   background: none;
   border: none;
@@ -713,8 +716,8 @@ export const SheetCloseX = styled.button`
 `;
 
 export const SheetCloseIcon = styled(CloseButton)`
-  width: 36px;
-  height: 36px;
+  width: ${CLOSE_SIZE}px;
+  height: ${CLOSE_SIZE}px;
   opacity: 1;
 `;
 

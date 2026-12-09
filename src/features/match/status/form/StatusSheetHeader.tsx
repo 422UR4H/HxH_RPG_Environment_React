@@ -1,9 +1,10 @@
 import type { IconType } from "react-icons";
 import styled from "styled-components";
-import CloseButton from "../../../../components/ions/CloseButton";
+import OverhangClose from "../../../../components/molecules/OverhangClose";
 import backArrow from "../../../../assets/icons/setavoltarcomponta.svg";
 import { iconButtonFx, iconFxTransition } from "../../../../styles/iconButtonFx";
 import { alpha, colors } from "../../../../styles/tokens";
+import { SHEET_CLOSE, WINDOW_CLOSE } from "./closePlacement";
 
 type Props = {
   icon: IconType;
@@ -14,20 +15,23 @@ type Props = {
   onClose: () => void;
   /** Sem ele, não há Voltar (primeira etapa). */
   onBack?: () => void;
+  /**
+   * Dentro da janela (e não da folha): o X vaza do canto da janela, não do cabeçalho, e o título cola no topo
+   * como o da janela de Aplicar. O X ancora na janela, então o cabeçalho não pode ser posicionado.
+   */
+  inWindow?: boolean;
 };
 
 /** Cabeçalho da folha/janela: Voltar e X alinhados no topo; abaixo, o ícone na altura de título + descrição. */
-export default function StatusSheetHeader({ icon, color, title, description, onClose, onBack }: Props) {
+export default function StatusSheetHeader({ icon, color, title, description, onClose, onBack, inWindow = false }: Props) {
   return (
-    <Root>
+    <Root $inWindow={inWindow}>
       {onBack && (
         <BackBtn type="button" aria-label="Voltar" onClick={onBack}>
           <img src={backArrow} alt="" />
         </BackBtn>
       )}
-      <CloseBtn type="button" aria-label="Fechar" onClick={onClose}>
-        <CloseButton />
-      </CloseBtn>
+      <OverhangClose onClose={onClose} {...(inWindow ? WINDOW_CLOSE : SHEET_CLOSE)} />
       <StatusTitle icon={icon} color={color} title={title} description={description} />
     </Root>
   );
@@ -46,12 +50,14 @@ export function StatusTitle({ icon: Icon, color, title, description }: Pick<Prop
   );
 }
 
-const Root = styled.div`
-  position: relative;
-  padding-top: 26px;
+const Root = styled.div<{ $inWindow: boolean }>`
+  /* Folha: referência do Voltar e do X. Janela: sem posição, o X ancora no canto da janela. */
+  ${({ $inWindow }) => ($inWindow ? "" : "position: relative;")}
+  padding-top: ${({ $inWindow }) => ($inWindow ? 0 : 26)}px;
 `;
 
-// Mesma medida do X da gaveta (EdgeDrawer): 36 px, 10 px para fora no topo, 8 px para dentro na lateral.
+// O Voltar segue a medida antiga da gaveta (36 px, 10 px para cima do cabeçalho, 8 px para dentro): o
+// alinhamento dele com o X é de outra tarefa.
 const barButton = `
   position: absolute;
   top: -10px;
@@ -61,14 +67,6 @@ const barButton = `
   padding: 0;
   cursor: pointer;
   line-height: 0;
-`;
-
-const CloseBtn = styled.button`
-  ${barButton}
-  right: 8px;
-  ${iconButtonFx(1.15)}
-
-  img { width: 36px; height: 36px; opacity: 1; }
 `;
 
 const BackBtn = styled.button`
