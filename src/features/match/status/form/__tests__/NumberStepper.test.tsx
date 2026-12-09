@@ -63,6 +63,15 @@ describe("numberStepperMath", () => {
     expect(stepValue(9, 1, { min: 1, max: 9 })).toBe(9);
   });
 
+  it("from 'not defined' the first step up lands on clamp(1, min, max), and down stays empty", () => {
+    const b = { min: -10, max: 30, allowUndefined: true };
+    expect(stepValue(undefined, 1, b)).toBe(1);
+    expect(stepValue(undefined, -1, b)).toBeUndefined();
+    expect(stepValue(undefined, 1, { ...b, min: 5 })).toBe(5);
+    expect(stepValue(undefined, 1, { ...b, min: -20, max: -5 })).toBe(-5);
+    expect(stepValue(undefined, 3, b)).toBe(3);
+  });
+
   it("keeps only digits, a leading minus only when negatives are allowed, and a digit cap", () => {
     expect(sanitizeDigits("a1b2", false)).toBe("12");
     expect(sanitizeDigits("-3", false)).toBe("3");
@@ -146,6 +155,36 @@ describe("NumberStepper with mouse (typing)", () => {
     expect(input).toHaveValue("5");
   });
 
+  it("arrow up and down step the typed field", async () => {
+    usePointer("mouse");
+    const onValue = setup({ min: 1, initial: 5 });
+    const input = screen.getByRole("spinbutton", { name: "Campo" });
+    act(() => input.focus());
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    expect(onValue).toHaveBeenLastCalledWith(7);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(onValue).toHaveBeenLastCalledWith(6);
+    expect(input).toHaveValue("6");
+  });
+
+  it("selects the whole content on focus, so typing replaces it", async () => {
+    usePointer("mouse");
+    const onValue = setup({ min: 1, initial: 10 });
+    const input = screen.getByRole("spinbutton", { name: "Campo" });
+    await userEvent.click(input);
+    await userEvent.keyboard("5");
+    expect(input).toHaveValue("5");
+    expect(onValue).toHaveBeenLastCalledWith(5);
+  });
+
+  it("from empty, plus and arrow up land on 1 even when the minimum is negative; minus stays empty", async () => {
+    usePointer("mouse");
+    const onValue = setup({ min: -10, max: 30, allowUndefined: true, initial: undefined });
+    expect(screen.getByRole("button", { name: "Diminuir" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
+    expect(onValue).toHaveBeenLastCalledWith(1);
+  });
+
   it("keeps the fine-adjust buttons", async () => {
     usePointer("mouse");
     const onValue = setup({ min: 1, initial: 5 });
@@ -164,6 +203,7 @@ describe("NumberStepper with touch (drag)", () => {
     expect(strip.tagName).not.toBe("INPUT");
     expect(strip).toHaveAttribute("aria-valuenow", "5");
     expect(screen.queryByRole("textbox")).toBeNull();
+    expect(strip.querySelector("output")).toBeNull();
   });
 
   it("slow drag: about 1 unit per 8 px, to the right raises and to the left lowers", () => {
@@ -223,6 +263,24 @@ describe("NumberStepper with touch (drag)", () => {
     fireEvent.pointerMove(strip, { ...touch, clientX: 0 });
     expect(onValue).toHaveBeenLastCalledWith(undefined);
     expect(strip).toHaveAttribute("aria-valuetext", "Não definida");
+  });
+
+  it("dragging right from empty lands on 1 (not on a negative minimum); dragging left stays empty", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: -10, max: 30, allowUndefined: true, initial: undefined });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 92 });
+    expect(onValue).not.toHaveBeenCalled();
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 100 });
+    expect(strip).toHaveAttribute("aria-valuenow", "1");
+    fireEvent.pointerUp(strip, { ...touch, clientX: 108 });
+    fireEvent.keyDown(strip, { key: "ArrowDown" });
+    fireEvent.keyDown(strip, { key: "ArrowDown" });
+    expect(strip).toHaveAttribute("aria-valuenow", "-1");
   });
 
   it("does nothing after the finger lifts (no inertia) and ignores other pointers", () => {

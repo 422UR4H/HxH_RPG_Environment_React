@@ -41,8 +41,19 @@ export function fromPosition(pos: number, b: Bounds): number | undefined {
   return p;
 }
 
+/**
+ * Régua de quem parte de "não definida": o primeiro passo para cima cai em `clamp(1, min, max)` (1 quando cabe,
+ * senão o limite mais próximo), não no `min`, que pode ser negativo (Vida ao voltar). Para baixo segue vazio.
+ */
+export function emptyEntryBounds(b: Bounds): Bounds {
+  if (!b.allowUndefined || b.min === undefined) return b;
+  const high = b.max ?? Number.POSITIVE_INFINITY;
+  return { ...b, min: Math.min(high, Math.max(b.min, 1)) };
+}
+
 export function stepValue(value: number | undefined, delta: number, b: Bounds): number | undefined {
-  return fromPosition(toPosition(value, b) + delta, b);
+  const bounds = value === undefined ? emptyEntryBounds(b) : b;
+  return fromPosition(toPosition(value, bounds) + delta, bounds);
 }
 
 /** Unidades por `PX_PER_UNIT` px para a velocidade do dedo (px/ms). */

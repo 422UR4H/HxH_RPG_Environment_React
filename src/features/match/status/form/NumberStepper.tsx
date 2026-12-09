@@ -3,7 +3,7 @@ import styled from "styled-components";
 import useFinePointer from "../../../../hooks/useFinePointer";
 import { alpha, colors } from "../../../../styles/tokens";
 import {
-  clampPosition, fromPosition, gainForSpeed, lowerBound, PX_PER_UNIT, sanitizeDigits, stepValue, toPosition,
+  clampPosition, emptyEntryBounds, fromPosition, gainForSpeed, lowerBound, PX_PER_UNIT, sanitizeDigits, stepValue, toPosition,
   type Bounds,
 } from "./numberStepperMath";
 
@@ -19,7 +19,7 @@ type Props = {
   ariaLabel: string;
 };
 
-type Drag = { id: number; lastX: number; lastT: number; speed: number | null; acc: number; pos: number };
+type Drag = { id: number; bounds: Bounds; lastX: number; lastT: number; speed: number | null; acc: number; pos: number };
 
 /**
  * Campo numérico da mesa. Computador (mouse e teclado): o número é um campo de digitar. Toque: o número é uma
@@ -82,6 +82,15 @@ function TypedValue({ value, draft, setDraft, onChange, min, max, allowUndefined
     if (next !== value) onChange(next);
   };
 
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const delta = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+    if (delta === 0) return;
+    e.preventDefault();
+    setDraft(null);
+    const next = stepValue(value, delta, { min, max, allowUndefined });
+    if (next !== value) onChange(next);
+  };
+
   return (
     <NumberInput
       type="text"
@@ -95,6 +104,8 @@ function TypedValue({ value, draft, setDraft, onChange, min, max, allowUndefined
       placeholder="—"
       value={draft ?? (value === undefined ? "" : String(value))}
       onChange={(e) => change(e.target.value)}
+      onFocus={(e) => e.target.select()}
+      onKeyDown={onKeyDown}
       onBlur={() => setDraft(null)}
     />
   );
@@ -111,15 +122,19 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
   const [phase, setPhase] = useState<number | null>(null);
   const position = toPosition(value, bounds);
 
-  const apply = (nextPos: number) => {
-    const next = fromPosition(nextPos, bounds);
+  const apply = (nextPos: number, b: Bounds) => {
+    const next = fromPosition(nextPos, b);
     if (next !== value) onChange(next);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* sem captura: o arrasto segue pelos eventos do próprio elemento */ }
-    drag.current = { id: e.pointerId, lastX: e.clientX, lastT: performance.now(), speed: null, acc: 0, pos: position };
+    // Partindo de "não definida", a régua deste arrasto começa em clamp(1, min, max) (ver `emptyEntryBounds`).
+    const b = value === undefined ? emptyEntryBounds(bounds) : bounds;
+    const start = toPosition(value, b);
+    drag.current = { id: e.pointerId, bounds: b, lastX: e.clientX, lastT: performance.now(), speed: null, acc: 0, pos: start };
+    setPhase(start);
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -135,12 +150,12 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     d.acc += (dx / PX_PER_UNIT) * gainForSpeed(d.speed);
     const whole = Math.trunc(d.acc);
     d.acc -= whole;
-    const clamped = clampPosition(d.pos + whole, bounds);
+    const clamped = clampPosition(d.pos + whole, d.bounds);
     // Encostou num limite: a sobra do arrasto não fica guardada (voltar já desfaz).
     if (clamped !== d.pos + whole) d.acc = 0;
     d.pos = clamped;
     setPhase(d.pos + d.acc);
-    apply(d.pos);
+    apply(d.pos, d.bounds);
   };
 
   const end = (e: PointerEvent<HTMLDivElement>) => {
@@ -256,7 +271,7 @@ const Strip = styled.div`
   &:focus-visible { outline: 2px solid ${colors.actionHighlight}; outline-offset: -2px; }
 `;
 
-const StripValue = styled.output<{ $none: boolean }>`
+const StripValue = styled.span<{ $none: boolean }>`
   position: relative;
   z-index: 1;
   min-width: 2ch;

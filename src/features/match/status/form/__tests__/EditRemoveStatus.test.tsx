@@ -168,6 +168,8 @@ describe("EditStatusSheet", () => {
     const label = screen.getByText(/Apelido do status/).closest("div") as HTMLElement;
     expect(label).not.toContainElement(toggle);
     expect(getComputedStyle(screen.getByRole("group", { name: "Intensidade" }).parentElement as HTMLElement).width).toBe("100%");
+    // O botão divide a linha com o rótulo (não é absoluto): nunca cobre o texto numa coluna estreita.
+    expect(getComputedStyle(toggle).position).not.toBe("absolute");
   });
 
   it("works as a sheet", () => {
@@ -273,7 +275,7 @@ describe("RemoveStatusDialog (through the edit)", () => {
     expect(strip.tagName).not.toBe("INPUT");
     expect(strip).not.toHaveAttribute("aria-valuenow");
     await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
-    expect(strip).toHaveAttribute("aria-valuenow", "-10");
+    expect(strip).toHaveAttribute("aria-valuenow", "1"); // de vazio, o primeiro passo é 1, não o mínimo (-10)
     const touch = { pointerId: 1, pointerType: "touch", button: 0 };
     fireEvent.pointerDown(strip, { ...touch, clientX: 0 });
     fireEvent.pointerMove(strip, { ...touch, clientX: 800 });

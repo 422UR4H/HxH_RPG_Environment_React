@@ -136,10 +136,11 @@ const gridLayout = css`
 `;
 
 // Meia largura não comporta "rótulo | controle": Intensidade e Apelido voltam a rótulo em cima (só eles; o Quem vê segue em grade).
+// O rótulo fica na 1ª coluna e o "Digitar" do Apelido na 2ª, na mesma linha; o resto ocupa a largura toda.
 const gridPairReset = css`
-  > :nth-child(-n + 2) { display: flex; flex-direction: column; align-items: stretch; }
-  > :nth-child(-n + 2) > ${FieldLabel} { margin-bottom: 8px; }
+  > :nth-child(-n + 2) { grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
+  > :nth-child(-n + 2) > ${FieldLabel} { grid-column: 1; margin-bottom: 8px; }
   > :nth-child(-n + 2) > ${FieldLabel} ${OptionalNote} { flex-basis: auto; }
-  > :nth-child(-n + 2) > :not(${FieldLabel}) { grid-column: auto; }
-  > :nth-child(-n + 2) > [data-alias-toggle] { position: absolute; top: 0; right: 0; }
+  > :nth-child(-n + 2) > :not(${FieldLabel}) { grid-column: 1 / -1; }
+  > :nth-child(-n + 2) > [data-alias-toggle] { grid-column: 2; grid-row: 1; }
 `;

@@ -72,9 +72,18 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
   );
 }
 
-// Empilhado: o "Digitar" fica na linha do rótulo, à direita (como antes de sair de dentro dele).
+// Rótulo e "Digitar" dividem a primeira linha: o rótulo (que quebra, e o "(opcional)" desce) ocupa o que sobra e
+// o botão fica à direita, na própria linha, sem nunca cobrir texto (ex.: ~200 px de coluna ao lado da Intensidade).
+// Na grade da janela de edição (StatusFormFields) estas regras perdem para as de lá: rótulo | controle.
 const AliasBox = styled(Field)`
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 8px;
+
+  > * { grid-column: 1 / -1; }
+  > ${FieldLabel} { grid-column: 1; flex-wrap: wrap; }
+  > [data-alias-toggle] { grid-column: 2; grid-row: 1; }
 `;
 
 const AliasInput = styled(FormInput)`
@@ -86,9 +95,6 @@ const AliasInput = styled(FormInput)`
 
 // Seta maior que a linha, alinhada ao texto, sem crescer a linha (padrão do JointProficiencyCard).
 const TypeButton = styled.button`
-  position: absolute;
-  top: 0;
-  right: 0;
   height: 18px;
   display: inline-flex;
   align-items: center;
