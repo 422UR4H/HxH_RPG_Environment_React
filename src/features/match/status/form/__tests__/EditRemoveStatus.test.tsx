@@ -202,6 +202,18 @@ describe("RemoveStatusDialog (through the edit)", () => {
     expect(view.send).toHaveBeenLastCalledWith({ statusEffectId: withActions.id, restoreCancelledActions: true });
   });
 
+  it("uses the singular when only one action was lost", async () => {
+    const one = eff({ kind: "stupefied", cancelledActionIds: ["a1"] });
+    const view = setup({ effect: one });
+    await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
+    expect(screen.getByText(/perdeu esta ação:/)).toBeInTheDocument();
+    expect(screen.queryByText(/estas ações/)).not.toBeInTheDocument();
+    expect(screen.getByText("Ela volta para a fila, no mesmo lugar.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Tirar sem devolver a ação/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Tirar e devolver a ação/ }));
+    expect(view.send).toHaveBeenLastCalledWith({ statusEffectId: one.id, restoreCancelledActions: true });
+  });
+
   it("sends restoreCancelledActions false on the second button", async () => {
     const view = setup({ effect: withActions });
     await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));

@@ -188,7 +188,7 @@ Um controle só para Intensidade, Penalidade e "Vida ao voltar": `−` valor `�
   dono via no instante; omitido quando vazio). **O REST manda:** `historyRows` copia os dois campos do evento, e
   `historyLines` monta o texto: com tipos, "Cancelada por atordoamento e paralisia: …" (`blockedByNoun` em
   `statusCatalog.ts`, unidos por `joinPt`; chave fora da tabela cai no nome do status em minúsculas); só `byStatus`
-  (o dono não vê o status), "Cancelada por um status: …"; sem causa, "{nome} cancelou: …". Linhas gravadas antes da
+  (o dono não vê o status), "Cancelada por um status: …"; sem causa, "Cancelada: …" (ou "Ação de {nome} cancelada" sem a ação; o histórico não sabe quem cancelou). Linhas gravadas antes da
   migração não têm causa e saem como cancelamento comum. A causa é a do instante: um status revelado depois não muda o
   que o dono lê. Cancelamentos em cascata sem status (movimento empilhado, `attach_reaction`) nunca trazem causa.
   A linha REST de um turno aberto só nasce no `turn_closed`, então há uma **ponte ao vivo**: o reducer guarda

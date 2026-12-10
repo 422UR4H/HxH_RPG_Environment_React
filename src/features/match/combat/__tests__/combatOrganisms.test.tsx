@@ -1378,16 +1378,16 @@ describe("EventStream: ação cancelada", () => {
     return screen.getAllByTestId("event-row")[1];
   };
 
-  it("com a ação (mestre/dono): 'cancelou: <descrição>'; destino e alvos vêm do wire", () => {
+  it("com a ação (mestre/dono): 'Cancelada: <descrição>'; destino e alvos vêm do wire", () => {
     const row = lastRow(cancelled({
       uuid: "x1", actorId: "c1", reactionKind: "", targetId: ["n1"],
       move: { category: "Dash", position: [4, 7, 0] }, attack: { weapon: "Sword" },
     }));
-    expect(row).toHaveTextContent("Gon cancelou: mover para coluna 5, linha 8 (Dash) e atacar Hisoka com Sword");
+    expect(row).toHaveTextContent("Cancelada: mover para coluna 5, linha 8 (Dash) e atacar Hisoka com Sword");
   });
 
-  it("sem a ação (os outros): só 'cancelou uma ação'", () => {
-    expect(lastRow(cancelled())).toHaveTextContent("Gon cancelou uma ação");
+  it("sem a ação (os outros): só 'Ação de <nome> cancelada'", () => {
+    expect(lastRow(cancelled())).toHaveTextContent("Ação de Gon cancelada");
   });
 });
 

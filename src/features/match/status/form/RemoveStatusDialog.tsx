@@ -67,6 +67,7 @@ export default function RemoveStatusDialog({
     }),
   ];
 
+  const many = lost.length > 1;
   const pending = command.pending;
   const error = command.error && <ErrorBox role="alert">{command.error.message}</ErrorBox>;
   let body;
@@ -96,15 +97,15 @@ export default function RemoveStatusDialog({
     body = (
       <>
         <Question>Tirar {status} de {characterName}?</Question>
-        <Lead>Quando ficou {state} neste turno, {characterName} perdeu estas ações:</Lead>
+        <Lead>Quando ficou {state} neste turno, {characterName} perdeu {many ? "estas ações" : "esta ação"}:</Lead>
         <Lost role="list">{lost.map((l, i) => <li key={i}>{l}</li>)}</Lost>
         {error}
         <Choice type="button" disabled={pending} onClick={() => remove({ restoreCancelledActions: true })}>
-          <b>{pending ? "Tirando…" : "Tirar e devolver as ações"}</b>
-          <small>Elas voltam para a fila, no mesmo lugar.</small>
+          <b>{pending ? "Tirando…" : many ? "Tirar e devolver as ações" : "Tirar e devolver a ação"}</b>
+          <small>{many ? "Elas voltam" : "Ela volta"} para a fila, no mesmo lugar.</small>
         </Choice>
         <Choice type="button" disabled={pending} onClick={() => remove({ restoreCancelledActions: false })}>
-          <b>Tirar sem devolver as ações</b>
+          <b>{many ? "Tirar sem devolver as ações" : "Tirar sem devolver a ação"}</b>
           <small>{characterName} terá que declarar de novo.</small>
         </Choice>
         <Ghost type="button" onClick={onCancel}>Cancelar</Ghost>

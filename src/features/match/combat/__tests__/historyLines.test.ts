@@ -70,7 +70,7 @@ describe("rowLine", () => {
 
   it("classifies an action_cancelled as cancelled", () => {
     const l = line({ ...restBase, kind: "action_cancelled", actorId: "c1" });
-    expect(l).toEqual({ kind: "cancelled", text: "Gon cancelou uma ação" });
+    expect(l).toEqual({ kind: "cancelled", text: "Ação de Gon cancelada" });
   });
 
   describe("action_cancelled with a status cause", () => {
@@ -98,9 +98,9 @@ describe("rowLine", () => {
       expect(line(cancelled(["stunned", "paralyzed", "restrained"])).text).toBe("Cancelada por atordoamento, paralisia e prisão");
     });
 
-    it("keeps the old text without a cause", () => {
-      expect(line(cancelled(undefined)).text).toBe("Gon cancelou uma ação");
-      expect(line(cancelled([])).text).toBe("Gon cancelou uma ação");
+    it("names no one without a cause", () => {
+      expect(line(cancelled(undefined)).text).toBe("Ação de Gon cancelada");
+      expect(line(cancelled([])).text).toBe("Ação de Gon cancelada");
     });
 
     it("falls back to the lowercase status label for a kind outside the table", () => {
