@@ -118,12 +118,14 @@ export default function EditStatusSheet(props: EditStatusSheetProps) {
     <Foot>
       <Remove type="button" disabled={busy} onClick={removeClick}>{direct.pending ? "Tirando…" : "Tirar status"}</Remove>
       <Spacer />
-      <Ghost type="button" onClick={onClose}>{isDead ? "Fechar" : "Cancelar"}</Ghost>
-      {!isDead && (
-        <Primary blockedReason={blockedReason} disabled={busy} onClick={save} style={{ flex: "none" }}>
-          {edit.pending ? "Salvando…" : "Salvar"}
-        </Primary>
-      )}
+      <SameWidth>
+        <Ghost type="button" onClick={onClose}>{isDead ? "Fechar" : "Cancelar"}</Ghost>
+        {!isDead && (
+          <Primary blockedReason={blockedReason} stretch disabled={busy} onClick={save}>
+            {edit.pending ? "Salvando…" : "Salvar"}
+          </Primary>
+        )}
+      </SameWidth>
     </Foot>
   );
   const fields = !isDead && (
@@ -196,6 +198,14 @@ const Foot = styled.div`
 
 const Spacer = styled.span`
   flex: 1;
+`;
+
+// Cancelar e Salvar do mesmo tamanho: colunas `1fr` numa grade que encolhe ao conteúdo tomam a largura do maior.
+const SameWidth = styled.div`
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
 `;
 
 // Ação destrutiva do site: texto `actionDestructiveText` sobre o painel, caixa vazada, à esquerda.
