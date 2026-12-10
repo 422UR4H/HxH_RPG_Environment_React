@@ -34,7 +34,9 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
 - **A lista de status** (Aplicar, 1ª etapa) é um bottom sheet (`StatusBottomSheet`): sobe de baixo com o movimento de
   `motion.ts`, tem alça, e fecha arrastando a alça ou o título para baixo (`dragDismiss.ts`: passou de 25% da altura ou
   soltou num arremesso) ou tocando no véu. **Não tem X.** Só a alça e o título arrastam (`touch-action: none`); a lista
-  rola com o dedo. Ao voltar do formulário (Voltar) ela aparece no lugar, sem subir de novo (`animateIn`).
+  rola com o dedo. **No celular deitado só a alça arrasta:** o título entra no corpo que rola (`titleScrolls`, passado
+  por `ApplyStatusSheet` com `layout.landscape`; um só título no DOM), para a lista ganhar altura. Ao voltar do
+  formulário (Voltar) ela aparece no lugar, sem subir de novo (`animateIn`).
 - **O formulário** (Aplicar, 2ª etapa; e o Editar) usa `StatusLayer` + `ScrollBody` (o corpo que rola entre o cabeçalho
   e o rodapé). `StatusSheetHeader` põe Voltar à esquerda e X à direita, alinhados às margens do conteúdo, com 12 px
   (`SHEET_BAR_GAP`) entre o pé do Voltar e o título do status. No **Editar** não há Voltar: o nome do status sobe para a
@@ -43,8 +45,23 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
   e o X ficam parados (`SheetHeaderBar` sozinho, tudo o mais dentro do `ScrollBody`). Na de editar o cabeçalho fica e só os
   campos rolam. A barra de rolagem encosta na borda direita da folha: o `ScrollBody` vai até as bordas e devolve o
   respiro por dentro, com a calha reservada (`scrollbar-gutter`).
-- A lista em folha usa `StatusPicker layout="list"`: 2 colunas (3 no celular deitado), e cada família fica inteira numa
-  coluna (`break-inside: avoid`).
+- A lista em folha usa `StatusPicker layout="list"`: uma **grade em linhas** (2 colunas, 3 no celular deitado), igual à
+  da janela. Cada família é uma célula (`align-items: start`: famílias de alturas diferentes deixam folga embaixo
+  da mais curta, o que é aceito). A ordem de `PICKER_GROUPS` não muda.
+- **Altura mínima (folha de status × folha da mesa atrás):** toda folha de status (lista, formulário, Confira, Tirar)
+  tem pelo menos a altura da superfície da mesa que está atrás, sem véu em cima dela, para o Voltar e o X caírem sobre
+  o mapa e não sobre as barras de vida/stamina. Mecânica: o hook `useBackSurfaceTop` (`form/`) lê o topo visível das
+  superfícies marcadas com `data-table-surface` (a mesa não sabe de status; o hook só lê o atributo) e põe
+  `--status-back-top` na folha; `sheetFrame` tira dela `min-height: min(100% - base - topo de trás, teto)` (o `min()`
+  impede o mínimo de passar do `max-height`). Vale o topo **mais alto** entre as marcadas à mostra: `PanelZone` do
+  mestre (não o cartão do jogador), `SheetBody` e `SheetCloseX` da ficha, `Circle` e `Medal` do `ActionHead`. Altura 0
+  (`display: none`/`contents`) e o que está dentro de `[data-closing]` não contam; o Histórico (gaveta/coluna) também
+  não, é lateral. Re-mede ao montar, no `resize` e por `ResizeObserver`. **Celular deitado:** a coluna de trás vai até
+  a barra do topo, então a folha fica **sempre na altura máxima** (não pula entre lista, formulário e Confira). O
+  rodapé do Confira e do Tirar (caso Morto) desce ao pé (`margin-top: auto`); no Tirar sem morte as escolhas ficam
+  no topo e a folga fica embaixo. Na janela (colunas laterais, tablet deitado) o hook fica desligado.
+  Limites conhecidos: não re-mede quando uma superfície só anda sem mudar de tamanho; uma superfície que nasça com a
+  folha aberta só entra no próximo `resize`; o cartão do jogador não é marcado (ele não abre status).
 
 ### Janela
 - **Aplicar** abre **só com a lista** (`PICKER_WIDTH` + bordas, 542 px). Ao escolher um status a janela alarga até
@@ -55,6 +72,7 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
   `StatusPicker layout="grid"` (3 colunas de famílias).
 - **Editar** é uma janela de 500 px, com uma grade só: rótulo à esquerda e controle à direita (inclui o "Digitar" do
   apelido na coluna do controle). No Paralisado, Intensidade e Afeta ficam empilhados nesse modo.
+- No rodapé do **Editar** (janela e folha), Cancelar e Salvar têm a mesma largura (`SameWidth`, colunas `1fr`).
 - A **barra de rolagem** marrom (`scopedScrollbar(earth)`) vale para tudo dentro da folha e da janela.
 
 ### O X de fechar
@@ -84,7 +102,9 @@ do **formulário**, não da tela, então a mesma regra vale na janela e nas folh
 
 ### "Quem vê": a ajuda
 O texto de ajuda mora num "?" ao lado do rótulo (`FieldHelp` em `formControls.tsx`, aberto por `Tooltip`: mouse, foco e
-toque). A única frase que continua embaixo é "Marcados com [olho] veem os status aplicados.", e só com "Escolher"
+toque). O "?" tem 22 px (`HELP_SIZE`; a margem negativa na linha de 18 px é derivada dele). O anel de foco do "?", do
+campo numérico e da faixa é verde (`colors.brandAccent`), não o amarelo de antes.
+A única frase que continua embaixo é "Marcados com [olho] veem os status aplicados.", e só com "Escolher"
 marcado.
 
 ### "já aplicado"
@@ -149,6 +169,10 @@ reducer guarda a última descrição conhecida:
 `cancelledActionIds` **ou** `swappedReactionIds` não está vazio, ou o kind é Morto (dialog próprio, com o intervalo de
 vida em `hpRange`, vindo do resumo da ficha que o mestre já tem). Nos outros casos, "Tirar status" remove direto, sem pergunta
 (`needsRemoveDialog`, em `removeStatus.ts`).
+
+Com uma só ação ou reação perdida o texto vai para o singular (`many = lost.length > 1`): "perdeu esta ação:", "Tirar e
+devolver a ação", "Ela volta para a fila, no mesmo lugar." e "Tirar sem devolver a ação"; com 2 ou mais, o plural de
+antes.
 
 As ações perdidas aparecem como **lista de texto** (`<ul role="list">`), uma linha por ação ou reação, não como botões.
 A pergunta "devolver as ações?" só existe quando o status foi aplicado e tirado **no mesmo turno aberto**: é o servidor

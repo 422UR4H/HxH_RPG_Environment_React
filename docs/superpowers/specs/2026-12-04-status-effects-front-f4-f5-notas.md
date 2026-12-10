@@ -90,7 +90,7 @@ O **mestre aplica, edita e tira** status na mesa — `mestre-v7.html`, menos a e
    - **Apelido:** sugestões do contrato §3 (com **"Amarrado"**, não "Enredado"). Sem mouse/trackpad
      o campo vem fechado ("Digitar" + seta, ao lado do rótulo) e as sugestões tocáveis; com
      mouse/trackpad, aberto (`(hover: hover) and (pointer: fine)`; lembrar no aparelho se o mestre
-     abrir uma vez); já com apelido, abre aberto e "Digitar" some.
+     abrir uma vez, **revogado em 2026-12-10**, ver a decisão 49); já com apelido, abre aberto e "Digitar" some.
    - **Quem vê:** Todos · Mestre e alvo · Só o mestre · Escolher. No fio: Todos = `public`; Mestre
      e alvo = `owner`; Só o mestre = `players` com `[]`; Escolher = `players` com os ids **de
      usuário** dos donos marcados na coluna "Vê". A opção igual ao padrão do tipo leva a marca
@@ -177,7 +177,7 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
 10. **Avisos na fila (texto):** "Usa o ataque, que está inutilizado." (Lesionado) e "Compelido a: {conduta}"
     (+ " · irresistível").
 11. **Campo de apelido aberto:** se o mestre tocar em "Digitar" uma vez num aparelho sem mouse, o aparelho
-    lembra e o campo já vem aberto nas próximas.
+    lembra e o campo já vem aberto nas próximas. **Revogada pelo dono em 2026-12-10** (decisão 49).
 12. **Rótulo "Intensidade"** também nos status de Vida (Sangrando, Queimando, Congelando, Envenenado) e no Lento,
     como no Paralisado: o mesmo controle, o mesmo nome.
 13. **"Confira"** resume o status inteiro (o que afeta, nível, intensidade, apelido), "em quem" e "quem vê", com
@@ -226,6 +226,7 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
     (`action_cancelled`, também com `byStatus`) só serve de ponte até o histórico rebuscar, e o REST manda quando traz
     causa. O último cancelamento vale: ação devolvida, ou cancelada depois por quem a declarou, perde a causa velha.
     Linhas gravadas antes da migração não têm causa e saem como "Fulano cancelou".
+    (Substituído em 2026-12-10, ver a decisão 45: sem causa a linha passou a dizer só "Cancelada: …".)
 32. **Campos numéricos** (Intensidade, Penalidade, Vida ao voltar): no computador (mouse), um campo de digitar com −
     e ＋; no toque, uma faixa que se arrasta para os lados (relativa, acelera com a velocidade do dedo) com − e ＋ para
     o ajuste fino. Partindo de "Não definida", o primeiro passo vale 1 (ou o limite
@@ -238,12 +239,64 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
 35. **Lista de status em folha que sobe de baixo** (bottom sheet) em toda tela de folha, em pé e deitado: alça para
     arrastar e fechar, toque no véu fecha, sem X.
 36. **Famílias inteiras numa coluna** só (nunca partidas entre colunas): 2 colunas em pé, 3 no celular deitado.
+    (Substituída em 2026-12-10 pela decisão 47: a lista em folha virou uma grade em linhas.)
 37. **Voltar e X da folha** alinhados às margens do conteúdo (Voltar à esquerda, X à direita), com 12 px entre o
     Voltar e o título do status.
 38. **Editar na folha:** o nome do status sobe para a linha do X (não há Voltar).
 39. **Teto da folha** logo abaixo da barra do topo; respiros entre os blocos de 14 px na folha.
 40. **Celular deitado:** a tela de aplicar rola inteira, inclusive o botão Aplicar; só Voltar e X ficam parados. Na
     de editar o cabeçalho fica e só os campos rolam. A barra de rolagem encosta na borda direita.
+
+### Rodada de ajustes do dono (2026-12-10)
+
+41. **Apelido sempre em primeiro** no formulário (depois os campos do tipo, depois "Quem vê"), em todas as telas,
+    porque o apelido é o nome daquele status e já aparece ao lado do título. (`StatusFormFields`)
+42. **Três faixas de largura** para os status que só têm Intensidade. Abaixo de 440 px tudo empilha. De 440 a 599 px,
+    Apelido e Intensidade ficam lado a lado e "Quem vê" ocupa a linha inteira. A partir de 600 px, o Apelido ocupa a
+    linha, e Intensidade e "Quem vê" dividem a de baixo. Os quatro botões de "Quem vê" pedem cerca de 344 px sem
+    quebrar, então o mínimo real seria uns 520 px; 600 deixa folga. A tela de aplicar segue a mesma regra da de editar,
+    porque é a mesma peça. (`STATUS_FORM_PAIR_MIN` = 440, `STATUS_FORM_WIDE_MIN` = 600)
+43. **Faixa da Intensidade como uma régua:** arrastar para a **esquerda aumenta** e para a direita diminui, como puxar a
+    régua com o dedo. Antes era o contrário, e o valor "travava no 1" ao arrastar para a esquerda. O teclado não muda
+    (setas para a direita ou para cima aumentam). Junto saiu um defeito raro: dois movimentos seguidos do dedo antes de a
+    tela atualizar deixavam o número um passo fora do dedo. Os riscos e as setas "‹ ›" continuam como estavam; trocar o
+    visual da régua é outra conversa (ver "Em aberto", abaixo). (`NumberStepper`)
+44. **"?" menor e foco verde:** o "?" de ajuda caiu de 28 para 22 px, com o desenho já centralizado na linha do texto, e
+    o anel de foco do campo numérico, da faixa e do "?" passou do amarelo para o verde da marca. (`HELP_SIZE`,
+    `colors.brandAccent`)
+45. **Cancelamento sem causa conhecida** diz "Cancelada: {ação}" (ou "Ação de {nome} cancelada", se não há ação),
+    em vez de "Fulano cancelou". O histórico do servidor não diz quem cancelou, e o texto antigo afirmava o que o
+    sistema não sabe.
+    Custo: some o "Fulano cancelou" quando ele era verdade; para voltar, o back teria de mandar quem cancelou
+    (`cancelledBy`). Com causa de status, continua "Cancelada por …". (`historyLines.ts`)
+46. **"Tirar status" no singular** quando só uma ação foi perdida: "perdeu esta ação", "Tirar e devolver a ação",
+    "Ela volta para a fila, no mesmo lugar.", "Tirar sem devolver a ação". Com duas ou mais, o plural de antes, porque
+    a lista mistura ações e reações e o que a pessoa lê é a lista inteira. (`RemoveStatusDialog`)
+47. **Lista de status em folha, em linhas:** passou de "colunas de texto" (famílias inteiras numa coluna) para uma grade
+    em linhas, 2 colunas em pé e 3 no celular deitado, igual à da janela. Isto **substitui a decisão 36** (pedido do
+    dono); a lista fica igual à da janela. Famílias de alturas diferentes deixam um vazio embaixo da mais curta, e
+    isso foi aceito. (`StatusPicker`)
+48. **Celular deitado, título da lista:** só a alça arrasta para fechar; o título rola junto com a lista, para ela
+    ganhar altura. Em pé, alça e título seguem arrastando. (`StatusBottomSheet`, `titleScrolls`)
+49. **Apelido não é mais lembrado (revoga a R11):** o campo "Digitar" começa fechado em toda tela nova num aparelho sem
+    mouse (só abre sozinho se já houver apelido), mesmo que o mestre o tenha aberto antes. A chave antiga do aparelho
+    (`statusAliasTyping`) é apagada na primeira vez. O dono revogou a memória: cada status novo começa
+    com o campo fechado, igual ao primeiro. (`AliasField`)
+50. **Cancelar e Salvar com a mesma largura** no rodapé da edição, na folha e na janela, para os dois botões
+    não destoarem um do outro. O rodapé da tela de aplicar não mudou: lá o botão principal ocupa o resto
+    de propósito.
+51. **Folha de status com a altura da folha da mesa atrás dela:** a folha de status nunca fica mais baixa que a folha
+    (painel, cabeça do painel ou ficha) que está por trás, sem véu entre as duas, para o Voltar e o X caírem sobre o
+    mapa e não por cima das barras de vida e stamina. Quando o conteúdo é curto sobra espaço vazio dentro da folha, e o
+    dono preferiu isso. No celular deitado a folha fica sempre na altura máxima, para não pular entre lista, formulário
+    e Confira; o rodapé desce ao pé da folha. Limites: não acompanha uma folha de trás que só se mexe sem mudar de
+    tamanho, e o cartão do jogador não conta (ele não abre status). (`useBackSurfaceTop`, `data-table-surface`,
+    `--status-back-top`)
+
+**Em aberto com o dono:** o visual novo da régua da Intensidade (mockup A–H, versões separadas):
+https://claude.ai/artifact/4NCN64KQqcE5CG6Ahyfx6h . Enquanto ele não escolhe, o visual atual fica. Falta provar no
+navegador (celular em pé, tablet em pé e celular deitado): o "?" e o anel verde, as três faixas, o respiro entre alça e
+título no celular deitado, e o topo da folha de status em cada tela.
 
 ---
 
