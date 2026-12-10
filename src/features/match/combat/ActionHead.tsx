@@ -99,7 +99,8 @@ export default function ActionHead({
               <TagLabel $tone={tag.tone}>{tag.label}</TagLabel>
             ))}
         </NickRow>
-        <Medal ref={medalRef}>
+        {/* O círculo e as barras vazam sobre o mapa: são o topo visível do painel (`data-table-surface`). */}
+        <Medal ref={medalRef} data-table-surface="">
           {showQueue && (
             <Queue role="group" aria-label="Alvos da ação">
               <QueueSide $side="left">{before.map(queueButton)}</QueueSide>
@@ -117,7 +118,7 @@ export default function ActionHead({
             </SpSlot>
           )}
         </Medal>
-        <Circle>
+        <Circle data-table-surface="">
           <SubjectIcon subject={subject} />
         </Circle>
       </Body>
