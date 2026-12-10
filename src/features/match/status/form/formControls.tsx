@@ -32,12 +32,16 @@ export const FieldLabel = styled.div`
 const HELP_SIZE = 22;
 /** Altura da linha do rótulo (FieldLabel): o "?" não pode aumentá-la. */
 const LABEL_ROW = 18;
+/** Medido no navegador a 1280 px: o centro do círculo ficava 3 px abaixo do centro das maiúsculas do rótulo. */
+const HELP_LIFT = 3;
 
 const HelpAnchor = styled.span`
   display: flex;
   flex: none;
   /* A margem negativa tira do cálculo da linha o que o "?" passa dos 18 px: ele vaza sobre o respiro vizinho. */
   margin: -${(HELP_SIZE - LABEL_ROW) / 2}px 0;
+  /* Sobe sem mexer na altura da linha (translate não entra no layout). */
+  translate: 0 -${HELP_LIFT}px;
 `;
 
 const HelpButton = styled.button.attrs({ type: "button" })`

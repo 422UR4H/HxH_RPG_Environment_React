@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import styled from "styled-components";
 import PieceIcon from "../../../../components/atoms/PieceIcon";
-import { alpha, colors } from "../../../../styles/tokens";
+import { colors, gradients } from "../../../../styles/tokens";
 import type { CharacterRow } from "./characterRow";
 
 type Props = {
@@ -61,13 +61,8 @@ const Cover = styled.div<{ $url?: string }>`
     content: "";
     position: absolute;
     inset: 0;
-    /* Sólido atrás da peça e do nome (legibilidade); some à direita para a capa aparecer de verdade. */
-    background: linear-gradient(
-      90deg,
-      ${colors.surfaceSidebar} 30%,
-      ${alpha(colors.surfaceSidebar, 0.6)} 55%,
-      transparent 100%
-    );
+    /* Sombra escura dos cards de personagem, deitada: lê peça e nome e ainda deixa ver a capa. Sem capa, não há sombra. */
+    background: ${({ $url }) => ($url ? gradients.cardScrimSide : "none")};
   }
 `;
 
@@ -90,9 +85,11 @@ const Name = styled.b`
   display: block;
   font-size: 13.5px;
   color: ${colors.textPrimary};
+  text-shadow: 0 2px 6px ${colors.shadowText};
 `;
 
 const ClassName = styled.small`
   font-size: 11px;
   color: ${colors.textMuted};
+  text-shadow: 0 2px 6px ${colors.shadowText};
 `;

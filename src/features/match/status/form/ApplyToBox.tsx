@@ -3,7 +3,7 @@ import styled from "styled-components";
 import Badge from "../../../../components/ions/Badge";
 import ExpandButton from "../../../../components/ions/ExpandButton";
 import checkIcon from "../../../../assets/icons/Ativo 10.svg";
-import { iconButtonFx } from "../../../../styles/iconButtonFx";
+import { iconButtonFx, iconFxTransition, selfIconFx } from "../../../../styles/iconButtonFx";
 import { alpha, colors } from "../../../../styles/tokens";
 import type { CharacterRow } from "./characterRow";
 import CharacterRowCard from "./CharacterRowCard";
@@ -215,6 +215,8 @@ const CheckBox = styled.button.attrs({ type: "button" })<{ $on: boolean }>`
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: ${iconFxTransition};
+  ${selfIconFx(1.15)}
 `;
 
 const Check = styled.img`
