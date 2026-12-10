@@ -11,15 +11,22 @@ export const SHEET_GAP = 14;
 /**
  * O quadro das folhas de status (a do formulário e a lista em bottom sheet): presa acima da navegação, na altura do
  * conteúdo, e cresce até logo abaixo da barra do topo (`SHEET_TOP_ROOM` deixa o X vazar sem tocá-la); só então rola.
+ *
+ * Por cima de outra folha da mesa (painel, ficha), tem no mínimo a altura dela: `--status-back-top` (o topo visível
+ * dela, medido por `useBackSurfaceTop`) vira `min-height`, sem passar do teto. Assim o Voltar e o X vazam sobre o
+ * mapa, e a altura não pula entre lista, formulário e confira. Sem a variável, a conta dá negativa e vale 0.
  */
 export const sheetFrame = css`
   position: fixed;
   left: 0;
   right: 0;
-  bottom: ${RAIL_BAR_HEIGHT}px;
+  --status-sheet-bottom: ${RAIL_BAR_HEIGHT}px;
+  --status-sheet-max: calc(100% - ${RAIL_BAR_HEIGHT + TOP_BAR_HEIGHT + SHEET_TOP_ROOM}px);
+  bottom: var(--status-sheet-bottom);
   z-index: ${SHEET_Z_INDEX};
   box-sizing: border-box;
-  max-height: calc(100% - ${RAIL_BAR_HEIGHT + TOP_BAR_HEIGHT + SHEET_TOP_ROOM}px);
+  max-height: var(--status-sheet-max);
+  min-height: min(calc(100% - var(--status-sheet-bottom) - var(--status-back-top, 100%)), var(--status-sheet-max));
   display: flex;
   flex-direction: column;
   background: ${colors.surfaceSidebar};
@@ -31,8 +38,8 @@ export const sheetFrame = css`
   /* Celular deitado: a navegação é uma coluna à esquerda, não uma barra embaixo. */
   ${media.landscapePhone} {
     left: ${RAIL_WIDTH}px;
-    bottom: 0;
-    max-height: calc(100% - ${TOP_BAR_HEIGHT + SHEET_TOP_ROOM}px);
+    --status-sheet-bottom: 0px;
+    --status-sheet-max: calc(100% - ${TOP_BAR_HEIGHT + SHEET_TOP_ROOM}px);
   }
 `;
 

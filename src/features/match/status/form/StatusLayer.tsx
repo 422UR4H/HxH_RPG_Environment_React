@@ -8,6 +8,7 @@ import { SCROLLBAR_SIZE, scopedScrollbar, scrollbarPalettes } from "../../../../
 import { colors } from "../../../../styles/tokens";
 import { SHEET_BORDER, SHEET_PADDING, WINDOW_BORDER, WINDOW_CLOSE } from "./closePlacement";
 import { SHEET_GAP, sheetFrame } from "./sheetFrame";
+import { useBackSurfaceTop } from "./useBackSurfaceTop";
 
 type Props = {
   /** R1: folha (celular em pé, tablet em pé, celular deitado) ou janela (colunas laterais). */
@@ -30,15 +31,17 @@ type Props = {
 
 /**
  * A casca das telas de status do mestre. Folha: ancorada acima da navegação (`bottom` = altura dela), na altura
- * do conteúdo até logo abaixo da barra do topo, rolando por dentro; fica na camada da ficha (54), com o véu transparente em 53. Janela: diálogo
+ * do conteúdo (no mínimo a da folha da mesa atrás, `useBackSurfaceTop`) até logo abaixo da barra do topo, rolando
+ * por dentro; fica na camada da ficha (54), com o véu transparente em 53. Janela: diálogo
  * central com véu, na camada dos diálogos da partida (100).
  */
 export default function StatusLayer({ asSheet, width = 440, growFrom, onGrown, label, onDismiss, children }: Props) {
+  const backTop = useBackSurfaceTop(asSheet);
   if (asSheet) {
     return (
       <>
         <SheetScrim onClick={onDismiss} />
-        <Sheet role="dialog" aria-label={label}>{children}</Sheet>
+        <Sheet role="dialog" aria-label={label} style={backTop}>{children}</Sheet>
       </>
     );
   }

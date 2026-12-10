@@ -11,6 +11,7 @@ import { SHEET_BORDER, SHEET_PADDING } from "./closePlacement";
 import { dragDismisses } from "./dragDismiss";
 import { sheetFrame } from "./sheetFrame";
 import { ScrollBody, SheetScrim } from "./StatusLayer";
+import { useBackSurfaceTop } from "./useBackSurfaceTop";
 
 type Props = {
   label: string;
@@ -47,6 +48,7 @@ export default function StatusBottomSheet({ label, title, titleScrolls = false, 
   const drag = useRef<Drag | null>(null);
   const done = useRef(false);
   const closing = phase === "exit";
+  const backTop = useBackSurfaceTop(true);
 
   const finish = () => {
     if (done.current) return;
@@ -106,6 +108,7 @@ export default function StatusBottomSheet({ label, title, titleScrolls = false, 
         ref={sheetRef}
         role="dialog"
         aria-label={label}
+        style={backTop}
         $phase={phase}
         inert={closing}
         onAnimationEnd={onAnimationEnd}
