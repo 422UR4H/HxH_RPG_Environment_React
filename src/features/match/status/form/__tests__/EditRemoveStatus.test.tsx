@@ -289,10 +289,10 @@ describe("RemoveStatusDialog (through the edit)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
     expect(strip).toHaveAttribute("aria-valuenow", "1"); // de vazio, o primeiro passo é 1, não o mínimo (-10)
     const touch = { pointerId: 1, pointerType: "touch", button: 0 };
-    fireEvent.pointerDown(strip, { ...touch, clientX: 0 });
-    fireEvent.pointerMove(strip, { ...touch, clientX: 800 });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 800 });
+    fireEvent.pointerMove(strip, { ...touch, clientX: 0 });
     expect(strip).toHaveAttribute("aria-valuenow", "30");
-    fireEvent.pointerUp(strip, { ...touch, clientX: 800 });
+    fireEvent.pointerUp(strip, { ...touch, clientX: 0 });
     await userEvent.click(screen.getByRole("button", { name: "Tirar" }));
     expect(view.send).toHaveBeenCalledWith({ statusEffectId: dead.id, hp: 30 });
   });

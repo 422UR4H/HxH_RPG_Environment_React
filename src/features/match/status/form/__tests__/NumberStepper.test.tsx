@@ -216,24 +216,78 @@ describe("NumberStepper with touch (drag)", () => {
     expect(strip.querySelector("output")).toBeNull();
   });
 
-  it("slow drag: about 1 unit per 8 px, to the right raises and to the left lowers", () => {
+  it("slow drag: about 1 unit per 8 px, to the left raises and to the right lowers (the ruler moves with the finger)", () => {
     usePointer("touch");
     const tick = clock();
     const onValue = setup({ min: 1, initial: 10 });
     const strip = screen.getByRole("spinbutton", { name: "Campo" });
-    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
-    for (let x = 108; x <= 132; x += 8) {
+    fireEvent.pointerDown(strip, { ...touch, clientX: 132 });
+    for (let x = 124; x >= 100; x -= 8) {
       tick(160); // 8 px em 160 ms = 0,05 px/ms: devagar
       fireEvent.pointerMove(strip, { ...touch, clientX: x });
     }
     expect(strip).toHaveAttribute("aria-valuenow", "14");
-    for (let x = 124; x >= 108; x -= 8) {
+    for (let x = 108; x <= 124; x += 8) {
       tick(160);
       fireEvent.pointerMove(strip, { ...touch, clientX: x });
     }
     expect(strip).toHaveAttribute("aria-valuenow", "11");
-    fireEvent.pointerUp(strip, { ...touch, clientX: 108 });
+    fireEvent.pointerUp(strip, { ...touch, clientX: 124 });
     expect(onValue).toHaveBeenLastCalledWith(11);
+  });
+
+  it("dragging left from the minimum raises the value, and dragging right lowers it back without locking", () => {
+    usePointer("touch");
+    const tick = clock();
+    setup({ min: 1, initial: 1 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 200 });
+    for (const x of [192, 184, 176]) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    expect(strip).toHaveAttribute("aria-valuenow", "4");
+    // Volta à direita além do necessário: encosta no mínimo e a sobra não fica guardada.
+    for (const x of [184, 192, 200, 208, 216, 224]) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    expect(strip).toHaveAttribute("aria-valuenow", "1");
+    // Um passo de volta à esquerda já sobe (sem travar no mínimo).
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 216 });
+    expect(strip).toHaveAttribute("aria-valuenow", "2");
+    fireEvent.pointerUp(strip, { ...touch, clientX: 216 });
+    // Novo arrasto parte do valor atual, não do anterior.
+    fireEvent.pointerDown(strip, { ...touch, clientX: 50 });
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 42 });
+    expect(strip).toHaveAttribute("aria-valuenow", "3");
+  });
+
+  it("the dial ticks move with the finger: the phase goes negative as the value grows", () => {
+    usePointer("touch");
+    const tick = clock();
+    setup({ min: 1, initial: 5 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    expect(strip.style.getPropertyValue("--phase")).toBe("-40px");
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 92 }); // 8 px à esquerda: +1 e os riscos andam 8 px à esquerda
+    expect(strip.style.getPropertyValue("--phase")).toBe("-48px");
+    fireEvent.pointerUp(strip, { ...touch, clientX: 92 });
+    expect(strip.style.getPropertyValue("--phase")).toBe("-48px");
+  });
+
+  it("keeps up when the parent has not re-rendered between moves (no stale value after reversing)", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onChange = vi.fn();
+    // Valor fixo: simula dois pointermove antes de o pai renderizar de novo.
+    render(<NumberStepper ariaLabel="Campo" value={5} min={1} onChange={onChange} />);
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 92 });
+    expect(onChange).toHaveBeenLastCalledWith(6);
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 100 });
+    expect(onChange).toHaveBeenLastCalledWith(5);
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 
   it("fast drag: up to 5 units per 8 px, so 30 does not take dozens of moves", () => {
@@ -241,8 +295,8 @@ describe("NumberStepper with touch (drag)", () => {
     const tick = clock();
     setup({ min: 1, initial: 1 });
     const strip = screen.getByRole("spinbutton", { name: "Campo" });
-    fireEvent.pointerDown(strip, { ...touch, clientX: 0 });
-    for (let x = 8; x <= 48; x += 8) {
+    fireEvent.pointerDown(strip, { ...touch, clientX: 48 });
+    for (let x = 40; x >= 0; x -= 8) {
       tick(4); // 2 px/ms: acima da velocidade rápida
       fireEvent.pointerMove(strip, { ...touch, clientX: x });
     }
@@ -256,10 +310,10 @@ describe("NumberStepper with touch (drag)", () => {
     const strip = screen.getByRole("spinbutton", { name: "Campo" });
     fireEvent.pointerDown(strip, { ...touch, clientX: 300 });
     tick(4);
-    fireEvent.pointerMove(strip, { ...touch, clientX: 400 });
+    fireEvent.pointerMove(strip, { ...touch, clientX: 200 });
     expect(strip).toHaveAttribute("aria-valuenow", "12");
     tick(4);
-    fireEvent.pointerMove(strip, { ...touch, clientX: 0 });
+    fireEvent.pointerMove(strip, { ...touch, clientX: 400 });
     expect(strip).toHaveAttribute("aria-valuenow", "1");
   });
 
@@ -270,41 +324,41 @@ describe("NumberStepper with touch (drag)", () => {
     const strip = screen.getByRole("spinbutton", { name: "Campo" });
     fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
     tick(4);
-    fireEvent.pointerMove(strip, { ...touch, clientX: 0 });
+    fireEvent.pointerMove(strip, { ...touch, clientX: 200 });
     expect(onValue).toHaveBeenLastCalledWith(undefined);
     expect(strip).toHaveAttribute("aria-valuetext", "Não definida");
   });
 
-  it("dragging right from empty lands on 1 (not on a negative minimum); dragging left stays empty", () => {
+  it("dragging left from empty lands on 1 (not on a negative minimum); dragging right stays empty", () => {
     usePointer("touch");
     const tick = clock();
     const onValue = setup({ min: -10, max: 30, allowUndefined: true, initial: undefined });
     const strip = screen.getByRole("spinbutton", { name: "Campo" });
     fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
     tick(160);
-    fireEvent.pointerMove(strip, { ...touch, clientX: 92 });
+    fireEvent.pointerMove(strip, { ...touch, clientX: 108 });
     expect(onValue).not.toHaveBeenCalled();
     tick(160);
     fireEvent.pointerMove(strip, { ...touch, clientX: 100 });
     expect(strip).toHaveAttribute("aria-valuenow", "1");
-    fireEvent.pointerUp(strip, { ...touch, clientX: 108 });
+    fireEvent.pointerUp(strip, { ...touch, clientX: 100 });
     fireEvent.keyDown(strip, { key: "ArrowDown" });
     fireEvent.keyDown(strip, { key: "ArrowDown" });
     expect(strip).toHaveAttribute("aria-valuenow", "-1");
   });
 
-  it("in one gesture from empty, past 1 and back left reaches 0 and negatives (only the first step out of empty is special)", () => {
+  it("in one gesture from empty, past 1 and back right reaches 0 and negatives (only the first step out of empty is special)", () => {
     usePointer("touch");
     const tick = clock();
     const onValue = setup({ min: -10, max: 30, allowUndefined: true, initial: undefined });
     const strip = screen.getByRole("spinbutton", { name: "Campo" });
     fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
-    for (const x of [108, 116, 124]) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    for (const x of [92, 84, 76]) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
     expect(strip).toHaveAttribute("aria-valuenow", "3");
-    for (const x of [116, 108, 100, 92, 84]) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    for (const x of [84, 92, 100, 108, 116]) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
     expect(strip).toHaveAttribute("aria-valuenow", "-2");
     expect(onValue).toHaveBeenLastCalledWith(-2);
-    for (let x = 76, i = 0; i < 9; i++, x -= 8) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    for (let x = 124, i = 0; i < 9; i++, x += 8) { tick(160); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
     expect(onValue).toHaveBeenLastCalledWith(undefined);
   });
 

@@ -19,12 +19,17 @@ type Props = {
   ariaLabel: string;
 };
 
-type Drag = { id: number; bounds: Bounds; origin: Bounds; lastX: number; lastT: number; speed: number | null; acc: number; pos: number };
+type Drag = {
+  id: number; bounds: Bounds; origin: Bounds; lastX: number; lastT: number; speed: number | null; acc: number; pos: number;
+  /** Último valor entregue ao pai neste arrasto: o `value` da prop pode estar velho entre dois `pointermove`. */
+  emitted: number | undefined;
+};
 
 /**
  * Campo numérico da mesa. Computador (mouse e teclado): o número é um campo de digitar. Toque: o número é uma
- * faixa que se arrasta na horizontal (sem abrir o teclado virtual). Os botões − e ＋ ficam nos dois casos,
- * para o ajuste fino.
+ * faixa que se arrasta na horizontal (sem abrir o teclado virtual): a régua anda com o dedo, então puxar para a
+ * esquerda aumenta e para a direita diminui; no teclado, direita/cima aumentam (padrão de `spinbutton`). Os
+ * botões − e ＋ ficam nos dois casos, para o ajuste fino.
  */
 export default function NumberStepper({ value, onChange, min, max, allowUndefined, ariaLabel }: Props) {
   const fine = useFinePointer();
@@ -128,13 +133,16 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
   ariaLabel: string;
 }) {
   const drag = useRef<Drag | null>(null);
-  // Posição contínua da régua durante o arrasto (inclui a fração), para os riscos andarem com o dedo.
+  // Posição contínua da régua durante o arrasto (inclui a fração), para os riscos andarem com o dedo
+  // (o valor sobe para a direita da régua, então a fase dos riscos é negativa).
   const [phase, setPhase] = useState<number | null>(null);
   const position = toPosition(value, bounds);
 
-  const apply = (nextPos: number, b: Bounds) => {
-    const next = fromPosition(nextPos, b);
-    if (next !== value) onChange(next);
+  const apply = (d: Drag) => {
+    const next = fromPosition(d.pos, d.bounds);
+    if (next === d.emitted) return;
+    d.emitted = next;
+    onChange(next);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -143,7 +151,7 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     // Partindo de "não definida", a régua deste arrasto começa em clamp(1, min, max) (ver `emptyEntryBounds`).
     const b = value === undefined ? emptyEntryBounds(bounds) : bounds;
     const start = toPosition(value, b);
-    drag.current = { id: e.pointerId, bounds: b, origin: bounds, lastX: e.clientX, lastT: performance.now(), speed: null, acc: 0, pos: start };
+    drag.current = { id: e.pointerId, bounds: b, origin: bounds, lastX: e.clientX, lastT: performance.now(), speed: null, acc: 0, pos: start, emitted: value };
     setPhase(start);
   };
 
@@ -157,7 +165,8 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     d.speed = d.speed === null ? instant : d.speed * 0.5 + instant * 0.5;
     d.lastX = e.clientX;
     d.lastT = now;
-    d.acc += (dx / PX_PER_UNIT) * gainForSpeed(d.speed);
+    // É uma régua: ela anda com o dedo, então arrastar para a esquerda traz os números maiores (à direita).
+    d.acc -= (dx / PX_PER_UNIT) * gainForSpeed(d.speed);
     const whole = Math.trunc(d.acc);
     d.acc -= whole;
     const clamped = clampPosition(d.pos + whole, d.bounds);
@@ -165,10 +174,10 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     if (clamped !== d.pos + whole) d.acc = 0;
     d.pos = clamped;
     // A entrada em clamp(1, min, max) só decide o primeiro valor que sai de "não definida"; dali em diante a régua
-    // é a de sempre (voltar à esquerda passa por 0 e negativos e só esvazia abaixo do mínimo de verdade).
+    // é a de sempre (voltar para a direita passa por 0 e negativos e só esvazia abaixo do mínimo de verdade).
     if (d.bounds !== d.origin && d.bounds.min !== undefined && d.pos >= d.bounds.min) d.bounds = d.origin;
     setPhase(d.pos + d.acc);
-    apply(d.pos, d.bounds);
+    apply(d);
   };
 
   const end = (e: PointerEvent<HTMLDivElement>) => {
@@ -194,7 +203,7 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
       aria-valuemin={bounds.min}
       aria-valuemax={bounds.max}
       aria-valuetext={value === undefined ? "Não definida" : undefined}
-      style={{ "--phase": `${(phase ?? position) * PX_PER_UNIT}px` } as CSSProperties}
+      style={{ "--phase": `${-(phase ?? position) * PX_PER_UNIT}px` } as CSSProperties}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={end}
