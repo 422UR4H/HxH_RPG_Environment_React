@@ -20,7 +20,7 @@ export default function StatusPicker({ selectedKey, hasKeys, onPick, layout }: P
   return (
     <Root $layout={layout} role="group" aria-label="Status">
       {PICKER_GROUPS.map((group) => (
-        <Family key={group.family} role="group" aria-label={group.label}>
+        <div key={group.family} role="group" aria-label={group.label}>
           <FamilyTitle>
             <Dot $color={group.items[0].color} />
             {group.label}
@@ -47,7 +47,7 @@ export default function StatusPicker({ selectedKey, hasKeys, onPick, layout }: P
               );
             })}
           </Items>
-        </Family>
+        </div>
       ))}
     </Root>
   );
@@ -77,8 +77,6 @@ const listRoot = css`
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 `;
-
-const Family = styled.div``;
 
 const FamilyTitle = styled.div`
   display: flex;
