@@ -305,12 +305,10 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
 54. **Régua da Intensidade no estilo escolhido (opção I) e teto 1000:** os números ficam numa roda deitada que
     anda com o dedo, com setinha e tracinho verdes no centro, faixa no fundo rebaixado com sombra interna e o
     número do centro em verde (o "—" de não definida também, por ser uma escolha válida); na faixa estreita
-    (< 120 px) os vizinhos ficam mais perto. Os botões − e ＋ ficam neutros (os das opções E/I), não coloridos:
-    o dono desistiu do vermelho/verde. Caixa de 40 px nos dois modos. Vale para todos os campos numéricos
+    (< 120 px) os vizinhos ficam mais perto. Os botões − e ＋ ficam neutros (os das opções E/I): o dono
+    fica com eles por enquanto; a versão com − vermelho e ＋ verde está registrada como opção J. Caixa de 40 px nos dois modos. Vale para todos os campos numéricos
     (Intensidade, Penalidade, Vida ao voltar). A Intensidade ganhou teto 1000, só no front (o contrato não dá).
-    Mockups: comparação de estilos https://claude.ai/artifact/VwcoKjeznpixaTDGbG7rpo (opção I), referência
-    https://claude.ai/artifact/FcYqBuLmiVSgZUNJAnj1HU (dela valem a roda, o marcador e o fundo; os botões
-    coloridos foram trocados pelos neutros), mockup A–H https://claude.ai/artifact/4NCN64KQqcE5CG6Ahyfx6h .
+    Mockup (página única, opções A–J; a escolhida é a I): https://claude.ai/artifact/4NCN64KQqcE5CG6Ahyfx6h .
     (`NumberStepper`, `wheelLayout`, `INTENSITY_MAX`)
 
 **Em aberto com o dono:** falta provar no
