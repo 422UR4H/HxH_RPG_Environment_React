@@ -1,10 +1,11 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import styled from "styled-components";
 import useFinePointer from "../../../../hooks/useFinePointer";
-import { alpha, colors } from "../../../../styles/tokens";
+import { colors } from "../../../../styles/tokens";
+import { prefersReducedMotion } from "../../../../utils/prefersReducedMotion";
 import {
-  clampPosition, emptyEntryBounds, fromPosition, gainForSpeed, lowerBound, PX_PER_UNIT, sanitizeDigits, stepValue, toPosition,
-  type Bounds,
+  clampPosition, emptyEntryBounds, fromPosition, gainForSpeed, lowerBound, PX_PER_UNIT, sanitizeDigits, settleStep, stepValue,
+  toPosition, wheelLayout, type Bounds,
 } from "./numberStepperMath";
 
 type Props = {
@@ -27,8 +28,8 @@ type Drag = {
 
 /**
  * Campo numérico da mesa. Computador (mouse e teclado): o número é um campo de digitar. Toque: o número é uma
- * faixa que se arrasta na horizontal (sem abrir o teclado virtual): a régua anda com o dedo, então puxar para a
- * esquerda aumenta e para a direita diminui; no teclado, direita/cima aumentam (padrão de `spinbutton`). Os
+ * faixa que se arrasta na horizontal (sem abrir o teclado virtual), desenhada como uma roda deitada de números
+ * (`wheelLayout`): a régua anda com o dedo, então puxar para a esquerda aumenta e para a direita diminui; no teclado, direita/cima aumentam (padrão de `spinbutton`). Os
  * botões − e ＋ ficam nos dois casos, para o ajuste fino.
  */
 export default function NumberStepper({ value, onChange, min, max, allowUndefined, ariaLabel }: Props) {
@@ -133,10 +134,45 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
   ariaLabel: string;
 }) {
   const drag = useRef<Drag | null>(null);
-  // Posição contínua da régua durante o arrasto (inclui a fração), para os riscos andarem com o dedo
-  // (o valor sobe para a direita da régua, então a fase dos riscos é negativa).
-  const [phase, setPhase] = useState<number | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  // Durante o arrasto: posição contínua da roda (com a fração, para os números andarem com o dedo) e a régua do
+  // arrasto (a de "não definida" tem outro mínimo, ver `emptyEntryBounds`).
+  const [live, setLive] = useState<{ phase: number; bounds: Bounds } | null>(null);
+  // Assentamento: posição mostrada enquanto a roda desliza até o valor (null = parada no valor).
+  const [settling, setSettling] = useState<number | null>(null);
+  const width = useStripWidth(stripRef);
   const position = toPosition(value, bounds);
+  const dragging = live !== null;
+  const shown = live?.phase ?? settling ?? position;
+  // O que foi pintado por último: o assentamento parte daqui.
+  const painted = useRef(shown);
+  // Fim de um arrasto que saiu de "não definida" sem passar do mínimo de entrada: as duas réguas não batem, então pula.
+  const skipSettle = useRef(false);
+
+  useLayoutEffect(() => {
+    if (dragging) return;
+    const from = painted.current;
+    const skip = skipSettle.current;
+    skipSettle.current = false;
+    // Sem largura medida não há roda visível para animar (e o jsdom fica sem quadros soltos).
+    if (skip || width === 0 || prefersReducedMotion() || Math.abs(position - from) < 0.01) {
+      setSettling(null);
+      return;
+    }
+    let current = from;
+    let frame = 0;
+    const tick = () => {
+      current = settleStep(current, position);
+      if (current === position) { setSettling(null); return; }
+      setSettling(current);
+      frame = requestAnimationFrame(tick);
+    };
+    setSettling(from);
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [position, dragging, width]);
+
+  useEffect(() => { painted.current = shown; });
 
   const apply = (d: Drag) => {
     const next = fromPosition(d.pos, d.bounds);
@@ -152,7 +188,7 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     const b = value === undefined ? emptyEntryBounds(bounds) : bounds;
     const start = toPosition(value, b);
     drag.current = { id: e.pointerId, bounds: b, origin: bounds, lastX: e.clientX, lastT: performance.now(), speed: null, acc: 0, pos: start, emitted: value };
-    setPhase(start);
+    setLive({ phase: start, bounds: b });
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -173,17 +209,21 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     // Encostou num limite: a sobra do arrasto não fica guardada (voltar já desfaz).
     if (clamped !== d.pos + whole) d.acc = 0;
     d.pos = clamped;
+    // No limite, a fração que empurra para fora também some: a roda não passa do primeiro nem do último número.
+    if ((d.pos <= lowerBound(d.bounds) && d.acc < 0) || (d.bounds.max !== undefined && d.pos >= d.bounds.max && d.acc > 0)) d.acc = 0;
     // A entrada em clamp(1, min, max) só decide o primeiro valor que sai de "não definida"; dali em diante a régua
     // é a de sempre (voltar para a direita passa por 0 e negativos e só esvazia abaixo do mínimo de verdade).
     if (d.bounds !== d.origin && d.bounds.min !== undefined && d.pos >= d.bounds.min) d.bounds = d.origin;
-    setPhase(d.pos + d.acc);
+    setLive({ phase: d.pos + d.acc, bounds: d.bounds });
     apply(d);
   };
 
   const end = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.id !== e.pointerId) return;
+    const d = drag.current;
+    if (d?.id !== e.pointerId) return;
     drag.current = null;
-    setPhase(null);
+    skipSettle.current = d.bounds !== d.origin;
+    setLive(null);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -196,6 +236,7 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
 
   return (
     <Strip
+      ref={stripRef}
       role="spinbutton"
       tabIndex={0}
       aria-label={ariaLabel}
@@ -203,7 +244,7 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
       aria-valuemin={bounds.min}
       aria-valuemax={bounds.max}
       aria-valuetext={value === undefined ? "Não definida" : undefined}
-      style={{ "--phase": `${-(phase ?? position) * PX_PER_UNIT}px` } as CSSProperties}
+      data-dragging={dragging || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={end}
@@ -211,102 +252,160 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
       onLostPointerCapture={end}
       onKeyDown={onKeyDown}
     >
-      <Arrow aria-hidden="true">‹</Arrow>
-      <StripValue $none={value === undefined}>{value === undefined ? "—" : value}</StripValue>
-      <Arrow aria-hidden="true">›</Arrow>
+      <Wheel aria-hidden="true">
+        {wheelLayout(width, shown, live?.bounds ?? bounds).map((l) => (
+          <WheelLabel
+            key={l.n}
+            data-wheel-label=""
+            data-center={l.center || undefined}
+            $center={l.center}
+            style={{
+              transform: `translate(${l.x.toFixed(1)}px, -50%) translateX(-50%) scale(${l.scaleX.toFixed(3)}, ${l.scaleY.toFixed(3)})`,
+              opacity: Number(l.opacity.toFixed(2)),
+            }}
+          >
+            {l.text}
+          </WheelLabel>
+        ))}
+      </Wheel>
+      <Caret aria-hidden="true" />
+      <Needle aria-hidden="true" />
     </Strip>
   );
 }
 
+/** Largura da faixa, medida com `ResizeObserver` (0 antes de medir). */
+function useStripWidth(ref: RefObject<HTMLDivElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
+const CONTROL_HEIGHT = 40;
+
+/* Caixa: − e ＋ neutros nas pontas, miolo no fundo rebaixado. A borda fica verde enquanto o dedo arrasta. */
 const StepperBox = styled.div`
   display: flex;
-  align-items: center;
+  align-items: stretch;
   /* Segue a largura do contêiner (sem "degrau" no bloco); quem compõe lado a lado decide a largura. */
   width: 100%;
+  height: ${CONTROL_HEIGHT}px;
   box-sizing: border-box;
   border: 1px solid ${colors.borderInput};
   border-radius: 8px;
   overflow: hidden;
+  background: ${colors.surfaceInput};
+  transition: border-color 0.15s;
+
+  &:has(> [data-dragging]) { border-color: ${colors.brandAccent}; }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
 `;
 
+/* Botões neutros (marrom da mesa), iguais no toque e no computador. */
 const StepButton = styled.button.attrs({ type: "button" })`
   flex: none;
   width: 42px;
-  height: 34px;
+  height: ${CONTROL_HEIGHT - 2}px;
+  padding: 0;
   border: 0;
-  background: ${colors.surfaceInput};
+  background: ${colors.surfaceInputHover};
   color: ${colors.textPrimary};
-  font-size: 18px;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.12s;
 
-  &:disabled { opacity: 0.4; cursor: default; }
+  &:hover:not(:disabled) { background: ${colors.surfaceInput}; }
+  &:active:not(:disabled) { background: ${colors.surfaceRecessed}; }
+  /* O cinza padrão de desativado (não opacity). */
+  &:disabled { background: ${colors.surfaceDisabled}; color: ${colors.textDisabledOnDark}; cursor: default; }
+  &:focus-visible { outline: 2px solid ${colors.textPrimary}; outline-offset: -4px; }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+`;
+
+/* Miolo comum aos dois modos: fundo rebaixado com sombra interna. */
+const recessed = `
+  flex: 1;
+  min-width: 0;
+  height: ${CONTROL_HEIGHT - 2}px;
+  box-sizing: border-box;
+  background: ${colors.surfaceRecessed};
+  box-shadow: inset 0 2px 4px ${colors.shadowStrong};
 `;
 
 const NumberInput = styled.input`
-  flex: 1;
-  min-width: 0;
-  height: 34px;
+  ${recessed}
   padding: 0 4px;
-  box-sizing: border-box;
   border: 0;
-  background: transparent;
-  color: ${colors.textPrimary};
+  border-radius: 0;
+  color: ${colors.actionCurrent};
   text-align: center;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 
-  &::placeholder { font-weight: 400; color: ${colors.textPlaceholderStrong}; }
+  /* "—" (não definida) também é uma escolha válida: mesma cor do número. */
+  &::placeholder { color: ${colors.actionCurrent}; opacity: 1; }
   &:focus-visible { outline: 2px solid ${colors.brandAccent}; outline-offset: -2px; }
 `;
 
-/* Faixa de arrastar: riscos de dial atrás do número (andam com o dedo) e "‹ ›" esmaecidos nas pontas dele. */
+/* Faixa de arrastar: a roda dos números, a setinha verde no topo e o tracinho verde embaixo, no centro. */
 const Strip = styled.div`
+  ${recessed}
   position: relative;
-  flex: 1;
-  min-width: 0;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  background: ${colors.surfaceInput};
+  overflow: hidden;
   cursor: ew-resize;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 55% 0 0;
-    background: repeating-linear-gradient(to right, ${alpha(colors.textMuted, 0.4)} 0 1px, transparent 1px ${PX_PER_UNIT}px);
-    background-position: var(--phase, 0) 0;
-  }
-  /* Os riscos somem nas pontas da faixa. */
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to right, ${colors.surfaceInput}, transparent 28%, transparent 72%, ${colors.surfaceInput});
-    pointer-events: none;
-  }
   &:focus-visible { outline: 2px solid ${colors.brandAccent}; outline-offset: -2px; }
 `;
 
-const StripValue = styled.span<{ $none: boolean }>`
-  position: relative;
-  z-index: 1;
-  min-width: 2ch;
-  text-align: center;
-  font-size: 15px;
-  font-weight: ${({ $none }) => ($none ? 400 : 700)};
-  color: ${({ $none }) => ($none ? colors.textPlaceholderStrong : colors.textPrimary)};
+const Wheel = styled.div`
+  position: absolute;
+  inset: 0;
 `;
 
-const Arrow = styled.span`
-  position: relative;
-  z-index: 1;
-  font-size: 18px;
-  line-height: 1;
-  color: ${colors.textPlaceholderStrong};
+const WheelLabel = styled.span<{ $center: boolean }>`
+  position: absolute;
+  left: 0;
+  top: 50%;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: ${({ $center }) => ($center ? colors.actionCurrent : colors.textPlaceholderStrong)};
+  will-change: transform;
+`;
+
+const Caret = styled.i`
+  position: absolute;
+  left: 50%;
+  top: 0;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top: 6px solid ${colors.actionCurrent};
+  border-bottom: 0;
+`;
+
+const Needle = styled.i`
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 2px;
+  height: 9px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: ${colors.actionCurrent};
 `;

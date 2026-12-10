@@ -69,3 +69,67 @@ export function sanitizeDigits(raw: string, allowNegative: boolean): string {
   const digits = raw.replace(/\D/g, "").slice(0, MAX_DIGITS);
   return negative ? `-${digits}` : digits;
 }
+
+/** Rótulos de cada lado do centro na roda (15 no máximo: o custo de cada quadro fica fixo). */
+export const WHEEL_SIDE = 7;
+/** Abaixo desta largura (px) a faixa é estreita: os vizinhos ficam mais perto do centro. */
+export const NARROW_WHEEL = 120;
+
+export type WheelLabel = {
+  /** Posição na régua (chave estável do rótulo). */
+  n: number;
+  /** "—" quando a posição é "não definida". */
+  text: string;
+  /** Centro do rótulo, em px a partir da borda esquerda da faixa. */
+  x: number;
+  scaleX: number;
+  scaleY: number;
+  opacity: number;
+  /** O rótulo que está no marcador (o valor escolhido). */
+  center: boolean;
+};
+
+/**
+ * Roda deitada do toque: os números ficam numa roda vista de lado, encolhem e somem para as pontas.
+ * `width` é a largura da faixa; `phase` é a posição contínua mostrada (com fração no arrasto e no assentamento).
+ * Ângulo `a` de cada rótulo = distância ao centro × passo; `x = c + R·sin(a)`, escala `(cos a, 0,78 + 0,22·cos a)`,
+ * opacidade `0,12 + 0,88·cos³a`, `R = 0,92·c`. O passo entre vizinhos abre com os dígitos do valor do centro.
+ * Largura 0 (antes de medir, ou no jsdom) não quebra: tudo cai em x = 0.
+ */
+export function wheelLayout(width: number, phase: number, b: Bounds): WheelLabel[] {
+  const r = Math.round(phase);
+  const digits = labelText(fromPosition(r, b)).length;
+  const spacing = width < NARROW_WHEEL ? Math.max(20, digits * 9 + 4) : Math.max(34, digits * 9 + 10);
+  const c = width / 2;
+  const radius = c * 0.92;
+  const step = Math.asin(Math.min(0.95, radius > 0 ? spacing / radius : 1));
+  const first = Math.max(lowerBound(b), r - WHEEL_SIDE);
+  const last = Math.min(b.max ?? Number.POSITIVE_INFINITY, r + WHEEL_SIDE);
+  const labels: WheelLabel[] = [];
+  for (let n = first; n <= last; n++) {
+    const a = (n - phase) * step;
+    // Passou da borda da roda (atrás dela): não desenha.
+    if (Math.abs(a) > 1.5) continue;
+    const cos = Math.cos(a);
+    labels.push({
+      n,
+      text: labelText(fromPosition(n, b)),
+      x: c + radius * Math.sin(a),
+      scaleX: cos,
+      scaleY: 0.78 + 0.22 * cos,
+      opacity: 0.12 + 0.88 * cos ** 3,
+      center: Math.abs(n - phase) < 0.5,
+    });
+  }
+  return labels;
+}
+
+function labelText(value: number | undefined): string {
+  return value === undefined ? "—" : String(value);
+}
+
+/** Um quadro do assentamento: a roda percorre 28% do que falta; abaixo de 0,01 chega. */
+export function settleStep(shown: number, target: number): number {
+  const d = target - shown;
+  return Math.abs(d) < 0.01 ? target : shown + d * 0.28;
+}

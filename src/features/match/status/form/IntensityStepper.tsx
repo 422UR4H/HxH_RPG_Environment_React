@@ -11,12 +11,18 @@ type Props = {
   label?: string;
 };
 
-/** "Intensidade": − valor ＋ (digitar no computador, arrastar no toque). Sem teto no front (o contrato não dá). */
+/**
+ * Teto da Intensidade: é do front, o contrato não dá. Mil cobre qualquer uso de mesa e segura o arrasto rápido
+ * e o campo de digitar num número que ainda cabe na roda.
+ */
+export const INTENSITY_MAX = 1000;
+
+/** "Intensidade": − valor ＋ (digitar no computador, arrastar no toque), de `min` até `INTENSITY_MAX`. */
 export default function IntensityStepper({ value, onChange, allowUndefined = false, min = 1, label = "Intensidade" }: Props) {
   return (
     <Field>
       <FieldLabel>{label}</FieldLabel>
-      <NumberStepper ariaLabel={label} value={value} onChange={onChange} min={min} allowUndefined={allowUndefined} />
+      <NumberStepper ariaLabel={label} value={value} onChange={onChange} min={min} max={INTENSITY_MAX} allowUndefined={allowUndefined} />
       {allowUndefined && value === undefined && (
         <HelpLine>Não definida: não se recupera sozinho e segue impedindo até você definir ou tirar.</HelpLine>
       )}

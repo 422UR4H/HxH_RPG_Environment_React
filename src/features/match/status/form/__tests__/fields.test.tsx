@@ -2,9 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { GiBleedingWound } from "react-icons/gi";
+import { colors } from "../../../../../styles/tokens";
+import { mockPointer } from "../../../../../test/mockPointer";
 import { defaultValues, PICKER_ITEMS } from "../../statusForm";
 import StatusSheetHeader from "../StatusSheetHeader";
-import IntensityStepper from "../IntensityStepper";
+import IntensityStepper, { INTENSITY_MAX } from "../IntensityStepper";
 import AffectsToggles from "../AffectsToggles";
 import SenseFields from "../SenseFields";
 import WeakenedFields from "../WeakenedFields";
@@ -48,6 +50,24 @@ describe("IntensityStepper", () => {
     expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 
+  it("caps the Intensidade at 1000: plus disabled there, typing 5000 becomes 1000", async () => {
+    const restore = mockPointer("mouse");
+    try {
+      const onChange = vi.fn();
+      const { rerender } = render(<IntensityStepper value={1000} onChange={onChange} />);
+      expect(INTENSITY_MAX).toBe(1000);
+      expect(screen.getByRole("button", { name: "Aumentar" })).toBeDisabled();
+      rerender(<IntensityStepper value={1} onChange={onChange} />);
+      const input = screen.getByRole("spinbutton", { name: "Intensidade" });
+      await userEvent.clear(input);
+      await userEvent.type(input, "5000");
+      expect(onChange).toHaveBeenLastCalledWith(1000);
+      expect(input).toHaveValue("1000");
+    } finally {
+      restore();
+    }
+  });
+
   it("does not go below the minimum when undefined is not allowed", async () => {
     const onChange = vi.fn();
     render(<IntensityStepper value={1} onChange={onChange} />);
@@ -58,11 +78,19 @@ describe("IntensityStepper", () => {
 });
 
 describe("steppers", () => {
-  it("fill the width of their block, with the 34 px height", () => {
+  it("fill the width of their block, with the 40 px height", () => {
     render(<IntensityStepper value={1} onChange={() => {}} />);
     const box = screen.getByRole("group", { name: "Intensidade" });
-    expect(box).toHaveStyle({ width: "100%" });
-    expect(screen.getByRole("button", { name: "Aumentar" })).toHaveStyle({ height: "34px" });
+    expect(box).toHaveStyle({ width: "100%", height: "40px" });
+  });
+
+  it("use the neutral button tokens, and the disabled gray instead of opacity", () => {
+    render(<IntensityStepper value={1} onChange={() => {}} />);
+    const plus = screen.getByRole("button", { name: "Aumentar" });
+    const minus = screen.getByRole("button", { name: "Diminuir" });
+    expect(plus).toHaveStyle({ background: colors.surfaceInputHover, color: colors.textPrimary });
+    expect(minus).toBeDisabled();
+    expect(minus).toHaveStyle({ background: colors.surfaceDisabled, color: colors.textDisabledOnDark });
   });
 });
 

@@ -302,8 +302,18 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
     desfeito, porque cobria a frase do Escolher, embaixo do Quem vê. Fica quebrando na coluna até a frase virar uma
     linha própria do formulário. (`IntensityStepper`)
 
-**Em aberto com o dono:** o visual novo da régua da Intensidade (mockup A–H, versões separadas):
-https://claude.ai/artifact/4NCN64KQqcE5CG6Ahyfx6h . Enquanto ele não escolhe, o visual atual fica. Falta provar no
+54. **Régua da Intensidade no estilo escolhido (opção I) e teto 1000:** os números ficam numa roda deitada que
+    anda com o dedo, com setinha e tracinho verdes no centro, faixa no fundo rebaixado com sombra interna e o
+    número do centro em verde (o "—" de não definida também, por ser uma escolha válida); na faixa estreita
+    (< 120 px) os vizinhos ficam mais perto. Os botões − e ＋ ficam neutros (os das opções E/I), não coloridos:
+    o dono desistiu do vermelho/verde. Caixa de 40 px nos dois modos. Vale para todos os campos numéricos
+    (Intensidade, Penalidade, Vida ao voltar). A Intensidade ganhou teto 1000, só no front (o contrato não dá).
+    Mockups: comparação de estilos https://claude.ai/artifact/VwcoKjeznpixaTDGbG7rpo (opção I), referência
+    https://claude.ai/artifact/FcYqBuLmiVSgZUNJAnj1HU (dela valem a roda, o marcador e o fundo; os botões
+    coloridos foram trocados pelos neutros), mockup A–H https://claude.ai/artifact/4NCN64KQqcE5CG6Ahyfx6h .
+    (`NumberStepper`, `wheelLayout`, `INTENSITY_MAX`)
+
+**Em aberto com o dono:** falta provar no
 navegador (celular em pé, tablet em pé e celular deitado): o "?" e o anel verde, as três faixas, o respiro entre alça e
 título no celular deitado, e o topo da folha de status em cada tela.
 

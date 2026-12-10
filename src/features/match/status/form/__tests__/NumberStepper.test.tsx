@@ -1,11 +1,13 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockPointer } from "../../../../../test/mockPointer";
+import { mockReducedMotion } from "../../../../../test/reducedMotion";
+import { colors } from "../../../../../styles/tokens";
 import NumberStepper from "../NumberStepper";
 import {
-  fromPosition, gainForSpeed, MAX_GAIN, MAX_DIGITS, sanitizeDigits, stepValue,
+  fromPosition, gainForSpeed, MAX_GAIN, MAX_DIGITS, NARROW_WHEEL, sanitizeDigits, settleStep, stepValue, wheelLayout,
 } from "../numberStepperMath";
 
 let restorePointer = () => {};
@@ -43,6 +45,16 @@ function clock() {
 
 const touch = { pointerId: 1, pointerType: "touch", button: 0 };
 
+/** Rótulos da roda, da esquerda para a direita na régua (ordem do DOM). */
+const wheelLabels = (strip: HTMLElement) => Array.from(strip.querySelectorAll<HTMLElement>("[data-wheel-label]"));
+const centerLabel = (strip: HTMLElement) => strip.querySelector<HTMLElement>("[data-center]");
+
+/** Largura medida da faixa (o jsdom dá 0): o assentamento só anima com a roda visível. */
+function mockWidth(width: number) {
+  const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+  return () => spy.mockRestore();
+}
+
 describe("numberStepperMath", () => {
   it("gain is 1 when slow, the max when fast, and grows in between", () => {
     expect(gainForSpeed(0)).toBe(1);
@@ -70,6 +82,51 @@ describe("numberStepperMath", () => {
     expect(stepValue(undefined, 1, { ...b, min: 5 })).toBe(5);
     expect(stepValue(undefined, 1, { ...b, min: -20, max: -5 })).toBe(-5);
     expect(stepValue(undefined, 3, b)).toBe(3);
+  });
+
+  it("wheel: the label on the phase sits at the center, full size and opacity", () => {
+    const labels = wheelLayout(300, 5, { min: 1 });
+    const center = labels.find((l) => l.center)!;
+    expect(center).toMatchObject({ n: 5, text: "5", x: 150, scaleX: 1, scaleY: 1, opacity: 1 });
+    // Os vizinhos encolhem e esmaecem para as pontas, simétricos em volta do centro.
+    const right = labels.find((l) => l.n === 6)!;
+    const left = labels.find((l) => l.n === 4)!;
+    expect(right.x - 150).toBeCloseTo(150 - left.x);
+    expect(right.scaleX).toBeLessThan(1);
+    expect(right.opacity).toBeLessThan(1);
+    expect(labels.length).toBeLessThanOrEqual(15);
+  });
+
+  it("wheel: follows a fractional phase and clips at the bounds, with a dash below the minimum", () => {
+    const half = wheelLayout(300, 5.4, { min: 1 });
+    expect(half.find((l) => l.center)?.n).toBe(5);
+    expect(half.find((l) => l.n === 5)!.x).toBeLessThan(150);
+    const low = wheelLayout(300, 0, { min: 1, max: 3, allowUndefined: true });
+    expect(low.map((l) => l.text)).toEqual(["—", "1", "2", "3"]);
+    expect(low[0].center).toBe(true);
+  });
+
+  it("wheel: neighbors sit closer on the narrow strip, and the step grows with the digits", () => {
+    const gap = (width: number, phase: number) => {
+      const labels = wheelLayout(width, phase, {});
+      const c = labels.find((l) => l.center)!;
+      return labels.find((l) => l.n === c.n + 1)!.x - c.x;
+    };
+    // Um pixel abaixo do limite da faixa estreita, os vizinhos já chegam mais perto (20 px em vez de 34 px).
+    expect(gap(NARROW_WHEEL - 1, 5)).toBeCloseTo(20);
+    expect(gap(NARROW_WHEEL, 5)).toBeCloseTo(34);
+    expect(gap(300, 500)).toBeGreaterThan(gap(300, 5));
+    expect(gap(NARROW_WHEEL - 1, 500)).toBeGreaterThan(gap(NARROW_WHEEL - 1, 5));
+  });
+
+  it("wheel: does not break at width 0", () => {
+    const labels = wheelLayout(0, 5, { min: 1 });
+    expect(labels.every((l) => Number.isFinite(l.x) && l.x === 0)).toBe(true);
+  });
+
+  it("settle step covers 28% of the gap and lands below 0.01", () => {
+    expect(settleStep(0, 1)).toBeCloseTo(0.28);
+    expect(settleStep(0.995, 1)).toBe(1);
   });
 
   it("keeps only digits, a leading minus only when negatives are allowed, and a digit cap", () => {
@@ -259,18 +316,85 @@ describe("NumberStepper with touch (drag)", () => {
     expect(strip).toHaveAttribute("aria-valuenow", "3");
   });
 
-  it("the dial ticks move with the finger: the phase goes negative as the value grows", () => {
+  it("the wheel moves with the finger: dragging left brings the next number to the center", () => {
     usePointer("touch");
     const tick = clock();
     setup({ min: 1, initial: 5 });
     const strip = screen.getByRole("spinbutton", { name: "Campo" });
-    expect(strip.style.getPropertyValue("--phase")).toBe("-40px");
+    expect(centerLabel(strip)).toHaveTextContent("5");
     fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
     tick(160);
-    fireEvent.pointerMove(strip, { ...touch, clientX: 92 }); // 8 px à esquerda: +1 e os riscos andam 8 px à esquerda
-    expect(strip.style.getPropertyValue("--phase")).toBe("-48px");
+    fireEvent.pointerMove(strip, { ...touch, clientX: 92 }); // 8 px à esquerda: +1
+    expect(centerLabel(strip)).toHaveTextContent("6");
     fireEvent.pointerUp(strip, { ...touch, clientX: 92 });
-    expect(strip.style.getPropertyValue("--phase")).toBe("-48px");
+    expect(centerLabel(strip)).toHaveTextContent("6");
+  });
+
+  it("renders at most 15 labels and never below the floor", () => {
+    usePointer("touch");
+    setup({ min: 1, initial: 50 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    expect(wheelLabels(strip).length).toBeLessThanOrEqual(15);
+    cleanup();
+    setup({ min: 1, initial: 1 });
+    const labels = wheelLabels(screen.getByRole("spinbutton", { name: "Campo" })).map((l) => l.textContent);
+    expect(labels[0]).toBe("1");
+  });
+
+  it("'not defined' in the center shows the dash in the center color", () => {
+    usePointer("touch");
+    setup({ min: 1, allowUndefined: true, initial: undefined });
+    const center = centerLabel(screen.getByRole("spinbutton", { name: "Campo" }));
+    expect(center).toHaveTextContent("—");
+    expect(center).toHaveStyle({ color: colors.actionCurrent });
+    const neighbor = wheelLabels(screen.getByRole("spinbutton", { name: "Campo" })).find((l) => l.textContent === "1");
+    expect(neighbor).toHaveStyle({ color: colors.textPlaceholderStrong });
+  });
+
+  it("the drag stops at the maximum", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: 1, max: 1000, initial: 990 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 400 });
+    for (let x = 392; x >= 0; x -= 8) { tick(4); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    expect(onValue).toHaveBeenLastCalledWith(1000);
+    expect(strip).toHaveAttribute("aria-valuenow", "1000");
+    expect(screen.getByRole("button", { name: "Aumentar" })).toBeDisabled();
+  });
+
+  it("settles the wheel on the value with animation frames after a button press", () => {
+    usePointer("touch");
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    const restoreWidth = mockWidth(300);
+    try {
+      setup({ min: 1, initial: 5 });
+      const strip = screen.getByRole("spinbutton", { name: "Campo" });
+      fireEvent.click(screen.getByRole("button", { name: "Aumentar" }));
+      expect(strip).toHaveAttribute("aria-valuenow", "6");
+      // Primeiro quadro: a roda ainda está perto do 5.
+      expect(centerLabel(strip)).toHaveTextContent("5");
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(centerLabel(strip)).toHaveTextContent("6");
+    } finally {
+      restoreWidth();
+      vi.useRealTimers();
+    }
+  });
+
+  it("with reduced motion the wheel jumps straight to the value", () => {
+    usePointer("touch");
+    const restoreMotion = mockReducedMotion(true);
+    const restoreWidth = mockWidth(300);
+    try {
+      setup({ min: 1, initial: 5 });
+      const strip = screen.getByRole("spinbutton", { name: "Campo" });
+      fireEvent.click(screen.getByRole("button", { name: "Aumentar" }));
+      expect(centerLabel(strip)).toHaveTextContent("6");
+    } finally {
+      restoreWidth();
+      restoreMotion();
+    }
   });
 
   it("keeps up when the parent has not re-rendered between moves (no stale value after reversing)", () => {
