@@ -184,8 +184,10 @@ export const ErrorBox = styled.div`
   font-size: 13px;
 `;
 
+// Na folha (que tem no mínimo a altura da de trás) ocupa a altura toda e o rodapé desce ao pé; na janela, sem efeito.
 const Root = styled.div`
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 16px;
 `;
@@ -193,6 +195,7 @@ const Root = styled.div`
 const Foot = styled.div`
   display: flex;
   gap: 8px;
+  margin-top: auto;
 `;
 
 const Summary = styled.div`

@@ -120,8 +120,10 @@ export default function RemoveStatusDialog({
   );
 }
 
+// Na folha (que tem no mínimo a altura da de trás) ocupa a altura toda e o rodapé desce ao pé; na janela, sem efeito.
 const Root = styled.div`
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 12px;
   padding: 16px;
@@ -175,6 +177,7 @@ const Foot = styled.div`
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+  margin-top: auto;
 `;
 
 const Danger = styled(BlockableButton)`
