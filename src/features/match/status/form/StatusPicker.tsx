@@ -9,8 +9,8 @@ type Props = {
   hasKeys: ReadonlySet<string>;
   onPick: (item: StatusPickerItem) => void;
   /**
-   * `grid`: 3 colunas de famílias (janela); `list`: a folha, famílias distribuídas em duas colunas (três no celular
-   * deitado). Nas duas, cada família fica inteira numa coluna, com os status empilhados.
+   * `grid`: 3 colunas de famílias (janela); `list`: a folha, em duas colunas (três no celular deitado). Nas duas, as
+   * famílias vão em linhas (1ª e 2ª lado a lado, a 3ª e a 4ª embaixo...), cada uma com os status empilhados.
    */
   layout: "grid" | "list";
 };
@@ -20,7 +20,7 @@ export default function StatusPicker({ selectedKey, hasKeys, onPick, layout }: P
   return (
     <Root $layout={layout} role="group" aria-label="Status">
       {PICKER_GROUPS.map((group) => (
-        <Family key={group.family} $layout={layout} role="group" aria-label={group.label}>
+        <Family key={group.family} role="group" aria-label={group.label}>
           <FamilyTitle>
             <Dot $color={group.items[0].color} />
             {group.label}
@@ -57,31 +57,28 @@ const Root = styled.div<{ $layout: "grid" | "list" }>`
   ${({ $layout }) => ($layout === "grid" ? gridRoot : listRoot)}
 `;
 
+/* Famílias em linhas, com o mesmo respiro nas duas telas; `start` deixa cada uma com a altura do próprio conteúdo. */
 const gridRoot = css`
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px 14px;
   align-content: start;
+  align-items: start;
 `;
 
-/* Colunas de texto: as famílias correm de cima para baixo e o navegador equilibra as alturas. */
 const listRoot = css`
-  columns: 2;
-  column-gap: 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  align-content: start;
+  align-items: start;
 
   ${media.landscapePhone} {
-    columns: 3;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 `;
 
-/* Uma família nunca começa numa coluna e continua na outra. */
-const Family = styled.div<{ $layout: "grid" | "list" }>`
-  break-inside: avoid;
-  ${({ $layout }) => $layout === "list" && css`
-    /* Respiro entre famílias da mesma coluna (as colunas não têm gap vertical). */
-    padding-bottom: 14px;
-  `}
-`;
+const Family = styled.div``;
 
 const FamilyTitle = styled.div`
   display: flex;
