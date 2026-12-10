@@ -310,6 +310,16 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
     (Intensidade, Penalidade, Vida ao voltar). A Intensidade ganhou teto 1000, só no front (o contrato não dá).
     Mockup (página única, opções A–J; a escolhida é a I): https://claude.ai/artifact/4NCN64KQqcE5CG6Ahyfx6h .
     (`NumberStepper`, `wheelLayout`, `INTENSITY_MAX`)
+55. **Rodada 3 do dono (2026-12-10): sombra escura na linha de personagem.** O degradê marrom sobre a capa saiu; entra o
+    sombreamento dos cards de personagem (`cardScrim`) deitado e curto: só garante a leitura até o fim do nick e da
+    classe (o dono recusou a sombra até a metade da linha). `overlayDark` → `overlaySoft` em 165 px → transparente em
+    225 px. (`gradients.cardScrimSide`, `CharacterRowCard`)
+56. **Hover nas caixas "Recebe" e "Vê":** a caixa cresce e acende o halo dourado dos ícones do site, porque a caixa
+    vazia não tem ícone dentro. Só com mouse. O "?" subiu 3 px. (`selfIconFx`, `ApplyToBox`, `FieldHelp`)
+57. **Apelido numa faixa escura com "Digitar ⌄" / "Fechar ⌃":** a faixa (brown950, o próximo marrom abaixo da folha)
+    mostra que rótulo, botão, campo e pílulas são um elemento só. "Fechar" recolhe sem apagar; recolhido com texto
+    que não é pílula, o texto fica à vista numa linha (decisão minha: não esconder o que vai ser enviado). No
+    computador o campo segue sempre aberto, dentro da faixa. (`AliasField`)
 
 **Em aberto com o dono:** falta provar no
 navegador (celular em pé, tablet em pé e celular deitado): o "?" e o anel verde, as três faixas, o respiro entre alça e

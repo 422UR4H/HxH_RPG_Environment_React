@@ -147,6 +147,17 @@ Sentido e Debilitado entram uma vez por variante (5 sentidos, 3 aptidões), por 
 - **"Digitar" do apelido:** sem mouse, o campo começa fechado atrás de "Digitar" em toda tela nova, salvo quando já há
   apelido (editar um status com apelido); com mouse fica sempre aberto. A antiga memória (R11,
   `localStorage["statusAliasTyping"]`) saiu a pedido do dono; o `AliasField` apaga a chave de quem já a tinha.
+- **Faixa do apelido:** rótulo, botão, campo e pílulas ficam numa faixa `surfaceRecessed` (brown950, o passo abaixo do
+  brown900 da folha) com 8 px de raio. Aberto, o botão vira **"Fechar ⌃"** (`aria-expanded`, `aria-controls`) e
+  recolhe o campo sem apagar o apelido; abrir foca o campo, fechar devolve o foco ao botão. Recolhido com um apelido
+  que não é pílula, o texto aparece numa linha da faixa (uma linha, reticências), para o mestre ver o que vai no fio.
+- **Linha de personagem (`CharacterRowCard`):** sobre a capa, a sombra é o `cardScrim` deitado e curto
+  (`gradients.cardScrimSide`: `overlayDark` na borda, `overlaySoft` em 165 px, transparente em 225 px). O texto começa
+  em ~61 px e, com os nicks e classes da seed, termina em até 127 px. Nome e classe têm o `text-shadow` do
+  `NavigationCard`. Sem capa, sem sombra.
+- **Caixas "Recebe" e "Vê":** no hover (só `any-hover`), a própria caixa cresce 15% e acende o halo dourado
+  (`selfIconFx` de `iconButtonFx.ts`, o mesmo halo dos ícones do site); o "?" (`FieldHelp`) sobe 3 px para centrar no
+  meio das maiúsculas do rótulo (medido no navegador).
 
 ## Correlação com o servidor (R8, `useStatusCommand`)
 
@@ -255,6 +266,6 @@ Um controle só para Intensidade, Penalidade e "Vida ao voltar": `−` valor `�
 - **Pendente editável:** o formulário continua editável enquanto o comando está pendente.
 - **Cópia inventada:** a linha de reação do Tirar ("Reação: {rótulo} ({ator})") e as frases dos avisos da fila (R10) não
   vêm do PD.
-- **"Digitar" abre o campo sem foco** (quem usa teclado precisa tocar nele); Enter no campo não aplica.
+- Enter no campo do apelido não aplica.
 - **Borda:** `playerIds` sem personagem na partida deixa `seers` vazio na edição e o jogador é descartado ao salvar.
 - Comprimento de apelido/conduta é medido por `.length` (UTF-16), o servidor mede runas.
