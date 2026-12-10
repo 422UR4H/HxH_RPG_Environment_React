@@ -101,10 +101,10 @@ do **formulário**, não da tela, então a mesma regra vale na janela e nas folh
     cheia; embaixo, Intensidade (160 px) | Quem vê. Os 4 botões do Quem vê pedem ~344 px sem quebrar linha (o
     mais largo, "Mestre e alvo" em negrito, ~86 px com respiro), então o mínimo seria ~520; 600 deixa folga.
   - A edição em janela (`grid`) não chega a 600 (janela de 500) e fica na faixa do meio.
-  - A frase "Não definida: …" do `IntensityStepper` (Atônito, Atordoado e Paralisado novos) quebraria em ~5 linhas na
-    coluna de 160 px. Nessa faixa (container query `status-form` ≥ 600 px, valor repetido no arquivo) ela sai do fluxo
-    (`position: absolute`, `width: 100cqw`) e ocupa a largura do formulário, abaixo da Intensidade e do Quem vê, em
-    1 linha; o campo reserva a altura dela com `margin-bottom` (`HELP_ROOM`). Abaixo de 600 px segue dentro do campo.
+  - A frase "Não definida: …" do `IntensityStepper` (Atônito, Atordoado e Paralisado novos) quebra em 3–5 linhas na
+    coluna de 160 px. Uma tentativa de pô-la na largura do formulário com `position: absolute` foi desfeita: passava por
+    baixo do Quem vê e cobria a frase "Marcados com … veem" do Escolher. O conserto certo é a frase virar um filho do
+    `FormBody` em linha cheia (limite conhecido).
 - Intensidade (150 px) ao lado do Afeta (Paralisado) a partir de `STATUS_FORM_AFFECTS_PAIR_MIN` (470 px); o Afeta ocupa o
   resto da linha. Abaixo disso empilham e os 4 botões do Afeta ocupam a largura toda. A edição em janela (`grid`) não
   muda para o Paralisado.

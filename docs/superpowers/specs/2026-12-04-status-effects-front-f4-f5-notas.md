@@ -297,11 +297,10 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
     tela e o botão de baixo ficava fora de alcance (no Tirar, o Cancelar). Agora o corpo rola por dentro; o X do
     Confira fica fora do corpo (vaza acima da folha). O Cancelar do Tirar sem morte desce ao pé, como nas outras telas.
     (`ConfirmApplyStep`, `RemoveStatusDialog`)
-53. **Frase "Não definida" na linha inteira, na faixa larga:** com a Intensidade na coluna de 160 px (formulário a
-    partir de 600 px) a frase quebrava em ~5 linhas. Ali ela ocupa a largura do formulário, abaixo da Intensidade e do
-    Quem vê. Escolhido por container query + posição absoluta dentro do próprio `IntensityStepper`, em vez de tirar a
-    frase do campo (que desalinharia a janela de edição, onde ela fica sob o controle) ou alargar a coluna.
-    (`IntensityStepper`)
+53. **Frase "Não definida" ao lado do Quem vê (desfeito):** com a Intensidade na coluna de 160 px (formulário a
+    partir de 600 px) a frase quebra em 3–5 linhas. Pô-la na largura do formulário por cima do fluxo foi tentado e
+    desfeito, porque cobria a frase do Escolher, embaixo do Quem vê. Fica quebrando na coluna até a frase virar uma
+    linha própria do formulário. (`IntensityStepper`)
 
 **Em aberto com o dono:** o visual novo da régua da Intensidade (mockup A–H, versões separadas):
 https://claude.ai/artifact/4NCN64KQqcE5CG6Ahyfx6h . Enquanto ele não escolhe, o visual atual fica. Falta provar no
