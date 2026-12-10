@@ -362,6 +362,26 @@ describe("ApplyStatusSheet (sheet)", () => {
     expect(body).not.toContainElement(screen.getByRole("button", { name: "Fechar" }));
   });
 
+  it("standing up, the list title sits in the drag zone, outside the scroll body", () => {
+    setup();
+    const sheet = screen.getByRole("dialog", { name: "Aplicar status" });
+    const zone = sheet.querySelector("[data-drag-zone]") as HTMLElement;
+    expect(within(zone).getByText("Aplicar status")).toBeInTheDocument();
+    expect(screen.getAllByText("Aplicar status")).toHaveLength(1);
+  });
+
+  it("on a landscape phone the list title scrolls with the list and only the handle is the drag zone", () => {
+    layout.value = { stacked: false, landscape: true };
+    setup();
+    const sheet = screen.getByRole("dialog", { name: "Aplicar status" });
+    const zone = sheet.querySelector("[data-drag-zone]") as HTMLElement;
+    const title = screen.getByText("Aplicar status");
+    expect(screen.getAllByText("Aplicar status")).toHaveLength(1);
+    expect(zone).not.toContainElement(title);
+    const body = [...sheet.children].find((c) => c.contains(screen.getByRole("group", { name: "Status" })));
+    expect(body).toContainElement(title);
+  });
+
   it("uses the sheet on a landscape phone too", () => {
     layout.value = { stacked: false, landscape: true };
     setup();

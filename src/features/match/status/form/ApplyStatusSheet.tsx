@@ -170,6 +170,7 @@ export default function ApplyStatusSheet({
         <StatusBottomSheet
           label="Aplicar status"
           animateIn={!backFromForm}
+          titleScrolls={layout.landscape}
           onDismiss={onClose}
           title={<Title><b>Aplicar status</b><small>· em {names.join(", ")}</small></Title>}
         >

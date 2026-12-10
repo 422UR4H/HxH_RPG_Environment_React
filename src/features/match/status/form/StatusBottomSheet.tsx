@@ -14,8 +14,13 @@ import { ScrollBody, SheetScrim } from "./StatusLayer";
 
 type Props = {
   label: string;
-  /** O título, logo abaixo da alça (faz parte da área de arrastar). */
+  /** O título, logo abaixo da alça (faz parte da área de arrastar, salvo em `titleScrolls`). */
   title: ReactNode;
+  /**
+   * Celular deitado: o título vai para dentro do corpo e rola com a lista; a área de arrastar fica só a alça.
+   * Um só título no DOM, posto conforme o layout.
+   */
+  titleScrolls?: boolean;
   /** Sobe de baixo ao montar. Desligado quando ela volta a aparecer (Voltar do formulário). */
   animateIn?: boolean;
   /** Chamado ao fim da saída (arrastou para baixo ou tocou no véu). */
@@ -36,7 +41,7 @@ const CORNER_RADIUS = 22;
  * lista continua rolando com o dedo. O arraste anda em `translate` e as animações em `transform`: as duas se
  * somam, então a saída continua de onde o dedo soltou.
  */
-export default function StatusBottomSheet({ label, title, animateIn = true, onDismiss, children }: Props) {
+export default function StatusBottomSheet({ label, title, titleScrolls = false, animateIn = true, onDismiss, children }: Props) {
   const [phase, setPhase] = useState<MotionPhase>(() => (animateIn && !prefersReducedMotion() ? "enter" : null));
   const sheetRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -113,9 +118,12 @@ export default function StatusBottomSheet({ label, title, animateIn = true, onDi
           onPointerCancel={(e) => endDrag(e, true)}
         >
           <Handle aria-hidden />
-          {title}
+          {!titleScrolls && title}
         </DragZone>
-        <ScrollBody>{children}</ScrollBody>
+        <ScrollBody>
+          {titleScrolls && title}
+          {children}
+        </ScrollBody>
       </Sheet>
     </>
   );
