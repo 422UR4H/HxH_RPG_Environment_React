@@ -8,7 +8,8 @@ import type { WsError } from "../../combat/combatErrorMessages";
 import { confirmApplyLabel, type StatusFormValues, type StatusPickerItem } from "../statusForm";
 import type { CharacterRow } from "./characterRow";
 import { DOMAIN_LABELS, DOMAIN_ORDER } from "./domains";
-import StatusSheetHeader from "./StatusSheetHeader";
+import { ScrollBody } from "./StatusLayer";
+import StatusSheetHeader, { SheetHeaderBar, StatusTitle } from "./StatusSheetHeader";
 
 type Props = {
   item: StatusPickerItem;
@@ -24,6 +25,11 @@ type Props = {
   onClose: () => void;
   /** Na janela o Confira cola no topo e o X vaza do canto dela; na folha, do topo do conteúdo. */
   inWindow?: boolean;
+  /**
+   * Folha no celular deitado: o título também rola (só a faixa do X fica fixa em cima), para sobrar o máximo de
+   * altura ao corpo que rola. Na folha em pé, o cabeçalho com o título fica fixo. Sem efeito na janela.
+   */
+  titleScrolls?: boolean;
 };
 
 // Concordância: defesa e esquiva são femininas; ataque e movimento, masculinos. Visão e audição são femininas.
@@ -101,7 +107,7 @@ function whoSeesSummary(v: StatusFormValues, recipients: readonly CharacterRow[]
 
 /** O "Confira" antes de aplicar em mais de um personagem. */
 export default function ConfirmApplyStep({
-  item, values, recipients, rows, pending, error, onBack, onConfirm, onClose, inWindow = false,
+  item, values, recipients, rows, pending, error, onBack, onConfirm, onClose, inWindow = false, titleScrolls = false,
 }: Props) {
   const parts = paramSummary(values, rows);
   const alias = values.alias.trim();
@@ -113,38 +119,55 @@ export default function ConfirmApplyStep({
       </Primary>
     </Foot>
   );
+  const description = `${item.name}, antes de aplicar`;
+  const summary = (
+    <Summary>
+      <Label>O status</Label>
+      <div>
+        <b>{item.name}</b>
+        {parts.map((p) => `, ${p}`).join("")}
+        {alias && <>, apelido <i>{alias}</i></>}
+      </div>
+      <Label>Em quem</Label>
+      <Mini>
+        {recipients.map((r) => (
+          <Pill key={r.characterId}>
+            <Piece><PieceIcon avatarUrl={r.avatarUrl} shadow={false} /></Piece>
+            {r.name}
+          </Pill>
+        ))}
+      </Mini>
+      <Label>Quem vê</Label>
+      <div>{whoSeesSummary(values, recipients, rows)}</div>
+    </Summary>
+  );
+  const errorBox = error && <ErrorBox role="alert">{error.message}</ErrorBox>;
+
+  if (inWindow) {
+    return (
+      <Root>
+        <StatusSheetHeader icon={item.icon} color={item.color} title="Confira" description={description} onClose={onClose} inWindow />
+        {summary}
+        {errorBox}
+        {footer}
+      </Root>
+    );
+  }
+
+  // Folha: o cabeçalho (ou só a faixa do X) fica fora do corpo, porque o X vaza acima da folha e a rolagem o cortaria.
+  // O resumo, o erro e o rodapé rolam juntos, e o rodapé desce ao pé da folha quando sobra altura.
   return (
-    <Root>
-      <StatusSheetHeader
-        icon={item.icon}
-        color={item.color}
-        title="Confira"
-        description={`${item.name}, antes de aplicar`}
-        onClose={onClose}
-        inWindow={inWindow}
-      />
-      <Summary>
-        <Label>O status</Label>
-        <div>
-          <b>{item.name}</b>
-          {parts.map((p) => `, ${p}`).join("")}
-          {alias && <>, apelido <i>{alias}</i></>}
-        </div>
-        <Label>Em quem</Label>
-        <Mini>
-          {recipients.map((r) => (
-            <Pill key={r.characterId}>
-              <Piece><PieceIcon avatarUrl={r.avatarUrl} shadow={false} /></Piece>
-              {r.name}
-            </Pill>
-          ))}
-        </Mini>
-        <Label>Quem vê</Label>
-        <div>{whoSeesSummary(values, recipients, rows)}</div>
-      </Summary>
-      {error && <ErrorBox role="alert">{error.message}</ErrorBox>}
-      {footer}
-    </Root>
+    <>
+      {titleScrolls
+        ? <SheetHeaderBar onClose={onClose} />
+        : <StatusSheetHeader icon={item.icon} color={item.color} title="Confira" description={description} onClose={onClose} />}
+      <ScrollBody>
+        {titleScrolls && <StatusTitle icon={item.icon} color={item.color} title="Confira" description={description} />}
+        {summary}
+        {errorBox}
+        {footer}
+      </ScrollBody>
+    </>
   );
 }
 
@@ -184,10 +207,8 @@ export const ErrorBox = styled.div`
   font-size: 13px;
 `;
 
-// Na folha (que tem no mínimo a altura da de trás) ocupa a altura toda e o rodapé desce ao pé; na janela, sem efeito.
 const Root = styled.div`
   display: flex;
-  flex: 1 0 auto;
   flex-direction: column;
   gap: 16px;
 `;

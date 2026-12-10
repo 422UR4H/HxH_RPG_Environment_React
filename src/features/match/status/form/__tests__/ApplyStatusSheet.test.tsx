@@ -362,6 +362,36 @@ describe("ApplyStatusSheet (sheet)", () => {
     expect(body).not.toContainElement(screen.getByRole("button", { name: "Fechar" }));
   });
 
+  async function openConfirm() {
+    await userEvent.click(screen.getByRole("button", { name: /^Preso/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
+    return screen.getByRole("dialog", { name: "Confira" });
+  }
+
+  it("standing up, Confira scrolls its summary and footer but keeps the header (and its X) outside", async () => {
+    setup();
+    const sheet = await openConfirm();
+    const apply = screen.getByRole("button", { name: "Aplicar nos 2" });
+    const body = [...sheet.children].find((c) => c.contains(apply));
+    expect(body).toBeDefined();
+    expect(body).toContainElement(screen.getByText("Em quem"));
+    expect(body).not.toContainElement(screen.getByRole("button", { name: "Fechar" }));
+    expect(body).not.toContainElement(screen.getByText("Confira"));
+  });
+
+  it("on a landscape phone, Confira scrolls its title too and only the X bar stays outside", async () => {
+    layout.value = { stacked: false, landscape: true };
+    setup();
+    const sheet = await openConfirm();
+    const body = [...sheet.children].find((c) => c.contains(screen.getByRole("button", { name: "Aplicar nos 2" })));
+    expect(body).toBeDefined();
+    expect(body).toContainElement(screen.getByText("Confira"));
+    expect(body).not.toContainElement(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("button", { name: "Voltar" })).toBeNull();
+  });
+
   it("standing up, the list title sits in the drag zone, outside the scroll body", () => {
     setup();
     const sheet = screen.getByRole("dialog", { name: "Aplicar status" });

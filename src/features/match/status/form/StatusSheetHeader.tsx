@@ -47,16 +47,18 @@ export default function StatusSheetHeader({ icon, color, title, description, onC
 }
 
 /**
- * A faixa de cima da folha: Voltar à esquerda e X à direita, os dois subindo 10 px acima da folha e alinhados com
+ * A faixa de cima da folha: Voltar à esquerda (só se houver `onBack`) e X à direita, os dois subindo 10 px acima da folha e alinhados com
  * as margens do conteúdo. Tem só a altura do que sobra deles abaixo do topo do conteúdo (11 px); tem de ser o 1º
  * filho da folha. Sozinha, deixa o título do status rolar com o resto (celular deitado).
  */
-export function SheetHeaderBar({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
+export function SheetHeaderBar({ onBack, onClose }: { onBack?: () => void; onClose: () => void }) {
   return (
     <Bar>
-      <BackBtn type="button" aria-label="Voltar" onClick={onBack}>
-        <img src={backArrow} alt="" />
-      </BackBtn>
+      {onBack && (
+        <BackBtn type="button" aria-label="Voltar" onClick={onBack}>
+          <img src={backArrow} alt="" />
+        </BackBtn>
+      )}
       <OverhangClose onClose={onClose} {...SHEET_CLOSE} />
     </Bar>
   );

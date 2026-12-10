@@ -146,7 +146,7 @@ export default function ApplyStatusSheet({
   );
   const errorBox = command.error && step !== "confirm" && <ErrorBox role="alert">{command.error.message}</ErrorBox>;
 
-  const confirm = (inWindow: boolean) => item && values && (
+  const confirm = (inWindow: boolean, titleScrolls = false) => item && values && (
     <ConfirmApplyStep
       item={item}
       values={values}
@@ -158,12 +158,13 @@ export default function ApplyStatusSheet({
       onConfirm={submit}
       onClose={onClose}
       inWindow={inWindow}
+      titleScrolls={titleScrolls}
     />
   );
 
   if (asSheet) {
     if (step === "confirm" && item && values) {
-      return <StatusLayer asSheet label="Confira" onDismiss={onClose}>{confirm(false)}</StatusLayer>;
+      return <StatusLayer asSheet label="Confira" onDismiss={onClose}>{confirm(false, layout.landscape)}</StatusLayer>;
     }
     if (step === "pick" || !item || !values) {
       return (

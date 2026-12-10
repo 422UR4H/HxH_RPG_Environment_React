@@ -214,6 +214,21 @@ describe("RemoveStatusDialog (through the edit)", () => {
     expect(view.send).toHaveBeenLastCalledWith({ statusEffectId: one.id, restoreCancelledActions: true });
   });
 
+  it("in the sheet the whole dialog scrolls, and the Cancelar sits at the foot after the choices", async () => {
+    layout.value = { stacked: false, landscape: true };
+    setup({ effect: withActions });
+    await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));
+    const sheet = screen.getByRole("dialog", { name: "Tirar status" });
+    const cancel = screen.getByRole("button", { name: "Cancelar" });
+    const choice = screen.getByRole("button", { name: /Tirar e devolver as ações/ });
+    const body = [...sheet.children].find((c) => c.contains(cancel));
+    expect(body).toBeDefined();
+    expect(body).toContainElement(choice);
+    // O rodapé vem depois das escolhas, no fim do corpo.
+    expect(choice.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((cancel.parentElement as HTMLElement).parentElement).toBe(choice.parentElement);
+  });
+
   it("sends restoreCancelledActions false on the second button", async () => {
     const view = setup({ effect: withActions });
     await userEvent.click(screen.getByRole("button", { name: "Tirar status" }));

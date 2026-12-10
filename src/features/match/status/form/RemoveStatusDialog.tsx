@@ -11,7 +11,7 @@ import { useMatchLayout } from "../../combat/useMatchLayout";
 import { statusLabel } from "../statusCatalog";
 import { ErrorBox, Ghost } from "./ConfirmApplyStep";
 import NumberStepper from "./NumberStepper";
-import StatusLayer from "./StatusLayer";
+import StatusLayer, { ScrollBody } from "./StatusLayer";
 import { REMOVE_SENT_TYPE, withoutRestoreRefused } from "./removeStatus";
 import { useStatusCommand } from "./useStatusCommand";
 
@@ -108,14 +108,18 @@ export default function RemoveStatusDialog({
           <b>{many ? "Tirar sem devolver as ações" : "Tirar sem devolver a ação"}</b>
           <small>{characterName} terá que declarar de novo.</small>
         </Choice>
-        <Ghost type="button" onClick={onCancel}>Cancelar</Ghost>
+        <StretchFoot>
+          <Ghost type="button" onClick={onCancel}>Cancelar</Ghost>
+        </StretchFoot>
       </>
     );
   }
 
+  // Folha: o corpo rola por dentro (celular deitado, ou muitas ações perdidas), e o Cancelar fica ao alcance. Esta
+  // tela não tem cabeçalho que vaze acima da folha, então nada é cortado.
   return (
     <StatusLayer asSheet={asSheet} width={440} label="Tirar status">
-      <Root>{body}</Root>
+      {asSheet ? <ScrollBody><Root>{body}</Root></ScrollBody> : <Root>{body}</Root>}
     </StatusLayer>
   );
 }
@@ -178,6 +182,11 @@ const Foot = styled.div`
   gap: 8px;
   justify-content: flex-end;
   margin-top: auto;
+`;
+
+// O Cancelar sozinho no rodapé (sem Morto): desce ao pé da folha e segue na largura toda, como antes.
+const StretchFoot = styled(Foot)`
+  > button { flex: 1; }
 `;
 
 const Danger = styled(BlockableButton)`
