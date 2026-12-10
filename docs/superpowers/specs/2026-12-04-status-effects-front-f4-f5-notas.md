@@ -233,7 +233,8 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
     mais próximo). Acima do máximo encosta no máximo, e um negativo abaixo do mínimo também encosta no mínimo, já ao
     digitar. Os outros campos do formulário não são número livre e seguem com botões e segmentos.
 33. **Intensidade e Apelido lado a lado** quando o formulário mede 440 px ou mais (container query `status-form`);
-    empilhados abaixo disso.
+    empilhados abaixo disso. (Substituída em 2026-12-10 pelas decisões 41 e 42: o Apelido vem primeiro e há três
+    faixas de largura.)
 34. **Intensidade e Afeta lado a lado** (Paralisado) a partir de 470 px; o Afeta ocupa o resto da linha, e no
     celular os 4 botões ocupam a largura toda.
 35. **Lista de status em folha que sobe de baixo** (bottom sheet) em toda tela de folha, em pé e deitado: alça para
@@ -292,6 +293,15 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
     e Confira; o rodapé desce ao pé da folha. Limites: não acompanha uma folha de trás que só se mexe sem mudar de
     tamanho, e o cartão do jogador não conta (ele não abre status). (`useBackSurfaceTop`, `data-table-surface`,
     `--status-back-top`)
+52. **Confira e Tirar rolam na folha (revisão final):** no celular deitado (844 × 390) os dois passavam do pé da
+    tela e o botão de baixo ficava fora de alcance (no Tirar, o Cancelar). Agora o corpo rola por dentro; o X do
+    Confira fica fora do corpo (vaza acima da folha). O Cancelar do Tirar sem morte desce ao pé, como nas outras telas.
+    (`ConfirmApplyStep`, `RemoveStatusDialog`)
+53. **Frase "Não definida" na linha inteira, na faixa larga:** com a Intensidade na coluna de 160 px (formulário a
+    partir de 600 px) a frase quebrava em ~5 linhas. Ali ela ocupa a largura do formulário, abaixo da Intensidade e do
+    Quem vê. Escolhido por container query + posição absoluta dentro do próprio `IntensityStepper`, em vez de tirar a
+    frase do campo (que desalinharia a janela de edição, onde ela fica sob o controle) ou alargar a coluna.
+    (`IntensityStepper`)
 
 **Em aberto com o dono:** o visual novo da régua da Intensidade (mockup A–H, versões separadas):
 https://claude.ai/artifact/4NCN64KQqcE5CG6Ahyfx6h . Enquanto ele não escolhe, o visual atual fica. Falta provar no

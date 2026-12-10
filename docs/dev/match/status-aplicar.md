@@ -41,6 +41,11 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
   e o rodapé). `StatusSheetHeader` põe Voltar à esquerda e X à direita, alinhados às margens do conteúdo, com 12 px
   (`SHEET_BAR_GAP`) entre o pé do Voltar e o título do status. No **Editar** não há Voltar: o nome do status sobe para a
   linha do X, à esquerda dele.
+- **Confira e Tirar rolam na folha** (`ScrollBody`; sem isso, no celular deitado, 844 × 390, o botão de baixo saía
+  da tela e a folha `fixed` não deixa a página rolar até ele). Confira: o cabeçalho (o X vaza acima da folha, e a
+  rolagem o cortaria) fica fora do corpo, e o resumo, o erro e o rodapé rolam juntos; no celular deitado o título
+  também rola e só a faixa do X (`SheetHeaderBar` sem Voltar) fica parada (`titleScrolls`). Tirar: não tem
+  cabeçalho, então o `Root` inteiro vai dentro do `ScrollBody` na folha. A janela não muda.
 - **Celular deitado:** a tela de aplicar rola inteira (título, campos, "Aplicar em", erro e o botão Aplicar); só o Voltar
   e o X ficam parados (`SheetHeaderBar` sozinho, tudo o mais dentro do `ScrollBody`). Na de editar o cabeçalho fica e só os
   campos rolam. A barra de rolagem encosta na borda direita da folha: o `ScrollBody` vai até as bordas e devolve o
@@ -58,8 +63,8 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
   (`display: none`/`contents`) e o que está dentro de `[data-closing]` não contam; o Histórico (gaveta/coluna) também
   não, é lateral. Re-mede ao montar, no `resize` e por `ResizeObserver`. **Celular deitado:** a coluna de trás vai até
   a barra do topo, então a folha fica **sempre na altura máxima** (não pula entre lista, formulário e Confira). O
-  rodapé do Confira e do Tirar (caso Morto) desce ao pé (`margin-top: auto`); no Tirar sem morte as escolhas ficam
-  no topo e a folga fica embaixo. Na janela (colunas laterais, tablet deitado) o hook fica desligado.
+  rodapé do Confira e do Tirar desce ao pé (`margin-top: auto`); no Tirar sem morte as escolhas ficam no topo e o
+  Cancelar (rodapé de um botão só, na largura toda) desce ao pé. Na janela (colunas laterais, tablet deitado) o hook fica desligado.
   Limites conhecidos: não re-mede quando uma superfície só anda sem mudar de tamanho; uma superfície que nasça com a
   folha aberta só entra no próximo `resize`; o cartão do jogador não é marcado (ele não abre status).
 
@@ -96,6 +101,10 @@ do **formulário**, não da tela, então a mesma regra vale na janela e nas folh
     cheia; embaixo, Intensidade (160 px) | Quem vê. Os 4 botões do Quem vê pedem ~344 px sem quebrar linha (o
     mais largo, "Mestre e alvo" em negrito, ~86 px com respiro), então o mínimo seria ~520; 600 deixa folga.
   - A edição em janela (`grid`) não chega a 600 (janela de 500) e fica na faixa do meio.
+  - A frase "Não definida: …" do `IntensityStepper` (Atônito, Atordoado e Paralisado novos) quebraria em ~5 linhas na
+    coluna de 160 px. Nessa faixa (container query `status-form` ≥ 600 px, valor repetido no arquivo) ela sai do fluxo
+    (`position: absolute`, `width: 100cqw`) e ocupa a largura do formulário, abaixo da Intensidade e do Quem vê, em
+    1 linha; o campo reserva a altura dela com `margin-bottom` (`HELP_ROOM`). Abaixo de 600 px segue dentro do campo.
 - Intensidade (150 px) ao lado do Afeta (Paralisado) a partir de `STATUS_FORM_AFFECTS_PAIR_MIN` (470 px); o Afeta ocupa o
   resto da linha. Abaixo disso empilham e os 4 botões do Afeta ocupam a largura toda. A edição em janela (`grid`) não
   muda para o Paralisado.
