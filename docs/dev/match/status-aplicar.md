@@ -69,8 +69,15 @@ do X à mão. A regra geral está em `src/components/CLAUDE.md`.
 ### Campos em duas colunas por container query
 `StatusFormFields` é um contêiner (`status-form`, `container-type: inline-size`): quem divide a linha mede a largura
 do **formulário**, não da tela, então a mesma regra vale na janela e nas folhas.
-- Intensidade ao lado do Apelido a partir de `STATUS_FORM_PAIR_MIN` (440 px), só nos tipos cujo único campo é a
-  Intensidade (`LONE_INTENSITY_KINDS`); abaixo, empilhados.
+- Ordem dos campos (todas as telas): **Apelido → campos do tipo → Quem vê**. O Apelido é o nome deste status (sai
+  ao lado do título), por isso fica logo abaixo dele.
+- Nos tipos cujo único campo é a Intensidade (`LONE_INTENSITY_KINDS`), três faixas:
+  - abaixo de `STATUS_FORM_PAIR_MIN` (440 px; celular em pé): tudo empilhado;
+  - de 440 a 599 px (janelas do computador, ~470): Apelido | Intensidade, Quem vê em linha cheia;
+  - a partir de `STATUS_FORM_WIDE_MIN` (600 px; folha do tablet em pé ~725, celular deitado ~744): Apelido em linha
+    cheia; embaixo, Intensidade (160 px) | Quem vê. Os 4 botões do Quem vê pedem ~344 px sem quebrar linha (o
+    mais largo, "Mestre e alvo" em negrito, ~86 px com respiro), então o mínimo seria ~520; 600 deixa folga.
+  - A edição em janela (`grid`) não chega a 600 (janela de 500) e fica na faixa do meio.
 - Intensidade (150 px) ao lado do Afeta (Paralisado) a partir de `STATUS_FORM_AFFECTS_PAIR_MIN` (470 px); o Afeta ocupa o
   resto da linha. Abaixo disso empilham e os 4 botões do Afeta ocupam a largura toda. A edição em janela (`grid`) não
   muda para o Paralisado.

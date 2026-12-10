@@ -27,12 +27,25 @@ type Props = {
  * (e não da tela) usa este nome: a mesma regra vale na janela, na folha do tablet e em qualquer largura.
  */
 export const STATUS_FORM_CONTAINER = "status-form";
-/**
- * Largura mínima do formulário para a Intensidade ir ao lado do Apelido. As janelas do computador dão ~470 px
- * de formulário (edição 500 − 32; aplicar 1060 − 540 − 32), então o corte fica abaixo disso; o celular em pé
- * (~360 px) continua empilhado.
+/*
+ * Faixas do formulário (largura do formulário, não da tela) nos tipos cujo único campo é a Intensidade:
+ * - abaixo de 440 px (celular em pé, ~360): tudo empilhado — Apelido, Intensidade, Quem vê;
+ * - de 440 a 599 px (janelas do computador, ~470: edição 500 − 32, aplicar 1060 − 540 − 32):
+ *   Apelido | Intensidade na mesma linha, Quem vê em linha cheia;
+ * - de 600 px para cima (folha do tablet em pé ~725, folha do celular deitado ~744): Apelido em linha cheia
+ *   no topo e Intensidade (estreita) | Quem vê na linha de baixo.
  */
+/** Largura mínima do formulário para a Intensidade ir ao lado do Apelido (faixa das janelas do computador). */
 export const STATUS_FORM_PAIR_MIN = 440;
+/**
+ * Largura mínima do formulário para o Apelido ganhar a linha toda e a Intensidade ir ao lado do Quem vê (faixa das
+ * folhas largas). Os 4 botões do Quem vê não podem quebrar linha: o mais largo, "Mestre e alvo" em negrito de
+ * 11,5 px, mede ~77 px, e com o respiro (4 + 4) e a divisória pede ~86 px; 4 × 86 = 344 px de Quem vê, mais
+ * Intensidade (160) e o vão (16) dá 520. Com 600 sobram 424 px (106 por botão).
+ */
+export const STATUS_FORM_WIDE_MIN = 600;
+/** Largura da Intensidade ao lado do Quem vê, na faixa larga. */
+const WIDE_INTENSITY_WIDTH = 160;
 /**
  * Largura mínima do formulário para a Intensidade (150 px) ir ao lado do Afeta no Paralisado. Com 470 px, os
  * quatro botões do Afeta ganham (470 − 150 − 16 − 3 × 6) / 4 ≈ 72 px cada, o que "Movimento" pede; abaixo disso
@@ -43,16 +56,19 @@ export const STATUS_FORM_AFFECTS_PAIR_MIN = 470;
 /** Respiro vertical entre os campos; a folha aperta (`--status-form-gap`, 14 px). */
 const FORM_GAP = "var(--status-form-gap, 18px)";
 
-/** Os tipos cujo único campo é a Intensidade: ela divide a linha com o Apelido quando cabe. */
+/** Os tipos cujo único campo é a Intensidade: ela divide a linha com o Apelido (ou com o Quem vê) quando cabe. */
 const LONE_INTENSITY_KINDS: readonly string[] = ["stupefied", "stunned", "bleeding", "burning", "freezing", "poisoned", "slowed"];
 
-/** Os campos do kind, depois Apelido e Quem vê. "Aplicar em" é da tela de aplicar. */
+/**
+ * Apelido, os campos do kind, Quem vê. O Apelido é o nome deste status (sai ao lado do título: "Atordoado · Em
+ * choque"), por isso vem logo abaixo do título, no mesmo lugar em todos os tipos. "Aplicar em" é da tela de aplicar.
+ */
 export default function StatusFormFields({ item, values, onChange, rows, layout = "stack" }: Props) {
   return (
     <FormContainer>
       <FormBody $grid={layout === "grid"} $pair={LONE_INTENSITY_KINDS.includes(item.kind)}>
-        <KindFields item={item} values={values} onChange={onChange} rows={rows} layout={layout} />
         <AliasField alias={values.alias} suggestions={aliasSuggestions(item)} onChange={(alias) => onChange({ alias })} />
+        <KindFields item={item} values={values} onChange={onChange} rows={rows} layout={layout} />
         <WhoSeesField kind={item.kind} value={values.whoSees} onChange={(whoSees) => onChange({ whoSees })} />
       </FormBody>
     </FormContainer>
@@ -124,13 +140,28 @@ const FormBody = styled.div<{ $grid: boolean; $pair: boolean }>`
   align-items: start;
   ${({ $grid }) => $grid && gridLayout}
 
-  /* Intensidade e Apelido na mesma linha onde cabem; Quem vê (e o resto) segue em linha cheia. */
+  /*
+   * Só nos tipos de Intensidade única, que têm três filhos: Apelido (1), Intensidade (2), Quem vê (3).
+   * Janelas do computador: Apelido | Intensidade, Quem vê em linha cheia.
+   */
   ${({ $pair, $grid }) => $pair && css`
     @container ${STATUS_FORM_CONTAINER} (min-width: ${STATUS_FORM_PAIR_MIN}px) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: ${FORM_GAP} 16px;
       > :nth-child(n + 3) { grid-column: 1 / -1; }
       ${$grid && gridPairReset}
+    }
+  `}
+
+  /*
+   * Folhas largas (tablet em pé, celular deitado): Apelido em linha cheia; embaixo, Intensidade estreita | Quem vê.
+   * A edição em janela (grade rótulo | controle) não chega a esta largura (janela de 500): fica na faixa de cima.
+   */
+  ${({ $pair, $grid }) => $pair && !$grid && css`
+    @container ${STATUS_FORM_CONTAINER} (min-width: ${STATUS_FORM_WIDE_MIN}px) {
+      grid-template-columns: ${WIDE_INTENSITY_WIDTH}px minmax(0, 1fr);
+      > :nth-child(1) { grid-column: 1 / -1; }
+      > :nth-child(n + 2) { grid-column: auto; }
     }
   `}
 `;
@@ -151,8 +182,9 @@ const gridLayout = css`
   ${Field} > [data-alias-toggle] { position: static; grid-column: 2; justify-self: end; }
 `;
 
-// Meia largura não comporta "rótulo | controle": Intensidade e Apelido voltam a rótulo em cima (só eles; o Quem vê segue em grade).
-// O rótulo fica na 1ª coluna e o "Digitar" do Apelido na 2ª, na mesma linha; o resto ocupa a largura toda.
+// Meia largura não comporta "rótulo | controle": Apelido e Intensidade (os dois primeiros) voltam a rótulo em cima;
+// o Quem vê segue em grade. O rótulo fica na 1ª coluna e o "Digitar" do Apelido na 2ª, na mesma linha; o resto ocupa
+// a largura toda.
 const gridPairReset = css`
   > :nth-child(-n + 2) { grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
   > :nth-child(-n + 2) > ${FieldLabel} { grid-column: 1; margin-bottom: 8px; }

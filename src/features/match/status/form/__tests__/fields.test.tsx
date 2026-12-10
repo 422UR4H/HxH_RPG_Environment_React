@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { GiBleedingWound } from "react-icons/gi";
-import { defaultValues } from "../../statusForm";
+import { defaultValues, PICKER_ITEMS } from "../../statusForm";
 import StatusSheetHeader from "../StatusSheetHeader";
 import IntensityStepper from "../IntensityStepper";
 import AffectsToggles from "../AffectsToggles";
@@ -10,6 +10,7 @@ import SenseFields from "../SenseFields";
 import WeakenedFields from "../WeakenedFields";
 import InjuriesGrid from "../InjuriesGrid";
 import ConductFields from "../ConductFields";
+import StatusFormFields from "../StatusFormFields";
 
 describe("StatusSheetHeader", () => {
   it("shows the title, the description, X and the optional Back", async () => {
@@ -149,5 +150,35 @@ describe("ConductFields", () => {
     expect(onChange).toHaveBeenLastCalledWith({ conduct: "a" });
     await userEvent.click(screen.getByRole("button", { name: "Irresistível" }));
     expect(onChange).toHaveBeenLastCalledWith({ irresistible: true });
+  });
+});
+
+describe("StatusFormFields", () => {
+  // A posição (lado a lado ou empilhado) é visual: o jsdom não faz container query. Aqui só a ordem no DOM.
+  const renderKind = (kind: string, layout: "stack" | "grid") => {
+    const item = PICKER_ITEMS.find((i) => i.kind === kind)!;
+    render(<StatusFormFields item={item} values={defaultValues(item)} onChange={() => {}} rows={[]} layout={layout} />);
+  };
+  const before = (a: HTMLElement, b: HTMLElement) =>
+    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it.each(["stack", "grid"] as const)("puts Apelido first, then the kind fields, then Quem vê (%s)", (layout) => {
+    renderKind("stupefied", layout);
+    const alias = screen.getByText("Apelido do status");
+    const intensity = screen.getByText("Intensidade");
+    const whoSees = screen.getByText("Quem vê");
+    expect(before(alias, intensity)).toBe(true);
+    expect(before(intensity, whoSees)).toBe(true);
+  });
+
+  it("keeps Paralisado's Intensidade and Afeta between Apelido and Quem vê", () => {
+    renderKind("paralyzed", "stack");
+    const alias = screen.getByText("Apelido do status");
+    const whoSees = screen.getByText("Quem vê");
+    for (const label of ["Intensidade", "Afeta"]) {
+      const el = screen.getByText(label);
+      expect(before(alias, el)).toBe(true);
+      expect(before(el, whoSees)).toBe(true);
+    }
   });
 });
