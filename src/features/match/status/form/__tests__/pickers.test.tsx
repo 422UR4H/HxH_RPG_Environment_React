@@ -21,7 +21,7 @@ describe("AliasField", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => restore());
 
-  it("without a mouse: closed, Digitar opens the field and remembers it (R11)", async () => {
+  it("without a mouse: closed, Digitar opens and focuses the field", async () => {
     restore = mockPointer("touch");
     const onChange = vi.fn();
     render(<AliasField alias="" suggestions={["Amarrado"]} onChange={onChange} />);
@@ -31,17 +31,29 @@ describe("AliasField", () => {
     await userEvent.click(screen.getByRole("button", { name: /Digitar/ }));
     expect(screen.getByRole("textbox", { name: "Apelido do status" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Digitar/ })).toBeNull();
-    expect(localStorage.getItem("statusAliasTyping")).toBe("1");
     expect(screen.getByRole("textbox", { name: "Apelido do status" })).toHaveFocus();
   });
 
-  it("without a mouse but with the memory: starts open", () => {
+  it("without a mouse: every new screen starts closed again, even after Digitar was used", async () => {
+    restore = mockPointer("touch");
+    const first = render(<AliasField alias="" suggestions={[]} onChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: /Digitar/ }));
+    first.unmount();
+    render(<AliasField alias="" suggestions={[]} onChange={() => {}} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("button", { name: /Digitar/ })).toBeInTheDocument();
+    expect(localStorage.getItem("statusAliasTyping")).toBeNull();
+  });
+
+  it("clears the old R11 memory key on load and no longer honours it", async () => {
     restore = mockPointer("touch");
     localStorage.setItem("statusAliasTyping", "1");
-    render(<AliasField alias="" suggestions={[]} onChange={() => {}} />);
-    expect(screen.getByRole("textbox")).toBeInTheDocument();
-    expect(screen.getByRole("textbox")).not.toHaveFocus();
-    expect(screen.queryByRole("button", { name: /Digitar/ })).toBeNull();
+    vi.resetModules();
+    const { default: FreshAliasField } = await import("../AliasField");
+    expect(localStorage.getItem("statusAliasTyping")).toBeNull();
+    localStorage.setItem("statusAliasTyping", "1");
+    render(<FreshAliasField alias="" suggestions={[]} onChange={() => {}} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("with a mouse: open, no Digitar", () => {

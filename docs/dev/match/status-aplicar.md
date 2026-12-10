@@ -114,8 +114,9 @@ Sentido e Debilitado entram uma vez por variante (5 sentidos, 3 aptidões), por 
   `seerPlayerIds` do servidor é convertido para personagens pelo `ownerOf` ao abrir.
 - **Controlado (R7):** "Quem controla" é opcional, escolha única (tocar de novo desmarca), pode ser o próprio alvo;
   sem marcação, sem `controllerId`.
-- **"Digitar" do apelido (R11):** sem mouse, tocar em "Digitar" grava `localStorage["statusAliasTyping"] = "1"` e o
-  campo já vem aberto nas próximas vezes. Não é chave de auth (o interceptor 401 não muda).
+- **"Digitar" do apelido:** sem mouse, o campo começa fechado atrás de "Digitar" em toda tela nova, salvo quando já há
+  apelido (editar um status com apelido); com mouse fica sempre aberto. A antiga memória (R11,
+  `localStorage["statusAliasTyping"]`) saiu a pedido do dono; o `AliasField` apaga a chave de quem já a tinha.
 
 ## Correlação com o servidor (R8, `useStatusCommand`)
 

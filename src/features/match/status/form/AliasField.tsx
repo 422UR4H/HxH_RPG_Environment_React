@@ -7,22 +7,25 @@ import { iconButtonFx } from "../../../../styles/iconButtonFx";
 import { colors } from "../../../../styles/tokens";
 import { Field, FieldLabel, OptionalNote } from "./formControls";
 
-/** R11: o mestre sem mouse que já digitou um apelido encontra o campo aberto da próxima vez. */
-export const ALIAS_TYPING_KEY = "statusAliasTyping";
-
-const readTyping = (): boolean => {
-  try { return localStorage.getItem(ALIAS_TYPING_KEY) === "1"; } catch { return false; }
-};
+/**
+ * Chave da antiga memória do "Digitar" (R11, removida): o campo voltava aberto em toda tela nova. Apagamos uma vez,
+ * ao carregar o módulo, de quem já a tinha gravada.
+ */
+const LEGACY_ALIAS_TYPING_KEY = "statusAliasTyping";
+try { localStorage.removeItem(LEGACY_ALIAS_TYPING_KEY); } catch { /* sem storage: nada a limpar */ }
 
 type Props = { alias: string; suggestions: readonly string[]; onChange: (alias: string) => void };
 
-/** "Apelido do status": pílulas de sugestão + campo (que no toque começa fechado atrás de "Digitar"). */
+/**
+ * "Apelido do status": pílulas de sugestão + campo. No toque o campo começa fechado atrás de "Digitar" em toda tela
+ * nova, salvo quando já há apelido (editar um status com apelido); com mouse fica sempre aberto.
+ */
 export default function AliasField({ alias, suggestions, onChange }: Props) {
   const hasMouse = useFinePointer();
-  const [tapped, setTapped] = useState(() => readTyping() || alias !== "");
+  const [tapped, setTapped] = useState(() => alias !== "");
   const open = hasMouse || tapped;
   const inputRef = useRef<HTMLInputElement>(null);
-  // Só o toque em "Digitar" foca o campo; aberto pela memória (R11) ou pelo mouse, não rouba o foco.
+  // Só o toque em "Digitar" foca o campo; aberto pelo apelido que já existe ou pelo mouse, não rouba o foco.
   const focusOnOpen = useRef(false);
   useEffect(() => {
     if (open && focusOnOpen.current) {
@@ -34,7 +37,6 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
   const openField = () => {
     focusOnOpen.current = true;
     setTapped(true);
-    try { localStorage.setItem(ALIAS_TYPING_KEY, "1"); } catch { /* sem storage: só não lembra */ }
   };
 
   return (
