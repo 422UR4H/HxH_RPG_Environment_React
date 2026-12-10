@@ -23,8 +23,13 @@ export const FieldLabel = styled.div`
   color: ${colors.textMuted};
 `;
 
-/** O "?" do designer (o do BlockableButton), grande e vazando acima e abaixo da linha do rótulo. */
-const HELP_SIZE = 28;
+/**
+ * O "?" do designer (o do BlockableButton), vazando um pouco acima e abaixo da linha do rótulo. 22 px: o rótulo é
+ * caixa alta de 10,5 px; o "?" lê como ícone do tamanho dele mais respiro, sem virar o maior da linha.
+ * O desenho do SVG já é concêntrico com o viewBox (contorno medido: deslocamento de 0,3 unidade em 268 na
+ * horizontal, 0 na vertical), então centralizar a caixa do botão na linha centraliza o "?": sem correção.
+ */
+const HELP_SIZE = 22;
 /** Altura da linha do rótulo (FieldLabel): o "?" não pode aumentá-la. */
 const LABEL_ROW = 18;
 
@@ -55,7 +60,7 @@ const HelpButton = styled.button.attrs({ type: "button" })`
   }
   ${iconButtonFx(1.15)}
   &:focus-visible {
-    outline: 2px solid ${colors.actionHighlight};
+    outline: 2px solid ${colors.brandAccent};
     outline-offset: 1px;
   }
 `;

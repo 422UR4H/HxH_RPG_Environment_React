@@ -247,7 +247,7 @@ const NumberInput = styled.input`
   font-weight: 700;
 
   &::placeholder { font-weight: 400; color: ${colors.textPlaceholderStrong}; }
-  &:focus-visible { outline: 2px solid ${colors.actionHighlight}; outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid ${colors.brandAccent}; outline-offset: -2px; }
 `;
 
 /* Faixa de arrastar: riscos de dial atrás do número (andam com o dedo) e "‹ ›" esmaecidos nas pontas dele. */
@@ -281,7 +281,7 @@ const Strip = styled.div`
     background: linear-gradient(to right, ${colors.surfaceInput}, transparent 28%, transparent 72%, ${colors.surfaceInput});
     pointer-events: none;
   }
-  &:focus-visible { outline: 2px solid ${colors.actionHighlight}; outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid ${colors.brandAccent}; outline-offset: -2px; }
 `;
 
 const StripValue = styled.span<{ $none: boolean }>`
