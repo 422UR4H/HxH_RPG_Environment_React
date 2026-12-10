@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 import ExpandButton from "../../../../components/ions/ExpandButton";
 import FormInput from "../../../../components/ions/FormInput";
 import useFinePointer from "../../../../hooks/useFinePointer";
+import { fieldFontSize } from "../../../../styles/formScale";
 import { iconButtonFx } from "../../../../styles/iconButtonFx";
 import { colors } from "../../../../styles/tokens";
 import { Field, FieldLabel, OptionalNote } from "./formControls";
@@ -17,7 +18,7 @@ try { localStorage.removeItem(LEGACY_ALIAS_TYPING_KEY); } catch { /* sem storage
 type Props = { alias: string; suggestions: readonly string[]; onChange: (alias: string) => void };
 
 /**
- * "Apelido do status": pílulas de sugestão + campo. No toque o campo começa fechado atrás de "Digitar" em toda tela
+ * "Apelido do status", numa faixa mais escura: rótulo, "Digitar"/"Fechar", campo e pílulas dentro dela. Pílulas de sugestão + campo. No toque o campo começa fechado atrás de "Digitar" em toda tela
  * nova, salvo quando já há apelido (editar um status com apelido); com mouse fica sempre aberto.
  */
 export default function AliasField({ alias, suggestions, onChange }: Props) {
@@ -25,6 +26,8 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
   const [tapped, setTapped] = useState(() => alias !== "");
   const open = hasMouse || tapped;
   const inputRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const inputId = useId();
   // Só o toque em "Digitar" foca o campo; aberto pelo apelido que já existe ou pelo mouse, não rouba o foco.
   const focusOnOpen = useRef(false);
   useEffect(() => {
@@ -34,10 +37,18 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
     }
   }, [open]);
 
-  const openField = () => {
+  const toggle = () => {
+    if (tapped) {
+      // Recolher não apaga o apelido; o foco volta ao botão (o campo some).
+      setTapped(false);
+      toggleRef.current?.focus();
+      return;
+    }
     focusOnOpen.current = true;
     setTapped(true);
   };
+  // Recolhido com texto que não é pílula: mostra o apelido para o mestre não perdê-lo de vista.
+  const hiddenAlias = !open && alias !== "" && !suggestions.includes(alias);
 
   return (
     <AliasBox>
@@ -45,14 +56,23 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
         Apelido do status <OptionalNote>(opcional)</OptionalNote>
       </FieldLabel>
       {/* Irmão do rótulo (não filho): na grade da edição ele vai para a coluna do controle. */}
-      {!open && (
-        <TypeButton type="button" data-alias-toggle onClick={openField}>
-          Digitar
-          <ExpandButton isExpanded={false} />
+      {!hasMouse && (
+        <TypeButton
+          ref={toggleRef}
+          type="button"
+          data-alias-toggle
+          aria-expanded={open}
+          aria-controls={inputId}
+          onClick={toggle}
+        >
+          {open ? "Fechar" : "Digitar"}
+          <ExpandButton isExpanded={open} />
         </TypeButton>
       )}
+      {hiddenAlias && <HiddenAlias>{alias}</HiddenAlias>}
       {open && (
         <AliasInput
+          id={inputId}
           ref={inputRef}
           type="text"
           aria-label="Apelido do status"
@@ -82,10 +102,23 @@ const AliasBox = styled(Field)`
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   column-gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: ${colors.surfaceRecessed};
 
   > * { grid-column: 1 / -1; }
   > ${FieldLabel} { grid-column: 1; flex-wrap: wrap; }
   > [data-alias-toggle] { grid-column: 2; grid-row: 1; }
+`;
+
+// Apelido recolhido: mesma fonte do campo, uma linha com reticências.
+const HiddenAlias = styled.div`
+  margin-top: 6px;
+  color: ${colors.textMuted};
+  ${fieldFontSize}
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 `;
 
 const AliasInput = styled(FormInput)`

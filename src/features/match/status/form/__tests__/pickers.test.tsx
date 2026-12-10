@@ -30,8 +30,39 @@ describe("AliasField", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /Digitar/ }));
     expect(screen.getByRole("textbox", { name: "Apelido do status" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Digitar/ })).toBeNull();
     expect(screen.getByRole("textbox", { name: "Apelido do status" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: /Fechar/ })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("without a mouse: Digitar, Fechar, Digitar toggles text, aria-expanded and focus, keeping the alias", async () => {
+    restore = mockPointer("touch");
+    render(<AliasField alias="Meu apelido" suggestions={[]} onChange={() => {}} />);
+    const btn = screen.getByRole("button", { name: /Fechar/ });
+    expect(btn).toHaveAttribute("aria-expanded", "true");
+    expect(btn).toHaveAttribute("aria-controls", screen.getByRole("textbox").id);
+    await userEvent.click(btn);
+    const closed = screen.getByRole("button", { name: /Digitar/ });
+    expect(closed).toHaveAttribute("aria-expanded", "false");
+    expect(closed).toHaveFocus();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText("Meu apelido")).toBeInTheDocument();
+    await userEvent.click(closed);
+    expect(screen.getByRole("textbox")).toHaveValue("Meu apelido");
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    expect(screen.getByRole("button", { name: /Fechar/ })).toBeInTheDocument();
+  });
+
+  it("without a mouse: the hidden alias line shows only for text that is not a suggestion", async () => {
+    restore = mockPointer("touch");
+    const view = render(<AliasField alias="Amarrado" suggestions={["Amarrado"]} onChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: /Fechar/ }));
+    // A pílula marcada já mostra o apelido: só ela, sem linha extra.
+    expect(screen.getAllByText("Amarrado")).toHaveLength(1);
+    view.unmount();
+    render(<AliasField alias="Outro" suggestions={["Amarrado"]} onChange={() => {}} />);
+    expect(screen.queryByText("Outro")).toBeNull(); // aberto: só o valor do campo
+    await userEvent.click(screen.getByRole("button", { name: /Fechar/ }));
+    expect(screen.getByText("Outro")).toBeInTheDocument();
   });
 
   it("without a mouse: every new screen starts closed again, even after Digitar was used", async () => {
