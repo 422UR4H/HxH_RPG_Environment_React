@@ -7,7 +7,7 @@ import { mockReducedMotion } from "../../../../../test/reducedMotion";
 import { colors } from "../../../../../styles/tokens";
 import NumberStepper from "../NumberStepper";
 import {
-  fromPosition, gainForSpeed, liftPosition, LIFT_TREMOR_PX, LIFT_WINDOW_MS, MAX_GAIN, MAX_DIGITS, NARROW_WHEEL, pruneSamples,
+  fromPosition, gainForSpeed, liftPosition, LIFT_GAIN_EPSILON, LIFT_TREMOR_PX, LIFT_WINDOW_MS, MAX_GAIN, MAX_DIGITS, NARROW_WHEEL, pruneSamples,
   PX_PER_UNIT, SAMPLE_KEEP_MS, sanitizeDigits, settleStep, stepValue, wheelLayout,
 } from "../numberStepperMath";
 
@@ -130,15 +130,27 @@ describe("numberStepperMath", () => {
     expect(settleStep(0.995, 1)).toBe(1);
   });
 
-  it("lift: a finger move under 12 px in the last 60 ms is undone, interpolating between samples", () => {
+  it("lift: an amplified finger move under 12 px in the last 60 ms is undone, interpolating between samples", () => {
     expect(LIFT_TREMOR_PX).toBe(1.5 * PX_PER_UNIT);
-    // Dedo parado em 6 por muito tempo, depois um tremor de 7 px (0,9 casa) logo antes de soltar.
-    const samples = [{ t: 0, p: 6, x: 100 }, { t: 1000, p: 6, x: 100 }, { t: 1010, p: 6.9, x: 93 }];
+    // Dedo parado em 6 por muito tempo, depois um tremor de 7 px que o ganho levou a 1,4 casa.
+    const samples = [{ t: 0, p: 6, x: 100 }, { t: 1000, p: 6, x: 100 }, { t: 1010, p: 7.4, x: 93 }];
     expect(liftPosition(samples, 1012)).toEqual({ p: 6, sample: samples[0] });
-    // Interpolação: a 60 ms do fim o dedo estava a meio caminho entre t = 0 e t = 160.
-    const sparse = [{ t: 0, p: 10, x: 100 }, { t: 160, p: 11, x: 92 }, { t: 180, p: 11.4, x: 89 }];
+    // Interpolação: a 60 ms do fim a régua e o dedo estavam a meio caminho entre t = 0 e t = 160.
+    const sparse = [{ t: 0, p: 10, x: 100 }, { t: 160, p: 11, x: 92 }, { t: 180, p: 13, x: 89 }];
     expect(liftPosition(sparse, 140).p).toBeCloseTo(10.5);
     expect(LIFT_WINDOW_MS).toBe(60);
+  });
+
+  it("lift: a slow drag at gain 1 still moving at lift is kept, even across a .5 boundary in the window", () => {
+    // 4 px a cada 80 ms: a régua anda exatamente o que o dedo andou; a 60 ms do fim ela estava em 6,125 (→ 6).
+    const samples = [{ t: 0, p: 5.5, x: 96 }, { t: 80, p: 6, x: 92 }, { t: 160, p: 6.5, x: 88 }];
+    expect(liftPosition(samples, 160)).toEqual({ p: 6.5, sample: samples[2] });
+    expect(LIFT_GAIN_EPSILON).toBeGreaterThan(0);
+  });
+
+  it("lift: after a 200 ms pause the value in the center is kept", () => {
+    const samples = [{ t: 0, p: 1, x: 100 }, { t: 20, p: 9.6, x: 60 }];
+    expect(liftPosition(samples, 220)).toEqual({ p: 9.6, sample: samples[1] });
   });
 
   it("lift: 3 fast events totaling 9 px are undone even when the gain moved the ruler several units", () => {
@@ -605,6 +617,20 @@ describe("NumberStepper with touch (drag)", () => {
     fireEvent.pointerUp(strip, { ...touch, clientX: 86 });
     expect(onValue).toHaveBeenLastCalledWith(6);
     expect(strip).toHaveAttribute("aria-valuenow", "6");
+  });
+
+  it("a slow drag still moving at lift keeps the number in the center (gain 1 is never undone)", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: 1, initial: 5 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    // 4 px a cada 80 ms (devagar): 5,5 → 6,0 → 6,5; a 60 ms do fim a régua passava por 6,125.
+    for (const x of [96, 92, 88]) { tick(80); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    expect(centerLabel(strip)).toHaveTextContent("7");
+    fireEvent.pointerUp(strip, { ...touch, clientX: 88 });
+    expect(onValue).toHaveBeenLastCalledWith(7);
+    expect(strip).toHaveAttribute("aria-valuenow", "7");
   });
 
   it("3 fast events of 3 px with the gain on are undone on lift", () => {
