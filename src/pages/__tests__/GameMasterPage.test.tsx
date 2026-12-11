@@ -3381,6 +3381,8 @@ describe("GameMasterPage", () => {
       expect(zone()).toHaveAttribute("data-open", "true");
       expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
       expect(statusSheet()).not.toHaveAttribute("inert");
+      // A ficha e a folha de status estão no mesmo z-index (54): a folha só fica na frente por vir depois no DOM.
+      expect(zone().compareDocumentPosition(statusSheet()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
   });
 
