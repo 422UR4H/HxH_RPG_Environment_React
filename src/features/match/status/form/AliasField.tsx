@@ -3,9 +3,9 @@ import styled from "styled-components";
 import ExpandButton from "../../../../components/ions/ExpandButton";
 import FormInput from "../../../../components/ions/FormInput";
 import useFinePointer from "../../../../hooks/useFinePointer";
-import { fieldFontSize } from "../../../../styles/formScale";
 import { iconButtonFx } from "../../../../styles/iconButtonFx";
 import { colors } from "../../../../styles/tokens";
+import { STATUS_TITLE_FONT_SIZE } from "./StatusSheetHeader";
 import { Field, FieldLabel, OptionalNote } from "./formControls";
 
 /**
@@ -102,7 +102,8 @@ const AliasBox = styled(Field)`
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   column-gap: 8px;
-  padding: 8px 10px;
+  row-gap: 8px; // único espaçamento vertical entre rótulo, campo/texto recolhido e pílulas
+  padding: 8px 10px; // igual em cima e embaixo
   border-radius: 8px;
   background: ${colors.surfaceRecessed};
 
@@ -113,9 +114,9 @@ const AliasBox = styled(Field)`
 
 // Apelido recolhido: mesma fonte do campo, uma linha com reticências.
 const HiddenAlias = styled.div`
-  margin-top: 6px;
   color: ${colors.textMuted};
-  ${fieldFontSize}
+  font-size: ${STATUS_TITLE_FONT_SIZE}px;
+  line-height: 1.35; // comporta descendentes (g, j, ç); sem altura fixa nem corte vertical
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -123,9 +124,9 @@ const HiddenAlias = styled.div`
 
 const AliasInput = styled(FormInput)`
   width: 100%;
-  min-height: 34px;
   padding: 7px 10px;
-  margin-bottom: 7px;
+  font-size: ${STATUS_TITLE_FONT_SIZE}px; // vence a escala do FormInput (24 px no tablet)
+  line-height: 1.35;
 `;
 
 // Seta maior que a linha, alinhada ao texto, sem crescer a linha (padrão do JointProficiencyCard).

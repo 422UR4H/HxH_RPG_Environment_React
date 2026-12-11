@@ -52,6 +52,19 @@ describe("AliasField", () => {
     expect(screen.getByRole("button", { name: /Fechar/ })).toBeInTheDocument();
   });
 
+  it("uses the status title size (17px) in the field and in the collapsed text, with no margin-bottom on the field", async () => {
+    restore = mockPointer("touch");
+    render(<AliasField alias="Meu apelido" suggestions={[]} onChange={() => {}} />);
+    const input = screen.getByRole("textbox");
+    expect(input).toHaveStyle({ fontSize: "17px" });
+    expect(parseFloat(getComputedStyle(input).marginBottom || "0")).toBe(0);
+    await userEvent.click(screen.getByRole("button", { name: /Fechar/ }));
+    const line = screen.getByText("Meu apelido");
+    expect(line).toHaveStyle({ fontSize: "17px" });
+    expect(["", "auto"]).toContain(getComputedStyle(line).height);
+    expect(getComputedStyle(line).lineHeight).toBe("1.35");
+  });
+
   it("without a mouse: the hidden alias line shows only for text that is not a suggestion", async () => {
     restore = mockPointer("touch");
     const view = render(<AliasField alias="Amarrado" suggestions={["Amarrado"]} onChange={() => {}} />);

@@ -135,9 +135,15 @@ const IconBox = styled.div<{ $color: string }>`
   svg { width: 28px; height: 28px; }
 `;
 
+/**
+ * Tamanho do título do status. O apelido (AliasField) usa o mesmo: ele renomeia o status e aparece no lugar do
+ * título; e abaixo de 16 px o Safari do iPhone dá zoom ao focar o campo.
+ */
+export const STATUS_TITLE_FONT_SIZE = 17;
+
 const Name = styled.b`
   display: block;
-  font-size: 17px;
+  font-size: ${STATUS_TITLE_FONT_SIZE}px;
   line-height: 1.2;
   color: ${colors.textPrimary};
 `;
