@@ -133,3 +133,45 @@ export function settleStep(shown: number, target: number): number {
   const d = target - shown;
   return Math.abs(d) < 0.01 ? target : shown + d * 0.28;
 }
+
+/*
+ * Tremor ao levantar o dedo: no último instante o dedo rola alguns pixels muito rápido, a velocidade alta liga o
+ * ganho e esse tremor andava uma ou mais casas. No `pointerup` a régua olha para trás.
+ */
+/** Janela do tremor (ms): o que a posição andou nos últimos 60 ms antes de soltar. */
+export const LIFT_WINDOW_MS = 60;
+/** Menos que isso na janela é tremor (desfeito); daí para cima é um gesto rápido de propósito (vale). */
+export const LIFT_TREMOR_UNITS = 1.5;
+/** Quanto de histórico o arrasto guarda (ms): folga sobre a janela do tremor. */
+export const SAMPLE_KEEP_MS = 120;
+
+/** Uma amostra do arrasto: instante (ms) e posição contínua da régua. */
+export type DragSample = { t: number; p: number };
+
+/**
+ * Descarta as amostras mais velhas que `SAMPLE_KEEP_MS`, mas guarda sempre a última de antes do corte: com o dedo
+ * parado há muito tempo, ela é a posição de "60 ms atrás".
+ */
+export function pruneSamples<S extends DragSample>(samples: S[], now: number): void {
+  while (samples.length > 1 && samples[1].t <= now - SAMPLE_KEEP_MS) samples.shift();
+}
+
+/**
+ * Posição em que a régua assenta ao soltar. `samples` em ordem de tempo, a última é a posição atual.
+ * A posição de `LIFT_WINDOW_MS` atrás é interpolada entre as duas amostras em volta (os eventos chegam espaçados);
+ * antes da primeira amostra, vale a primeira. Se a posição andou menos de `LIFT_TREMOR_UNITS` na janela, devolve a
+ * de antes (o tremor é desfeito); senão, a atual. `sample` é a amostra cuja régua vale para `p` (a de "não definida"
+ * tem outro mínimo).
+ */
+export function liftPosition<S extends DragSample>(samples: readonly S[], now: number): { p: number; sample: S } {
+  const current = samples[samples.length - 1];
+  const at = now - LIFT_WINDOW_MS;
+  let i = 0;
+  while (i + 1 < samples.length && samples[i + 1].t <= at) i++;
+  const before = samples[i];
+  const after = samples[i + 1];
+  let p = before.p;
+  if (after && before.t <= at && after.t > before.t) p = before.p + ((after.p - before.p) * (at - before.t)) / (after.t - before.t);
+  if (Math.abs(current.p - p) < LIFT_TREMOR_UNITS) return { p, sample: before };
+  return { p: current.p, sample: current };
+}

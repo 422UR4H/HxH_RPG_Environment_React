@@ -4,8 +4,8 @@ import useFinePointer from "../../../../hooks/useFinePointer";
 import { colors } from "../../../../styles/tokens";
 import { prefersReducedMotion } from "../../../../utils/prefersReducedMotion";
 import {
-  clampPosition, emptyEntryBounds, fromPosition, gainForSpeed, lowerBound, PX_PER_UNIT, sanitizeDigits, settleStep, stepValue,
-  toPosition, wheelLayout, type Bounds,
+  clampPosition, emptyEntryBounds, fromPosition, gainForSpeed, liftPosition, lowerBound, pruneSamples, PX_PER_UNIT, sanitizeDigits,
+  settleStep, stepValue, toPosition, wheelLayout, type Bounds, type DragSample,
 } from "./numberStepperMath";
 
 type Props = {
@@ -20,8 +20,15 @@ type Props = {
   ariaLabel: string;
 };
 
+/** Amostra do arrasto com a régua que valia nela (a de "não definida" tem outro mínimo). */
+type Sample = DragSample & { bounds: Bounds };
+
 type Drag = {
-  id: number; bounds: Bounds; origin: Bounds; lastX: number; lastT: number; speed: number | null; acc: number; pos: number;
+  id: number; bounds: Bounds; origin: Bounds; lastX: number; lastT: number; speed: number | null;
+  /** Posição contínua da régua, já dentro dos limites; o valor é o da posição inteira mais perto, `round(p)`. */
+  p: number;
+  /** Posições dos últimos `SAMPLE_KEEP_MS`, para desfazer o tremor ao levantar o dedo (`liftPosition`). */
+  samples: Sample[];
   /** Último valor entregue ao pai neste arrasto: o `value` da prop pode estar velho entre dois `pointermove`. */
   emitted: number | undefined;
 };
@@ -174,8 +181,9 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
 
   useEffect(() => { painted.current = shown; });
 
-  const apply = (d: Drag) => {
-    const next = fromPosition(d.pos, d.bounds);
+  // Entrega o valor da posição inteira mais perto do centro: é o mesmo número que a roda pinta de verde.
+  const emit = (d: Drag, p: number, b: Bounds) => {
+    const next = fromPosition(Math.round(p), b);
     if (next === d.emitted) return;
     d.emitted = next;
     onChange(next);
@@ -187,7 +195,11 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     // Partindo de "não definida", a régua deste arrasto começa em clamp(1, min, max) (ver `emptyEntryBounds`).
     const b = value === undefined ? emptyEntryBounds(bounds) : bounds;
     const start = toPosition(value, b);
-    drag.current = { id: e.pointerId, bounds: b, origin: bounds, lastX: e.clientX, lastT: performance.now(), speed: null, acc: 0, pos: start, emitted: value };
+    const now = performance.now();
+    drag.current = {
+      id: e.pointerId, bounds: b, origin: bounds, lastX: e.clientX, lastT: now, speed: null, p: start,
+      samples: [{ t: now, p: start, bounds: b }], emitted: value,
+    };
     setLive({ phase: start, bounds: b });
   };
 
@@ -202,27 +214,31 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     d.lastX = e.clientX;
     d.lastT = now;
     // É uma régua: ela anda com o dedo, então arrastar para a esquerda traz os números maiores (à direita).
-    d.acc -= (dx / PX_PER_UNIT) * gainForSpeed(d.speed);
-    const whole = Math.trunc(d.acc);
-    d.acc -= whole;
-    const clamped = clampPosition(d.pos + whole, d.bounds);
-    // Encostou num limite: a sobra do arrasto não fica guardada (voltar já desfaz).
-    if (clamped !== d.pos + whole) d.acc = 0;
-    d.pos = clamped;
-    // No limite, a fração que empurra para fora também some: a roda não passa do primeiro nem do último número.
-    if ((d.pos <= lowerBound(d.bounds) && d.acc < 0) || (d.bounds.max !== undefined && d.pos >= d.bounds.max && d.acc > 0)) d.acc = 0;
+    // A posição contínua fica presa nos limites: encostou, a sobra do arrasto não fica guardada (voltar já desfaz),
+    // e a roda não passa do primeiro nem do último número.
+    d.p = clampPosition(d.p - (dx / PX_PER_UNIT) * gainForSpeed(d.speed), d.bounds);
     // A entrada em clamp(1, min, max) só decide o primeiro valor que sai de "não definida"; dali em diante a régua
     // é a de sempre (voltar para a direita passa por 0 e negativos e só esvazia abaixo do mínimo de verdade).
-    if (d.bounds !== d.origin && d.bounds.min !== undefined && d.pos >= d.bounds.min) d.bounds = d.origin;
-    setLive({ phase: d.pos + d.acc, bounds: d.bounds });
-    apply(d);
+    if (d.bounds !== d.origin && d.bounds.min !== undefined && Math.round(d.p) >= d.bounds.min) d.bounds = d.origin;
+    d.samples.push({ t: now, p: d.p, bounds: d.bounds });
+    pruneSamples(d.samples, now);
+    setLive({ phase: d.p, bounds: d.bounds });
+    emit(d, d.p, d.bounds);
   };
 
-  const end = (e: PointerEvent<HTMLDivElement>) => {
+  // Soltar: a roda assenta em `round(p)`, o valor já entregue, então nada muda; só o tremor do fim é desfeito.
+  // Cancelado (pointercancel, captura perdida): fica o valor atual.
+  const end = (e: PointerEvent<HTMLDivElement>, lifted: boolean) => {
     const d = drag.current;
     if (d?.id !== e.pointerId) return;
     drag.current = null;
-    skipSettle.current = d.bounds !== d.origin;
+    let final = d.bounds;
+    if (lifted) {
+      const { p, sample } = liftPosition(d.samples, performance.now());
+      final = sample.bounds;
+      emit(d, p, final);
+    }
+    skipSettle.current = final !== d.origin;
     setLive(null);
   };
 
@@ -247,9 +263,9 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
       data-dragging={dragging || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
+      onPointerUp={(e) => end(e, true)}
+      onPointerCancel={(e) => end(e, false)}
+      onLostPointerCapture={(e) => end(e, false)}
       onKeyDown={onKeyDown}
     >
       <Wheel aria-hidden="true">
@@ -289,6 +305,20 @@ function useStripWidth(ref: RefObject<HTMLDivElement | null>): number {
 }
 
 const CONTROL_HEIGHT = 40;
+const BOX_BORDER = 1;
+
+/*
+ * Largura dos botões − e ＋ em degraus pela largura da caixa (decisão do dono, opção D): numa régua larga o botão
+ * de 42 px fica pequeno demais para o dedo e perdido na faixa. A caixa estreita (o seletor pequeno) não muda.
+ * Sem JS: container query na própria caixa, que vale nos dois modos (toque e computador).
+ */
+const STEP_BUTTON_WIDTH = 42;
+/** De 200 px de caixa em diante. */
+const STEP_BUTTON_WIDE = { from: 200, width: 60 };
+/** De 400 px de caixa em diante. */
+const STEP_BUTTON_WIDER = { from: 400, width: 68 };
+/** A container query mede a área de conteúdo, sem a borda: o degrau é pela largura da caixa inteira. */
+const fromBoxWidth = (box: number) => `@container (min-width: ${box - 2 * BOX_BORDER}px)`;
 
 /* Caixa: − e ＋ neutros nas pontas, miolo no fundo rebaixado. A borda fica verde enquanto o dedo arrasta. */
 const StepperBox = styled.div`
@@ -298,7 +328,9 @@ const StepperBox = styled.div`
   width: 100%;
   height: ${CONTROL_HEIGHT}px;
   box-sizing: border-box;
-  border: 1px solid ${colors.borderInput};
+  /* A caixa é o contêiner da largura dos botões (ver STEP_BUTTON_WIDTH). */
+  container-type: inline-size;
+  border: ${BOX_BORDER}px solid ${colors.borderInput};
   border-radius: 8px;
   overflow: hidden;
   background: ${colors.surfaceInput};
@@ -311,7 +343,7 @@ const StepperBox = styled.div`
 /* Botões neutros (marrom da mesa), iguais no toque e no computador. */
 const StepButton = styled.button.attrs({ type: "button" })`
   flex: none;
-  width: 42px;
+  width: ${STEP_BUTTON_WIDTH}px;
   height: ${CONTROL_HEIGHT - 2}px;
   padding: 0;
   border: 0;
@@ -330,6 +362,8 @@ const StepButton = styled.button.attrs({ type: "button" })`
   &:disabled { background: ${colors.surfaceDisabled}; color: ${colors.textDisabledOnDark}; cursor: default; }
   &:focus-visible { outline: 2px solid ${colors.textPrimary}; outline-offset: -4px; }
   @media (prefers-reduced-motion: reduce) { transition: none; }
+  ${fromBoxWidth(STEP_BUTTON_WIDE.from)} { width: ${STEP_BUTTON_WIDE.width}px; }
+  ${fromBoxWidth(STEP_BUTTON_WIDER.from)} { width: ${STEP_BUTTON_WIDER.width}px; }
 `;
 
 /* Miolo comum aos dois modos: fundo rebaixado com sombra interna. */

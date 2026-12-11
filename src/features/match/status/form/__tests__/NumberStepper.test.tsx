@@ -7,7 +7,8 @@ import { mockReducedMotion } from "../../../../../test/reducedMotion";
 import { colors } from "../../../../../styles/tokens";
 import NumberStepper from "../NumberStepper";
 import {
-  fromPosition, gainForSpeed, MAX_GAIN, MAX_DIGITS, NARROW_WHEEL, sanitizeDigits, settleStep, stepValue, wheelLayout,
+  fromPosition, gainForSpeed, liftPosition, LIFT_TREMOR_UNITS, LIFT_WINDOW_MS, MAX_GAIN, MAX_DIGITS, NARROW_WHEEL, pruneSamples,
+  SAMPLE_KEEP_MS, sanitizeDigits, settleStep, stepValue, wheelLayout,
 } from "../numberStepperMath";
 
 let restorePointer = () => {};
@@ -127,6 +128,33 @@ describe("numberStepperMath", () => {
   it("settle step covers 28% of the gap and lands below 0.01", () => {
     expect(settleStep(0, 1)).toBeCloseTo(0.28);
     expect(settleStep(0.995, 1)).toBe(1);
+  });
+
+  it("lift: a small change in the last 60 ms is undone, interpolating the position between samples", () => {
+    // Dedo parado em 6 por muito tempo, depois um tremor de 0,9 casa logo antes de soltar.
+    const samples = [{ t: 0, p: 6 }, { t: 1000, p: 6 }, { t: 1010, p: 6.9 }];
+    expect(liftPosition(samples, 1012)).toEqual({ p: 6, sample: samples[0] });
+    // Interpolação: a 60 ms do fim o dedo estava a meio caminho entre 10 (t = 0) e 11 (t = 160).
+    const sparse = [{ t: 0, p: 10 }, { t: 160, p: 11 }, { t: 180, p: 11.4 }];
+    expect(liftPosition(sparse, 140).p).toBeCloseTo(10.5);
+    expect(LIFT_WINDOW_MS).toBe(60);
+  });
+
+  it("lift: a change of 1.5 units or more in the last 60 ms is a deliberate fast gesture and stands", () => {
+    const fast = [{ t: 0, p: 1 }, { t: 20, p: 6 }, { t: 40, p: 11 }];
+    expect(liftPosition(fast, 40)).toEqual({ p: 11, sample: fast[2] });
+    const edge = [{ t: 0, p: 5 }, { t: 100, p: 5 }, { t: 130, p: 5 + LIFT_TREMOR_UNITS }];
+    expect(liftPosition(edge, 130).p).toBe(5 + LIFT_TREMOR_UNITS);
+    // Uma amostra só (tocou e soltou): fica onde está.
+    const single = [{ t: 0, p: 3 }];
+    expect(liftPosition(single, 500)).toEqual({ p: 3, sample: single[0] });
+  });
+
+  it("prune keeps the last sample before the cutoff as the anchor", () => {
+    const samples = [{ t: 0, p: 1 }, { t: 10, p: 2 }, { t: 500, p: 3 }];
+    pruneSamples(samples, 500);
+    expect(samples).toEqual([{ t: 10, p: 2 }, { t: 500, p: 3 }]);
+    expect(SAMPLE_KEEP_MS).toBeGreaterThan(LIFT_WINDOW_MS);
   });
 
   it("keeps only digits, a leading minus only when negatives are allowed, and a digit cap", () => {
@@ -500,6 +528,131 @@ describe("NumberStepper with touch (drag)", () => {
     tick(4);
     fireEvent.pointerMove(strip, { ...touch, pointerId: 2, clientX: 80 });
     expect(onValue).not.toHaveBeenCalled();
+  });
+
+  it("delivers the nearest number while dragging (rounding, not truncating): 0.625 past 6 is 7, and lifting keeps it", () => {
+    usePointer("touch");
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    const restoreWidth = mockWidth(300);
+    const tick = clock();
+    try {
+      const onValue = setup({ min: 1, initial: 5 });
+      const strip = screen.getByRole("spinbutton", { name: "Campo" });
+      fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+      tick(160);
+      fireEvent.pointerMove(strip, { ...touch, clientX: 92 }); // 6
+      tick(160);
+      fireEvent.pointerMove(strip, { ...touch, clientX: 87 }); // 5 px devagar: 6,625
+      expect(onValue).toHaveBeenLastCalledWith(7);
+      expect(centerLabel(strip)).toHaveTextContent("7");
+      tick(300);
+      fireEvent.pointerUp(strip, { ...touch, clientX: 87 });
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(onValue).toHaveBeenLastCalledWith(7);
+      expect(onValue).toHaveBeenCalledTimes(2);
+      expect(centerLabel(strip)).toHaveTextContent("7");
+    } finally {
+      restoreWidth();
+      vi.useRealTimers();
+    }
+  });
+
+  it("a fraction of 0.375 past 6 stays on 6, during the drag and after lifting", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: 1, initial: 5 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 92 });
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 89 }); // 3 px: 6,375
+    expect(centerLabel(strip)).toHaveTextContent("6");
+    tick(300);
+    fireEvent.pointerUp(strip, { ...touch, clientX: 89 });
+    expect(onValue).toHaveBeenLastCalledWith(6);
+    expect(onValue).toHaveBeenCalledTimes(1);
+    expect(strip).toHaveAttribute("aria-valuenow", "6");
+  });
+
+  it("a fast 3 px tremor right before lifting does not change the value", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: 1, initial: 5 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 92 }); // 6, e o dedo fica parado
+    tick(200);
+    // O tremor ao levantar: 3 px rápidos, duas vezes; a velocidade liga o ganho e a régua chega ao 7.
+    fireEvent.pointerMove(strip, { ...touch, clientX: 89 });
+    tick(4);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 86 });
+    expect(onValue).toHaveBeenLastCalledWith(7);
+    fireEvent.pointerUp(strip, { ...touch, clientX: 86 });
+    expect(onValue).toHaveBeenLastCalledWith(6);
+    expect(strip).toHaveAttribute("aria-valuenow", "6");
+  });
+
+  it("a fast drag to the end keeps the final value on lift", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: 1, max: 30, initial: 1 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 200 });
+    for (let x = 192; x >= 120; x -= 8) { tick(4); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    fireEvent.pointerUp(strip, { ...touch, clientX: 120 });
+    expect(onValue).toHaveBeenLastCalledWith(30);
+    cleanup();
+    // Rápido sem chegar ao limite: o gesto de propósito também vale.
+    const second = setup({ min: 1, initial: 1 });
+    const free = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(free, { ...touch, clientX: 48 });
+    for (let x = 40; x >= 0; x -= 8) { tick(4); fireEvent.pointerMove(free, { ...touch, clientX: x }); }
+    fireEvent.pointerUp(free, { ...touch, clientX: 0 });
+    expect(second).toHaveBeenLastCalledWith(1 + 6 * MAX_GAIN);
+  });
+
+  it("a cancelled drag keeps the current value (no tremor rule)", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: 1, initial: 5 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    tick(200);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 92 });
+    tick(4);
+    fireEvent.pointerCancel(strip, { ...touch, clientX: 92 });
+    expect(onValue).toHaveBeenLastCalledWith(6);
+    expect(onValue).toHaveBeenCalledTimes(1);
+  });
+
+  it("from empty, a quick lift that undoes the first step goes back to 'not defined'", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: -10, max: 30, allowUndefined: true, initial: undefined });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    tick(10);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 97 }); // devagar o bastante: 0,375 → ainda vazio
+    tick(10);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 94 });
+    expect(onValue).toHaveBeenLastCalledWith(1);
+    fireEvent.pointerUp(strip, { ...touch, clientX: 94 });
+    expect(onValue).toHaveBeenLastCalledWith(undefined);
+    expect(strip).toHaveAttribute("aria-valuetext", "Não definida");
+  });
+
+  it("the - and + buttons grow in steps with the box width (container query, both modes)", () => {
+    usePointer("touch");
+    setup();
+    const css = Array.from(document.querySelectorAll("style")).map((st) => st.textContent ?? "").join("\n");
+    expect(css).toContain("container-type:inline-size");
+    expect(css).toContain("width:42px");
+    // A query mede o conteúdo (sem a borda de 1 px dos dois lados): 198 e 398 são 200 e 400 px de caixa.
+    expect(css).toMatch(/@container \(min-width: 198px\)\{[^}]*width:60px/);
+    expect(css).toMatch(/@container \(min-width: 398px\)\{[^}]*width:68px/);
+    expect(css.indexOf("min-width: 198px")).toBeLessThan(css.indexOf("min-width: 398px"));
   });
 
   it("arrow keys change the focused strip, and the buttons still work", async () => {
