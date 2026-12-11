@@ -113,7 +113,8 @@ export default function StatusBottomSheet({ label, title, titleScrolls = false, 
         style={backTop}
         $phase={phase}
         $behind={behind}
-        inert={closing}
+        // Saindo, ou atrás da ficha: fora do Tab, do leitor de tela e do toque.
+        inert={closing || behind}
         onAnimationEnd={onAnimationEnd}
       >
         <DragZone

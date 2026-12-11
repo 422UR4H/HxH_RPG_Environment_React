@@ -3350,6 +3350,7 @@ describe("GameMasterPage", () => {
       act(() => screen.getByTestId("select-actor-c1").click());
       await openEditFromPieceBox();
       expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
+      expect(statusSheet()).not.toHaveAttribute("inert");
 
       await user.click(railButton("Ficha"));
       expect(zone()).toHaveAttribute("data-open", "true");
@@ -3357,12 +3358,15 @@ describe("GameMasterPage", () => {
       expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_BEHIND_Z_INDEX) });
       expect(statusScrim()).toHaveStyle({ zIndex: String(SHEET_BEHIND_Z_INDEX), pointerEvents: "none" });
       expect(SHEET_BEHIND_Z_INDEX).toBeLessThan(SHEET_SCRIM_Z_INDEX);
+      // Atrás: fora do Tab, do leitor de tela e do toque nas bordas que aparecem além da ficha.
+      expect(statusSheet()).toHaveAttribute("inert");
 
       // Tocar fora fecha a ficha (o véu dela), não a status.
       await user.click(screen.getByTestId("sheet-scrim"));
       expect(railButton("Ficha")).toHaveAttribute("aria-pressed", "false");
       expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
       expect(statusScrim()).not.toHaveStyle({ pointerEvents: "none" });
+      expect(statusSheet()).not.toHaveAttribute("inert");
     });
 
     it("opening a status sheet with the sheet already open keeps the status in front", async () => {
@@ -3376,6 +3380,7 @@ describe("GameMasterPage", () => {
       await openEditFromPieceBox();
       expect(zone()).toHaveAttribute("data-open", "true");
       expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
+      expect(statusSheet()).not.toHaveAttribute("inert");
     });
   });
 

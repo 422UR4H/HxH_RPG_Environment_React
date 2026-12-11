@@ -44,7 +44,10 @@ export default function StatusLayer({ asSheet, width = 440, growFrom, onGrown, l
     return (
       <>
         <SheetScrim $behind={behind} onClick={onDismiss} />
-        <Sheet role="dialog" aria-label={label} style={backTop} $behind={behind}>{children}</Sheet>
+        {/* Atrás da ficha: fora do Tab, do leitor de tela e do toque nas bordas que aparecem além dela. */}
+        <Sheet role="dialog" aria-label={label} style={backTop} $behind={behind} inert={behind}>
+          {children}
+        </Sheet>
       </>
     );
   }
