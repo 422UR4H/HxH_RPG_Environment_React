@@ -58,6 +58,8 @@ describe("AliasField", () => {
     const input = screen.getByRole("textbox");
     expect(input).toHaveStyle({ fontSize: "17px" });
     expect(parseFloat(getComputedStyle(input).marginBottom || "0")).toBe(0);
+    const label = screen.getByText(/Apelido do status/, { selector: "div" });
+    expect(parseFloat(getComputedStyle(label).marginBottom || "0")).toBe(0);
     await userEvent.click(screen.getByRole("button", { name: /Fechar/ }));
     const line = screen.getByText("Meu apelido");
     expect(line).toHaveStyle({ fontSize: "17px" });

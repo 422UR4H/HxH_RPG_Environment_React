@@ -187,7 +187,9 @@ const gridLayout = css`
 // a largura toda.
 const gridPairReset = css`
   > :nth-child(-n + 2) { grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
-  > :nth-child(-n + 2) > ${FieldLabel} { grid-column: 1; margin-bottom: 8px; }
+  > :nth-child(-n + 2) > ${FieldLabel} { grid-column: 1; }
+  /* O rótulo do Apelido (1º) fica sem margem: a faixa dele espaça tudo pelo row-gap. O da Intensidade (2º) mantém o seu. */
+  > :nth-child(2) > ${FieldLabel} { margin-bottom: 8px; }
   > :nth-child(-n + 2) > ${FieldLabel} ${OptionalNote} { flex-basis: auto; }
   > :nth-child(-n + 2) > :not(${FieldLabel}) { grid-column: 1 / -1; }
   > :nth-child(-n + 2) > [data-alias-toggle] { grid-column: 2; grid-row: 1; }

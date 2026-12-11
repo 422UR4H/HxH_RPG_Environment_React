@@ -108,7 +108,7 @@ const AliasBox = styled(Field)`
   background: ${colors.surfaceRecessed};
 
   > * { grid-column: 1 / -1; }
-  > ${FieldLabel} { grid-column: 1; flex-wrap: wrap; }
+  > ${FieldLabel} { grid-column: 1; flex-wrap: wrap; margin-bottom: 0; } // o espaço vem só do row-gap
   > [data-alias-toggle] { grid-column: 2; grid-row: 1; }
 `;
 
