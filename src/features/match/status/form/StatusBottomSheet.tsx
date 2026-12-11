@@ -9,7 +9,8 @@ import { alpha, colors } from "../../../../styles/tokens";
 import { prefersReducedMotion } from "../../../../utils/prefersReducedMotion";
 import { SHEET_BORDER, SHEET_PADDING } from "./closePlacement";
 import { dragDismisses } from "./dragDismiss";
-import { sheetFrame } from "./sheetFrame";
+import { sheetBehind, sheetFrame } from "./sheetFrame";
+import { useStatusBehind } from "./statusStack";
 import { ScrollBody, SheetScrim } from "./StatusLayer";
 import { useBackSurfaceTop } from "./useBackSurfaceTop";
 
@@ -49,6 +50,7 @@ export default function StatusBottomSheet({ label, title, titleScrolls = false, 
   const done = useRef(false);
   const closing = phase === "exit";
   const backTop = useBackSurfaceTop(true);
+  const behind = useStatusBehind();
 
   const finish = () => {
     if (done.current) return;
@@ -103,13 +105,14 @@ export default function StatusBottomSheet({ label, title, titleScrolls = false, 
 
   return (
     <>
-      <SheetScrim onClick={dismiss} />
+      <SheetScrim $behind={behind} onClick={dismiss} />
       <Sheet
         ref={sheetRef}
         role="dialog"
         aria-label={label}
         style={backTop}
         $phase={phase}
+        $behind={behind}
         inert={closing}
         onAnimationEnd={onAnimationEnd}
       >
@@ -132,8 +135,9 @@ export default function StatusBottomSheet({ label, title, titleScrolls = false, 
   );
 }
 
-const Sheet = styled.div<{ $phase: MotionPhase }>`
+const Sheet = styled.div<{ $phase: MotionPhase; $behind: boolean }>`
   ${sheetFrame}
+  ${sheetBehind}
   padding: 0 ${SHEET_PADDING}px ${SHEET_PADDING}px;
   border: ${SHEET_BORDER}px solid ${colors.borderInput};
   border-bottom: 0;

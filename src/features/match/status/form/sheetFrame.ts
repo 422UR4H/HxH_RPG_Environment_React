@@ -1,5 +1,5 @@
 import { css } from "styled-components";
-import { RAIL_BAR_HEIGHT, SHEET_Z_INDEX, TOP_BAR_HEIGHT } from "../../../../components/templates/MatchStageTemplate.styles";
+import { RAIL_BAR_HEIGHT, SHEET_BEHIND_Z_INDEX, SHEET_Z_INDEX, TOP_BAR_HEIGHT } from "../../../../components/templates/MatchStageTemplate.styles";
 import { media, RAIL_WIDTH } from "../../../../styles/breakpoints";
 import { scopedScrollbar, scrollbarPalettes } from "../../../../styles/scrollbar";
 import { colors } from "../../../../styles/tokens";
@@ -43,3 +43,16 @@ export const sheetFrame = css`
   }
 `;
 
+
+/**
+ * A folha de status atrás da ficha que abriu depois dela (`useStatusBehind`): desce para baixo do véu da ficha, que
+ * passa a receber o toque fora. Vale para a folha e para o véu dela; a folha continua aberta e volta à frente quando
+ * a ficha fecha.
+ */
+export const sheetBehind = css<{ $behind: boolean }>`
+  ${({ $behind }) =>
+    $behind &&
+    css`
+      z-index: ${SHEET_BEHIND_Z_INDEX};
+    `}
+`;

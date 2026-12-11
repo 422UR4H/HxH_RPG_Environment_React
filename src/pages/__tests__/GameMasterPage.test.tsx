@@ -11,6 +11,7 @@ import { mapApiFixture, mapWithPiecesApi } from "../../test/fixtures/map";
 import { campaignWithNpcsApi, npcFixture } from "../../test/fixtures/campaign";
 import { sheetApiFixture } from "../../test/fixtures/sheet";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
+import { SHEET_BEHIND_Z_INDEX, SHEET_SCRIM_Z_INDEX, SHEET_Z_INDEX } from "../../components/templates/MatchStageTemplate.styles";
 import GameMasterPage from "../GameMasterPage";
 import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
@@ -3319,6 +3320,62 @@ describe("GameMasterPage", () => {
       expect(contentRenders.frame).toBe(frame);
       expect(mapRenders.current).toBe(map);
       expect(contentRenders.characters).toBe(characters);
+    });
+  });
+
+  describe("the table sheet and a status sheet: the last one opened is in front", () => {
+    const prone = [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }];
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const statusSheet = () => screen.getByRole("dialog", { name: "Editar status" });
+    const statusScrim = () => screen.getByTestId("status-sheet-scrim");
+    beforeEach(() => {
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { uuid: params.id } }),
+        ),
+      );
+    });
+    async function openEditFromPieceBox() {
+      act(() => screen.getByTestId("report-viewport").click());
+      await user.click(await screen.findByRole("button", { name: /^Status de Gon/ }));
+      await user.click(screen.getByRole("button", { name: "Editar Caído" }));
+      await screen.findByRole("button", { name: "Tirar status" });
+    }
+
+    it("opening the sheet over a status sheet puts the sheet in front; closing it brings the status back", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      act(() => screen.getByTestId("select-actor-c1").click());
+      await openEditFromPieceBox();
+      expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      // A status segue aberta, atrás da ficha e do véu dela; o véu da status não pega o toque.
+      expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_BEHIND_Z_INDEX) });
+      expect(statusScrim()).toHaveStyle({ zIndex: String(SHEET_BEHIND_Z_INDEX), pointerEvents: "none" });
+      expect(SHEET_BEHIND_Z_INDEX).toBeLessThan(SHEET_SCRIM_Z_INDEX);
+
+      // Tocar fora fecha a ficha (o véu dela), não a status.
+      await user.click(screen.getByTestId("sheet-scrim"));
+      expect(railButton("Ficha")).toHaveAttribute("aria-pressed", "false");
+      expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
+      expect(statusScrim()).not.toHaveStyle({ pointerEvents: "none" });
+    });
+
+    it("opening a status sheet with the sheet already open keeps the status in front", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      act(() => screen.getByTestId("select-actor-c1").click());
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await openEditFromPieceBox();
+      expect(zone()).toHaveAttribute("data-open", "true");
+      expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
     });
   });
 

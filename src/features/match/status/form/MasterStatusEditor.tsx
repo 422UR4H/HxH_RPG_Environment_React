@@ -14,6 +14,7 @@ import type { StatusOwner } from "../statusVisibility";
 import ApplyStatusSheet from "./ApplyStatusSheet";
 import type { CharacterRow } from "./characterRow";
 import EditStatusSheet from "./EditStatusSheet";
+import { StatusBehindProvider } from "./statusStack";
 
 /** Qual tela de status do mestre está aberta (a página guarda; as portas de entrada a trocam). */
 export type StatusScreen =
@@ -22,6 +23,8 @@ export type StatusScreen =
 
 type Props = {
   screen: StatusScreen | null;
+  /** A ficha abriu depois da tela de status: as folhas descem para trás dela (quem abriu por último fica na frente). */
+  behind: boolean;
   onClose: () => void;
   participants: Participant[];
   statusEffects: Record<string, StatusEffect[]>;
@@ -41,7 +44,7 @@ type Props = {
  * dos participantes e procura o efeito em edição na lista ao vivo a cada render: se ele sumiu, fecha.
  */
 export default function MasterStatusEditor({
-  screen, onClose, participants, statusEffects, lastError, cancelledActions, knownReactions, ownerOf, nameOf, gridKind,
+  screen, behind, onClose, participants, statusEffects, lastError, cancelledActions, knownReactions, ownerOf, nameOf, gridKind,
   applyStatusEffect, editStatusEffect, removeStatusEffect,
 }: Props) {
   const rows = useMemo<CharacterRow[]>(
@@ -67,39 +70,43 @@ export default function MasterStatusEditor({
   if (!screen) return null;
   if (screen.mode === "apply") {
     return (
-      <ApplyStatusSheet
-        key={`apply-${screen.characterId}`}
-        rows={rows}
-        statusEffects={statusEffects}
-        ownerOf={ownerOf}
-        initialRecipientId={screen.characterId}
-        send={applyStatusEffect}
-        lastError={lastError}
-        onClose={onClose}
-      />
+      <StatusBehindProvider value={behind}>
+        <ApplyStatusSheet
+          key={`apply-${screen.characterId}`}
+          rows={rows}
+          statusEffects={statusEffects}
+          ownerOf={ownerOf}
+          initialRecipientId={screen.characterId}
+          send={applyStatusEffect}
+          lastError={lastError}
+          onClose={onClose}
+        />
+      </StatusBehindProvider>
     );
   }
   if (!effect) return null;
   // Morto: a faixa da barra de vida da ficha que a mesa já tem (sem ela, o diálogo aceita qualquer inteiro).
   const health = participants.find((p) => p.characterSheet.uuid === screen.characterId)?.characterSheet.private?.health;
   return (
-    <EditStatusSheet
-      key={`edit-${effect.id}`}
-      effect={effect}
-      characterId={screen.characterId}
-      characterName={nameOf(screen.characterId)}
-      rows={rows}
-      statusEffects={statusEffects}
-      ownerOf={ownerOf}
-      sendEdit={editStatusEffect}
-      send={removeStatusEffect}
-      lastError={lastError}
-      nameOf={nameOf}
-      gridKind={gridKind}
-      cancelledActions={cancelledActions}
-      knownReactions={knownReactions}
-      hpRange={health ? { min: health.min, max: health.max } : undefined}
-      onClose={onClose}
-    />
+    <StatusBehindProvider value={behind}>
+      <EditStatusSheet
+        key={`edit-${effect.id}`}
+        effect={effect}
+        characterId={screen.characterId}
+        characterName={nameOf(screen.characterId)}
+        rows={rows}
+        statusEffects={statusEffects}
+        ownerOf={ownerOf}
+        sendEdit={editStatusEffect}
+        send={removeStatusEffect}
+        lastError={lastError}
+        nameOf={nameOf}
+        gridKind={gridKind}
+        cancelledActions={cancelledActions}
+        knownReactions={knownReactions}
+        hpRange={health ? { min: health.min, max: health.max } : undefined}
+        onClose={onClose}
+      />
+    </StatusBehindProvider>
   );
 }

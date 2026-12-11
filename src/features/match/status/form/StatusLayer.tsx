@@ -7,7 +7,8 @@ import { MOTION_OPEN_EASING, MOTION_OPEN_MS } from "../../../../styles/motion";
 import { SCROLLBAR_SIZE, scopedScrollbar, scrollbarPalettes } from "../../../../styles/scrollbar";
 import { colors } from "../../../../styles/tokens";
 import { SHEET_BORDER, SHEET_PADDING, WINDOW_BORDER, WINDOW_CLOSE } from "./closePlacement";
-import { SHEET_GAP, sheetFrame } from "./sheetFrame";
+import { SHEET_GAP, sheetBehind, sheetFrame } from "./sheetFrame";
+import { useStatusBehind } from "./statusStack";
 import { useBackSurfaceTop } from "./useBackSurfaceTop";
 
 type Props = {
@@ -32,16 +33,18 @@ type Props = {
 /**
  * A casca das telas de status do mestre. Folha: ancorada acima da navegação (`bottom` = altura dela), na altura
  * do conteúdo (no mínimo a da folha da mesa atrás, `useBackSurfaceTop`) até logo abaixo da barra do topo, rolando
- * por dentro; fica na camada da ficha (54), com o véu transparente em 53. Janela: diálogo
- * central com véu, na camada dos diálogos da partida (100).
+ * por dentro; fica na camada da ficha (54), com o véu transparente em 53, e desce para trás dela quando a ficha abriu
+ * depois (`useStatusBehind`). Janela: diálogo central com véu, na camada dos diálogos da partida (100); modal, não
+ * muda com a ficha.
  */
 export default function StatusLayer({ asSheet, width = 440, growFrom, onGrown, label, onDismiss, children }: Props) {
   const backTop = useBackSurfaceTop(asSheet);
+  const behind = useStatusBehind();
   if (asSheet) {
     return (
       <>
-        <SheetScrim onClick={onDismiss} />
-        <Sheet role="dialog" aria-label={label} style={backTop}>{children}</Sheet>
+        <SheetScrim $behind={behind} onClick={onDismiss} />
+        <Sheet role="dialog" aria-label={label} style={backTop} $behind={behind}>{children}</Sheet>
       </>
     );
   }
@@ -54,11 +57,18 @@ export default function StatusLayer({ asSheet, width = 440, growFrom, onGrown, l
   );
 }
 
-/** O véu atrás da folha (`data-testid` para os testes acharem pelo papel, não pela ordem do DOM). */
-export const SheetScrim = styled.div.attrs<{ "data-testid"?: string }>({ "data-testid": "status-sheet-scrim" })`
+/**
+ * O véu atrás da folha (`data-testid` para os testes acharem pelo papel, não pela ordem do DOM). Com a folha atrás da
+ * ficha, não recebe toque: tocar fora segue o véu da ficha e não fecha a folha de status.
+ */
+export const SheetScrim = styled.div.attrs<{ "data-testid"?: string }>({ "data-testid": "status-sheet-scrim" })<{
+  $behind: boolean;
+}>`
   position: fixed;
   inset: 0;
   z-index: ${SHEET_SCRIM_Z_INDEX};
+  ${sheetBehind}
+  ${({ $behind }) => $behind && css`pointer-events: none;`}
 
   /* Celular deitado: a navegação é a coluna da esquerda e fica livre (como a ficha da mesa). */
   ${media.landscapePhone} {
@@ -66,8 +76,9 @@ export const SheetScrim = styled.div.attrs<{ "data-testid"?: string }>({ "data-t
   }
 `;
 
-const Sheet = styled.div`
+const Sheet = styled.div<{ $behind: boolean }>`
   ${sheetFrame}
+  ${sheetBehind}
   gap: ${SHEET_GAP}px;
   padding: ${SHEET_PADDING}px;
   /* Visível: o X e o Voltar vazam acima da folha. Quem rola é o corpo (ScrollBody). */

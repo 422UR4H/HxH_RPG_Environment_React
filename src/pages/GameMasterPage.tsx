@@ -997,19 +997,32 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const [statusScreen, setStatusScreen] = useState<StatusScreen | null>(null);
   // O erro que já estava no aviso quando a tela abriu: é de antes dela, então continua no aviso.
   const [statusOpenedError, setStatusOpenedError] = useState<WsError | null>(null);
+  // Ficha × folha de status: quem abriu por último fica na frente. A ficha abre por muitos caminhos (navegação, peça,
+  // teclas); em vez de marcar cada um, a página nota a virada de `sheetOpen` no render (sem efeito, sem um quadro com
+  // a ordem errada): abriu com uma tela de status aberta, a status vai para trás; fechou, a status volta à frente.
+  // Abrir uma tela de status a põe na frente.
+  const [statusBehind, setStatusBehind] = useState(false);
+  const [seenSheetOpen, setSeenSheetOpen] = useState(sheetOpen);
+  if (seenSheetOpen !== sheetOpen) {
+    setSeenSheetOpen(sheetOpen);
+    setStatusBehind(sheetOpen && statusScreen !== null);
+  }
   const openStatusEdit = useLatestCallback((characterId: string, effectId: string) => {
     setStatusOpenedError(state.lastError);
     setStatusScreen({ mode: "edit", characterId, effectId });
+    setStatusBehind(false);
   });
   const openStatusApply = useLatestCallback((characterId: string) => {
     setStatusOpenedError(state.lastError);
     setStatusScreen({ mode: "apply", characterId });
+    setStatusBehind(false);
   });
   // O erro que a tela já mostrava ao fechar: não reaparece no aviso do palco (o hook da tela o segura).
   const [statusClosedError, setStatusClosedError] = useState<WsError | null>(null);
   const closeStatusScreen = useLatestCallback(() => {
     if (state.lastError !== statusOpenedError) setStatusClosedError(state.lastError);
     setStatusScreen(null);
+    setStatusBehind(false);
   });
   const stackItems = usePieceStackItems({
     pieces: board.pieces,
@@ -1476,6 +1489,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       />
       <MasterStatusEditor
         screen={statusScreen}
+        behind={statusBehind}
         onClose={closeStatusScreen}
         participants={participants}
         statusEffects={state.statusEffects}

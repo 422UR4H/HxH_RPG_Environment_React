@@ -144,6 +144,14 @@ do relógio 52 · véu da ficha 53 · ficha (folha ou caixa) 54 · navegação e
 gaveta do Histórico 60. A folha desce por TRÁS da navegação (o rodapé fica por cima; a
 folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `MatchStageTemplate.styles.ts`.
 
+**Ficha × folha de status do mestre: quem abriu por último fica na frente.** As folhas de status
+(`sheetFrame`, empilhado e celular deitado) moram na camada da ficha (54, véu em 53) e vencem pela ordem do
+DOM. Quando a ficha abre com uma tela de status aberta, a página (`GameMasterPage`, que nota a virada de
+`sheetOpen` no render) marca a status como "atrás" (`statusStack.ts`): a folha e o véu dela descem para 52
+(`SHEET_BEHIND_Z_INDEX`), abaixo do véu da ficha, e o véu da status para de pegar toque, então tocar fora
+fecha a ficha, não a status. Fechada a ficha (ou aberta outra tela de status), a status volta à frente. A
+janela central do computador (100) é modal e não muda.
+
 ## Ficha
 
 - **Folha (empilhado: celular e tablet em pé, mestre e jogador):** 16 px das laterais, cantos de 22 px em
