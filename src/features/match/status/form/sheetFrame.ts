@@ -43,7 +43,6 @@ export const sheetFrame = css`
   }
 `;
 
-
 /**
  * A folha de status atrás da ficha que abriu depois dela (`useStatusBehind`): desce para baixo do véu da ficha, que
  * passa a receber o toque fora. Vale para a folha e para o véu dela; a folha continua aberta e volta à frente quando

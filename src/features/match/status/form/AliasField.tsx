@@ -102,13 +102,13 @@ const AliasBox = styled(Field)`
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   column-gap: 8px;
-  row-gap: 8px; // único espaçamento vertical entre rótulo, campo/texto recolhido e pílulas
-  padding: 8px 10px; // igual em cima e embaixo
+  row-gap: 8px; /* único espaçamento vertical entre rótulo, campo/texto recolhido e pílulas */
+  padding: 8px 10px; /* igual em cima e embaixo */
   border-radius: 8px;
   background: ${colors.surfaceRecessed};
 
   > * { grid-column: 1 / -1; }
-  > ${FieldLabel} { grid-column: 1; flex-wrap: wrap; margin-bottom: 0; } // o espaço vem só do row-gap
+  > ${FieldLabel} { grid-column: 1; flex-wrap: wrap; margin-bottom: 0; } /* o espaço vem só do row-gap */
   > [data-alias-toggle] { grid-column: 2; grid-row: 1; }
 `;
 
@@ -116,7 +116,7 @@ const AliasBox = styled(Field)`
 const HiddenAlias = styled.div`
   color: ${colors.textMuted};
   font-size: ${STATUS_TITLE_FONT_SIZE}px;
-  line-height: 1.35; // comporta descendentes (g, j, ç); sem altura fixa nem corte vertical
+  line-height: 1.35; /* comporta descendentes (g, j, ç); sem altura fixa nem corte vertical */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -125,7 +125,7 @@ const HiddenAlias = styled.div`
 const AliasInput = styled(FormInput)`
   width: 100%;
   padding: 7px 10px;
-  font-size: ${STATUS_TITLE_FONT_SIZE}px; // vence a escala do FormInput (24 px no tablet)
+  font-size: ${STATUS_TITLE_FONT_SIZE}px; /* vence a escala do FormInput (24 px no tablet) */
   line-height: 1.35;
 `;
 
