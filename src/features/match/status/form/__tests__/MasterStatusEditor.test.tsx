@@ -29,7 +29,7 @@ function setup(effect: StatusEffect, extra: Partial<ComponentProps<typeof Master
     screen: Screen = { mode: "edit", characterId: "c1", effectId: effect.id },
   ) => (
     <MasterStatusEditor
-      screen={screen}
+      screen={screen} behind={false}
       onClose={onClose} onRemoved={onRemoved} participants={participants} statusEffects={statusEffects}
       lastError={lastError} cancelledActions={{}} knownReactions={{}}
       ownerOf={() => ({ isNpc: false, ownerUserId: "u1" })} nameOf={() => "Gon"} gridKind="square"
