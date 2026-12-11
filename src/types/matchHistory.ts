@@ -85,8 +85,13 @@ export type HistoryRoundEvent =
   | { uuid: string; kind: "clockRealTime"; createdAt: string; payload: { from: string; to: string; elapsedSeconds: number; reason: PauseReason } }
   | { uuid: string; kind: "roundModeChanged"; createdAt: string; payload: { from: RoundMode; to: RoundMode } }
   | { uuid: string; kind: "masterAction"; createdAt: string; masterAction: HistoryMasterAction }
-  /** `action` só vem para o mestre e o dono do personagem; para os outros a chave não existe. */
-  | { uuid: string; kind: "actionCancelled"; createdAt: string; actorId: string; action?: HistoryAction };
+  /**
+   * `action` só vem para o mestre e o dono do personagem; para os outros a chave não existe.
+   * `byStatus` (true) vem quando um status ou a morte tirou a ação da fila; `blockedBy` são os tipos (todos
+   * para o mestre, só os que o dono via no instante; omitido quando vazio). Cancelamento comum não traz
+   * nenhum dos dois, e linhas antigas também não.
+   */
+  | { uuid: string; kind: "actionCancelled"; createdAt: string; actorId: string; action?: HistoryAction; byStatus?: boolean; blockedBy?: string[] };
 
 export type HistoryTurn = {
   uuid: string;

@@ -37,6 +37,10 @@ type Args = {
   nameOf: (id: string) => string;
   ownerOf: (characterId: string) => StatusOwner;
   playerName: (userId: string) => string;
+  /** Só o mestre (estável): o lápis de uma linha da caixa. A caixa fecha antes. */
+  onEditStatus?: (characterId: string, effectId: string) => void;
+  /** Só o mestre (estável): "＋ Aplicar status" da caixa. A caixa fecha antes. */
+  onApplyStatus?: (characterId: string) => void;
 };
 
 /**
@@ -46,6 +50,7 @@ type Args = {
  */
 export function usePieceStackItems({
   pieces, topPieceId, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName,
+  onEditStatus, onApplyStatus,
 }: Args): PieceAnchoredItem[] {
   const { openKey, toggle, close } = useStatusBoxOpen();
   const cells = useMemo(() => cellGroups(pieces, topPieceId), [pieces, topPieceId]);
@@ -53,6 +58,16 @@ export function usePieceStackItems({
   useEffect(() => {
     if (openKey !== null && !cells.some((c) => c.topId === openKey)) close();
   }, [openKey, cells, close]);
+
+  // Abrir a folha/janela fecha a caixa. Só existem no mestre.
+  const onEdit = useMemo(
+    () => (isMaster && onEditStatus ? (characterId: string, effectId: string) => { close(); onEditStatus(characterId, effectId); } : undefined),
+    [isMaster, onEditStatus, close],
+  );
+  const onApply = useMemo(
+    () => (isMaster && onApplyStatus ? (characterId: string) => { close(); onApplyStatus(characterId); } : undefined),
+    [isMaster, onApplyStatus, close],
+  );
 
   return useMemo(() => {
     const balloonNodes = new Map<string, ReactNode>(balloonAnchoredItems(balloons).map((b) => [b.characterId, b.node as ReactNode]));
@@ -96,7 +111,7 @@ export function usePieceStackItems({
                   onToggle={onToggle}
                 />
               )}
-              box={open && <PieceStatusBox groups={groups} isMaster={isMaster} playerName={playerName} />}
+              box={open && <PieceStatusBox groups={groups} isMaster={isMaster} playerName={playerName} onEdit={onEdit} onApply={onApply} />}
               bars={hasBars && <PieceVitalBars vitals={vitals} radius={radius} />}
               balloon={balloon}
             />
@@ -111,5 +126,5 @@ export function usePieceStackItems({
       items.push({ key: `stack-${characterId}`, characterId, placement: "above", node: <PieceStack balloon={balloon} /> });
     }
     return items;
-  }, [cells, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName, openKey, toggle]);
+  }, [cells, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName, openKey, toggle, onEdit, onApply]);
 }

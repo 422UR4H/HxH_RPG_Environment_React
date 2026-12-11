@@ -70,6 +70,43 @@ describe("rowLine", () => {
 
   it("classifies an action_cancelled as cancelled", () => {
     const l = line({ ...restBase, kind: "action_cancelled", actorId: "c1" });
-    expect(l).toEqual({ kind: "cancelled", text: "Gon cancelou uma ação" });
+    expect(l).toEqual({ kind: "cancelled", text: "Ação de Gon cancelada" });
+  });
+
+  describe("action_cancelled with a status cause", () => {
+    const cancelled = (blockedBy?: string[], byStatus: boolean | undefined = blockedBy && blockedBy.length > 0 ? true : undefined): Extract<HistoryRow, { kind: "action_cancelled" }> => ({ ...restBase, kind: "action_cancelled", actorId: "c1", byStatus, blockedBy });
+
+    it("names one cause", () => {
+      expect(line(cancelled(["stunned"]))).toEqual({ kind: "cancelled", text: "Cancelada por atordoamento" });
+    });
+
+    it("joins two causes", () => {
+      expect(line(cancelled(["stunned", "paralyzed"])).text).toBe("Cancelada por atordoamento e paralisia");
+    });
+
+    it("adds the action when it can be described", () => {
+      const l = line({ ...cancelled(["restrained"]), action: { uuid: "a1", actorId: "c1", reactionKind: "", targetId: ["c2"], attack: { weapon: "" } } as never });
+      expect(l.text).toMatch(/^Cancelada por prisão: /);
+    });
+
+    it("says only 'um status' when byStatus has no visible kinds", () => {
+      expect(line(cancelled(undefined, true))).toEqual({ kind: "cancelled", text: "Cancelada por um status" });
+      expect(line(cancelled([], true)).text).toBe("Cancelada por um status");
+    });
+
+    it("joins three causes", () => {
+      expect(line(cancelled(["stunned", "paralyzed", "restrained"])).text).toBe("Cancelada por atordoamento, paralisia e prisão");
+    });
+
+    it("names no one without a cause", () => {
+      expect(line(cancelled(undefined)).text).toBe("Ação de Gon cancelada");
+      expect(line(cancelled([])).text).toBe("Ação de Gon cancelada");
+    });
+
+    it("falls back to the lowercase status label for a kind outside the table", () => {
+      expect(line(cancelled(["openGuard"])).text).toBe("Cancelada por guarda aberta");
+      expect(line(cancelled(["prone"])).text).toBe("Cancelada por queda");
+      expect(line(cancelled(["toString"])).text).toBe("Cancelada por toString");
+    });
   });
 });

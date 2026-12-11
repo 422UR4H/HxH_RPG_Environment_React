@@ -889,3 +889,69 @@ describe("useMatchWs: story clock", () => {
     });
   });
 });
+
+describe("useMatchWs — status effects (F4)", () => {
+  it("sends apply/edit/remove with the exact payload", () => {
+    const { result } = renderHook(() => useMatchWs({ matchUuid: "m1", token: "t" }));
+    const ws = flushConnect();
+    ws.onopen?.();
+    const apply = { characterIds: ["c1"], kind: "stunned" as const, params: { points: 2 }, visibility: { mode: "owner" as const } };
+    const edit = { statusEffectId: "s1", alias: "", visibility: { mode: "players" as const, playerIds: ["u1"] } };
+    const remove = { statusEffectId: "s1", restoreCancelledActions: true };
+    let sent: boolean[] = [];
+    act(() => {
+      sent = [
+        result.current.sendApplyStatusEffect(apply),
+        result.current.sendEditStatusEffect(edit),
+        result.current.sendRemoveStatusEffect(remove),
+      ];
+    });
+    expect(sent).toEqual([true, true, true]);
+    expect(ws.sent("apply_status_effect")).toEqual([apply]);
+    expect(ws.sent("edit_status_effect")).toEqual([edit]);
+    expect(ws.sent("remove_status_effect")).toEqual([remove]);
+  });
+
+  it.each([
+    ["apply_status_effect", (r: ReturnType<typeof useMatchWs>) => r.sendApplyStatusEffect({ characterIds: ["c1"], kind: "prone", params: {} })],
+    ["edit_status_effect", (r: ReturnType<typeof useMatchWs>) => r.sendEditStatusEffect({ statusEffectId: "s1" })],
+    ["remove_status_effect", (r: ReturnType<typeof useMatchWs>) => r.sendRemoveStatusEffect({ statusEffectId: "s1" })],
+  ])("attributes the next error to %s", (type, send) => {
+    const onWsError = vi.fn();
+    const { result } = renderHook(() => useMatchWs({ matchUuid: "m1", token: "t", onWsError }));
+    const ws = flushConnect();
+    ws.onopen?.();
+    act(() => { send(result.current); });
+    act(() => { ws.emit("error", { code: "status_effect_invalid", message: "x" }); });
+    expect(onWsError).toHaveBeenCalledWith({ code: "status_effect_invalid", message: "x", sentType: type });
+  });
+
+  it("passes characterIds of status_effect_exists to onWsError", () => {
+    const onWsError = vi.fn();
+    const { result } = renderHook(() => useMatchWs({ matchUuid: "m1", token: "t", onWsError }));
+    const ws = flushConnect();
+    ws.onopen?.();
+    act(() => { result.current.sendApplyStatusEffect({ characterIds: ["c1", "c2"], kind: "prone", params: {} }); });
+    act(() => { ws.emit("error", { code: "status_effect_exists", message: "m", characterIds: ["c2"] }); });
+    expect(onWsError).toHaveBeenCalledWith({
+      code: "status_effect_exists", message: "m", sentType: "apply_status_effect", characterIds: ["c2"],
+    });
+  });
+
+  it("routes action_restored and reaction_restored to the combat reducer", () => {
+    const onCombatMessage = vi.fn();
+    renderHook(() => useMatchWs({ matchUuid: "m1", token: "t", onCombatMessage }));
+    const ws = flushConnect();
+    ws.onopen?.();
+    const restored = { actionId: "a1", action: { uuid: "a1" } };
+    const reaction = { turnId: "t", reactionId: "r1", actorId: "x", reactionKind: "dodge", consumedActionIds: [] };
+    act(() => {
+      ws.emit("action_restored", restored);
+      ws.emit("reaction_restored", reaction);
+    });
+    expect(onCombatMessage.mock.calls.map((c) => c[0])).toEqual([
+      { type: "action_restored", payload: restored },
+      { type: "reaction_restored", payload: reaction },
+    ]);
+  });
+});

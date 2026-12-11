@@ -1,4 +1,5 @@
 import type { DiagramName } from "./geometry";
+import { joinPt } from "../../utils/joinPt";
 import type { PaintSpec } from "./paint";
 
 // Nomes em português dos nós (siglas da ficha), para o aria-label do diagrama.
@@ -25,9 +26,6 @@ const DIAGRAM_NAMES: Record<DiagramName, { title: string; all: string }> = {
 };
 
 const nodeName = (id: string) => NODE_NAMES[id] ?? id;
-
-const joinPt = (items: string[]) =>
-  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} e ${items[items.length - 1]}`;
 
 export function describePaint(name: DiagramName, spec: PaintSpec): string {
   const { title, all } = DIAGRAM_NAMES[name];

@@ -11,6 +11,7 @@ import { mapApiFixture, mapWithPiecesApi } from "../../test/fixtures/map";
 import { campaignWithNpcsApi, npcFixture } from "../../test/fixtures/campaign";
 import { sheetApiFixture } from "../../test/fixtures/sheet";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
+import { SHEET_BEHIND_Z_INDEX, SHEET_SCRIM_Z_INDEX, SHEET_Z_INDEX } from "../../components/templates/MatchStageTemplate.styles";
 import GameMasterPage from "../GameMasterPage";
 import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
@@ -3171,6 +3172,220 @@ describe("GameMasterPage", () => {
 
   // O painel e o Histórico só re-renderizam com os próprios dados: abrir e fechar o Histórico ou a ficha
   // não os toca (eles ficam montados, escondidos, enquanto fechados).
+  describe("status entry points (F4)", () => {
+    const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
+    const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
+    const prone = [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }];
+    async function openCharacters() {
+      await user.click(headerHistory());
+      await user.click(asideTab("Personagens"));
+      return screen.findByTestId("character-row-c1");
+    }
+
+    it("'＋ status' on a card opens the apply screen with that character", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: "＋ status" }));
+      expect(await screen.findByText(/Aplicar status/)).toBeInTheDocument();
+      expect(screen.getByText(/em Gon/)).toBeInTheDocument();
+    });
+
+    it("tapping a tag on a card opens the edit screen, which closes when the effect leaves", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      expect(await screen.findByRole("button", { name: "Tirar status" })).toBeInTheDocument();
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: [] }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Tirar status" })).not.toBeInTheDocument());
+    });
+
+    it("the piece box pencil opens the edit screen and its apply button the apply screen", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      act(() => screen.getByTestId("report-viewport").click());
+      await user.click(await screen.findByRole("button", { name: /^Status de Gon/ }));
+      await user.click(screen.getByRole("button", { name: "Editar Caído" }));
+      expect(await screen.findByRole("button", { name: "Tirar status" })).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Status" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Tirar status" })).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole("button", { name: /^Status de Gon/ }));
+      await user.click(screen.getByRole("button", { name: "＋ Aplicar status" }));
+      expect(await screen.findByText(/em Gon/)).toBeInTheDocument();
+    });
+
+    it("the master's status refusal stays on its screen, off the stage banner; restore_refused shows there", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      await user.click(await screen.findByRole("radio", { name: /^Só o mestre/ }));
+      await user.click(screen.getByRole("button", { name: "Salvar" }));
+      act(() => ws.emit("error", { code: "status_effect_invalid", message: "Recusado." }));
+      expect(await screen.findByText("Recusado.")).toBeInTheDocument();
+      // O aviso do palco é o que tem "Fechar aviso"; a caixa de recusa da tela também é um alert.
+      expect(screen.queryByRole("button", { name: "Fechar aviso" })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Tirar status" }));
+      expect(ws.sent("remove_status_effect")).toHaveLength(1);
+      act(() => ws.emit("error", { code: "restore_refused", message: "A ação não voltou: x." }));
+      expect(screen.getByRole("button", { name: "Fechar aviso" }).closest('[role="alert"]')).toHaveTextContent("A ação não voltou: x.");
+    });
+
+    it("a status refusal that arrives after the screen closed shows on the stage banner", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      await user.click(await screen.findByRole("radio", { name: /^Só o mestre/ }));
+      await user.click(screen.getByRole("button", { name: "Salvar" }));
+      expect(ws.sent("edit_status_effect")).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument());
+      act(() => ws.emit("error", { code: "status_effect_not_found", message: "Esse efeito não está mais no personagem." }));
+      expect(screen.getByRole("button", { name: "Fechar aviso" }).closest('[role="alert"]'))
+        .toHaveTextContent("Esse efeito não está mais no personagem.");
+    });
+
+    it("an earlier status refusal stays on the banner while another status screen is open", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      await user.click(await screen.findByRole("radio", { name: /^Só o mestre/ }));
+      await user.click(screen.getByRole("button", { name: "Salvar" }));
+      expect(ws.sent("edit_status_effect")).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument());
+      act(() => ws.emit("error", { code: "status_effect_not_found", message: "Esse efeito não está mais no personagem." }));
+      const banner = () => screen.getByRole("button", { name: "Fechar aviso" }).closest('[role="alert"]');
+      expect(banner()).toHaveTextContent("Esse efeito não está mais no personagem.");
+
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      expect(await screen.findByRole("button", { name: "Salvar" })).toBeInTheDocument();
+      expect(banner()).toHaveTextContent("Esse efeito não está mais no personagem.");
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument());
+      expect(banner()).toHaveTextContent("Esse efeito não está mais no personagem.");
+    });
+
+    it("a refusal already shown on the screen does not reappear on the banner when the screen closes", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      const row = await openCharacters();
+      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      await user.click(await screen.findByRole("radio", { name: /^Só o mestre/ }));
+      await user.click(screen.getByRole("button", { name: "Salvar" }));
+      act(() => ws.emit("error", { code: "status_effect_invalid", message: "Recusado." }));
+      expect(await screen.findByText("Recusado.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Fechar aviso" })).not.toBeInTheDocument();
+    });
+
+    it("opening and closing the status screen re-renders neither the act panel, the map nor the list", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => screen.getByTestId("select-actor-npc1").click());
+      const row = await openCharacters();
+      await settleMotion();
+      const frame = contentRenders.frame;
+      const map = mapRenders.current;
+      const characters = contentRenders.characters;
+      await user.click(within(row).getByRole("button", { name: "＋ status" }));
+      await screen.findByText(/em Gon/);
+      // A lista é um bottom sheet sem X (jsdom = celular em pé): fecha tocando no véu, ao fim da descida.
+      const sheet = screen.getByRole("dialog", { name: "Aplicar status" });
+      expect(sheet).toBeInTheDocument();
+      await user.click(screen.getByTestId("status-sheet-scrim"));
+      await waitFor(() => expect(screen.queryByText(/em Gon/)).not.toBeInTheDocument());
+      await settleMotion();
+      expect(contentRenders.frame).toBe(frame);
+      expect(mapRenders.current).toBe(map);
+      expect(contentRenders.characters).toBe(characters);
+    });
+  });
+
+  describe("the table sheet and a status sheet: the last one opened is in front", () => {
+    const prone = [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }];
+    const zone = () => screen.getByTestId("match-sheet-zone");
+    const statusSheet = () => screen.getByRole("dialog", { name: "Editar status" });
+    const statusScrim = () => screen.getByTestId("status-sheet-scrim");
+    beforeEach(() => {
+      server.use(
+        http.get(`${baseUrl}/charactersheets/:id`, ({ params }) =>
+          HttpResponse.json({ characterSheet: { uuid: params.id } }),
+        ),
+      );
+    });
+    async function openEditFromPieceBox() {
+      act(() => screen.getByTestId("report-viewport").click());
+      await user.click(await screen.findByRole("button", { name: /^Status de Gon/ }));
+      await user.click(screen.getByRole("button", { name: "Editar Caído" }));
+      await screen.findByRole("button", { name: "Tirar status" });
+    }
+
+    it("opening the sheet over a status sheet puts the sheet in front; closing it brings the status back", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      act(() => screen.getByTestId("select-actor-c1").click());
+      await openEditFromPieceBox();
+      expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
+      expect(statusSheet()).not.toHaveAttribute("inert");
+
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      // A status segue aberta, atrás da ficha e do véu dela; o véu da status não pega o toque.
+      expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_BEHIND_Z_INDEX) });
+      expect(statusScrim()).toHaveStyle({ zIndex: String(SHEET_BEHIND_Z_INDEX), pointerEvents: "none" });
+      expect(SHEET_BEHIND_Z_INDEX).toBeLessThan(SHEET_SCRIM_Z_INDEX);
+      // Atrás: fora do Tab, do leitor de tela e do toque nas bordas que aparecem além da ficha.
+      expect(statusSheet()).toHaveAttribute("inert");
+
+      // Tocar fora fecha a ficha (o véu dela), não a status.
+      await user.click(screen.getByTestId("sheet-scrim"));
+      expect(railButton("Ficha")).toHaveAttribute("aria-pressed", "false");
+      expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
+      expect(statusScrim()).not.toHaveStyle({ pointerEvents: "none" });
+      expect(statusSheet()).not.toHaveAttribute("inert");
+    });
+
+    it("opening a status sheet with the sheet already open keeps the status in front", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: prone }));
+      act(() => screen.getByTestId("select-actor-c1").click());
+      await user.click(railButton("Ficha"));
+      expect(zone()).toHaveAttribute("data-open", "true");
+      await openEditFromPieceBox();
+      expect(zone()).toHaveAttribute("data-open", "true");
+      expect(statusSheet()).toHaveStyle({ zIndex: String(SHEET_Z_INDEX) });
+      expect(statusSheet()).not.toHaveAttribute("inert");
+      // A ficha e a folha de status estão no mesmo z-index (54): a folha só fica na frente por vir depois no DOM.
+      expect(zone().compareDocumentPosition(statusSheet()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
   describe("panel and aside isolation", () => {
     const zone = () => screen.getByTestId("match-sheet-zone");
     const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
@@ -3214,6 +3429,22 @@ describe("GameMasterPage", () => {
       await settleMotion();
       expect(contentRenders.frame).toBe(frame);
       expect(mapRenders.current).toBe(map);
+    });
+
+    it("a status change of a character with nothing in the queue does not re-render the queue", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      await settleMotion();
+      const queue = contentRenders.queue;
+      act(() =>
+        ws.emit("status_effects_updated", {
+          characterId: "c1",
+          statusEffects: [{ id: "s1", kind: "prone", params: {}, appliedAt: "2026-06-01T00:00:00Z" }],
+        }),
+      );
+      await settleMotion();
+      expect(contentRenders.queue).toBe(queue);
     });
 
     it("toggling the Histórico does not re-render its own content", async () => {

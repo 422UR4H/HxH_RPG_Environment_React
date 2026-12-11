@@ -1,7 +1,8 @@
 # Status na mesa (F3, só leitura)
 
 Os efeitos de status aparecem para ler em três lugares: a peça no mapa, o painel de ação e a lista de
-Personagens. Aplicar, editar e tirar é a F4; avisos e bloqueio são a F5 (ver "Limites conhecidos").
+Personagens. Aplicar, editar e tirar é a F4 e já existe (`status-aplicar.md`);
+avisos e bloqueio são a F5 (ver "Limites conhecidos").
 Regras e decisões: `docs/superpowers/specs/2026-11-29-status-effects-front-f3-notas.md`. Contrato do fio:
 `System_X_System/docs/dev/api/match-status-effects.md`. Código: `src/features/match/status/`.
 
@@ -117,7 +118,8 @@ pelos olhos da peça), não o tabuleiro inteiro: faixas e barras nunca flutuam s
 - **Sem teste de Pixi:** o escurecer da peça e a camada ancorada sobre o mapa só têm o navegador como evidência.
 - **O Morto só nasce pela regra de fechar turno do servidor** (não há aplicar à mão), então ver o caso na mesa
   depende de levar o personagem a 0 de vida e fechar o turno.
-- **F4 fora:** aplicar, editar, tirar, "＋ status". Tocar numa etiqueta não faz nada; a faixa só abre a caixa.
+- **F4 entregue** (`status-aplicar.md`): o mestre aplica, edita e tira. Para o jogador nada mudou: tocar numa etiqueta
+  não faz nada e a faixa só abre a caixa.
 - **F5 fora:** avisos, luz na borda, cadeado, bloqueio, status no histórico.
 - **A caixa aberta mora em `usePieceStackItems`:** abrir ou fechar uma caixa re-renderiza o corpo da página (a
   lista de itens muda); os filhos `memo` ficam parados.

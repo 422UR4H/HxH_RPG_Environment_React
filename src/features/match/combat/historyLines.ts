@@ -2,6 +2,8 @@ import type { GridKind } from "../../../types/tacticalMap";
 import type { TableEvent } from "./combatReducer";
 import type { ResolutionTarget, SceneCategory, WallTurnResult } from "./combatMessages";
 import type { HistoryMasterAction, HistoryMove, HistoryTurn } from "../../../types/matchHistory";
+import { joinPt } from "../../../utils/joinPt";
+import { blockedByNoun } from "../status/statusCatalog";
 import { noticeText } from "../clock/clockNotice";
 import type { HistoryRow } from "./historyRows";
 import { SCENE_LABEL } from "./sceneLabels";
@@ -162,10 +164,18 @@ export function rowLine(row: HistoryRow, nameOf: (id: string) => string, gridKin
     case "master_action":
       return { kind: "master", text: masterActionText(row.masterAction, nameOf, gridKind) };
     case "action_cancelled": {
-      // Sem `action` (quem não é mestre nem dono) o contrato só entrega quem cancelou; uma
+      // Sem `action` (quem não é mestre nem dono) o contrato só entrega o personagem da ação; uma
       // ação sem nada descritível (ex.: só uma perícia) cai no mesmo texto genérico.
       const what = row.action ? describeHistoryAction(row.action, nameOf, gridKind) : "";
-      return { kind: "cancelled", text: what ? `${nameOf(row.actorId)} cancelou: ${lowerFirst(what)}` : `${nameOf(row.actorId)} cancelou uma ação` };
+      // Derrubada por status (ou pela morte): a causa vai na linha. Sem tipos visíveis (o dono não vê o
+      // status), só "um status".
+      if (row.byStatus || (row.blockedBy && row.blockedBy.length > 0)) {
+        const cause = row.blockedBy && row.blockedBy.length > 0 ? joinPt(row.blockedBy.map(blockedByNoun)) : "um status";
+        return { kind: "cancelled", text: what ? `Cancelada por ${cause}: ${lowerFirst(what)}` : `Cancelada por ${cause}` };
+      }
+      // Sem causa de status: o histórico não sabe quem cancelou (o back grava, mas não manda; e as linhas antigas
+      // não distinguem o jogador de uma derrubada por status), então a linha não nomeia quem foi.
+      return { kind: "cancelled", text: what ? `Cancelada: ${lowerFirst(what)}` : `Ação de ${nameOf(row.actorId)} cancelada` };
     }
   }
 }

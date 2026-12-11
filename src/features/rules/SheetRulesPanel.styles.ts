@@ -5,6 +5,7 @@ import CloseButton from "../../components/ions/CloseButton";
 import { colors } from "../../styles/tokens";
 import { errorBox } from "../../styles/errorBox";
 import { iconButtonFx } from "../../styles/iconButtonFx";
+import { closeAnchor } from "../../styles/overhangClose";
 
 // Variante B do Claude Design (docs/audits/2026-11-11-briefing-regras-da-ficha/claude-design/
 // B1–B4 e shared/regras.css), com as cores trocadas pelos tokens do site.
@@ -94,12 +95,15 @@ export const TitleSub = styled.span`
   color: ${colors.textLabelMuted};
 `;
 
-// O X vaza do header para dentro do conteúdo, como nas partidas e campanhas.
-export const CloseX = styled.button`
-  position: absolute;
+// Margem lateral do conteúdo (a do `Body`): o X alinha com ela, que é a regra na borda da tela.
+const bodyMargin = ($docked: boolean) => ($docked ? 16 : 12);
+
+// O X vaza do header para dentro do conteúdo, como nas partidas e campanhas. O painel encosta no topo e na
+// direita da tela (nos dois modos), então não há como vazar para cima nem para a direita: o desenho fica
+// 4 px abaixo do topo e alinhado com a margem direita do conteúdo.
+export const CloseX = styled.button<Docked>`
+  ${({ $docked }) => closeAnchor({ up: -4, out: -bodyMargin($docked) })}
   z-index: 2;
-  top: 4px;
-  right: 12px;
   padding: 0;
   border: none;
   background: none;
@@ -130,7 +134,7 @@ export const Body = styled.div<Docked>`
   background: ${colors.surfaceMuted};
   box-shadow: 0 8px 24px ${colors.shadowStrong};
   overflow: hidden;
-  margin: ${({ $docked }) => ($docked ? "16px 16px 0" : "0 12px")};
+  margin: ${({ $docked }) => ($docked ? `16px ${bodyMargin($docked)}px 0` : `0 ${bodyMargin($docked)}px`)};
   border-radius: ${({ $docked }) => ($docked ? "6px 6px 0 0" : "0")};
 `;
 

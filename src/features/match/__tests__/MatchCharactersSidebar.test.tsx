@@ -188,4 +188,36 @@ describe("MatchCharactersSidebar status strip", () => {
     render(<MatchCharactersSidebar {...props} participants={withDeadAt} statusEffects={{}} />);
     expect(row()).not.toHaveTextContent("Morto");
   });
+
+  it("gives the master a tappable tag and a '＋ status' per card, without opening the sheet", () => {
+    const onEditStatus = vi.fn();
+    const onApplyStatus = vi.fn();
+    const onSelectCharacterSheet = vi.fn();
+    render(
+      <MatchCharactersSidebar {...props} onSelectCharacterSheet={onSelectCharacterSheet}
+        statusEffects={{ c1: [fx("prone")] }} onEditStatus={onEditStatus} onApplyStatus={onApplyStatus} />,
+    );
+    fireEvent.click(within(row()).getByRole("button", { name: /Caído/ }));
+    expect(onEditStatus).toHaveBeenCalledWith("c1", "prone");
+    fireEvent.click(within(row()).getByRole("button", { name: "＋ status" }));
+    expect(onApplyStatus).toHaveBeenCalledWith("c1");
+    expect(onSelectCharacterSheet).not.toHaveBeenCalled();
+  });
+
+  it("shows '＋ status' to the master even with no status", () => {
+    render(<MatchCharactersSidebar {...props} statusEffects={{}} onEditStatus={vi.fn()} onApplyStatus={vi.fn()} />);
+    expect(within(row()).getByRole("button", { name: "＋ status" })).toBeInTheDocument();
+  });
+
+  it("the player has no '＋ status' and tapping a tag opens nothing", () => {
+    const onSelectCharacterSheet = vi.fn();
+    render(
+      <MatchCharactersSidebar {...props} isMaster={false} ownPlayerUuid="other" onSelectCharacterSheet={onSelectCharacterSheet}
+        statusEffects={{ c1: [fx("prone")] }} />,
+    );
+    expect(screen.queryByRole("button", { name: "＋ status" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Caído/ })).toBeNull();
+    fireEvent.click(screen.getByText("Caído"));
+    expect(onSelectCharacterSheet).not.toHaveBeenCalled();
+  });
 });

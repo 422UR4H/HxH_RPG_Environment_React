@@ -1,5 +1,5 @@
 import type {
-  ActionCancelledPayload, ActionEnqueuedPayload, BarsPayload, CloseTurnRefusedPayload, HpChangedPayload,
+  ActionCancelledPayload, ActionEnqueuedPayload, ActionRestoredPayload, PendingReaction, ReactionRestoredPayload, BarsPayload, CloseTurnRefusedPayload, HpChangedPayload,
   MatchFullStatePayload, MoveCategory, StatusEffect, StatusEffectsUpdatedPayload, QueuedAction, ReactionAttachedPayload, ReactionKind,
   ReactionOpenedPayload, ResolutionPayload, RoundClosedPayload,
   RoundModeChangedPayload, RoundMode, ScenePayload, TurnClosedPayload, TurnOpenedPayload,
@@ -42,6 +42,9 @@ export type LostCandidate = DeclaredAction & { detectedAt: number };
 export type LostDeclared = DeclaredAction & { draftRestored: boolean };
 
 /** De onde vem o que o servidor ainda tem de MEU: jogador `ownQueue`, mestre `queue`. */
+/** A causa de um cancelamento por status: `kinds` pode vir vazio (o dono não vê o status). */
+export type CancelCause = { byStatus: true; kinds: string[] };
+
 export type DeclaredSource = "ownQueue" | "queue";
 
 /**
@@ -110,6 +113,27 @@ export type CombatState = {
   lastSettled: { turnId: string; actorId?: string; action?: HistoryAction; resolution: ResolutionPayload } | null;
   /** `characterId` → efeitos de status como ESTE destinatário os vê. Personagem sem entrada = nada visível. */
   statusEffects: Record<string, StatusEffect[]>;
+  /**
+   * Mestre: `actionId` → a ação como a fila a mostrava no instante do `action_cancelled`. É o que o
+   * "Tirar status" usa para dizer, em uma linha, que ação o efeito derrubou (`cancelledActionIds`).
+   * Some quando a ação volta (`action_restored`) e no `turn_closed`. Sem entrada (ex.: página
+   * recarregada no meio do turno) a tela cai no texto genérico.
+   */
+  cancelledActions: Record<string, QueuedAction>;
+  /**
+   * `actionId` → a causa de um cancelamento por status vista ao vivo (`byStatus` e os `blockedBy` do
+   * `action_cancelled`). É só uma ponte: o histórico gravado traz a causa, mas a linha REST do turno aberto
+   * ainda não existe (ou o refetch não voltou), e a linha "Cancelada por …" busca aqui pelo uuid do evento,
+   * que é o `actionId`. O REST manda quando traz causa. O último cancelamento vale: `action_restored` e um
+   * `action_cancelled` sem `byStatus` apagam a entrada. NÃO limpa no `turn_closed` (a linha sobrevive ao turno).
+   */
+  cancelCauses: Record<string, CancelCause>;
+  /**
+   * Mestre: `reactionId` → a última descrição conhecida da reação pendente (ator e tipo), colhida de
+   * toda `resolution_updated` não liquidada. Uma reação trocada por status sai das pendentes, então
+   * `swappedReactionIds` só se lê aqui. Limpa no `turn_closed` e quando a reação volta.
+   */
+  knownReactions: Record<string, PendingReaction>;
 };
 
 /** A lista vazia dos consumidores: uma referência só, para o `memo` não ver `[]` novo a cada render. */
@@ -137,6 +161,9 @@ export const initialCombatState: CombatState = {
   combatSummary: null,
   matchEnded: null,
   statusEffects: {},
+  cancelledActions: {},
+  cancelCauses: {},
+  knownReactions: {},
 };
 
 /** Carimbo de chegada: `at` é a hora do SERVIDOR (envelope), `receivedAt` a local. */
@@ -162,6 +189,8 @@ export type CombatAction =
   | ({ type: "close_turn_refused"; payload: CloseTurnRefusedPayload } & Stamp)
   | ({ type: "reaction_attached"; payload: ReactionAttachedPayload } & Stamp)
   | ({ type: "reaction_opened"; payload: ReactionOpenedPayload } & Stamp)
+  | ({ type: "action_restored"; payload: ActionRestoredPayload; declaredSource?: DeclaredSource } & Stamp)
+  | ({ type: "reaction_restored"; payload: ReactionRestoredPayload; declaredSource?: DeclaredSource } & Stamp)
   | { type: "REACTION_SENT"; payload: { actorId: string; turnId: string; kind: ReactionKind; to?: SlotTriple } }
   | { type: "ACTION_SENT"; payload: DeclaredAction }
   | { type: "DECLARED_DISMISSED"; payload: { ids: string[] } }
@@ -274,6 +303,7 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         hp: {},
         // Reconexão troca o mapa inteiro: personagem ausente = sem status visível.
         statusEffects: p.statusEffects ?? {},
+        knownReactions: rememberReactions(state.knownReactions, p.resolution),
         clock: p.clock && !isStaleClock(state, p.clock)
           ? { ...state.clock, value: p.clock, receivedAt: stampOf(action).receivedAt }
           : state.clock,
@@ -363,12 +393,81 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
     case "action_cancelled": {
       // Sem estado otimista: a linha só some quando o servidor confirma. O fantasma do mapa
       // deriva de `declared`, então sai junto. Id desconhecido (já abriu, já saiu) não muda nada.
-      const { actionId } = action.payload;
-      if (!state.queue.some((q) => q.actionId === actionId) && !state.declared.some((d) => d.id === actionId)) return state;
+      const { actionId, blockedBy, byStatus } = action.payload;
+      // A causa vale mesmo se a ação já não está aqui: a linha do histórico a pede pelo id. Sem `byStatus`
+      // (um `cancel_action`), o último cancelamento vale: some a causa velha que a mesma id tenha deixado.
+      let cancelCauses = state.cancelCauses;
+      if (byStatus || (blockedBy && blockedBy.length > 0)) {
+        cancelCauses = { ...cancelCauses, [actionId]: { byStatus: true, kinds: blockedBy ?? [] } };
+      } else if (actionId in cancelCauses) {
+        const { [actionId]: _stale, ...rest } = cancelCauses;
+        cancelCauses = rest;
+      }
+      if (!state.queue.some((q) => q.actionId === actionId) && !state.declared.some((d) => d.id === actionId)) {
+        return cancelCauses === state.cancelCauses ? state : { ...state, cancelCauses };
+      }
+      const wasQueued = state.queue.find((q) => q.actionId === actionId);
       return {
         ...state,
+        cancelCauses,
         queue: state.queue.filter((q) => q.actionId !== actionId),
         declared: state.declared.filter((d) => d.id !== actionId),
+        cancelledActions: wasQueued ? { ...state.cancelledActions, [actionId]: wasQueued } : state.cancelledActions,
+      };
+    }
+
+    case "action_restored": {
+      const { actionId, beforeActionId } = action.payload;
+      const { [actionId]: _forgotten, ...cancelledActions } = state.cancelledActions;
+      // A ação voltou com o mesmo id: a causa do cancelamento anterior já não vale.
+      const { [actionId]: _staleCause, ...cancelCauses } = state.cancelCauses;
+      const detail = action.payload.action as HistoryAction | undefined;
+      if (action.declaredSource === "queue") {
+        // Mestre: o `action_queued` que vem logo depois só redescreve (mesma posição).
+        const queued: QueuedAction = { actionId, actorId: detail?.actorId ?? "", bars: [], action: detail };
+        const queue = state.queue.some((q) => q.actionId === actionId)
+          ? state.queue.map((q) => (q.actionId === actionId ? { ...q, ...queued, bars: q.bars } : q))
+          : insertBefore(state.queue, queued, beforeActionId, (q) => q.actionId);
+        return { ...state, queue, cancelledActions, cancelCauses };
+      }
+      // Dono: volta para `declared` como a reconciliação B12 a conheceria (na fila, `queued`).
+      if (!detail || state.declared.some((d) => d.id === actionId)) return { ...state, cancelledActions, cancelCauses };
+      const restored: DeclaredAction = {
+        id: actionId,
+        actorId: detail.actorId,
+        status: "queued",
+        fromComposer: false,
+        at: stampOf(action).receivedAt,
+        ...(detail.move?.position
+          ? { move: { category: detail.move.category as MoveCategory, from: detail.move.from, to: detail.move.position } }
+          : {}),
+        ...(detail.attack ? { attack: { targets: detail.targetId ?? [], weapon: detail.attack.weapon } } : {}),
+        ...(detail.interact ? { interact: { kind: detail.interact.kind, targets: detail.targetId ?? [] } } : {}),
+      };
+      return {
+        ...state,
+        declared: insertBefore(state.declared, restored, beforeActionId, (d) => d.id),
+        cancelledActions,
+        cancelCauses,
+      };
+    }
+
+    case "reaction_restored": {
+      const p = action.payload;
+      const { [p.reactionId]: _forgotten, ...knownReactions } = state.knownReactions;
+      // O mestre (`declaredSource: "queue"`) só registra: a reação é de um jogador ou NPC, não resposta
+      // dele, e nunca entra em `ownReactions`. `replacedReactionId` é opcional e não identifica o papel.
+      // A fonte do mestre é o `resolution_updated` que vem logo depois.
+      if (action.declaredSource === "queue") return { ...state, knownReactions };
+      const i = state.ownReactions.findIndex((r) => r.reactionId === p.reactionId);
+      const entry: OwnReaction = {
+        reactionId: p.reactionId, actorId: p.actorId, turnId: p.turnId, kind: p.reactionKind as ReactionKind,
+        status: "attached", consumedActionIds: p.consumedActionIds,
+      };
+      return {
+        ...state,
+        knownReactions,
+        ownReactions: i < 0 ? [...state.ownReactions, entry] : state.ownReactions,
       };
     }
 
@@ -410,6 +509,8 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         openReactions: [],
         ownReactions: [],
         pendingCloseTurn: null,
+        cancelledActions: {},
+        knownReactions: {},
         declared: state.declared.filter((d) => d.turnId !== turnId),
         events: existing
           ? state.events.map((e) =>
@@ -433,6 +534,7 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         return {
           ...state,
           openResolution: action.payload,
+          knownReactions: rememberReactions(state.knownReactions, action.payload),
           ownReactions: withoutEscapeSquare(
             state.ownReactions, (r) => r.status === "attached" && !!r.reactionId && !pending.has(r.reactionId),
           ),
@@ -638,6 +740,18 @@ export function pendingMoves(declared: DeclaredAction[]): Array<DeclaredAction &
 function withoutEscapeSquare(own: OwnReaction[], drop: (r: OwnReaction) => boolean): OwnReaction[] {
   if (!own.some((r) => r.to && drop(r))) return own;
   return own.map((r) => (r.to && drop(r) ? { ...r, to: undefined } : r));
+}
+
+/** `items` com `item` diante do que tem `beforeId` (ou no fim, se ausente/desconhecido). */
+function insertBefore<T>(items: T[], item: T, beforeId: string | undefined, idOf: (t: T) => string): T[] {
+  const at = beforeId === undefined ? -1 : items.findIndex((t) => idOf(t) === beforeId);
+  return at < 0 ? [...items, item] : [...items.slice(0, at), item, ...items.slice(at)];
+}
+
+/** Soma as reações pendentes de uma resolução ao que já se sabe (a mesma referência se nada mudou). */
+function rememberReactions(known: Record<string, PendingReaction>, res: ResolutionPayload | undefined) {
+  if (!res || res.isSettled || !res.pendingReactions?.length) return known;
+  return { ...known, ...Object.fromEntries(res.pendingReactions.map((r) => [r.reactionId, r])) };
 }
 
 function isStaleClock(state: CombatState, incoming: ClockState): boolean {

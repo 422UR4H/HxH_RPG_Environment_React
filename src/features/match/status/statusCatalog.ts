@@ -158,3 +158,31 @@ export function deadCharacterIds(
     .map(([id]) => id);
   return ids.length === 0 ? NO_DEAD : new Set(ids);
 }
+
+// A causa de uma ação cancelada, como substantivo ("Cancelada por atordoamento"). Chaves do fio.
+const BLOCK_NOUNS: Readonly<Record<string, string>> = {
+  paralyzed: "paralisia",
+  stunned: "atordoamento",
+  stupefied: "espanto",
+  unconscious: "inconsciência",
+  dead: "morte",
+  restrained: "prisão",
+  injured: "lesão",
+  prone: "queda",
+  controlled: "controle",
+  compelled: "compulsão",
+  asphyxiating: "asfixia",
+  freezing: "congelamento",
+  slowed: "lentidão",
+};
+
+const has = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
+
+/**
+ * O substantivo da causa; fora da tabela, o nome do status em minúsculas (tipo desconhecido, o próprio tipo).
+ * `hasOwnProperty` (o lib do projeto é ES2020, sem `Object.hasOwn`): um tipo como "toString" não pode cair no protótipo.
+ */
+export function blockedByNoun(kind: string): string {
+  if (has(BLOCK_NOUNS, kind)) return BLOCK_NOUNS[kind];
+  return has(KINDS, kind) ? KINDS[kind as StatusEffectKind].label.toLowerCase() : kind;
+}

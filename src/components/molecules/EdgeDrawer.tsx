@@ -3,6 +3,7 @@ import styled, { css, keyframes } from "styled-components";
 import CloseButton from "../ions/CloseButton";
 import { colors } from "../../styles/tokens";
 import { iconButtonFx } from "../../styles/iconButtonFx";
+import { closeAnchor, CLOSE_SIZE } from "../../styles/overhangClose";
 import { bottomBarSpace } from "../../styles/bottomBar";
 import { prefersReducedMotion } from "../../utils/prefersReducedMotion";
 import { useClosingFallback } from "../../hooks/useClosingFallback";
@@ -17,6 +18,11 @@ const DRAWER_DURATION = `${DRAWER_MS}ms`;
 /** Folga além da animação antes de desmontar à força, se `animationend` não chegar. */
 const CLOSE_SAFETY_MS = 100;
 const DRAWER_EASING = "ease";
+/**
+ * Margem direita do conteúdo da gaveta da direita. O `Body` não tem padding; quem preenche a gaveta é sempre o
+ * `RulesSidebar` (padding de 20 px), então é nesses 20 px que o desenho do X alinha.
+ */
+const RIGHT_CONTENT_MARGIN = 20;
 
 interface EdgeDrawerProps {
   side: "left" | "right";
@@ -203,22 +209,21 @@ const Body = styled.div`
 `;
 
 // X fora do fluxo do flex, vazando 10px para cima — imita o X da logo HxH.
-// Na esquerda vaza também para a direita; na direita não dá para vazar além da tela.
+// Na esquerda o desenho vaza 10 px também para a direita (a medida de `closeAnchor`); na direita a borda do painel é a da
+// tela e não há para onde vazar: o desenho alinha com a margem direita do conteúdo (`RIGHT_CONTENT_MARGIN`).
 const CloseX = styled.button<{ $side: "left" | "right" }>`
-  position: absolute;
+  ${({ $side }) => closeAnchor({ out: $side === "left" ? undefined : -RIGHT_CONTENT_MARGIN })}
   z-index: 202;
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
   line-height: 0;
-  top: -10px;
-  right: ${({ $side }) => ($side === "left" ? "-8px" : "8px")};
   ${iconButtonFx(1.15)}
 `;
 
 const XIcon = styled(CloseButton)`
-  width: 36px;
-  height: 36px;
+  width: ${CLOSE_SIZE}px;
+  height: ${CLOSE_SIZE}px;
   opacity: 1;
 `;

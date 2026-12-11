@@ -1,5 +1,5 @@
 // src/features/match/MatchCharactersSidebar.tsx
-import { memo, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, type ReactNode, type RefObject } from "react";
 import styled from "styled-components";
 import type { Enrollment, Participant } from "../../types/match";
 import CharactersSidebar from "../../components/organisms/CharactersSidebar";
@@ -12,7 +12,7 @@ import type { StatusEffect } from "./combat/combatMessages";
 import { NO_STATUS_EFFECTS } from "./combat/combatReducer";
 import StatusTagList from "./status/StatusTagList";
 import { isDead } from "./status/statusCatalog";
-import { colors } from "../../styles/tokens";
+import { alpha, colors } from "../../styles/tokens";
 
 interface MatchCharactersSidebarProps {
   gameStarted: boolean;
@@ -39,6 +39,10 @@ interface MatchCharactersSidebarProps {
   isDropTarget?: boolean;
   /** Os status por ficha (uuid), como o servidor mandou a quem olha; o mapa do reducer, por referência. */
   statusEffects?: Record<string, StatusEffect[]>;
+  /** Só o mestre (estável): tocar numa etiqueta abre a edição daquele efeito. */
+  onEditStatus?: (characterId: string, effectId: string) => void;
+  /** Só o mestre (estável): o "＋ status" do card abre o aplicar com ele marcado. */
+  onApplyStatus?: (characterId: string) => void;
 }
 
 // Faixa presa embaixo do card: a borda esquerda é a do card (o item), então os dois leem como uma peça só.
@@ -47,6 +51,55 @@ const Strip = styled(StatusTagList)`
   padding: 7px 8px 8px;
   align-items: center;
 `;
+
+const AddStatus = styled.button`
+  padding: 3px 8px;
+  border: 1px dashed ${alpha(colors.textPrimary, 0.5)};
+  border-radius: 7px;
+  background: none;
+  color: ${alpha(colors.textPrimary, 0.87)};
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: ${colors.textPrimary};
+    color: ${colors.textPrimary};
+  }
+`;
+
+/**
+ * A faixa do card no mestre: etiquetas tocáveis e "＋ status" no fim, mesmo sem status. `memo` com callbacks
+ * por personagem estáveis: a lista re-renderiza os cards, mas a faixa de quem não mudou fica.
+ */
+const MasterStatusStrip = memo(function MasterStatusStrip({
+  characterId, effects, onEditStatus, onApplyStatus,
+}: {
+  characterId: string;
+  effects: readonly StatusEffect[];
+  onEditStatus: (characterId: string, effectId: string) => void;
+  onApplyStatus: (characterId: string) => void;
+}) {
+  const onSelect = useCallback((effectId: string) => onEditStatus(characterId, effectId), [characterId, onEditStatus]);
+  return (
+    <Strip
+      effects={effects}
+      isMaster
+      onSelect={onSelect}
+      after={
+        <AddStatus
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onApplyStatus(characterId);
+          }}
+        >
+          ＋ status
+        </AddStatus>
+      }
+    />
+  );
+});
 
 // Padrões estáveis: na mesa (jogo começado) nada disso é usado, e um `[]` novo a cada render derrubaria o memo.
 const NO_ENROLLMENTS: Enrollment[] = [];
@@ -73,6 +126,8 @@ function MatchCharactersSidebar({
   containerRef,
   isDropTarget,
   statusEffects,
+  onEditStatus,
+  onApplyStatus,
 }: MatchCharactersSidebarProps) {
   if (!gameStarted) {
     return (
@@ -121,7 +176,16 @@ function MatchCharactersSidebar({
               hasLeft={!!participant.leftAt}
               offBoard={offBoard}
               dead={isDead(list)}
-              footer={list.length > 0 ? <Strip effects={list} isMaster={isMaster} /> : undefined}
+              footer={
+                isMaster && onEditStatus && onApplyStatus ? (
+                  <MasterStatusStrip
+                    characterId={participant.characterSheet.uuid}
+                    effects={list}
+                    onEditStatus={onEditStatus}
+                    onApplyStatus={onApplyStatus}
+                  />
+                ) : list.length > 0 ? <Strip effects={list} isMaster={isMaster} /> : undefined
+              }
               onClick={() => onSelectCharacterSheet(participant.characterSheet.uuid)}
             />
           </DraggableCard>

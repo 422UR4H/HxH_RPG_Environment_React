@@ -98,5 +98,15 @@ Regras (gatilho: todo botão novo que só tem ícone):
   `CloseButton`) é decorativo e o `<button>` em volta é quem alterna.
 - Exceção: o "Voltar" (`BackButton`) não vaza, e está certo.
 
+**O X de fechar** (regra do dono, 2026-12-09): o **desenho** do X vaza **10 px para cima e 10 px para a direita**,
+na mesma medida. Medida no desenho, não na caixa: em `x-red.svg` o contorno ocupa o viewBox inteiro (0 a 203,65),
+então caixa e desenho têm a mesma borda. Posicione sempre por `closeAnchor` (`src/styles/overhangClose.ts`;
+`up`/`out` em px, a partir da borda de preenchimento do ancestral posicionado, então some a borda de 1 px quando há)
+ou use `OverhangClose` (`molecules/`, botão de 36 px já pronto). Nunca escreva `top/right` do X à mão.
+- Exceção só da borda da tela (folha de largura cheia, gaveta da direita, painel de regras): não há para onde
+  vazar à direita. O X sobe 10 px (onde há topo) e o desenho alinha com a margem direita do conteúdo (`out` negativo).
+- Absoluto sempre: o X não muda a altura de quem o hospeda e não cobre outro controle (reserve padding no texto
+  vizinho, como o `MatchErrorBanner`).
+
 Por quê: é a identidade visual da designer do projeto. Duas sessões do Claude Design desenharam botões
 pequenos e encaixotados e o dono do produto os recusou nas duas vezes.

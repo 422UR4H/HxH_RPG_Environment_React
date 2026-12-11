@@ -218,7 +218,7 @@ export default function SheetRulesPanel({ startSlug, onClose, onChapterChange }:
             )}
           </TitleText>
         </Title>
-        <CloseX ref={closeRef} type="button" aria-label="Fechar regras" onClick={() => onCloseRef.current()}>
+        <CloseX ref={closeRef} $docked={docked} type="button" aria-label="Fechar regras" onClick={() => onCloseRef.current()}>
           <XIcon $docked={docked} />
         </CloseX>
       </Header>

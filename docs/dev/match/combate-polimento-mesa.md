@@ -255,8 +255,8 @@ preenchimentos não levam contorno.
   velocidade com Desvantagem") em **Race** — as páginas passam `showSwapCost={state.roundMode === "Race"}`.
 - **No histórico:** o evento `actionCancelled` vira uma linha "ação cancelada" (`historyRows.ts`),
   descrita pelo mesmo `describeAction` das demais. Com `action` (só mestre e o dono recebem o
-  conteúdo) a linha diz o quê; sem `action` (quem não pode ver a fila) diz só que o personagem
-  cancelou uma ação.
+  conteúdo) a linha diz o quê; sem `action` (quem não pode ver a fila) diz só "Ação de {nome} cancelada"
+  (sem causa de status, a linha não nomeia quem cancelou).
 - **Cancelada não é perdida:** `resolveLostCandidates` trata o `uuid` de cada `actionCancelled` como
   achado no histórico (mesmo conjunto de "rodou"): saída calada, sem rascunho restaurado e sem
   `LostDeclaredNotice`.

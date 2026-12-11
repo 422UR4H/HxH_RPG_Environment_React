@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BgImage, GridShape, Piece, PieceView, SlotCoord, WallSegment } from "../types/tacticalMap";
 import type { EndMatchPayload } from "../features/match/clock/clockMessages";
 import type {
-  AttachReactionPayload, ChangeScenePayload, CombatServerMessage, EditActionPayload, EnqueueActionPayload, MasterActionPayload, RoundMode,
+  ApplyStatusEffectPayload, AttachReactionPayload, ChangeScenePayload, CombatServerMessage, EditActionPayload, EditStatusEffectPayload, RemoveStatusEffectPayload, EnqueueActionPayload, MasterActionPayload, RoundMode,
 } from "../features/match/combat/combatMessages";
 import { normalizeCombatMessage } from "../features/match/combat/normalizeWire";
 import { createReconnectPolicy } from "./reconnectPolicy";
@@ -93,7 +93,7 @@ const COMBAT_TYPES = new Set([
   "turn_opened", "turn_closed", "resolution_updated", "character_hp_changed",
   "round_closed", "round_mode_changed", "scene_changed", "close_turn_refused",
   "reaction_attached", "reaction_opened", "clock_changed", "combat_summary", "match_ended",
-  "status_effects_updated",
+  "status_effects_updated", "action_restored", "reaction_restored",
 ]);
 
 // F5: the match socket is the same `room.go` connection the lobby uses, so these
@@ -162,7 +162,7 @@ type UseMatchWsOptions = {
   /** F3: pairs with onPieceMoved — sent when the moved piece left this viewer's fog. */
   onPieceRemoved?: (pieceId: string) => void;
   /** Server refusal (`error`). Never broadcast: it is always about our own last send. */
-  onWsError?: (e: { code: string; message: string; sentType?: string }) => void;
+  onWsError?: (e: { code: string; message: string; sentType?: string; characterIds?: string[] }) => void;
   /**
    * `error` `board_unavailable` (s→c, ao conectar): a sala não conseguiu carregar o tabuleiro
    * da partida. NÃO é resposta a um envio — por isso não vai ao `onWsError` — e a conexão segue
@@ -396,7 +396,7 @@ export function useMatchWs({
           } else if (msg.type === "master_action_recorded") {
             onMasterActionRecordedRef.current?.();
           } else if (msg.type === "error") {
-            const p = msg.payload as { code?: string; message?: string };
+            const p = msg.payload as { code?: string; message?: string; characterIds?: string[] | null };
             // Não responde a nada que esta aba enviou: não é erro de envio.
             if (p.code === "connection_replaced") {
               replaced = true;
@@ -410,6 +410,7 @@ export function useMatchWs({
               code: p.code ?? "unknown",
               message: p.message ?? "",
               sentType: lastSentTypeRef.current,
+              ...(p.characterIds?.length ? { characterIds: p.characterIds } : {}),
             });
           } else if (COMBAT_TYPES.has(msg.type)) {
             // R33: normalize nil-able Go slices/maps (serialized as JSON `null`) into the
@@ -562,6 +563,18 @@ export function useMatchWs({
       sendRaw("set_clock", confirmLongSkip ? { storyAt, confirmLongSkip: true } : { storyAt }),
     [sendRaw],
   );
+  const sendApplyStatusEffect = useCallback(
+    (payload: ApplyStatusEffectPayload) => sendRaw("apply_status_effect", payload),
+    [sendRaw],
+  );
+  const sendEditStatusEffect = useCallback(
+    (payload: EditStatusEffectPayload) => sendRaw("edit_status_effect", payload),
+    [sendRaw],
+  );
+  const sendRemoveStatusEffect = useCallback(
+    (payload: RemoveStatusEffectPayload) => sendRaw("remove_status_effect", payload),
+    [sendRaw],
+  );
   const sendPlayClock = useCallback(() => sendRaw("play_clock", {}), [sendRaw]);
   const sendPauseClock = useCallback(() => sendRaw("pause_clock", {}), [sendRaw]);
   const sendGetCombatSummary = useCallback(() => sendRaw("get_combat_summary", {}), [sendRaw]);
@@ -599,5 +612,8 @@ export function useMatchWs({
     sendPauseClock,
     sendGetCombatSummary,
     sendEndMatch,
+    sendApplyStatusEffect,
+    sendEditStatusEffect,
+    sendRemoveStatusEffect,
   };
 }

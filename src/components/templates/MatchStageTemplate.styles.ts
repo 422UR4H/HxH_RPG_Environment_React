@@ -14,6 +14,7 @@ import {
 import { colors } from "../../styles/tokens";
 import { fadeMotion, slideBottomMotion, slideRightMotion, type MotionPhase } from "../../styles/motion";
 import { iconButtonFx } from "../../styles/iconButtonFx";
+import { closeAnchor, CLOSE_SIZE } from "../../styles/overhangClose";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
 import { CARD_MIN_VISIBLE, RAIL_BAR_HEIGHT, SHEET_INITIAL_RATIO, SHEET_TAIL } from "./cardSheet";
@@ -33,8 +34,12 @@ const SHEET_MARGIN = 16;
 // - o cartão do painel, ou o painel com a cabeça vazando (`PANEL_CARD_Z_INDEX`): 45, por trás da navegação;
 // - avisos do palco (`StageNotices`, onde mora o MatchErrorBanner): 50;
 // - painel do relógio do mestre (`CLOCK_PANEL_Z_INDEX`, em clockLayout.ts): 52;
+// - folha de status do mestre ATRÁS da ficha, com o véu dela (`SHEET_BEHIND_Z_INDEX`): 52 — só quando a ficha abriu
+//   depois dela (quem abriu por último fica na frente; a página guarda a ordem, `statusStack.ts`). Abaixo do véu da
+//   ficha: tocar fora segue o véu da ficha. Fechada a ficha, a folha de status volta a 54;
 // - véu transparente da ficha (`SHEET_SCRIM_Z_INDEX`, dentro do palco): 53;
-// - a ficha (`SHEET_Z_INDEX`, folha ou caixa): 54;
+// - a ficha (`SHEET_Z_INDEX`, folha ou caixa): 54. As folhas de status (`sheetFrame`) ficam nesta mesma camada, com o
+//   véu delas em 53, e vencem a ficha pela ordem do DOM: aberta com a ficha já aberta, a de status fica na frente;
 // - a navegação e os véus do painel e da gaveta (`NAV_Z_INDEX` = `SCRIM_Z_INDEX`): 55 — a
 //   navegação fica por cima da folha, que desce por trás dela; o véu da gaveta, depois no
 //   DOM, continua por cima da navegação;
@@ -51,6 +56,8 @@ const NAV_Z_INDEX = 55;
 const PANEL_CARD_Z_INDEX = 45;
 export const SHEET_SCRIM_Z_INDEX = 53;
 export const SHEET_Z_INDEX = 54;
+/** A folha de status (e o véu dela) atrás da ficha que abriu depois: abaixo do véu da ficha. */
+export const SHEET_BEHIND_Z_INDEX = 52;
 
 /*
  * Larguras fixas das colunas, em px. São as medidas do computador, valendo também no tablet
@@ -209,8 +216,11 @@ export const Shell = styled.div`
   }
 `;
 
+/** Altura da barra do topo da mesa (44 px + 1 px de borda): quem se ancora na tela toda sabe onde ela acaba. */
+export const TOP_BAR_HEIGHT = 45;
+
 export const TopBarZone = styled.header`
-  min-height: 44px;
+  min-height: ${TOP_BAR_HEIGHT - 1}px;
   border-bottom: 1px solid ${colors.surfaceInput};
 `;
 
@@ -691,10 +701,12 @@ export const SheetBody = styled.div`
   }
 `;
 
+/*
+ * O X da ficha: o desenho vaza 10 px acima e 10 px à direita da folha (a medida única de `closeAnchor`). A folha
+ * tem 16 px de margem até a borda da tela, então os 10 px cabem sem cortar na zona.
+ */
 export const SheetCloseX = styled.button`
-  position: absolute;
-  top: -10px;
-  right: -5px;
+  ${closeAnchor()}
   z-index: 1;
   background: none;
   border: none;
@@ -710,8 +722,8 @@ export const SheetCloseX = styled.button`
 `;
 
 export const SheetCloseIcon = styled(CloseButton)`
-  width: 36px;
-  height: 36px;
+  width: ${CLOSE_SIZE}px;
+  height: ${CLOSE_SIZE}px;
   opacity: 1;
 `;
 

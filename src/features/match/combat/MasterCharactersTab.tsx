@@ -23,6 +23,8 @@ export default function MasterCharactersTab({
   compact,
   mapOnScreen,
   statusEffects,
+  onEditStatus,
+  onApplyStatus,
 }: {
   participants: Participant[];
   offBoardIds: Set<string>;
@@ -37,6 +39,9 @@ export default function MasterCharactersTab({
   compact: boolean;
   mapOnScreen: boolean;
   statusEffects: Record<string, StatusEffect[]>;
+  /** Estáveis: tocar numa etiqueta (editar) e o "＋ status" do card (aplicar). */
+  onEditStatus: (characterId: string, effectId: string) => void;
+  onApplyStatus: (characterId: string) => void;
 }) {
   const footer = useMemo(
     () => (
@@ -56,6 +61,8 @@ export default function MasterCharactersTab({
       isDropTarget={isDropTarget}
       isMaster
       statusEffects={statusEffects}
+      onEditStatus={onEditStatus}
+      onApplyStatus={onApplyStatus}
       onSelectCharacterSheet={onSelectCharacterSheet}
     />
   );

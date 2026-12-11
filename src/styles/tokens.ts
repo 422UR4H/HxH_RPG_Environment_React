@@ -149,7 +149,7 @@ export const colors = {
   actionDestructive: palette.red700, // botões que removem, excluem, rejeitam ou saem: nunca o vermelho base (é o da peça)
   actionDestructiveText: palette.red500, // texto de ação destrutiva sobre painel escuro: o contraste manda (4,8:1 no hover #252525, 5,4:1 no painel #1c1c1c; o red600 dava 3,0 a 3,3)
   actionConfirm: palette.green500, // contorno da ação de aceitar sobre painel escuro (o verde base some ali)
-  actionCurrent: palette.green500, // item atual de um sumário: o capítulo em que a leitura está (painel de regras)
+  actionCurrent: palette.green500, // item atual: o capítulo em que a leitura está (painel de regras); o valor e o marcador do centro do campo numérico da mesa (7,3:1 sobre surfaceRecessed)
 
   // feedback
   feedbackDanger: palette.red600, // erro, alerta, perigo, falha em combate
@@ -267,4 +267,8 @@ export const gradients = {
   signBg: `linear-gradient(to bottom, ${palette.blue600} 0%, ${palette.blue700} 100%)`,
   // véu sob o texto de um card com imagem de fundo: limpo no topo, escuro onde o texto fica
   cardScrim: `linear-gradient(to bottom, transparent 30%, ${colors.overlaySoft} 55%, ${colors.overlayDark} 100%)`,
+  // o cardScrim deitado (linha de personagem), em px e não em %: o escuro só precisa cobrir o texto (começa em ~61 px:
+  // 6 de respiro + peça de 46 + 9 de vão; a classe mais longa, 11 px, acaba em ~146 px). O "soft" termina logo depois do
+  // fim do texto e a segunda rampa é mais curta, como no cardScrim; sem platô, e o resto da capa aparece limpo.
+  cardScrimSide: `linear-gradient(to right, ${colors.overlayDark} 0, ${colors.overlaySoft} 165px, transparent 225px)`,
 } as const;

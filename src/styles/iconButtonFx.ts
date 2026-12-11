@@ -36,3 +36,20 @@ export const iconButtonFx = (scale: number, baseFilter = "") => css`
     scale: 0.98;
   }
 `;
+
+/**
+ * Para o elemento que é o próprio ícone (ex.: a caixa de marcar, que vazia não tem <img> dentro): o mesmo
+ * idioma do `iconButtonFx` (cresce e acende o halo dourado), aplicado ao elemento. Quem usa põe
+ * `iconFxTransition` na `transition`. Desativado não reage.
+ */
+export const selfIconFx = (scale: number) => css`
+  @media (any-hover: hover) {
+    &:hover:not(:disabled) {
+      scale: ${scale};
+      filter: ${haloShadows};
+    }
+  }
+  &:active:not(:disabled) {
+    scale: 0.98;
+  }
+`;

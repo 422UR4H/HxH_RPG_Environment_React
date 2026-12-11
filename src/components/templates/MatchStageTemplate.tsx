@@ -306,6 +306,9 @@ export default function MatchStageTemplate({
             inert={!panelCard && panelPresence.closing}
             onAnimationEnd={panelCard ? undefined : panelPresence.onAnimationEnd}
             data-wide={!!panelWide}
+            // Superfície da mesa (o que uma folha por cima mede para ter no mínimo a altura dela). O cartão não
+            // conta: a zona dele é a janela de arrasto, do tamanho do palco.
+            data-table-surface={panelCard ? undefined : ""}
             $open={panelOpen || card.shown || (!panelCard && panelPresence.mounted)}
             $phase={panelCard ? null : panelPresence.phase}
             $card={panelCard}
@@ -344,11 +347,13 @@ export default function MatchStageTemplate({
             <CardSpacer ref={sheetSpacerRef} $card aria-hidden />
             <SheetSurface>
               {onDismissSheet && (
-                <SheetCloseX type="button" aria-label="Fechar a ficha" onClick={onDismissSheet}>
+                // O X vaza 10 px acima da ficha: conta como o topo dela para quem a cobre.
+                <SheetCloseX type="button" aria-label="Fechar a ficha" onClick={onDismissSheet} data-table-surface="">
                   <SheetCloseIcon />
                 </SheetCloseX>
               )}
-              <SheetBody ref={sheetBodyRef}>{sheet}</SheetBody>
+              {/* O corpo, não a folha: com colunas laterais a folha é `display: contents` e não tem caixa. */}
+              <SheetBody ref={sheetBodyRef} data-table-surface="">{sheet}</SheetBody>
             </SheetSurface>
           </SheetZone>
         )}

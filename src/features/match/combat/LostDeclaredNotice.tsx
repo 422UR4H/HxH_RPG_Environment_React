@@ -1,5 +1,7 @@
 import styled from "styled-components";
+import OverhangClose from "../../../components/molecules/OverhangClose";
 import { colors } from "../../../styles/tokens";
+import { CLOSE_OVERHANG } from "../../../styles/overhangClose";
 
 /**
  * Declaradas que o servidor perdeu (B12/F10). Persistente — ao contrário do
@@ -29,33 +31,25 @@ export default function LostDeclaredNotice({
       <span>
         O servidor perdeu {what} que você tinha declarado. {draft}
       </span>
-      <Close type="button" aria-label="Fechar aviso" onClick={onDismiss}>
-        ×
-      </Close>
+      <OverhangClose label="Fechar aviso" onClose={onDismiss} up={NOTICE_CLOSE} out={NOTICE_CLOSE} />
     </Notice>
   );
 }
 
+// O X vaza do canto do aviso, 10 px para cima e para a direita; a borda de 1 px conta.
+const NOTICE_CLOSE = CLOSE_OVERHANG + 1;
+
 const Notice = styled.div`
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 10px;
   max-width: 100%;
-  padding: 10px 8px 10px 14px;
+  /* À direita sobra lugar para o X, que ocupa 26 px dentro do aviso. */
+  padding: 10px 36px 10px 14px;
   border-radius: 6px;
   border: 1px solid ${colors.feedbackWarningBorder};
   background: ${colors.surfaceSidebar};
   color: ${colors.textPrimary};
   font-size: 13px;
-`;
-
-const Close = styled.button`
-  flex: none;
-  padding: 0 4px;
-  background: transparent;
-  border: none;
-  color: ${colors.textPlaceholderStrong};
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
 `;

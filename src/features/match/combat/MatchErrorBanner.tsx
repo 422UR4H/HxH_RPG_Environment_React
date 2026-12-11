@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import styled from "styled-components";
-import CloseButton from "../../../components/ions/CloseButton";
-import { iconButtonFx } from "../../../styles/iconButtonFx";
+import OverhangClose from "../../../components/molecules/OverhangClose";
 import { colors } from "../../../styles/tokens";
+import { CLOSE_OVERHANG } from "../../../styles/overhangClose";
 import { combatErrorText } from "./combatErrorMessages";
 import type { WsError } from "./combatErrorMessages";
 
@@ -23,34 +23,28 @@ export default function MatchErrorBanner({
   return (
     <Banner role="alert">
       <span>{combatErrorText(error.code, error.message, error.sentType)}</span>
-      <CloseWrap type="button" aria-label="Fechar aviso" onClick={onDismiss}>
-        <CloseButton alt="" />
-      </CloseWrap>
+      <OverhangClose label="Fechar aviso" onClose={onDismiss} up={BANNER_CLOSE} out={BANNER_CLOSE} />
     </Banner>
   );
 }
 
-// Sem posição própria: a página empilha os avisos do palco num `StageNotices`.
+// O X vaza do canto do aviso, 10 px para cima e para a direita; a borda de 1 px conta.
+const BANNER_CLOSE = CLOSE_OVERHANG + 1;
+
+// Só o X fecha: o aviso era clicável inteiro e sumia ao tocar para ler.
+// Sem posição própria (relativo só para ancorar o X): a página empilha os avisos do palco num `StageNotices`.
 const Banner = styled.div`
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   max-width: 100%;
-  padding: 10px 14px;
+  /* À direita sobra lugar para o X, que ocupa 26 px dentro do aviso. */
+  padding: 10px 36px 10px 14px;
   border-radius: 6px;
   border: 1px solid ${colors.feedbackDanger};
   background: ${colors.surfaceSidebar};
   color: ${colors.textPrimary};
   font-size: 13px;
-`;
-
-// Só o × fecha: o aviso era clicável inteiro e sumia ao tocar para ler.
-const CloseWrap = styled.button`
-  flex-shrink: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  ${iconButtonFx(1.15)}
 `;

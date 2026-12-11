@@ -1,5 +1,6 @@
 import { memo } from "react";
 import type { GridKind } from "../../../types/tacticalMap";
+import type { StatusEffect } from "./combatMessages";
 import type { CombatState } from "./combatReducer";
 import { QueueHeader, RoundModeSwitch, TurnControls } from "./MasterControls";
 import { PanelTitle } from "./panelStyles";
@@ -28,6 +29,7 @@ function MasterQueuePanel({
   openResolution,
   bars,
   passiveValue,
+  statusEffects,
   send,
   onChooseFallSlot,
 }: {
@@ -41,6 +43,8 @@ function MasterQueuePanel({
   openResolution: CombatState["openResolution"];
   bars: CombatState["bars"];
   passiveValue: CombatState["passiveValue"];
+  /** Só os atores da fila (`useQueueStatuses`): muda só quando os status DELES mudam. */
+  statusEffects: Record<string, StatusEffect[]>;
   send: Send;
   onChooseFallSlot: (targetId: string) => void;
 }) {
@@ -95,6 +99,7 @@ function MasterQueuePanel({
         onOpenReaction={send.openReaction}
         onEditAction={send.editAction}
         passiveValue={passiveValue}
+        statusEffects={statusEffects}
       />
     </>
   );

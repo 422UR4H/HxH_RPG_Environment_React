@@ -83,7 +83,7 @@ export function useMatchCombat({
         ...msg,
         at: serverAt,
         receivedAt: Date.now(),
-        ...(msg.type === "match_full_state" ? { declaredSource } : {}),
+        ...(msg.type === "match_full_state" || msg.type === "action_restored" || msg.type === "reaction_restored" ? { declaredSource } : {}),
       } as CombatAction);
       if (acked?.fromComposer) onAcceptedRef.current?.(acked.actorId);
       const historyChanged =
@@ -104,7 +104,7 @@ export function useMatchCombat({
     sendEnqueueAction, sendMasterAction, sendAttachReaction, sendOpenNextAction, sendPullAction, sendCancelAction,
     sendCloseTurn, sendChangeRoundMode, sendAddNpc, sendChangeScene, sendEditAction, sendOpenReaction,
     sendWatchPieceView, sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock,
-    sendGetCombatSummary, sendEndMatch,
+    sendGetCombatSummary, sendEndMatch, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
   } = ws;
 
   useEffect(() => {
@@ -180,11 +180,15 @@ export function useMatchCombat({
       pauseClock: sendPauseClock,
       requestCombatSummary: sendGetCombatSummary,
       endMatch: sendEndMatch,
+      applyStatusEffect: sendApplyStatusEffect,
+      editStatusEffect: sendEditStatusEffect,
+      removeStatusEffect: sendRemoveStatusEffect,
     }),
     [
       enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, sendCancelAction, sendCloseTurn,
       sendChangeRoundMode, sendAddNpc, sendChangeScene, sendEditAction, sendOpenReaction, sendWatchPieceView,
       sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock, sendGetCombatSummary, sendEndMatch,
+      sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
     ],
   );
 

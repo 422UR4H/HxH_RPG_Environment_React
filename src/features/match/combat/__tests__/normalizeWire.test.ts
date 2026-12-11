@@ -247,4 +247,59 @@ describe("normalizeWire — R33", () => {
       normalizeCombatMessage({ type: "status_effects_updated", payload: { characterId: "c1", statusEffects: list } }),
     ).toEqual({ type: "status_effects_updated", payload: { characterId: "c1", statusEffects: list } });
   });
+
+  it("status effects: keeps the master's turnActionId/cancelledActionIds/swappedReactionIds and drops null or empty lists", () => {
+    const base = { kind: "stunned", params: {}, appliedAt: "2026-12-01T00:00:00Z" };
+    const out = normalizeCombatMessage({
+      type: "status_effects_updated",
+      payload: {
+        characterId: "c1",
+        statusEffects: [
+          { ...base, id: "s1", turnActionId: "t1", cancelledActionIds: ["a1"], swappedReactionIds: ["r1"] },
+          { ...base, id: "s2", cancelledActionIds: null, swappedReactionIds: [] },
+        ],
+      },
+    });
+    expect(out).toEqual({
+      type: "status_effects_updated",
+      payload: {
+        characterId: "c1",
+        statusEffects: [
+          { ...base, id: "s1", turnActionId: "t1", cancelledActionIds: ["a1"], swappedReactionIds: ["r1"] },
+          { ...base, id: "s2" },
+        ],
+      },
+    });
+  });
+
+  it("match_full_state normalizes the statusEffects map the same way", () => {
+    const base = { kind: "stunned", params: {}, appliedAt: "2026-12-01T00:00:00Z" };
+    const out = normalizeCombatMessage({
+      type: "match_full_state",
+      payload: {
+        roundMode: "Free",
+        bars: { seq: 1, prices: {}, characters: [], order: [] },
+        statusEffects: { c1: [{ ...base, id: "s1", cancelledActionIds: ["a1"], swappedReactionIds: null }] },
+      },
+    });
+    expect(out.type === "match_full_state" && out.payload.statusEffects).toEqual({
+      c1: [{ ...base, id: "s1", cancelledActionIds: ["a1"] }],
+    });
+  });
+
+  it("action_queued keeps statusNotes", () => {
+    const notes = [{ kind: "injured", domain: "attack" }, { kind: "compelled", conduct: "fugir", irresistible: true }];
+    const out = normalizeCombatMessage({
+      type: "action_queued",
+      payload: { actionId: "a1", actorId: "x", bars: ["action"], statusNotes: notes },
+    });
+    expect(out.type === "action_queued" && out.payload.statusNotes).toEqual(notes);
+  });
+
+  it("action_restored and reaction_restored pass through", () => {
+    const restored = { actionId: "a1", action: { uuid: "a1" }, beforeActionId: "b" };
+    expect(normalizeCombatMessage({ type: "action_restored", payload: restored })).toEqual({
+      type: "action_restored", payload: restored,
+    });
+  });
 });
