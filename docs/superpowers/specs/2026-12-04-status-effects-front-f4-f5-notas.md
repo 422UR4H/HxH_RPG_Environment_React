@@ -321,6 +321,30 @@ Decisões que o spec deixou em aberto, tomadas na implementação (plano:
     que não é pílula, o texto fica à vista numa linha (decisão minha: não esconder o que vai ser enviado). No
     computador o campo segue sempre aberto, dentro da faixa. (`AliasField`)
 
+### Rodada de ajustes do dono (2026-12-11)
+
+58. **Texto do apelido em 17 px, o tamanho do título do status.** O dono pediu o tamanho do título ou o do nome do
+    apelido (as pílulas, 12,5 px). Escolha minha: o título, porque o apelido é o nome que aparece no lugar dele e
+    abaixo de 16 px o iPhone dá zoom ao focar o campo. Trocar para o das pílulas é um número
+    (`STATUS_TITLE_FONT_SIZE`). O texto recolhido usa o mesmo tamanho. (`AliasField`)
+59. **Faixa do apelido com ritmo único:** 8 px entre rótulo, campo ou texto recolhido e pílulas (só o `row-gap`; o
+    rótulo perdeu a margem que somava 16 px), respiro igual em cima e embaixo e altura de linha que cabe o "g" (no
+    tablet ele era cortado pela borda de baixo).
+60. **Régua: ao soltar vale o número do centro.** O valor entregue passou a ser o número arredondado que está no centro
+    (antes era o truncado, e a roda corria para o vizinho). O tremor rápido do dedo ao sair da tela é desfeito: se nos
+    últimos 60 ms o dedo andou menos de 12 px e a aceleração de velocidade fez a régua andar mais que o dedo, vale o
+    número de antes. Decisão minha (2 rodadas de revisão): medir em pixels do dedo, não em casas da régua (a
+    aceleração fazia um tremor de 9 px contar como gesto), e não desfazer um arrasto lento ainda andando ao soltar.
+    Só o aparelho prova o "pulo" — validar no Tab S9 e no Moto.
+61. **Botões − e ＋ crescem em degraus com a régua.** O dono viu o mockup (opções A–E), pediu "um pouco
+    maior", manter o pequeno e deixou a forma comigo: degraus (opção D) por serem só CSS (container query, sem JS):
+    42 px abaixo de 200 px de caixa, 60 px até 399, 68 px a partir de 400. Mockup:
+    https://claude.ai/artifact/G4a8UL7gMAEc8nJScwG1yn
+62. **Ficha × folha de status: quem abriu por último fica na frente.** As duas estavam na mesma camada e a de status
+    vencia sempre. Abrir a ficha com uma tela de status aberta manda a status para trás (inerte: sem toque, Tab ou
+    leitor de tela); fechar a ficha a traz de volta; abrir uma tela de status a põe na frente. A janela central do
+    computador não muda (é modal). (`GameMasterPage`, `statusStack.ts`)
+
 **Em aberto com o dono:** falta provar no
 navegador (celular em pé, tablet em pé e celular deitado): o "?" e o anel verde, as três faixas, o respiro entre alça e
 título no celular deitado, e o topo da folha de status em cada tela.
