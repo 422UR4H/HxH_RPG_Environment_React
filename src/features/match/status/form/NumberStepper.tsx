@@ -27,7 +27,7 @@ type Drag = {
   id: number; bounds: Bounds; origin: Bounds; lastX: number; lastT: number; speed: number | null;
   /** Posição contínua da régua, já dentro dos limites; o valor é o da posição inteira mais perto, `round(p)`. */
   p: number;
-  /** Posições dos últimos `SAMPLE_KEEP_MS`, para desfazer o tremor ao levantar o dedo (`liftPosition`). */
+  /** Posições (régua e dedo) dos últimos `SAMPLE_KEEP_MS`, para desfazer o tremor ao levantar o dedo (`liftPosition`). */
   samples: Sample[];
   /** Último valor entregue ao pai neste arrasto: o `value` da prop pode estar velho entre dois `pointermove`. */
   emitted: number | undefined;
@@ -198,7 +198,7 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     const now = performance.now();
     drag.current = {
       id: e.pointerId, bounds: b, origin: bounds, lastX: e.clientX, lastT: now, speed: null, p: start,
-      samples: [{ t: now, p: start, bounds: b }], emitted: value,
+      samples: [{ t: now, p: start, x: e.clientX, bounds: b }], emitted: value,
     };
     setLive({ phase: start, bounds: b });
   };
@@ -220,7 +220,7 @@ function DragValue({ value, onChange, bounds, ariaLabel }: {
     // A entrada em clamp(1, min, max) só decide o primeiro valor que sai de "não definida"; dali em diante a régua
     // é a de sempre (voltar para a direita passa por 0 e negativos e só esvazia abaixo do mínimo de verdade).
     if (d.bounds !== d.origin && d.bounds.min !== undefined && Math.round(d.p) >= d.bounds.min) d.bounds = d.origin;
-    d.samples.push({ t: now, p: d.p, bounds: d.bounds });
+    d.samples.push({ t: now, p: d.p, x: e.clientX, bounds: d.bounds });
     pruneSamples(d.samples, now);
     setLive({ phase: d.p, bounds: d.bounds });
     emit(d, d.p, d.bounds);

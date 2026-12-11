@@ -136,17 +136,19 @@ export function settleStep(shown: number, target: number): number {
 
 /*
  * Tremor ao levantar o dedo: no último instante o dedo rola alguns pixels muito rápido, a velocidade alta liga o
- * ganho e esse tremor andava uma ou mais casas. No `pointerup` a régua olha para trás.
+ * ganho e esse tremor andava uma ou mais casas. No `pointerup` a régua olha para trás. O teste é o quanto o **dedo**
+ * andou (px), não a régua: medido em casas, o ganho de até 5× fazia um tremor de ~9 px passar de 1,5 casa e contar
+ * como gesto de propósito.
  */
-/** Janela do tremor (ms): o que a posição andou nos últimos 60 ms antes de soltar. */
+/** Janela do tremor (ms): o que o dedo andou nos últimos 60 ms antes de soltar. */
 export const LIFT_WINDOW_MS = 60;
-/** Menos que isso na janela é tremor (desfeito); daí para cima é um gesto rápido de propósito (vale). */
-export const LIFT_TREMOR_UNITS = 1.5;
+/** Menos que isso de dedo na janela (1,5 casa na velocidade lenta) é tremor e é desfeito; daí para cima, vale. */
+export const LIFT_TREMOR_PX = 1.5 * PX_PER_UNIT;
 /** Quanto de histórico o arrasto guarda (ms): folga sobre a janela do tremor. */
 export const SAMPLE_KEEP_MS = 120;
 
-/** Uma amostra do arrasto: instante (ms) e posição contínua da régua. */
-export type DragSample = { t: number; p: number };
+/** Uma amostra do arrasto: instante (ms), posição contínua da régua e posição do dedo (px, `clientX`). */
+export type DragSample = { t: number; p: number; x: number };
 
 /**
  * Descarta as amostras mais velhas que `SAMPLE_KEEP_MS`, mas guarda sempre a última de antes do corte: com o dedo
@@ -158,10 +160,10 @@ export function pruneSamples<S extends DragSample>(samples: S[], now: number): v
 
 /**
  * Posição em que a régua assenta ao soltar. `samples` em ordem de tempo, a última é a posição atual.
- * A posição de `LIFT_WINDOW_MS` atrás é interpolada entre as duas amostras em volta (os eventos chegam espaçados);
- * antes da primeira amostra, vale a primeira. Se a posição andou menos de `LIFT_TREMOR_UNITS` na janela, devolve a
- * de antes (o tremor é desfeito); senão, a atual. `sample` é a amostra cuja régua vale para `p` (a de "não definida"
- * tem outro mínimo).
+ * A régua e o dedo de `LIFT_WINDOW_MS` atrás são interpolados entre as duas amostras em volta (os eventos chegam
+ * espaçados); antes da primeira amostra, vale a primeira. Se o dedo andou menos de `LIFT_TREMOR_PX` na janela,
+ * devolve a posição da régua de antes (o tremor é desfeito); senão, a atual. `sample` é a amostra cuja régua vale
+ * para `p` (a de "não definida" tem outro mínimo).
  */
 export function liftPosition<S extends DragSample>(samples: readonly S[], now: number): { p: number; sample: S } {
   const current = samples[samples.length - 1];
@@ -171,7 +173,12 @@ export function liftPosition<S extends DragSample>(samples: readonly S[], now: n
   const before = samples[i];
   const after = samples[i + 1];
   let p = before.p;
-  if (after && before.t <= at && after.t > before.t) p = before.p + ((after.p - before.p) * (at - before.t)) / (after.t - before.t);
-  if (Math.abs(current.p - p) < LIFT_TREMOR_UNITS) return { p, sample: before };
+  let x = before.x;
+  if (after && before.t <= at && after.t > before.t) {
+    const k = (at - before.t) / (after.t - before.t);
+    p = before.p + (after.p - before.p) * k;
+    x = before.x + (after.x - before.x) * k;
+  }
+  if (Math.abs(current.x - x) < LIFT_TREMOR_PX) return { p, sample: before };
   return { p: current.p, sample: current };
 }

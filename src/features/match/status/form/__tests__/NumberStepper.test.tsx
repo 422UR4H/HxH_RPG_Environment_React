@@ -7,8 +7,8 @@ import { mockReducedMotion } from "../../../../../test/reducedMotion";
 import { colors } from "../../../../../styles/tokens";
 import NumberStepper from "../NumberStepper";
 import {
-  fromPosition, gainForSpeed, liftPosition, LIFT_TREMOR_UNITS, LIFT_WINDOW_MS, MAX_GAIN, MAX_DIGITS, NARROW_WHEEL, pruneSamples,
-  SAMPLE_KEEP_MS, sanitizeDigits, settleStep, stepValue, wheelLayout,
+  fromPosition, gainForSpeed, liftPosition, LIFT_TREMOR_PX, LIFT_WINDOW_MS, MAX_GAIN, MAX_DIGITS, NARROW_WHEEL, pruneSamples,
+  PX_PER_UNIT, SAMPLE_KEEP_MS, sanitizeDigits, settleStep, stepValue, wheelLayout,
 } from "../numberStepperMath";
 
 let restorePointer = () => {};
@@ -130,30 +130,43 @@ describe("numberStepperMath", () => {
     expect(settleStep(0.995, 1)).toBe(1);
   });
 
-  it("lift: a small change in the last 60 ms is undone, interpolating the position between samples", () => {
-    // Dedo parado em 6 por muito tempo, depois um tremor de 0,9 casa logo antes de soltar.
-    const samples = [{ t: 0, p: 6 }, { t: 1000, p: 6 }, { t: 1010, p: 6.9 }];
+  it("lift: a finger move under 12 px in the last 60 ms is undone, interpolating between samples", () => {
+    expect(LIFT_TREMOR_PX).toBe(1.5 * PX_PER_UNIT);
+    // Dedo parado em 6 por muito tempo, depois um tremor de 7 px (0,9 casa) logo antes de soltar.
+    const samples = [{ t: 0, p: 6, x: 100 }, { t: 1000, p: 6, x: 100 }, { t: 1010, p: 6.9, x: 93 }];
     expect(liftPosition(samples, 1012)).toEqual({ p: 6, sample: samples[0] });
-    // Interpolação: a 60 ms do fim o dedo estava a meio caminho entre 10 (t = 0) e 11 (t = 160).
-    const sparse = [{ t: 0, p: 10 }, { t: 160, p: 11 }, { t: 180, p: 11.4 }];
+    // Interpolação: a 60 ms do fim o dedo estava a meio caminho entre t = 0 e t = 160.
+    const sparse = [{ t: 0, p: 10, x: 100 }, { t: 160, p: 11, x: 92 }, { t: 180, p: 11.4, x: 89 }];
     expect(liftPosition(sparse, 140).p).toBeCloseTo(10.5);
     expect(LIFT_WINDOW_MS).toBe(60);
   });
 
-  it("lift: a change of 1.5 units or more in the last 60 ms is a deliberate fast gesture and stands", () => {
-    const fast = [{ t: 0, p: 1 }, { t: 20, p: 6 }, { t: 40, p: 11 }];
-    expect(liftPosition(fast, 40)).toEqual({ p: 11, sample: fast[2] });
-    const edge = [{ t: 0, p: 5 }, { t: 100, p: 5 }, { t: 130, p: 5 + LIFT_TREMOR_UNITS }];
-    expect(liftPosition(edge, 130).p).toBe(5 + LIFT_TREMOR_UNITS);
-    // Uma amostra só (tocou e soltou): fica onde está.
-    const single = [{ t: 0, p: 3 }];
+  it("lift: 3 fast events totaling 9 px are undone even when the gain moved the ruler several units", () => {
+    // Com o ganho de até 5×, 9 px de dedo andaram 4,8 casas: o teste é o dedo, não a régua.
+    const samples = [
+      { t: 0, p: 6, x: 100 }, { t: 500, p: 6, x: 100 },
+      { t: 502, p: 7.2, x: 97 }, { t: 504, p: 8.9, x: 94 }, { t: 506, p: 10.8, x: 91 },
+    ];
+    expect(liftPosition(samples, 506)).toEqual({ p: 6, sample: samples[0] });
+  });
+
+  it("lift: a deliberate 20 px in the last 60 ms is kept", () => {
+    const samples = [
+      { t: 0, p: 6, x: 100 }, { t: 500, p: 6, x: 100 },
+      { t: 510, p: 6.6, x: 95 }, { t: 520, p: 7.2, x: 90 }, { t: 530, p: 7.8, x: 85 }, { t: 540, p: 8.4, x: 80 },
+    ];
+    expect(liftPosition(samples, 540)).toEqual({ p: 8.4, sample: samples[5] });
+    // No limite exato de 12 px também vale; uma amostra só (tocou e soltou) fica onde está.
+    const edge = [{ t: 0, p: 5, x: 100 }, { t: 100, p: 5, x: 100 }, { t: 130, p: 6, x: 100 - LIFT_TREMOR_PX }];
+    expect(liftPosition(edge, 130).p).toBe(6);
+    const single = [{ t: 0, p: 3, x: 0 }];
     expect(liftPosition(single, 500)).toEqual({ p: 3, sample: single[0] });
   });
 
   it("prune keeps the last sample before the cutoff as the anchor", () => {
-    const samples = [{ t: 0, p: 1 }, { t: 10, p: 2 }, { t: 500, p: 3 }];
+    const samples = [{ t: 0, p: 1, x: 0 }, { t: 10, p: 2, x: 8 }, { t: 500, p: 3, x: 16 }];
     pruneSamples(samples, 500);
-    expect(samples).toEqual([{ t: 10, p: 2 }, { t: 500, p: 3 }]);
+    expect(samples).toEqual([{ t: 10, p: 2, x: 8 }, { t: 500, p: 3, x: 16 }]);
     expect(SAMPLE_KEEP_MS).toBeGreaterThan(LIFT_WINDOW_MS);
   });
 
@@ -592,6 +605,37 @@ describe("NumberStepper with touch (drag)", () => {
     fireEvent.pointerUp(strip, { ...touch, clientX: 86 });
     expect(onValue).toHaveBeenLastCalledWith(6);
     expect(strip).toHaveAttribute("aria-valuenow", "6");
+  });
+
+  it("3 fast events of 3 px with the gain on are undone on lift", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: 1, initial: 5 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    tick(160);
+    fireEvent.pointerMove(strip, { ...touch, clientX: 92 }); // 6, e o dedo fica parado
+    tick(200);
+    for (const x of [89, 86, 83]) { tick(2); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    // O ganho levou a régua bem além de 1,5 casa com só 9 px de dedo.
+    expect(Number(strip.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(8);
+    fireEvent.pointerUp(strip, { ...touch, clientX: 83 });
+    expect(onValue).toHaveBeenLastCalledWith(6);
+    expect(strip).toHaveAttribute("aria-valuenow", "6");
+  });
+
+  it("a deliberate 20 px move right before lifting is kept", () => {
+    usePointer("touch");
+    const tick = clock();
+    const onValue = setup({ min: 1, initial: 5 });
+    const strip = screen.getByRole("spinbutton", { name: "Campo" });
+    fireEvent.pointerDown(strip, { ...touch, clientX: 100 });
+    tick(200);
+    for (const x of [95, 90, 85, 80]) { tick(10); fireEvent.pointerMove(strip, { ...touch, clientX: x }); }
+    const before = onValue.mock.lastCall?.[0];
+    expect(before).toBeGreaterThan(5);
+    fireEvent.pointerUp(strip, { ...touch, clientX: 80 });
+    expect(onValue).toHaveBeenLastCalledWith(before);
   });
 
   it("a fast drag to the end keeps the final value on lift", () => {
