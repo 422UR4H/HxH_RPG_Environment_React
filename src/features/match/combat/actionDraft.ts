@@ -327,7 +327,7 @@ export function awaitsDestination(draft: ActionDraft): boolean {
 
 // ─── O que será declarado ────────────────────────────────────────────────────
 
-/** O que os status do ator impedem (F5): fora de ação, só mover, só atacar. */
+/** O que os status do ator impedem (F5): fora de ação, só mover, só atacar (o que trava o envio, não o botão, no caso do Paralisado). */
 export type StatusBlock = { locked?: boolean; move?: boolean; attack?: boolean };
 
 /**

@@ -296,21 +296,26 @@ export function lockReason(e: StatusEffect): TextPart[] {
 export type ActionBlock = {
   /** Fora de ação: o "Ação" fica bloqueado e abre o balão. */
   locked: StatusEffect | null;
-  /** Por que o Mover está apagado (o painel abre), ou null. */
+  /** Por que o Mover está apagado (o painel abre), ou null. Só o Preso apaga botão. */
   move: TextPart[] | null;
-  /** Por que o Atacar está apagado, ou null. */
-  attack: TextPart[] | null;
+  /**
+   * O que só trava o ENVIO (Paralisado, decisão do dono 2026-12-11): a mente funciona, então o jogador monta a
+   * ação normalmente; o "Enviar ação" fica travado enquanto o rascunho tiver essa parte. O motivo aparece
+   * sempre que o ator está paralisado naquele domínio.
+   */
+  hold: { move: TextPart[] | null; attack: TextPart[] | null };
 };
 
 /** Lê só a lista recebida (o que o servidor mandou do ator). */
 export function actionBlock(list: readonly StatusEffect[]): ActionBlock {
   const restrained = list.some((e) => e.kind === "restrained");
   const paralyzedWith = (domain: Domain) => list.some((e) => e.kind === "paralyzed" && e.params.domains?.includes(domain));
-  const move = restrained
-    ? [t("Você está "), b("preso"), t(" e não pode se deslocar.")]
-    : paralyzedWith("movement")
-      ? [t("Você está "), b("paralisado"), t(" e não pode se mover.")]
-      : null;
-  const attack = paralyzedWith("attack") ? [t("Você está "), b("paralisado"), t(" e não pode atacar.")] : null;
-  return { locked: isOutOfAction(list), move, attack };
+  return {
+    locked: isOutOfAction(list),
+    move: restrained ? [t("Você está "), b("preso"), t(" e não pode se deslocar.")] : null,
+    hold: {
+      move: paralyzedWith("movement") ? [t("Você está "), b("paralisado"), t(" e não pode se mover.")] : null,
+      attack: paralyzedWith("attack") ? [t("Você está "), b("paralisado"), t(" e não pode atacar.")] : null,
+    },
+  };
 }

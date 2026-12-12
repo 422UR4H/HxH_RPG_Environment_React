@@ -246,26 +246,36 @@ describe("isOutOfAction and actionBlock", () => {
     expect(partsText(actionBlock([mk({ kind: "restrained" })]).move!)).toBe("Você está preso e não pode se deslocar.");
   });
   it("nothing blocked on an empty or harmless list", () => {
-    expect(actionBlock([])).toEqual({ locked: null, move: null, attack: null });
-    expect(actionBlock([mk({ kind: "prone" })])).toEqual({ locked: null, move: null, attack: null });
+    const none = { locked: null, move: null, hold: { move: null, attack: null } };
+    expect(actionBlock([])).toEqual(none);
+    expect(actionBlock([mk({ kind: "prone" })])).toEqual(none);
   });
-  it("restrained blocks only moving", () => {
+  it("restrained greys out only Mover and holds nothing", () => {
     const b = actionBlock([mk({ kind: "restrained" })]);
     expect(b.locked).toBeNull();
     expect(flat(b.move!)).toBe("Você está **preso** e não pode se deslocar.");
-    expect(b.attack).toBeNull();
+    expect(b.hold).toEqual({ move: null, attack: null });
   });
-  it("paralyzed blocks by domain", () => {
+  it("paralyzed greys out nothing; it holds the send by domain", () => {
     const move = actionBlock([mk({ kind: "paralyzed", params: { domains: ["movement", "dodge"] } })]);
-    expect(flat(move.move!)).toBe("Você está **paralisado** e não pode se mover.");
-    expect(move.attack).toBeNull();
+    expect(move.move).toBeNull();
+    expect(flat(move.hold.move!)).toBe("Você está **paralisado** e não pode se mover.");
+    expect(move.hold.attack).toBeNull();
     const attack = actionBlock([mk({ kind: "paralyzed", params: { domains: ["attack", "defense"] } })]);
-    expect(flat(attack.attack!)).toBe("Você está **paralisado** e não pode atacar.");
     expect(attack.move).toBeNull();
+    expect(flat(attack.hold.attack!)).toBe("Você está **paralisado** e não pode atacar.");
+    expect(attack.hold.move).toBeNull();
     const both = actionBlock([mk({ kind: "paralyzed", params: { domains: ["attack", "movement"] } })]);
-    expect(both.move).not.toBeNull();
-    expect(both.attack).not.toBeNull();
-    expect(actionBlock([mk({ kind: "paralyzed", params: { domains: ["defense"] } })])).toEqual({ locked: null, move: null, attack: null });
+    expect(both.hold.move).not.toBeNull();
+    expect(both.hold.attack).not.toBeNull();
+    expect(actionBlock([mk({ kind: "paralyzed", params: { domains: ["defense", "dodge"] } })]))
+      .toEqual({ locked: null, move: null, hold: { move: null, attack: null } });
+  });
+  it("restrained and paralyzed together: Mover greyed and the attack held", () => {
+    const b = actionBlock([mk({ kind: "restrained" }), mk({ kind: "paralyzed", params: { domains: ["attack"] } })]);
+    expect(b.move).not.toBeNull();
+    expect(b.hold.attack).not.toBeNull();
+    expect(b.hold.move).toBeNull();
   });
   it("locked comes with the effect that locks", () => {
     const stunned = mk({ kind: "stunned" });

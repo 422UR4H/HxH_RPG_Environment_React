@@ -31,7 +31,8 @@ function PlayerActionPanel({
   showFoot,
   unavailableReason,
   moveBlockedReason,
-  attackBlockedReason,
+  moveHoldReason,
+  attackHoldReason,
   onDeclare,
   canDeclare,
   blockedReason,
@@ -61,9 +62,11 @@ function PlayerActionPanel({
   showFoot: boolean;
   /** A sala ainda não está pronta (sem conexão ou sem tabuleiro). */
   unavailableReason?: string;
-  /** Um status do ator impede só o movimento / só o ataque (F5): o toggle fica apagado e o motivo vai na dica. Texto simples; estável. */
+  /** Preso (F5): o Mover fica apagado. Paralisado: nada apaga, o envio trava com a parte paralisada (`*HoldReason`).
+   *  Os motivos vão na dica; texto simples e estável. */
   moveBlockedReason?: string;
-  attackBlockedReason?: string;
+  moveHoldReason?: string;
+  attackHoldReason?: string;
   onDeclare: () => void;
   canDeclare: boolean;
   blockedReason?: string;
@@ -113,7 +116,7 @@ function PlayerActionPanel({
             // Indisponível usa aria-disabled (o Tooltip explica); `disabled` não recebe foco nem toque.
             disabled={
               !unavailableReason &&
-              sendBlocked({ verdict, canDeclare, statusBlock: { move: !!moveBlockedReason, attack: !!attackBlockedReason } })
+              sendBlocked({ verdict, canDeclare, statusBlock: { move: !!moveBlockedReason || !!moveHoldReason, attack: !!attackHoldReason } })
             }
             onClick={onDeclare}
           >
@@ -147,7 +150,8 @@ function PlayerActionPanel({
         blockedReason={blockedReason}
         unavailableReason={unavailableReason}
         moveBlockedReason={moveBlockedReason}
-        attackBlockedReason={attackBlockedReason}
+        moveHoldReason={moveHoldReason}
+        attackHoldReason={attackHoldReason}
         balances={<ActionBalances bars={bars} characterId={actorId} />}
         showDeclare={false}
         collapsible={card}

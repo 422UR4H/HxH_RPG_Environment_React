@@ -2537,19 +2537,54 @@ describe("GamePlayerPage", () => {
         expect(storedDraft()).toBeNull();
       });
 
-      it("Paralisado with attack: Atacar is greyed; with movement: Mover is greyed", async () => {
+      it("Paralisado greys out no button: Atacar and Mover stay free and the reason shows below", async () => {
         const ws = await openBoard();
         setStatuses(ws, [effect("paralyzed", "p1", { domains: ["attack", "defense"] })]);
         act(() => railButton("Ação").click());
-        expect(composerToggle(/Atacar/)).toHaveAttribute("aria-disabled", "true");
-        expect(composerToggle(/Atacar/)).toHaveAccessibleDescription(PARALISADO_ATACAR);
+        expect(composerToggle(/Atacar/)).not.toHaveAttribute("aria-disabled");
         expect(composerToggle(/Mover/)).not.toHaveAttribute("aria-disabled");
         expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PARALISADO_ATACAR);
 
         setStatuses(ws, [effect("paralyzed", "p1", { domains: ["movement"] })]);
-        expect(composerToggle(/Mover/)).toHaveAttribute("aria-disabled", "true");
+        expect(composerToggle(/Mover/)).not.toHaveAttribute("aria-disabled");
         expect(composerToggle(/Atacar/)).not.toHaveAttribute("aria-disabled");
         expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PARALISADO_MOVER);
+      });
+
+      it("Paralisado in movement: an empty square still composes a destination, but the send is held", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("paralyzed", "p1", { domains: ["movement"] })]);
+        tapEmpty();
+        expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+        passSendGuard();
+        act(() => sendButton().click());
+        expect(ws.sent("enqueue_action")).toEqual([]);
+        // saindo a paralisia o mesmo rascunho envia
+        setStatuses(ws, []);
+        expect(sendButton()).not.toHaveAttribute("aria-disabled", "true");
+      });
+
+      it("Paralisado in attack: a far target still queues the approach (no reset) and the send is held", async () => {
+        const ws = await openBoard({ far: true });
+        setStatuses(ws, [effect("paralyzed", "p1", { domains: ["attack"] })]);
+        tapPiece("c2");
+        await waitFor(() => expect(storedDraft()).toMatchObject({ moveMode: "approach", act: { targets: ["c2"] } }));
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+      });
+
+      it("Preso with Mover already on: tapping Mover turns it off and the send goes back to depending on the rest", async () => {
+        const ws = await openBoard();
+        tapEmpty();
+        expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+        setStatuses(ws, [effect("restrained")]);
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "true");
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+        fireEvent.click(composerToggle(/Mover/));
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "false");
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-disabled", "true");
+        fireEvent.click(composerToggle(/Mover/));
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "false");
       });
 
       it("an empty square does not compose a move while Mover is blocked (the panel still opens to show why)", async () => {

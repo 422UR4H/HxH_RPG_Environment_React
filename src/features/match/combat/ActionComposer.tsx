@@ -34,13 +34,10 @@ const NOT_READY_HINTS: Record<Exclude<DraftVerdict, { ready: true }>["reason"], 
 };
 
 /**
- * A dica do rascunho vazio. Com uma metade impedida por status, não manda tocar no que não vale
- * (casa vazia = mover; alguém = agir); sem nenhuma das duas, não há o que dizer.
+ * A dica do rascunho vazio. Com o Mover apagado (Preso), não manda tocar no que não vale (casa vazia = mover).
  */
-function emptyHint(verb: string, collapsible: boolean, moveBlocked: boolean, attackBlocked: boolean): string | null {
-  if (moveBlocked && attackBlocked) return null;
+function emptyHint(verb: string, collapsible: boolean, moveBlocked: boolean): string | null {
   if (moveBlocked) return `${verb} em alguém (ou numa parede) para agir.`;
-  if (attackBlocked) return collapsible ? `${verb} em Mover para escolher para onde ir.` : `${verb} num espaço vazio do mapa para se mover.`;
   return collapsible
     ? `${verb} em alguém (ou numa parede) para agir, ou em Mover para escolher para onde ir.`
     : NOT_READY_HINTS.empty(verb);
@@ -69,7 +66,8 @@ export default function ActionComposer({
   blockedReason,
   unavailableReason,
   moveBlockedReason,
-  attackBlockedReason,
+  moveHoldReason,
+  attackHoldReason,
   balances,
   showDeclare = true,
   collapsible = false,
@@ -88,10 +86,12 @@ export default function ActionComposer({
   blockedReason?: string;
   /** A sala ainda não está pronta (sem conexão ou sem tabuleiro): Mover, Atacar e Declarar ficam indisponíveis, com este motivo. */
   unavailableReason?: string;
-  /** Um status do ator impede só o movimento (Preso, Paralisado): Mover apagado, com este motivo (texto simples). */
+  /** Preso: Mover apagado, com este motivo (texto simples). Já ligado, o toque ainda desliga. */
   moveBlockedReason?: string;
-  /** Um status do ator impede só o ataque (Paralisado): Atacar apagado, com este motivo (texto simples). */
-  attackBlockedReason?: string;
+  /** Paralisado em movimento: nada apaga, mas o envio trava com a parte de mover; o motivo vai na linha de dica. */
+  moveHoldReason?: string;
+  /** Paralisado em ataque: idem, para a metade de agir. */
+  attackHoldReason?: string;
   /** A linha de saldo, logo acima de Mover/Atacar. */
   balances?: ReactNode;
   /** O envio mora dentro do painel (mestre). Padrão true; o jogador passa false. */
@@ -102,9 +102,8 @@ export default function ActionComposer({
   const verb = usePointerVerb();
   // Com a sala fechada o motivo é só o dela (a linha de dica e o Tooltip dizem uma coisa só).
   const moveReason = unavailableReason ?? moveBlockedReason;
-  const attackReason = unavailableReason ?? attackBlockedReason;
-  const statusBlock = { move: !!moveBlockedReason, attack: !!attackBlockedReason };
-  const statusReasons = unavailableReason ? "" : [moveBlockedReason, attackBlockedReason].filter(Boolean).join(" ");
+  const statusBlock = { move: !!moveBlockedReason || !!moveHoldReason, attack: !!attackHoldReason };
+  const statusReasons = unavailableReason ? "" : [moveBlockedReason, moveHoldReason, attackHoldReason].filter(Boolean).join(" ");
   const move = resolved.move;
   const act = resolved.act;
   const moveOn = move !== undefined;
@@ -128,6 +127,8 @@ export default function ActionComposer({
           type="button"
           as={BlockableButton}
           blockedReason={moveReason}
+          // Preso com o Mover já ligado: o toque desliga (não liga). Sala indisponível segue ignorando tudo.
+          allowClickWhenBlocked={moveOn && !unavailableReason}
           stretch
           $tone="move"
           aria-pressed={moveOn}
@@ -140,7 +141,7 @@ export default function ActionComposer({
         <S.Toggle
           type="button"
           as={BlockableButton}
-          blockedReason={attackReason}
+          blockedReason={unavailableReason}
           stretch
           $tone="attack"
           aria-pressed={actOn}
@@ -279,8 +280,7 @@ export default function ActionComposer({
           verb={verb}
           reason={verdict.reason}
           collapsible={collapsible}
-          moveBlocked={statusBlock.move}
-          attackBlocked={statusBlock.attack}
+          moveBlocked={!!moveBlockedReason}
           targetName={primaryTarget ? nameOf(primaryTarget) : undefined}
         />
       ) : (
@@ -291,19 +291,18 @@ export default function ActionComposer({
 }
 
 function NotReadyHint({
-  verb, reason, collapsible, moveBlocked, attackBlocked, targetName,
+  verb, reason, collapsible, moveBlocked, targetName,
 }: {
   verb: string;
   reason: Exclude<DraftVerdict, { ready: true }>["reason"];
   collapsible: boolean;
   moveBlocked: boolean;
-  attackBlocked: boolean;
   /** O alvo do rascunho (a parede fora de alcance), quando há. */
   targetName?: string;
 }) {
   // Com o Mover impedido por status, "ligue Mover" ou "escolha um destino" não adiantam: só diz que está longe.
   const text =
-    reason === "empty" ? emptyHint(verb, collapsible, moveBlocked, attackBlocked)
+    reason === "empty" ? emptyHint(verb, collapsible, moveBlocked)
     : reason === "out_of_reach" && moveBlocked ? `${targetName ?? "O alvo"} está fora do alcance.`
     : NOT_READY_HINTS[reason](verb);
   return text ? <S.Hint data-testid="composer-hint">{text}</S.Hint> : null;

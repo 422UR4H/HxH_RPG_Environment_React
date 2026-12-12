@@ -50,7 +50,8 @@ function Harness({
   blockedReason,
   unavailableReason,
   moveBlockedReason,
-  attackBlockedReason,
+  moveHoldReason,
+  attackHoldReason,
   spy,
   balances,
   showDeclare,
@@ -65,7 +66,8 @@ function Harness({
   blockedReason?: string;
   unavailableReason?: string;
   moveBlockedReason?: string;
-  attackBlockedReason?: string;
+  moveHoldReason?: string;
+  attackHoldReason?: string;
   spy?: (d: ActionDraft) => void;
 }) {
   const [draft, setDraft] = useState(initial);
@@ -90,7 +92,8 @@ function Harness({
       blockedReason={blockedReason}
       unavailableReason={unavailableReason}
       moveBlockedReason={moveBlockedReason}
-      attackBlockedReason={attackBlockedReason}
+      moveHoldReason={moveHoldReason}
+      attackHoldReason={attackHoldReason}
     />
   );
 }
@@ -128,31 +131,67 @@ describe("ActionComposer", () => {
       expect(attackToggle()).toHaveAttribute("aria-pressed", "true");
     });
 
-    it("greys out only Atacar when the attack is blocked", () => {
-      render(<Harness attackBlockedReason={PARALISADO} />);
-      expect(attackToggle()).toHaveAttribute("aria-disabled", "true");
-      expect(moveToggle()).not.toHaveAttribute("aria-disabled");
+    const ATTACK_DRAFT = { moveMode: "none", act: { targets: ["hisoka"] } } as ActionDraft;
+
+    it("Paralisado in attack greys out nothing, shows the reason before composing and composes freely", () => {
+      render(<Harness showDeclare attackHoldReason={PARALISADO} />);
       expect(reasonHint()).toHaveTextContent(PARALISADO);
+      expect(attackToggle()).not.toHaveAttribute("aria-disabled");
+      expect(moveToggle()).not.toHaveAttribute("aria-disabled");
       fireEvent.click(attackToggle());
-      expect(attackToggle()).toHaveAttribute("aria-pressed", "false");
+      expect(attackToggle()).toHaveAttribute("aria-pressed", "true");
     });
 
-    it("shows both reasons when both halves are blocked", () => {
-      render(<Harness moveBlockedReason={PRESO} attackBlockedReason={PARALISADO} />);
+    it("Paralisado in attack holds the send; once the paralysis is gone the same draft sends", () => {
+      const { unmount } = render(<Harness showDeclare attackHoldReason={PARALISADO} initial={ATTACK_DRAFT} />);
+      expect(declare()).toBeDisabled();
+      unmount();
+      render(<Harness showDeclare initial={ATTACK_DRAFT} />);
+      expect(declare()).not.toBeDisabled();
+    });
+
+    it("Paralisado in movement holds only a draft that has the move", () => {
+      const MOVER = "Você está paralisado e não pode se mover.";
+      render(<Harness showDeclare moveHoldReason={MOVER} initial={{ moveMode: "manual", to: [4, 4, 0] }} />);
+      expect(moveToggle()).not.toHaveAttribute("aria-disabled");
+      expect(reasonHint()).toHaveTextContent(MOVER);
+      expect(declare()).toBeDisabled();
+    });
+
+    it("shows both reasons when Preso and a Paralisado hold are together", () => {
+      render(<Harness moveBlockedReason={PRESO} attackHoldReason={PARALISADO} />);
       expect(reasonHint()).toHaveTextContent(`${PRESO} ${PARALISADO}`);
+      expect(attackToggle()).not.toHaveAttribute("aria-disabled");
+    });
+
+    it("Preso with Mover already on: tapping turns it off; off, tapping does not turn it on", () => {
+      render(<Harness moveBlockedReason={PRESO} initial={{ moveMode: "manual", to: [4, 4, 0] }} />);
+      expect(moveToggle()).toHaveAttribute("aria-disabled", "true");
+      expect(moveToggle()).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(moveToggle());
+      expect(moveToggle()).toHaveAttribute("aria-pressed", "false");
+      expect(moveToggle()).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(moveToggle());
+      expect(moveToggle()).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("Preso with Mover on and an attack: the send is held until Mover is turned off", () => {
+      render(
+        <Harness showDeclare moveBlockedReason={PRESO}
+          initial={{ moveMode: "manual", to: [4, 4, 0], act: { targets: ["hisoka"] } } as ActionDraft} />,
+      );
+      expect(declare()).toBeDisabled();
+      fireEvent.click(moveToggle());
+      expect(declare()).not.toBeDisabled();
     });
 
     it("the starting hint no longer asks for the blocked half", () => {
-      const { rerender } = render(<Harness moveBlockedReason={PRESO} />);
+      render(<Harness moveBlockedReason={PRESO} />);
       expect(screen.getByTestId("composer-hint")).toHaveTextContent("Toque em alguém (ou numa parede) para agir.");
       expect(screen.getByTestId("composer-hint")).not.toHaveTextContent("espaço vazio");
-      rerender(<Harness attackBlockedReason={PARALISADO} />);
-      expect(screen.getByTestId("composer-hint")).toHaveTextContent("Toque num espaço vazio do mapa para se mover.");
-      rerender(<Harness moveBlockedReason={PRESO} attackBlockedReason={PARALISADO} />);
-      expect(screen.queryByTestId("composer-hint")).toBeNull();
     });
 
-    it("a draft that already holds the blocked half cannot be declared", () => {
+    it("a draft that already holds the Preso move cannot be declared", () => {
       render(<Harness showDeclare moveBlockedReason={PRESO} initial={{ moveMode: "manual", to: [4, 4, 0] }} />);
       expect(declare()).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: "Limpar" }));

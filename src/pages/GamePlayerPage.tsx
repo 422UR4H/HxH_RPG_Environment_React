@@ -120,8 +120,10 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const block = useMemo(() => actionBlock(actorStatuses), [actorStatuses]);
   const locked = block.locked;
   const moveBlockedReason = block.move ? partsText(block.move) : undefined;
-  const attackBlockedReason = block.attack ? partsText(block.attack) : undefined;
-  const statusBlock = { locked: !!locked, move: !!moveBlockedReason, attack: !!attackBlockedReason };
+  // Paralisado não apaga botão nem muda o mapa: só trava o envio (decisão do dono, 2026-12-11).
+  const moveHoldReason = block.hold.move ? partsText(block.hold.move) : undefined;
+  const attackHoldReason = block.hold.attack ? partsText(block.hold.attack) : undefined;
+  const statusBlock = { locked: !!locked, move: !!moveBlockedReason || !!moveHoldReason, attack: !!attackHoldReason };
   // O balão do motivo (o cadeado tocado). Só vale enquanto há cadeado: ao sair o status ele some e não volta sozinho.
   const [lockBalloon, setLockBalloon] = useState(false);
   const showLockBalloon = lockBalloon && !!locked;
@@ -635,7 +637,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
               showFoot={!layout.stacked}
               unavailableReason={composerUnavailable}
               moveBlockedReason={moveBlockedReason}
-              attackBlockedReason={attackBlockedReason}
+              moveHoldReason={moveHoldReason}
+              attackHoldReason={attackHoldReason}
               onDeclare={game.declare}
               canDeclare={game.canDeclare}
               blockedReason={game.blockedReason}
