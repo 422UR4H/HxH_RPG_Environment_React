@@ -577,3 +577,19 @@ Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
   abre. O único jeito de trocar é tocar no outro personagem na lista de Personagens. O balão também não diz qual
   personagem está travado (os avisos dizem). O balão deve oferecer a troca de personagem? E deve levar o nome?
   Deixei como está até você decidir.
+
+**Respostas do dono (2026-12-08 a 2026-12-11)**
+
+- a) **Sim**: o jogador desliga só a parte bloqueada que já estava ligada. Preso segue apagando o Mover, mas
+  o Mover já ligado aceita o toque de desligar. Implementado nesta F5.
+- b) **Não é problema**: a mente do Paralisado funciona, então ele monta a ação ("pensa") e só não a
+  concretiza; saindo a paralisia, envia sem montar de novo. Consequência confirmada: Paralisado (movimento ou
+  ataque) **não apaga** Mover nem Atacar; o painel abre, compõe pelo mapa e o **Enviar trava** enquanto o
+  rascunho tiver a parte paralisada, com o motivo na linha de dica. O cadeado (painel não abre) fica só para o
+  que trava a mente: Atordoado, Atônito, Inconsciente, Morto. Implementado nesta F5.
+- c) **Fica como está** por enquanto (é o jogador que controla mais de um personagem; troca pela lista de
+  Personagens).
+- **Revelar sem aviso ao vivo** (achado na revisão, 2026-12-10): o `POST …/reveal` não manda nada pelo WS
+  (contrato `match-history.md`), então o card revelado só aparece aos outros na próxima novidade da mesa ou ao
+  recarregar. O status em si sempre chega ao vivo. **Fica como está por enquanto** [dono]; se mudar, o back
+  manda um aviso ao revelar (contrato primeiro) e o front rebusca o histórico nele.
