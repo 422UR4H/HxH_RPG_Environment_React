@@ -114,8 +114,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const { state } = combat;
   const clockStore = useStoryClockStore(state.clock, { escalate: false }); // tique fora da página
   // O que os status do ator impedem (F5): só o que o servidor mandou dele. Fora de ação = cadeado no "Ação";
-  // preso ou paralisado = o painel abre com Mover ou Atacar apagado. Os motivos são texto simples e estáveis
-  // (o painel é `memo`).
+  // preso = o painel abre com o Mover apagado; paralisado = monta normalmente e o Enviar trava enquanto o rascunho
+  // tiver a parte paralisada. Os motivos são texto simples e estáveis (o painel é `memo`).
   const actorStatuses = (actorId && state.statusEffects[actorId]) || NO_STATUS_EFFECTS;
   const block = useMemo(() => actionBlock(actorStatuses), [actorStatuses]);
   const locked = block.locked;

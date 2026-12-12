@@ -332,8 +332,8 @@ export type StatusBlock = { locked?: boolean; move?: boolean; attack?: boolean }
 
 /**
  * Declarar fica travado: rascunho incompleto, sem conexão/envio em andamento, sala indisponível, ator
- * fora de ação, ou um rascunho que já traz a metade que o status impede (Mover/Atacar ficam apagados,
- * mas o que já estava no rascunho não pode sair).
+ * fora de ação, ou um rascunho que traz a metade que o status impede (o Preso apaga o Mover; o Paralisado
+ * deixa montar e só trava aqui).
  */
 export function sendBlocked(a: {
   verdict: DraftVerdict;
