@@ -82,7 +82,7 @@ ao disparar; a página só passa `lastGain`, `state.events` e `myActorIds`.
 
 ## Cadeado e bloqueio parcial (`actionBlock`)
 
-`actionBlock(list)` (`playerStatus.ts`) devolve `{ locked, move, attack }` para a lista do ator atual:
+`actionBlock(list)` (`playerStatus.ts`) devolve `{ locked, move, hold: { move, attack } }` para a lista do ator atual:
 
 - **Cadeado:** `dead`/`unconscious`/`stunned`/`stupefied` visível. O item "Ação" (`RailNavItem.locked`) fica com
   `aria-disabled="true"` (não `disabled`: o toque tem de chegar), texto apagado e `GiPadlock` na cor do `errorBox`.
@@ -94,14 +94,23 @@ ao disparar; a página só passa `lastGain`, `state.events` e `myActorIds`.
   tocar no item alterna. `z-index: 58` (acima da navegação e dos véus, 55; abaixo da gaveta, 60). O toque no mapa que
   abriria o painel (compor ação, reação) abre o balão em vez dele. Tocar numa peça do mapa com o balão aberto fecha e reabre (resposta 38). Se o painel está aberto quando o bloqueio chega,
   ele fecha (o rascunho fica guardado) e o "Enviar ação" fica cinza. Com a aba Ficha aberta no painel (colunas), o bloqueio que chega não fecha o painel (resposta 33).
-- **Bloqueio parcial** (o painel abre): `restrained` ou `paralyzed` com `movement` apaga o **Mover**;
-  `paralyzed` com `attack` apaga o toggle de **Atacar**. O motivo aparece na linha `composer-status-hint`
-  (`S.Hint`, acima da dica do rascunho) e no `Tooltip` do `BlockableButton`. `ActionComposer`/`PlayerActionPanel`
-  recebem `moveBlockedReason`/`attackBlockedReason` (strings, para o `memo` do painel não quebrar). O rascunho que já
-  contém a parte bloqueada **não envia**: `sendBlocked({ …, statusBlock })` em `actionDraft.ts`. Toque em casa vazia
-  com Mover bloqueado abre o painel mas não compõe movimento. Tocar num alvo longe liga a aproximação
-  (`moveMode: "approach"`), que não pode sair com o Mover apagado; um efeito na página a troca por `stay` (ataca de
-  onde está) enquanto houver motivo de Mover.
+- **Bloqueio parcial** (o painel abre). Dois mecanismos distintos (decisão do dono, 2026-12-08 e 2026-12-11):
+  - **Preso (`restrained`) apaga o Mover** (`block.move`): `BlockableButton` com `blockedReason`, o toque numa casa
+    vazia do mapa não compõe, a aproximação vira `stay` (efeito na página, só olha o motivo de apagar) e o `Enviar`
+    trava se o rascunho tem a parte de mover. **Se o Mover já estava ligado** quando o status chegou, tocar nele
+    **desliga** só aquela parte (`allowClickWhenBlocked` no `BlockableButton`, prop opcional, padrão = ignora; o
+    visual segue apagado, com `aria-disabled`). Apagado e desligado, o toque segue ignorado e o `Tooltip` explica.
+  - **Paralisado não apaga botão; trava o Enviar** (`block.hold.move` com `movement`, `block.hold.attack` com
+    `attack`): a mente do Paralisado funciona, ele monta a ação e só não a concretiza; saindo a paralisia, o mesmo
+    rascunho envia. Mover e Atacar ficam livres, o mapa compõe normalmente (casa vazia vira destino, alvo longe liga
+    a aproximação, sem reset) e `sendBlocked` trava o envio quando o rascunho tem a parte paralisada. O motivo
+    ("Você está paralisado e não pode se mover/atacar.") aparece na linha `composer-status-hint` **sempre que o ator
+    está paralisado naquele domínio**, mesmo com o rascunho vazio. `defense`/`dodge` (reações) ficam fora.
+  - `ActionComposer`/`PlayerActionPanel` recebem `moveBlockedReason` (Preso), `moveHoldReason` e `attackHoldReason`
+    (strings, para o `memo` do painel não quebrar). O motivo vai na linha `composer-status-hint` (`S.Hint`, acima da
+    dica do rascunho). `sendBlocked({ …, statusBlock })` em `actionDraft.ts` junta os dois mecanismos.
+    Tocar num alvo longe liga a aproximação (`moveMode: "approach"`); com o Mover apagado (Preso) um efeito na página
+    a troca por `stay` (ataca de onde está).
 
 ## `npc_cards`: nomes e rostos de NPC no jogador
 
@@ -190,9 +199,9 @@ entrada sai do estado.
   (F5)"), entre eles os avisos de audição, olfato/tato/paladar, sentido prejudicado, Queimando/Congelando/Envenenado,
   Atônito, Inconsciente, Morto, Paralisado, Lesionado, Lento, Sem ar, No ar, Guarda aberta, Escondido, os motivos
   do bloqueio parcial, "Desconhecido" e as formas genéricas de `kindState`.
-- **Toggle bloqueado já ligado não desliga:** o botão apagado ignora o clique; só "Limpar" zera o rascunho.
-  Paralisado/`attack` ainda deixa compor um ataque tocando num personagem no mapa (não se envia). Pendente de decisão do PO
-  (ver as perguntas nas notas).
+- **Regra do toggle apagado (decisão do dono, 2026-12-11):** só o Preso apaga o Mover; um Mover já ligado desliga ao
+  toque, desligado não liga. O Paralisado não apaga nada (trava só o Enviar), então já não há "compor um ataque que
+  não se envia" como brecha: é o comportamento desenhado.
 - **Dicas de alcance:** `needs_destination` ainda manda "ligue/desligue Mover" com o Mover bloqueado (pendente do PO).
   `out_of_reach` com o Mover bloqueado (`moveBlockedReason`) já não manda ligar Mover nem escolher destino: diz só
   "{Alvo} está fora do alcance." (`NotReadyHint` em `ActionComposer.tsx`). Nesse caso o `S.Muted` de distância da
