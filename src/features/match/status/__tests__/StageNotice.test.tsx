@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import StageNotice, { StageNoticeBox } from "../StageNotice";
+import type { StatusEffect } from "../../combat/combatMessages";
+import { colors } from "../../../../styles/tokens";
+
+const stunned: StatusEffect = { id: "e1", kind: "stunned", params: { points: 6 }, appliedAt: "" };
+const parts = [{ text: "Você está " }, { text: "atordoado", bold: true }, { text: "." }];
+
+describe("StageNoticeBox", () => {
+  it("renders the text with bold parts, a status tag per effect and a close button", () => {
+    const onClose = vi.fn();
+    render(<StageNoticeBox parts={parts} tone={colors.feedbackDanger} effects={[stunned]} onClose={onClose} />);
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent("Você está atordoado.");
+    expect(screen.getByText("atordoado").tagName).toBe("B");
+    expect(screen.getByText("Atordoado")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar aviso" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no tag row without effects", () => {
+    render(<StageNoticeBox parts={parts} tone={colors.feedbackDanger} onClose={() => {}} />);
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("strong variant: 2 px border and red bold", () => {
+    render(<StageNoticeBox parts={parts} tone={colors.feedbackDanger} strong onClose={() => {}} />);
+    expect(screen.getByRole("status")).toHaveStyle({ borderWidth: "2px" });
+    expect(screen.getByText("atordoado")).toHaveStyle({ color: colors.feedbackDanger });
+  });
+
+  it("bold parts carry their own font weight (the global reset zeroes b)", () => {
+    render(<StageNoticeBox parts={parts} tone={colors.statusEffectBody} onClose={() => {}} />);
+    expect(screen.getByText("atordoado")).toHaveStyle({ fontWeight: "bold" });
+  });
+
+  it("common variant: 1 px border and plain bold", () => {
+    render(<StageNoticeBox parts={parts} tone={colors.statusEffectBody} onClose={() => {}} />);
+    expect(screen.getByRole("status")).toHaveStyle({ borderWidth: "1px" });
+    expect(screen.getByText("atordoado")).not.toHaveStyle({ color: colors.feedbackDanger });
+  });
+});
+
+describe("StageNotice timer", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const setup = (durationMs: number | null = 10_000) => {
+    const onClose = vi.fn();
+    render(<StageNotice parts={parts} tone={colors.statusEffectBody} durationMs={durationMs} onClose={onClose} />);
+    return { onClose, notice: screen.getByRole("status") };
+  };
+
+  it("closes by itself after the duration", () => {
+    const { onClose } = setup();
+    act(() => { vi.advanceTimersByTime(9_999); });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays until closed with a null duration", () => {
+    const { onClose } = setup(null);
+    act(() => { vi.advanceTimersByTime(600_000); });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("pauses while the mouse is over and gives the whole time back on leave", () => {
+    const { onClose, notice } = setup();
+    act(() => { vi.advanceTimersByTime(8_000); });
+    fireEvent.pointerEnter(notice, { pointerType: "mouse" });
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerLeave(notice, { pointerType: "mouse" });
+    act(() => { vi.advanceTimersByTime(9_999); });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses while a finger is down and restarts the whole time on release", () => {
+    const { onClose, notice } = setup(6_000);
+    fireEvent.pointerDown(notice, { pointerType: "touch" });
+    act(() => { vi.advanceTimersByTime(30_000); });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerUp(notice, { pointerType: "touch" });
+    act(() => { vi.advanceTimersByTime(5_999); });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("a mouse button release while still over the notice keeps it held", () => {
+    const { onClose, notice } = setup();
+    fireEvent.pointerEnter(notice, { pointerType: "mouse" });
+    fireEvent.pointerDown(notice, { pointerType: "mouse" });
+    fireEvent.pointerUp(notice, { pointerType: "mouse" });
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("a cancelled touch releases the hold", () => {
+    const { onClose, notice } = setup();
+    fireEvent.pointerDown(notice, { pointerType: "touch" });
+    fireEvent.pointerCancel(notice, { pointerType: "touch" });
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("a new onClose identity does not restart the clock", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(<StageNotice parts={parts} tone={colors.statusEffectBody} durationMs={10_000} onClose={first} />);
+    act(() => { vi.advanceTimersByTime(6_000); });
+    rerender(<StageNotice parts={parts} tone={colors.statusEffectBody} durationMs={10_000} onClose={second} />);
+    act(() => { vi.advanceTimersByTime(4_000); });
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+});

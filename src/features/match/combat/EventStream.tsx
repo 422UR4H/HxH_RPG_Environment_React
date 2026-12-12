@@ -23,6 +23,7 @@ function EventStream({
   loadFailed = false,
   footer,
   pinKey,
+  onReveal,
 }: {
   rows: HistoryRow[];
   nameOf: (characterId: string) => string;
@@ -33,6 +34,8 @@ function EventStream({
   footer?: ReactNode;
   /** O que muda quando só o rodapé muda (ex.: as ações declaradas) — refaz o pin-ao-fim. */
   pinKey?: string;
+  /** Só o mestre: o "Revelar" dos eventos de status. Tem de ser estável (memo); no jogador não existe. */
+  onReveal?: (effectId: string) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -61,7 +64,7 @@ function EventStream({
       <Container ref={containerRef}>
         <Lines>
           {rows.map((row) => (
-            <HistoryCard key={row.key} line={rowLine(row, nameOf, gridKind)} />
+            <HistoryCard key={row.key} line={rowLine(row, nameOf, gridKind)} onReveal={onReveal} />
           ))}
         </Lines>
         {footer}

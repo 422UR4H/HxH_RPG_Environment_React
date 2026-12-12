@@ -263,7 +263,8 @@ Um controle só para Intensidade, Penalidade e "Vida ao voltar": `−` valor `�
 - **A folha da lista não fecha com Esc nem gere foco** (as outras folhas também não); fecha pela alça, pelo véu ou
   tocando fora.
 - **Sem "Ligado a"/`actionId`:** o mockup tem, a F4 não. Os payloads não levam `actionId`.
-- **Revelar é da F5** (junto com avisos, luz na borda, cadeado e histórico).
+- **Revelar é da F5** e já existe (`status-destaque.md`): o "Revelar?" depois de tirar o Escondido sai do
+  `MasterStatusEditor` (`onRemoved`) e abre o `RevealDialog`; a tela de tirar da F4 não mudou.
 - **Lento como está no back:** `penalty` sem teto e mínimo 1 só na tela; o front não o reinterpreta.
 - **Ações perdidas sem descrição depois de recarregar:** `cancelledActions`/`knownReactions` vivem só na sessão; a
   reconexão mostra "Uma ação da fila" / "Uma reação".

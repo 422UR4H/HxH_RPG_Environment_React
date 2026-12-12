@@ -220,3 +220,72 @@ describe("useGameTable — own escape square", () => {
     expect(game!.ghosts).toEqual([]);
   });
 });
+
+describe("useGameTable — npc cards", () => {
+  let game: ReturnType<typeof useGameTable> | undefined;
+  function CardsProbe() {
+    game = useGameTable({ token: "fake-jwt-token", matchId: "match-1", declaredSource: "ownQueue", actorId: undefined });
+    return null;
+  }
+  const card = (characterId: string, nickName: string, avatarUrl?: string) => ({
+    characterId, nickName, masterUuid: "mu", ...(avatarUrl ? { avatarUrl } : {}),
+  });
+
+  it("starts empty and keeps the cards by character id; a new card of the same id replaces the old one", async () => {
+    renderWithProviders(<CardsProbe />);
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    expect(game!.npcCards.size).toBe(0);
+    act(() => ws.emit("npc_cards", { cards: [card("n1", "Uvogin"), card("n2", "Guarda")] }));
+    expect(game!.npcCards.get("n1")?.nickName).toBe("Uvogin");
+    expect(game!.npcCards.get("n2")?.nickName).toBe("Guarda");
+    act(() => ws.emit("npc_cards", { cards: [card("n1", "Uvogin II", "https://x/a.png")] }));
+    expect(game!.npcCards.get("n1")).toEqual(card("n1", "Uvogin II", "https://x/a.png"));
+    expect(game!.npcCards.size).toBe(2);
+  });
+
+  it("keeps the same Map when the same cards arrive again, and across a reconnection full state", async () => {
+    renderWithProviders(<CardsProbe />);
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    act(() => ws.emit("npc_cards", { cards: [card("n1", "Uvogin")] }));
+    const first = game!.npcCards;
+    act(() => ws.emit("npc_cards", { cards: [card("n1", "Uvogin")] }));
+    expect(game!.npcCards).toBe(first);
+    act(() => ws.emit("match_full_state", { roundMode: "Race" }));
+    expect(game!.npcCards).toBe(first);
+  });
+
+  it("nameOf: a card names the id; without card (and unknown) it is Desconhecido, never ?", async () => {
+    renderWithProviders(<CardsProbe />);
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    expect(game!.nameOf("n1")).toBe("Desconhecido");
+    act(() => ws.emit("npc_cards", { cards: [card("n1", "Uvogin")] }));
+    expect(game!.nameOf("n1")).toBe("Uvogin");
+    expect(game!.nameOf("n2")).toBe("Desconhecido");
+  });
+
+  it("subjectOf and the map identities read the card (name and face)", async () => {
+    renderWithProviders(<CardsProbe />);
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    const before = game!.pieceIdentities;
+    act(() => ws.emit("npc_cards", { cards: [card("n1", "Uvogin", "https://x/a.png"), card("n2", "Guarda")] }));
+    expect(game!.subjectOf("n1")).toMatchObject({ kind: "character", name: "Uvogin", avatarUrl: "https://x/a.png" });
+    expect(game!.subjectOf("n2")).toMatchObject({ name: "Guarda", avatarUrl: undefined });
+    expect(game!.pieceIdentities.get("n1")).toEqual({ nickName: "Uvogin", avatarUrl: "https://x/a.png" });
+    expect(game!.pieceIdentities.get("n2")?.nickName).toBe("Guarda");
+    expect(game!.pieceIdentities).not.toBe(before);
+    const after = game!.pieceIdentities;
+    act(() => ws.emit("npc_cards", { cards: [card("n1", "Uvogin", "https://x/a.png")] }));
+    expect(game!.pieceIdentities).toBe(after);
+  });
+
+  it("without cards the map identities are the campaign map itself (same identity)", async () => {
+    renderWithProviders(<CardsProbe />);
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    expect(game!.pieceIdentities).toBe(game!.live.npcMap);
+  });
+});

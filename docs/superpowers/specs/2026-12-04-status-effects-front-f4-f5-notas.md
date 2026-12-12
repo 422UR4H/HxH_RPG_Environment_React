@@ -428,3 +428,168 @@ do back); o "Ligado a"/`actionId` (decidido: não existe na tela); tudo do spec 
 - Larguras: 390 × 844, 753 × 1200, 844 × 390, 1280 × 800, 1920 × 1080. Prints no PR; a luz por
   capturas no meio do movimento.
 - O dono valida na mão só no fim de todas as fases: o que não for verificado vai listado no PR.
+
+## Respostas da implementação (F5, 2026-12-07)
+
+Decisões que o spec deixou em aberto, tomadas na implementação (plano:
+`docs/superpowers/plans/2026-12-07-status-effects-front-f5.md`). Repetidas no PR, em "Decisões tomadas".
+Doc de desenvolvimento: `docs/dev/match/status-destaque.md`.
+
+**Regras decididas antes de implementar (R1–R21)**
+
+1. **Quais personagens contam como "meus":** todos os personagens do jogador na partida valem para avisos e luz.
+   Cadeado e bloqueio parcial valem só para o personagem com que ele está agindo agora. Com mais de um
+   personagem, o aviso começa pelo nome em negrito ("**Gon:** Você está **preso**…"); com um só, sem nome.
+2. **Quando avisa:** só quando chega a lista de status de um personagem dele e um efeito novo aparece (ou um some).
+   Mudar só o número ou o apelido não avisa. Entrar na partida ou reconectar não avisa nem pisca a luz.
+3. **Vários ganhos de uma vez** (Inconsciente traz Caído): um aviso só, com a frase do mais importante e a
+   etiqueta de todos. Os que impedem de agir (morto, inconsciente, atordoado, atônito) vêm primeiro.
+4. **Quando um status sai:** só avisa se o personagem voltou a poder agir: "Você não está mais {estado}. **Já pode
+   agir.**" Os outros "saiu" não avisam.
+5. **Tempos:** aviso de status 10 s; "Já pode agir" 6 s; "Sua ação saiu da fila" fica até fechar. Todos têm X.
+   Com o mouse em cima ou o dedo encostado o tempo para; ao soltar, o aviso ganha o tempo inteiro de novo.
+6. **Pilha:** o mais antigo em cima, depois dos avisos que já existiam. No máximo 4 avisos de status ao mesmo
+   tempo; o 5º tira o mais antigo que some sozinho. Os que ficam até fechar nunca saem por isso.
+7. **Medidas da pilha:** largura de 440 px no computador e 20 px de cada lado no celular; 12 px entre avisos;
+   o X, que vaza 10 px, fica 4 px abaixo da pílula do relógio.
+8. **Moldura do aviso:** borda de 1 px na cor do status; o aviso forte (fora de ação e o balão do cadeado) tem
+   borda de 2 px no vermelho dos erros do site, fonte maior e a palavra do estado em negrito vermelho. "Já pode
+   agir" é verde. "Saiu da fila" usa a cor do primeiro status que a causou.
+9. **Luz na borda:** só o retângulo do mapa, por baixo dos avisos, do cartão e das barras. Pisca uma vez: sobe em
+   0,15 s e some em 3,2 s. Dispara ao ganhar status (cor da família; Debilitado na cor da aptidão) e ao tomar
+   dano em um personagem dele (vermelho). Dano é só a luz, sem aviso. Com "reduzir movimento" ligado no aparelho,
+   não há pico: começa fraca e só some.
+10. **Cadeado:** com o personagem em ação morto, inconsciente, atordoado ou atônito, o item "Ação" fica apagado
+    com um cadeado vermelho. Tocar nele (ou no mapa, onde abriria o painel) mostra o motivo num balão e não abre o
+    painel. Se o painel estava aberto, ele fecha e a ação que ele estava montando fica guardada; o "Enviar ação" fica cinza.
+11. **Bloqueio parcial:** Preso (ou Paralisado sem movimento) apaga o Mover; Paralisado sem ataque apaga o botão
+    Atacar. O motivo aparece embaixo, no texto de ajuda, e na explicação do botão. Uma ação montada que já tem a
+    parte bloqueada não envia. Tocar em casa vazia do mapa não compõe movimento com o Mover bloqueado. Reações
+    não são bloqueadas antes: o servidor as troca ou recusa.
+12. **Recusa do servidor por causa de status:** a frase do servidor aparece como veio, sem o "Não foi
+    possível declarar a ação:" na frente e sem destaque parcial em vermelho.
+13. **"Sua ação saiu da fila":** o texto é "Sua ação **{Descrição}** saiu da fila porque você ficou {estados}."
+    (sem "porque…" quando o servidor não diz os estados), com a primeira letra da descrição **maiúscula**, como no
+    mockup. Quando o próprio jogador cancela, não há aviso: a mesa lembra que ele mesmo pediu e ignora a
+    resposta do servidor; se o servidor recusar o pedido, a lembrança é apagada.
+14. **Nomes de NPC para o jogador:** vêm só do que o servidor manda ao jogador sobre os NPCs que ele percebe. A ordem de busca é: participantes da partida, esses dados do servidor, fichas da campanha, paredes, e por fim **"Desconhecido"** (no lugar do "?" de antes). O rosto do NPC no mapa e no painel também vem
+    do card. A lista de Personagens do jogador mostra os dele e os que aparecem nas barras; NPC sem card entra como
+    "Desconhecido", com o selo NPC e o avatar padrão.
+15. **Controlado:** "Você está sendo **controlado** por {nome}." só se o nome é conhecido; senão, "Você está sendo
+    **controlado**." Controlar a si mesmo usa a segunda forma.
+16. **Histórico, onde fica:** status fora de turno viram uma linha própria (visual do card do mestre); os de dentro
+    do turno entram como detalhes do card do turno, na ordem do horário. A tela não diz qual ação causou.
+17. **Histórico, texto:** "{Nome} ficou {estado}.", "{Rótulo} de {Nome} mudou.", "{Nome} não está mais {estado}.";
+    Morto: "{Nome} morreu." e "{Nome} voltou à vida."; com número ou apelido: " (Atordoado 2 · Em choque)". O nome
+    vem primeiro do próprio histórico, depois do que a mesa já conhece.
+18. **Revelar no histórico (só o mestre):** "Revelar" no evento que a mesa não viu; "revelado" miúdo no que já foi.
+    O turno escondido ganha a marca "Escondido" e um "Revelar" por efeito (com mais de um: "Revelar {Nome}"). Morto
+    nunca oferece revelar (é público).
+19. **Revelar pede confirmação** nos dois lugares: "Revelar para todos?", "Todos passam a ver isso no histórico,
+    inclusive quem não estava vendo. Não se desfaz.", botões "Revelar" e "Cancelar". Enquanto envia, "Revelando…"
+    e os botões ficam travados; se o servidor recusar, a explicação dele aparece no diálogo; dando certo, fecha e
+    o histórico é relido.
+20. **"Revelar?" ao tirar o Escondido:** depois de tirar, a mesa do mestre pergunta "Revelar o que {Nome} fez
+    escondido?" com "Revelar" e "Agora não".
+21. **O histórico se atualiza** também quando muda um status (nas duas telas). O jogador só vê o que o mestre revelou na
+    próxima vez que o histórico se atualizar: não há aviso de revelação.
+
+**O que o plano não fechou e foi decidido ao implementar**
+
+22. **Verde do "Já pode agir":** o verde do botão de confirmar do site. Trocar é uma linha.
+23. **Vermelho dos avisos fortes:** o mesmo dos erros do site (a borda do quadro de erro). O vermelho mais claro
+    do combate foi recusado, como já estava dito.
+24. **Sem sombra nos avisos:** os avisos que já existiam não têm; o mockup tem. Ficou sem, igual aos vizinhos.
+    Se o PD pedir, é uma linha.
+25. **Prefixo do nome nos avisos fortes:** o nome ("Gon:") também fica em negrito vermelho, porque o aviso forte
+    põe todo negrito em vermelho.
+26. **Se os 4 avisos da pilha já são dos que ficam até fechar,** o 5º entra assim mesmo; nada que fica é descartado.
+27. **Dois personagens dele mudam ao mesmo tempo:** um aviso por personagem, e a luz é uma só (a do último).
+28. **Ganho e dano no mesmo instante:** a luz do dano vence (não dá para saber qual veio primeiro).
+29. **Reduzir movimento** é lido na hora em que a luz dispara; a subida de 0,15 s é linear e só a descida usa a curva.
+30. **Aproximação com o Mover bloqueado:** tocar num alvo longe ligaria a aproximação automática, que não pode
+    sair com o Mover apagado. A mesa troca por "ataca de onde está" enquanto o Mover estiver bloqueado, e o envio
+    funciona sem mover. É uma troca pequena, se o PO não quiser.
+31. **Casa vazia com o Mover bloqueado** ainda abre o painel (só não muda a ação que ele estava montando): o texto de ajuda mostra o motivo.
+32. **Duas linhas de ajuda no painel de montar a ação:** o motivo do status fica acima do texto de ajuda de sempre; o
+    texto de ajuda da ação ainda vazia deixa de mandar tocar no que está bloqueado.
+33. **Item "Ação" bloqueado com o balão aberto** fica "pressionado", como o mockup. Com a aba da Ficha aberta
+    no painel (colunas), um bloqueio que chega não fecha o painel.
+34. **Palavras genéricas para sentido e debilitado** nos avisos de "saiu da fila" ("com um sentido afetado",
+    "debilitado"): o servidor só manda tipos que impedem agir, então quase nunca aparecem.
+35. **Detalhes de cópia onde a tabela deixava aberto:** Lesionado lista Ataque, Defesa, Movimento e Esquiva nessa
+    ordem; Paralisado lista na ordem que o servidor manda; Compelido fecha com ponto se a conduta não termina em
+    pontuação; sem número (vida por rodada, redução do Lento) o aviso fica sem a parte do número.
+36. **Aviso "saiu da fila":** o aviso fica na pilha até fechar, e fechar também apaga a lembrança do cancelamento.
+37. **Reconectar apaga a lembrança dos cancelamentos pedidos:** a resposta da conexão anterior nunca chega.
+38. **Cadeado e balão:** o balão fica por cima da navegação e dos véus e abaixo da gaveta; fecha no X, tocando
+    fora e na tecla Esc; tocar no item "Ação" alterna. Tocar numa peça do mapa com o balão aberto fecha e reabre.
+39. **Diálogo "Revelar" não usa o de confirmação do site:** aquele só tem texto e dois botões, sem título, sem
+    "Revelando…" e sem lugar para o erro. Montei com o mesmo formato dos outros diálogos da mesa, com o quadro de
+    erro do site e o botão de confirmar sem cor de perigo.
+40. **Cancelar enquanto o "Tirando…" está pendente** descarta a pergunta "Revelar?": se a remoção chegar depois, a
+    tela já não existe e a pergunta não abre. Recusa do servidor também não pergunta.
+41. **"Revelar {Nome}"** só aparece quando o turno tem 2 ou mais efeitos escondidos; com um só, "Revelar". Dois
+    Escondidos do mesmo personagem têm o mesmo rótulo.
+42. **"revelado" miúdo** aparece sempre que o evento já foi revelado, independentemente de ser público.
+43. **Mestre recalcula o histórico quando o status muda** (para achar o dono de um status escondido, usa também os status atuais da mesa).
+44. **Personagem de outro jogador visto antes de a lista de participantes se atualizar** aparece como "Desconhecido" com o
+    selo NPC até a lista de participantes ser atualizada (limite conhecido).
+45. **O aviso "Sua ação saiu da fila" some quando o mestre desfaz.** Se o mestre tira o status e devolve as ações
+    canceladas, a ação volta para as declaradas e o aviso dela sai da tela sozinho (também numa reconexão, se a
+    ação já está de volta). Avisos de outras ações ficam.
+46. **Dica de "fora do alcance" com o deslocamento bloqueado.** Para abrir, fechar ou arrombar uma parede longe, a
+    dica normal manda ligar Mover ou escolher um destino. Se o jogador está sem poder se deslocar (preso, por
+    exemplo), isso não adianta: a dica diz só "{Alvo} está fora do alcance.". O aviso miúdo de distância na seção
+    do alvo ("está a N espaços — ligue Mover…" e "escolha um destino no mapa…") também some nesse caso; o "ataque à
+    distância" continua, porque não precisa de Mover. A dica de "escolha um destino" (rascunho sem destino) segue
+    como estava, à espera do PO.
+
+**Cópia nova para o PD conferir** (o resto veio do mockup ou do prompt do PD):
+
+- Avisos de ganho: "Você **não consegue ouvir**. Seus testes de audição falham."; "Você **perdeu o {olfato/paladar/
+  tato}**. Seus testes de {…} falham."; "{Sua/Seu} **{visão/audição/olfato/tato/paladar} está {prejudicada/
+  prejudicado}**. Seus testes de {…} ficam mais difíceis."; "Você está **{queimando/congelando/envenenado}**.
+  Perde {n} de vida por rodada."; "Você está **{atônito/inconsciente}**. Não pode agir nem reagir enquanto durar.";
+  "Você **morreu**. Não pode agir nem reagir."; "Você está **paralisado**. Não consegue {atacar, defender, se mover
+  e esquivar}."; "Você está **lesionado**. {Ataque inutilizado; defesa machucada}."; "Você está **lento**. Seu
+  movimento perde {n} de velocidade."; "Você está **sem ar**."; "Você está **no ar**. Não muda a trajetória; sem
+  esquiva por reflexo e sem escapar."; "Sua **guarda está aberta**. Sem esquiva por reflexo e sem repelir até a
+  batalha acabar."; "Você está **escondido**. Quem não te percebeu não te vê."; o " Não dá para resistir." do
+  Compelido irresistível.
+- Motivos do bloqueio parcial: "Você está **preso** e não pode se deslocar."; "Você está **paralisado** e não pode
+  se mover."; "Você está **paralisado** e não pode atacar."
+- Balão do cadeado para os outros estados ("Você está **{estado}** e não pode agir nem reagir enquanto durar."; só
+  o atordoado era aprovado) e para morto ("Você está **morto** e não pode agir nem reagir.").
+- O nome "Desconhecido" no lugar do "?" para NPC sem card.
+- Formas genéricas das palavras de estado: "com um sentido afetado", "debilitado" (item 34).
+
+**Perguntas para o PO**
+
+- a) **Botão bloqueado que já estava ligado não desliga.** Se o jogador montou "Mover" e depois ficou Preso (ou
+  montou "Atacar" e ficou Paralisado), o botão apagado ignora o toque e a ação montada não envia; só o "Limpar"
+  zera tudo. Devemos deixar o jogador desligar só aquela parte?
+- b) **Com Paralisado em ataque, tocar num personagem no mapa ainda compõe um ataque que não pode ser enviado.** O
+  item 11 só pedia a casa vazia, então ficou como está, para o PO decidir (não fechei por simetria): o toque no
+  personagem deve abrir o motivo, não compor, ou seguir como está?
+- c) **Jogador com mais de um personagem e o que está agindo agora ficou fora de ação (atordoado, inconsciente…):**
+  hoje o item Ação, o mapa e a reação só abrem o balão do cadeado, e o painel onde se escolhe "Agindo como" não
+  abre. O único jeito de trocar é tocar no outro personagem na lista de Personagens. O balão também não diz qual
+  personagem está travado (os avisos dizem). O balão deve oferecer a troca de personagem? E deve levar o nome?
+  Deixei como está até você decidir.
+
+**Respostas do dono (2026-12-08 a 2026-12-11)**
+
+- a) **Sim**: o jogador desliga só a parte bloqueada que já estava ligada. Preso segue apagando o Mover, mas
+  o Mover já ligado aceita o toque de desligar. Implementado nesta F5.
+- b) **Não é problema**: a mente do Paralisado funciona, então ele monta a ação ("pensa") e só não a
+  concretiza; saindo a paralisia, envia sem montar de novo. Consequência confirmada: Paralisado (movimento ou
+  ataque) **não apaga** Mover nem Atacar; o painel abre, compõe pelo mapa e o **Enviar trava** enquanto o
+  rascunho tiver a parte paralisada, com o motivo na linha de dica. O cadeado (painel não abre) fica só para o
+  que trava a mente: Atordoado, Atônito, Inconsciente, Morto. Implementado nesta F5.
+- c) **Fica como está** por enquanto (é o jogador que controla mais de um personagem; troca pela lista de
+  Personagens).
+- **Revelar sem aviso ao vivo** (achado na revisão, 2026-12-10): o `POST …/reveal` não manda nada pelo WS
+  (contrato `match-history.md`), então o card revelado só aparece aos outros na próxima novidade da mesa ou ao
+  recarregar. O status em si sempre chega ao vivo. **Fica como está por enquanto** [dono]; se mudar, o back
+  manda um aviso ao revelar (contrato primeiro) e o front rebusca o histórico nele.

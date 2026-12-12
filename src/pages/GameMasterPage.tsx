@@ -55,6 +55,9 @@ import MasterStatusEditor from "../features/match/status/form/MasterStatusEditor
 import type { StatusScreen } from "../features/match/status/form/MasterStatusEditor";
 import HistoryTab from "../features/match/combat/HistoryTab";
 import { historyRows } from "../features/match/combat/historyRows";
+import { historyNameOf } from "../features/match/combat/historyLines";
+import RevealDialog, { REVEAL_FOR_ALL_TITLE } from "../features/match/status/RevealDialog";
+import type { RevealTarget } from "../features/match/status/RevealDialog";
 import { NO_STATUS_EFFECTS } from "../features/match/combat/combatReducer";
 import type { DeclaredAction } from "../features/match/combat/combatReducer";
 import CancelDeclaredDialog from "../features/match/combat/CancelDeclaredDialog";
@@ -68,7 +71,7 @@ import ArrangeConfirmDialog from "../features/match/combat/ArrangeConfirmDialog"
 import type { Participant } from "../types/match";
 import type { ArrangePending } from "../features/match/combat/ArrangeConfirmDialog";
 import MapPickConfirm from "../features/match/combat/MapPickConfirm";
-import type { MasterActionPayload } from "../features/match/combat/combatMessages";
+import type { MasterActionPayload, StatusEffect } from "../features/match/combat/combatMessages";
 import { sceneTitle } from "../features/match/combat/sceneLabels";
 import MatchTabPanel from "../features/match/combat/MatchTabPanel";
 import MatchErrorBanner from "../features/match/combat/MatchErrorBanner";
@@ -189,9 +192,26 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // entre turnos e a cada match_full_state), com os eventos ao vivo que ele ainda não cobre por cima.
   const { data: historyData, isError: historyFailed } = useMatchHistory(token, matchId);
   const rows = useMemo(
-    () => historyRows(historyData?.history, state.events, historyData?.fetchStartedAt, state.openTurn?.turnId, state.cancelCauses),
-    [historyData, state.events, state.openTurn, state.cancelCauses],
+    () => historyRows(historyData?.history, state.events, historyData?.fetchStartedAt, state.openTurn?.turnId, state.cancelCauses, state.statusEffects),
+    [historyData, state.events, state.openTurn, state.cancelCauses, state.statusEffects],
   );
+  // Os nomes do histórico: primeiro o `characters` que o servidor mandou, depois o da página.
+  const historyCharacters = historyData?.history.characters;
+  const historyNames = useMemo(() => historyNameOf(historyCharacters, nameOf), [historyCharacters, nameOf]);
+  // "Revelar" (R19): o alvo do diálogo; `setRevealTarget` é estável, então o EventStream (memo) não refaz.
+  const [revealTarget, setRevealTarget] = useState<RevealTarget | null>(null);
+  const openReveal = useCallback(
+    (effectId: string) => setRevealTarget({ effectId, title: REVEAL_FOR_ALL_TITLE }),
+    [],
+  );
+  const closeReveal = useCallback(() => setRevealTarget(null), []);
+  // R20: tirar o Escondido pergunta se revela o que o personagem fez escondido (o editor só avisa o que saiu).
+  const onStatusRemoved = useLatestCallback((effect: StatusEffect, characterId: string) => {
+    if (effect.kind !== "hidden") return;
+    setRevealTarget({
+      effectId: effect.id, title: `Revelar o que ${nameOf(characterId)} fez escondido?`, cancelLabel: "Agora não",
+    });
+  });
 
   // Só NPC (sem jogador) na partida pode ser ator do mestre — o servidor recusa o resto.
   const npcs = useMemo(
@@ -1407,12 +1427,13 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             historico={
               <HistoryTab
                 rows={rows}
-                nameOf={nameOf}
+                nameOf={historyNames}
                 gridKind={gridKind}
                 loadFailed={historyFailed}
                 declared={state.declared}
                 showActor
                 onCancel={cancelDeclared}
+                onReveal={openReveal}
               />
             }
             personagens={
@@ -1487,10 +1508,12 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onCancel={() => setEndMatchOpened(null)}
         onConfirm={(p) => combat.send.endMatch(p)}
       />
+      <RevealDialog target={revealTarget} token={token} matchId={matchId} onClose={closeReveal} />
       <MasterStatusEditor
         screen={statusScreen}
         behind={statusBehind}
         onClose={closeStatusScreen}
+        onRemoved={onStatusRemoved}
         participants={participants}
         statusEffects={state.statusEffects}
         lastError={state.lastError}

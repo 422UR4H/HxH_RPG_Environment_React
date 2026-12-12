@@ -4,8 +4,7 @@ import { Polygon } from "pixi.js";
 import type { FederatedPointerEvent } from "pixi.js";
 import type { Graphics as PixiGraphics } from "pixi.js";
 import type { Viewport } from "pixi-viewport";
-import type { TacticalMap, SlotCoord } from "../../../types/tacticalMap";
-import type { CharacterPrivateSummary } from "../../../types/characterSheet";
+import type { TacticalMap, SlotCoord, PieceIdentity } from "../../../types/tacticalMap";
 import type { Selection } from "../store/editorStore";
 import { worldToSlot, isSlotInBounds, slotCorners, isSameSlot, slotToWorld, slotScreenInradius, gridWorldCorners, stackOffsetToPx } from "../utils/coords";
 import { createHoldTracker, createRightPressTracker, shouldSelectOnRelease, HOLD_MS } from "../hooks/useHoldGesture";
@@ -55,7 +54,7 @@ export default function PiecesLayer({
   // See stageProps.ts's doc comment — game-only, explicit opt-in.
   suppressPanOnPiecePress?: boolean;
   selection?: Selection;
-  npcMap?: Map<string, CharacterPrivateSummary>;
+  npcMap?: ReadonlyMap<string, PieceIdentity>;
   pieceDragActiveRef: React.MutableRefObject<boolean>;
   onPieceSelect?: (pieceId: string) => void;
   onPieceLongPress?: (pieceId: string) => void;
@@ -67,7 +66,7 @@ export default function PiecesLayer({
   highlightHoverSlot?: boolean;
   onPieceMove?: (pieceId: string, slot: SlotCoord) => void;
   onPieceDragToRoster?: (pieceId: string) => void;
-  onPieceDragStart?: (pieceId: string, npc: CharacterPrivateSummary | undefined, point: { x: number; y: number }) => void;
+  onPieceDragStart?: (pieceId: string, npc: PieceIdentity | undefined, point: { x: number; y: number }) => void;
   onPieceDragEnd?: () => void;
   onStageDeselect?: () => void;
   onEmptySlotClick?: (slot: SlotCoord, clientX: number, clientY: number) => void;

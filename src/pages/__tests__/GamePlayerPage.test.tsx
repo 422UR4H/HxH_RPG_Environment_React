@@ -13,6 +13,7 @@ import { useLocation } from "react-router-dom";
 import { installFakeWebSocket, waitForSocket } from "../../test/fakeWebSocket";
 import { mockScreen } from "../../test/mockScreen";
 import { mockReducedMotion } from "../../test/reducedMotion";
+import { colors } from "../../styles/tokens";
 import type { FakeWS } from "../../test/fakeWebSocket";
 import { headOverhang } from "../../components/templates/matchHeadGeometry";
 import { SEND_GUARD_MS } from "../../features/match/combat/useSendGuard";
@@ -644,6 +645,61 @@ describe("GamePlayerPage", () => {
 
       act(() => ws.emit("action_cancelled", { actionId: "action-1" }));
       await waitFor(() => expect(screen.queryAllByTestId("declared-row")).toHaveLength(0));
+    });
+
+    it("an action a status took out of the queue raises a notice that stays until closed", async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      board(ws);
+      await declare(ws, attackC2, "action-1");
+
+      act(() => ws.emit("action_cancelled", { actionId: "action-1", blockedBy: ["stunned"] }));
+      const notice = await waitFor(() => {
+        const found = screen.getAllByRole("status").find((el) => /saiu da fila/.test(el.textContent ?? ""));
+        expect(found).toBeDefined();
+        return found!;
+      });
+      expect(notice).toHaveTextContent(/^Sua ação Atacar Killua.* saiu da fila porque você ficou atordoado\.$/);
+      expect(screen.queryAllByTestId("declared-row")).toHaveLength(0);
+
+      await user.click(within(notice).getByRole("button", { name: "Fechar aviso" }));
+      expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
+    });
+
+    it("action_restored takes the left-the-queue notice away and the action is declared again", async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      board(ws);
+      await declare(ws, attackC2, "action-1");
+      act(() => ws.emit("action_cancelled", { actionId: "action-1", blockedBy: ["stunned"] }));
+      await waitFor(() => {
+        expect(screen.getAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(true);
+      });
+
+      act(() => ws.emit("action_restored", {
+        actionId: "action-1",
+        action: { uuid: "action-1", actorId: "c1", targetId: ["c2"], attack: { weapon: "Fist" } },
+      }));
+      await waitFor(() => {
+        expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
+      });
+      expect(screen.getAllByTestId("declared-row")).toHaveLength(1);
+    });
+
+    it("cancelling an action myself does not raise the notice", async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      board(ws);
+      await declare(ws, attackC2, "action-1");
+      act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
+      await user.click(await screen.findByRole("button", { name: "Cancelar" }));
+      await user.click(await screen.findByRole("button", { name: "Cancelar ação" }));
+      act(() => ws.emit("action_cancelled", { actionId: "action-1" }));
+      await waitFor(() => expect(screen.queryAllByTestId("declared-row")).toHaveLength(0));
+      expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
     });
 
     it("perdida de verdade: aviso, o rascunho volta e nada é reenviado", async () => {
@@ -1450,6 +1506,47 @@ describe("GamePlayerPage", () => {
     }
   });
 
+  it("the history shows status events (names from characters), in the turn card too, and never offers Revelar", async () => {
+    const at = (t: string) => `2026-06-01T${t}Z`;
+    const effect = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({ id, kind, params: {}, appliedAt: at("00:00:00"), ...extra });
+    server.use(
+      http.get(`${baseUrl}/matches/:id/history`, () =>
+        HttpResponse.json({
+          characters: { stranger: { nickName: "Forasteiro" } },
+          scenes: [{
+            uuid: "s1", category: "battle", briefDesc: "", createdAt: at("00:00:00"),
+            rounds: [{
+              uuid: "r1", mode: "Race", createdAt: at("00:00:00"),
+              events: [{
+                uuid: "re1", kind: "statusEffect", createdAt: at("00:00:30"),
+                statusEffect: { uuid: "u1", change: "applied", characterId: "stranger", happenedAt: at("00:00:30"), statusEffect: effect("e1", "restrained") },
+              }],
+              turns: [{
+                uuid: "t1", createdAt: at("00:01:00"), finishedAt: at("00:01:00"),
+                action: { uuid: "a1", actorId: "c1", reactionKind: "" }, masterActions: [],
+                statusEffects: [
+                  { uuid: "u2", change: "applied", characterId: "c2", happenedAt: at("00:00:50"), statusEffect: effect("e2", "dead") },
+                  { uuid: "u3", change: "removed", characterId: "c1", happenedAt: at("00:00:55"), statusEffect: effect("e3", "stunned", { params: { points: 2 }, alias: "Em choque" }) },
+                ],
+              }],
+            }],
+          }],
+        }),
+      ),
+    );
+    renderPlayerPage();
+    const ws = await waitForSocket();
+    act(() => ws.onopen?.());
+    act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
+
+    expect(await screen.findByText("Forasteiro ficou preso.")).toBeInTheDocument();
+    const turn = screen.getAllByTestId("event-row").find((r) => r.dataset.kind === "turn")!;
+    expect(turn).toHaveTextContent("Killua morreu.");
+    expect(turn).toHaveTextContent("Gon não está mais atordoado (Atordoado 2 · Em choque).");
+    expect(screen.queryByRole("button", { name: /Revelar/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Escondido")).not.toBeInTheDocument();
+  });
+
   // F5: MatchCharactersSidebar sempre renderiza CharacterSidebarItem — um participante sem
   // `private` (um NPC, aqui) usa só o dado público (toSidebarCharacter) e ganha o selo NPC.
   it("Personagens do jogador: um NPC sem private mostra o card com o selo NPC (F5)", async () => {
@@ -1490,6 +1587,125 @@ describe("GamePlayerPage", () => {
 
     expect(await screen.findByTestId("character-row-npc-1")).toBeInTheDocument();
     expect(screen.getByText("NPC")).toBeInTheDocument();
+  });
+
+  describe("NPC cards (npc_cards)", () => {
+    let restoreMotion = () => {};
+    beforeEach(() => {
+      restoreMotion = mockReducedMotion(true);
+    });
+    afterEach(() => restoreMotion());
+    const card = (characterId: string, nickName: string, avatarUrl?: string) => ({
+      characterId, nickName, masterUuid: "master-1", ...(avatarUrl ? { avatarUrl } : {}),
+    });
+    const showNpc = (ws: FakeWS) => {
+      act(() =>
+        ws.emit("map_full_state", {
+          grid: mapApiFixture.grid, bg: null,
+          pieces: [
+            { pieceId: "piece-c1", slot: { kind: "square", col: 1, row: 1 }, characterId: "c1", visible: true, z: 0 },
+            { pieceId: "piece-npc-1", slot: { kind: "square", col: 2, row: 2 }, characterId: "npc-1", visible: true, z: 0 },
+          ],
+          walls: [], visiblePolygons: [], fogMode: "explored",
+        }),
+      );
+      act(() =>
+        ws.emit("bars_updated", {
+          seq: 1, prices: {}, order: [],
+          characters: [{ characterId: "c1", carry: 0, bars: [] }, { characterId: "npc-1", carry: 0, bars: [] }],
+        }),
+      );
+    };
+    const openRoster = async () => {
+      act(() => screen.getByRole("button", { name: "Ver histórico" }).click());
+      act(() => screen.getByRole("button", { name: "Personagens" }).click());
+    };
+    const boot = async () => {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      return ws;
+    };
+
+    it("an NPC without a card is Desconhecido in the panel and in the Personagens list (the REST list has no NPC)", async () => {
+      const ws = await boot();
+      showNpc(ws);
+      await screen.findByTestId("map-stub");
+      act(() => railButton("Ação").click());
+      act(() => screen.getByTestId("select-actor-npc-1").click());
+      expect(headNick("Desconhecido")).toBeInTheDocument();
+      await openRoster();
+      const row = await screen.findByTestId("character-row-npc-1");
+      expect(within(row).getByText("Desconhecido")).toBeInTheDocument();
+      expect(within(row).getByText("NPC")).toBeInTheDocument();
+    });
+
+    it("the card that arrives before bars_updated names the NPC in the panel and in the list, with its face", async () => {
+      const ws = await boot();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin", "https://cdn.test/uvogin.png")] }));
+      showNpc(ws);
+      await screen.findByTestId("map-stub");
+      act(() => railButton("Ação").click());
+      act(() => screen.getByTestId("select-actor-npc-1").click());
+      expect(headNick("Uvogin")).toBeInTheDocument();
+      expect(headNick("Desconhecido")).toBeNull();
+      await openRoster();
+      const row = await screen.findByTestId("character-row-npc-1");
+      expect(within(row).getByText("Uvogin")).toBeInTheDocument();
+      expect(row.querySelector('img[src="https://cdn.test/uvogin.png"]')).not.toBeNull();
+    });
+
+    it("a card that arrives after the NPC was already on the table renames it", async () => {
+      const ws = await boot();
+      showNpc(ws);
+      await openRoster();
+      const row = await screen.findByTestId("character-row-npc-1");
+      expect(within(row).getByText("Desconhecido")).toBeInTheDocument();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin")] }));
+      expect(within(await screen.findByTestId("character-row-npc-1")).getByText("Uvogin")).toBeInTheDocument();
+    });
+
+    it("keeps the cards across a reconnection full state", async () => {
+      const ws = await boot();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin")] }));
+      showNpc(ws);
+      act(() =>
+        ws.emit("match_full_state", {
+          roundMode: "Race",
+          bars: { seq: 2, prices: {}, order: [], characters: [{ characterId: "c1", carry: 0, bars: [] }, { characterId: "npc-1", carry: 0, bars: [] }] },
+          ownQueue: [],
+        }),
+      );
+      await openRoster();
+      expect(within(await screen.findByTestId("character-row-npc-1")).getByText("Uvogin")).toBeInTheDocument();
+    });
+
+    it("does not put an NPC with a card on the list while the server does not show it in the bars", async () => {
+      const ws = await boot();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin")] }));
+      act(() => ws.emit("bars_updated", { seq: 1, prices: {}, order: [], characters: [{ characterId: "c1", carry: 0, bars: [] }] }));
+      await openRoster();
+      await screen.findByTestId("character-row-c1");
+      expect(screen.queryByTestId("character-row-npc-1")).toBeNull();
+    });
+
+    it("the balloon and the history name an NPC by its card, or Desconhecido without one", async () => {
+      const ws = await boot();
+      act(() => ws.emit("npc_cards", { cards: [card("npc-1", "Uvogin")] }));
+      showNpc(ws);
+      await screen.findByTestId("map-stub");
+      act(() => screen.getByTestId("report-viewport").click());
+      act(() =>
+        ws.emit("turn_opened", {
+          turnId: "t1", actorId: "c1", actionId: "a1", actionType: "",
+          action: { uuid: "a1", actorId: "c1", reactionKind: "", targetId: ["npc-1", "npc-2"], attack: {} },
+        }),
+      );
+      const text = document.body.textContent ?? "";
+      expect(text).toContain("Uvogin");
+      expect(text).toContain("Desconhecido");
+      expect(text).not.toMatch(/\?/);
+    });
   });
 
   describe("Fase 7: o jogador é alvo", () => {
@@ -2172,6 +2388,451 @@ describe("GamePlayerPage", () => {
       expect(await within(panel).findByText("Caído")).toBeInTheDocument();
       barsOf(2, ["c1"]);
       await waitFor(() => expect(within(panel).queryByText("Caído")).not.toBeInTheDocument());
+    });
+
+    describe("F5: lock and partial block by status", () => {
+      const effect = (kind: string, id = kind, params: Record<string, unknown> = {}) => ({
+        id, kind, params, appliedAt: "2026-06-01T00:00:00Z",
+      });
+      const setStatuses = (ws: FakeWS, statusEffects: unknown[], characterId = "c1") =>
+        act(() => ws.emit("status_effects_updated", { characterId, statusEffects }));
+      const balloon = () => screen.queryByTestId("lock-balloon");
+      const STUNNED_REASON = "Você está atordoado e não pode agir nem reagir enquanto durar.";
+      const PRESO = "Você está preso e não pode se deslocar.";
+      const PARALISADO_ATACAR = "Você está paralisado e não pode atacar.";
+      const PARALISADO_MOVER = "Você está paralisado e não pode se mover.";
+
+      it("a stunned actor: the Ação item gets the lock and aria-disabled, and tapping shows the reason instead of the panel", async () => {
+        const ws = await openBoard();
+        expect(within(railButton("Ação")).queryByTestId("rail-lock")).toBeNull();
+        setStatuses(ws, [effect("stunned", "s1", { points: 6 })]);
+        expect(railButton("Ação")).toHaveAttribute("aria-disabled", "true");
+        expect(within(railButton("Ação")).getByTestId("rail-lock")).toBeInTheDocument();
+
+        act(() => railButton("Ação").click());
+        expect(panelIsOpen()).toBe(false);
+        expect(within(balloon()!).getByRole("status")).toHaveTextContent(STUNNED_REASON);
+        expect(within(balloon()!).getByText("Atordoado")).toBeInTheDocument();
+      });
+
+      it("the balloon closes on the X, on a tap outside, on Escape, and a second tap on the item toggles it", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        act(() => railButton("Ação").click());
+        fireEvent.click(within(balloon()!).getByRole("button", { name: "Fechar aviso" }));
+        expect(balloon()).toBeNull();
+
+        act(() => railButton("Ação").click());
+        expect(balloon()).not.toBeNull();
+        fireEvent.pointerDown(document.body);
+        expect(balloon()).toBeNull();
+
+        act(() => railButton("Ação").click());
+        fireEvent.keyDown(document, { key: "Escape" });
+        expect(balloon()).toBeNull();
+
+        // O toque no item (pointerdown + click) alterna: abre e fecha.
+        for (const open of [true, false]) {
+          fireEvent.pointerDown(railButton("Ação"));
+          act(() => railButton("Ação").click());
+          expect(balloon() !== null).toBe(open);
+        }
+        expect(panelIsOpen()).toBe(false);
+      });
+
+      it("a tap on the map that would compose an action opens the balloon, not the panel, and leaves the draft alone", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        tapPiece("c2");
+        expect(balloon()).not.toBeNull();
+        expect(panelIsOpen()).toBe(false);
+        expect(storedDraft()).toBeNull();
+        fireEvent.click(within(balloon()!).getByRole("button", { name: "Fechar aviso" }));
+        tapEmpty();
+        expect(balloon()).not.toBeNull();
+        expect(panelIsOpen()).toBe(false);
+        expect(storedDraft()).toBeNull();
+      });
+
+      it("opening and closing the balloon does not re-render the panel content", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        const frame = contentRenders.frame;
+        act(() => railButton("Ação").click());
+        expect(balloon()).not.toBeNull();
+        fireEvent.click(within(balloon()!).getByRole("button", { name: "Fechar aviso" }));
+        expect(balloon()).toBeNull();
+        expect(contentRenders.frame).toBe(frame);
+      });
+
+      it("a dead actor gets the lock with its own reason", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("dead")]);
+        act(() => railButton("Ação").click());
+        expect(within(balloon()!).getByRole("status")).toHaveTextContent("Você está morto e não pode agir nem reagir.");
+      });
+
+      it("when the status leaves the lock and the balloon go away, and the panel opens again", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        act(() => railButton("Ação").click());
+        expect(balloon()).not.toBeNull();
+        setStatuses(ws, []);
+        expect(balloon()).toBeNull();
+        expect(railButton("Ação")).not.toHaveAttribute("aria-disabled");
+        expect(within(railButton("Ação")).queryByTestId("rail-lock")).toBeNull();
+        act(() => railButton("Ação").click());
+        expect(panelIsOpen()).toBe(true);
+        // Voltar a travar não reabre o balão sozinho.
+        act(() => sendButton().click());
+        setStatuses(ws, [effect("stunned", "s2")]);
+        expect(balloon()).toBeNull();
+      });
+
+      it("a status of another character does not lock the acting one", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")], "c2");
+        expect(railButton("Ação")).not.toHaveAttribute("aria-disabled");
+        tapPiece("c2");
+        expect(panelIsOpen()).toBe(true);
+        expect(balloon()).toBeNull();
+      });
+
+      it("the lock arriving with the panel open closes it and keeps the draft", async () => {
+        const ws = await openBoard();
+        tapPiece("c2");
+        expect(panelIsOpen()).toBe(true);
+        const draft = storedDraft();
+        expect(draft).toMatchObject({ act: { targets: ["c2"] } });
+        setStatuses(ws, [effect("stunned")]);
+        expect(panelIsOpen()).toBe(false);
+        expect(storedDraft()).toEqual(draft);
+        expect(railButton("Ação")).toHaveAttribute("aria-disabled", "true");
+      });
+
+      it("the send button turns grey, and does not send, while the card still goes down after the lock arrived", async () => {
+        const ws = await openBoard();
+        tapPiece("c2");
+        expect(sendButton()).toHaveAttribute("aria-disabled", "false");
+        // O cartão ainda aparece descendo: o botão redondo segue no lugar do item.
+        cardDescending.current = true;
+        setStatuses(ws, [effect("stunned")]);
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+        passSendGuard();
+        act(() => sendButton().click());
+        expect(ws.sent("enqueue_action")).toEqual([]);
+      });
+
+      it("Preso: the panel opens, Mover is greyed with the reason below and Atacar stays free", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("restrained")]);
+        expect(railButton("Ação")).not.toHaveAttribute("aria-disabled");
+        act(() => railButton("Ação").click());
+        expect(panelIsOpen()).toBe(true);
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-disabled", "true");
+        expect(composerToggle(/Mover/)).toHaveAccessibleDescription(PRESO);
+        expect(composerToggle(/Atacar/)).not.toHaveAttribute("aria-disabled");
+        expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PRESO);
+        fireEvent.click(composerToggle(/Mover/));
+        expect(storedDraft()).toBeNull();
+      });
+
+      it("Paralisado greys out no button: Atacar and Mover stay free and the reason shows below", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("paralyzed", "p1", { domains: ["attack", "defense"] })]);
+        act(() => railButton("Ação").click());
+        expect(composerToggle(/Atacar/)).not.toHaveAttribute("aria-disabled");
+        expect(composerToggle(/Mover/)).not.toHaveAttribute("aria-disabled");
+        expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PARALISADO_ATACAR);
+
+        setStatuses(ws, [effect("paralyzed", "p1", { domains: ["movement"] })]);
+        expect(composerToggle(/Mover/)).not.toHaveAttribute("aria-disabled");
+        expect(composerToggle(/Atacar/)).not.toHaveAttribute("aria-disabled");
+        expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PARALISADO_MOVER);
+      });
+
+      it("Paralisado in movement: an empty square still composes a destination, but the send is held", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("paralyzed", "p1", { domains: ["movement"] })]);
+        tapEmpty();
+        expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+        passSendGuard();
+        act(() => sendButton().click());
+        expect(ws.sent("enqueue_action")).toEqual([]);
+        // saindo a paralisia o mesmo rascunho envia
+        setStatuses(ws, []);
+        expect(sendButton()).not.toHaveAttribute("aria-disabled", "true");
+      });
+
+      it("Paralisado in attack: a far target still queues the approach (no reset) and the send is held", async () => {
+        const ws = await openBoard({ far: true });
+        setStatuses(ws, [effect("paralyzed", "p1", { domains: ["attack"] })]);
+        tapPiece("c2");
+        await waitFor(() => expect(storedDraft()).toMatchObject({ moveMode: "approach", act: { targets: ["c2"] } }));
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+      });
+
+      it("Preso with Mover already on: tapping Mover turns it off and the send goes back to depending on the rest", async () => {
+        const ws = await openBoard();
+        tapEmpty();
+        expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+        setStatuses(ws, [effect("restrained")]);
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "true");
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+        fireEvent.click(composerToggle(/Mover/));
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "false");
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-disabled", "true");
+        fireEvent.click(composerToggle(/Mover/));
+        expect(composerToggle(/Mover/)).toHaveAttribute("aria-pressed", "false");
+      });
+
+      it("an empty square does not compose a move while Mover is blocked (the panel still opens to show why)", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("restrained")]);
+        tapEmpty();
+        expect(storedDraft()).toBeNull();
+        expect(panelIsOpen()).toBe(true);
+        expect(screen.getByTestId("composer-status-hint")).toHaveTextContent(PRESO);
+      });
+
+      it("a far target does not queue an approach while Mover is blocked: the attack stays where the actor is", async () => {
+        const ws = await openBoard({ far: true });
+        setStatuses(ws, [effect("restrained")]);
+        tapPiece("c2");
+        await waitFor(() => expect(storedDraft()).toMatchObject({ moveMode: "stay", act: { targets: ["c2"] } }));
+        passSendGuard();
+        act(() => sendButton().click());
+        expect(ws.sent("enqueue_action")).toEqual([{ actorId: "c1", targetId: ["c2"], attack: {} }]);
+      });
+
+      it("a draft that already holds the blocked move does not send", async () => {
+        const ws = await openBoard();
+        tapEmpty();
+        expect(storedDraft()).toMatchObject({ moveMode: "manual", to: [9, 9, 0] });
+        setStatuses(ws, [effect("restrained")]);
+        expect(panelIsOpen()).toBe(true);
+        expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+        passSendGuard();
+        act(() => sendButton().click());
+        expect(ws.sent("enqueue_action")).toEqual([]);
+      });
+    });
+  });
+
+  describe("F5: status notices on the stage stack", () => {
+    const effect = (kind: string, id = kind, extra: Record<string, unknown> = {}) => ({
+      id, kind, params: {}, appliedAt: "2026-06-01T00:00:00Z", ...extra,
+    });
+    const update = (ws: FakeWS, characterId: string, statusEffects: unknown[]) =>
+      act(() => ws.emit("status_effects_updated", { characterId, statusEffects }));
+    const fullState = (ws: FakeWS, statusEffects: Record<string, unknown[]> = {}) =>
+      act(() =>
+        ws.emit("match_full_state", {
+          roundMode: "Race", bars: { seq: 1, prices: {}, characters: [], order: [] }, ownQueue: [], statusEffects,
+        }),
+      );
+    /** Sobe a mesa, espera os participantes e liga o relógio falso só depois (a rede de teste usa timers de verdade). */
+    async function boot() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      fullState(ws);
+      await waitFor(() => expect(screen.getAllByText("Gon").length).toBeGreaterThan(0));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      return ws;
+    }
+    // O texto do aviso é quebrado em <b>: acha-se pelo papel e pelo texto corrido.
+    const stackNotice = (text: RegExp) =>
+      screen.queryAllByRole("status").find((el) => text.test(el.textContent ?? "")) ?? null;
+    afterEach(() => vi.useRealTimers());
+
+    it("shows a notice with the status tag, and it goes away by itself after 10 s", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("prone")]);
+      const notice = stackNotice(/Você caiu/)!;
+      expect(notice).toBeInTheDocument();
+      expect(within(notice).getByText("Caído")).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(9_999); });
+      expect(stackNotice(/Você caiu/)).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
+    });
+
+    it("a notice appearing and expiring does not re-render the panel nor the Histórico beyond the status itself", async () => {
+      const ws = await boot();
+      await act(async () => {});
+      const history = contentRenders.history;
+      const frame = contentRenders.frame;
+      // O próprio status do personagem muda o painel (etiquetas): é a única renderização permitida na chegada.
+      update(ws, "c1", [effect("prone")]);
+      expect(stackNotice(/Você caiu/)).toBeInTheDocument();
+      expect(contentRenders.history).toBe(history);
+      const afterGain = contentRenders.frame;
+      expect(afterGain - frame).toBeLessThanOrEqual(1);
+      // O aviso expirando (ou entrando por cima) é do avisador, fora do painel: zero renderizações.
+      act(() => { vi.advanceTimersByTime(10_000); });
+      expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
+      expect(contentRenders.frame).toBe(afterGain);
+      expect(contentRenders.history).toBe(history);
+    });
+
+    it("the X closes it", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("prone")]);
+      fireEvent.click(within(stackNotice(/Você caiu/)!).getByRole("button", { name: "Fechar aviso" }));
+      expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
+    });
+
+    it("holding the notice with the mouse stops the clock and gives the whole time back", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("prone")]);
+      const notice = stackNotice(/Você caiu/)!;
+      act(() => { vi.advanceTimersByTime(9_000); });
+      fireEvent.pointerEnter(notice, { pointerType: "mouse" });
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(stackNotice(/Você caiu/)).toBeInTheDocument();
+      fireEvent.pointerLeave(notice, { pointerType: "mouse" });
+      act(() => { vi.advanceTimersByTime(9_999); });
+      expect(stackNotice(/Você caiu/)).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
+    });
+
+    it("an edit of the same status does not notice, and a full state only swaps the base", async () => {
+      const ws = await boot();
+      fullState(ws, { c1: [effect("bleeding", "b1", { params: { hpPerRound: 2 } })] });
+      expect(stackNotice(/sangrando/)).toBeNull();
+      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 3 }, alias: "Fundo" })]);
+      expect(stackNotice(/sangrando/)).toBeNull();
+    });
+
+    it("several gains in one message are one notice with every tag", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("prone"), effect("unconscious")]);
+      expect(screen.queryAllByRole("status").filter((el) => /Você está inconsciente/.test(el.textContent ?? ""))).toHaveLength(1);
+      const notice = stackNotice(/Você está inconsciente/)!;
+      expect(within(notice).getByText("Caído")).toBeInTheDocument();
+      expect(within(notice).getByText("Inconsciente")).toBeInTheDocument();
+    });
+
+    it("says 'Já pode agir' for 6 s when the last blocker leaves", async () => {
+      const ws = await boot();
+      fullState(ws, { c1: [effect("stunned")] });
+      update(ws, "c1", []);
+      expect(stackNotice(/Você não está mais atordoado/)).toHaveTextContent("Já pode agir.");
+      act(() => { vi.advanceTimersByTime(6_000); });
+      expect(stackNotice(/Você não está mais atordoado/)).not.toBeInTheDocument();
+    });
+
+    it("starts the notice with the name when the player has more than one character", async () => {
+      server.use(
+        http.get(`${baseUrl}/matches/:id/participants`, () =>
+          HttpResponse.json({
+            participants: participantsFixture.map((p) => ({
+              ...p, characterSheet: { ...p.characterSheet, playerUuid: "user-1" },
+            })),
+          }),
+        ),
+      );
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      fullState(ws);
+      await waitFor(() => expect(screen.getAllByText("Killua").length).toBeGreaterThan(0));
+      update(ws, "c2", [effect("prone")]);
+      expect(stackNotice(/Killua:/)).toHaveTextContent("Killua: Você caiu.");
+    });
+  });
+
+  describe("F5: map edge glow", () => {
+    const effect = (kind: string, id = kind, extra: Record<string, unknown> = {}) => ({
+      id, kind, params: {}, appliedAt: "2026-06-01T00:00:00Z", ...extra,
+    });
+    const update = (ws: FakeWS, characterId: string, statusEffects: unknown[]) =>
+      act(() => ws.emit("status_effects_updated", { characterId, statusEffects }));
+    const fullState = (ws: FakeWS, statusEffects: Record<string, unknown[]> = {}) =>
+      act(() =>
+        ws.emit("match_full_state", {
+          roundMode: "Race", bars: { seq: 1, prices: {}, characters: [], order: [] }, ownQueue: [], statusEffects,
+        }),
+      );
+    const damage = (ws: FakeWS, characterId: string, hpChange: number) =>
+      act(() => ws.emit("character_hp_changed", { characterId, hp: 7, maxHp: 30, hpChange }));
+    const glow = () => screen.queryByTestId("map-edge-glow");
+    async function boot() {
+      renderPlayerPage();
+      const ws = await waitForSocket();
+      act(() => ws.onopen?.());
+      fullState(ws);
+      await waitFor(() => expect(screen.getAllByText("Gon").length).toBeGreaterThan(0));
+      return ws;
+    }
+
+    it("flashes in the status color on a gain of my character and stays out of the way of touch", async () => {
+      const ws = await boot();
+      expect(glow()).toBeNull();
+      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 2 } })]);
+      expect(glow()).toHaveAttribute("data-color", colors.statusEffectLife);
+      expect(glow()).toHaveStyle({ pointerEvents: "none" });
+    });
+
+    it("uses the aptitude color for a weakened status", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("weakened", "w1", { aptitude: "spiritual" })]);
+      expect(glow()).toHaveAttribute("data-color", colors.statusEffectWeakenedSpiritual);
+    });
+
+    it("does not flash on an edit, on a full state or on a gain of someone else's character", async () => {
+      const ws = await boot();
+      fullState(ws, { c1: [effect("bleeding", "b1", { params: { hpPerRound: 2 } })] });
+      expect(glow()).toBeNull();
+      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 3 } })]);
+      expect(glow()).toBeNull();
+      update(ws, "c2", [effect("prone")]);
+      expect(glow()).toBeNull();
+    });
+
+    it("flashes red on damage to my character", async () => {
+      const ws = await boot();
+      damage(ws, "c1", -3);
+      expect(glow()).toHaveAttribute("data-color", colors.statusEffectLife);
+    });
+
+    it("does not flash on healing or on damage to someone else's character", async () => {
+      const ws = await boot();
+      damage(ws, "c1", 4);
+      damage(ws, "c2", -5);
+      expect(glow()).toBeNull();
+    });
+
+    it("a full state after a reconnection does not flash again for damage that was already counted", async () => {
+      const ws = await boot();
+      damage(ws, "c1", -3);
+      const first = glow();
+      expect(first).not.toBeNull();
+      fullState(ws);
+      expect(glow()).toBe(first);
+    });
+
+    it("the last trigger wins and restarts the glow", async () => {
+      const ws = await boot();
+      damage(ws, "c1", -3);
+      const first = glow();
+      update(ws, "c1", [effect("restrained")]);
+      expect(glow()).not.toBe(first);
+      expect(glow()).toHaveAttribute("data-color", colors.statusEffectBody);
+    });
+
+    it("uses the no-peak variant with reduced motion", async () => {
+      const restore = mockReducedMotion(true);
+      try {
+        const ws = await boot();
+        damage(ws, "c1", -3);
+        expect(glow()).toHaveAttribute("data-motion", "reduced");
+      } finally {
+        restore();
+      }
     });
   });
 

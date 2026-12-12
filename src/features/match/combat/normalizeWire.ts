@@ -1,5 +1,6 @@
 import type {
   BarsPayload,
+  ActionCancelledPayload,
   CloseTurnRefusedPayload,
   CombatServerMessage,
   MatchFullStatePayload,
@@ -29,6 +30,16 @@ export function normalizeStatusEffect(raw: StatusEffect): StatusEffect {
     ...(cancelledActionIds?.length ? { cancelledActionIds } : {}),
     ...(swappedReactionIds?.length ? { swappedReactionIds } : {}),
   };
+}
+
+type WireActionCancelled = Omit<ActionCancelledPayload, "blockedBy"> & {
+  blockedBy?: ActionCancelledPayload["blockedBy"] | null;
+};
+
+/** action_cancelled: `blockedBy` ausente, `null` ou vazio = nenhum status que o destinatário veja; vira chave ausente. */
+export function normalizeActionCancelled(raw: WireActionCancelled): ActionCancelledPayload {
+  const { blockedBy, ...rest } = raw;
+  return { ...rest, ...(blockedBy?.length ? { blockedBy } : {}) };
 }
 
 /**
@@ -213,6 +224,8 @@ export function normalizeCombatMessage(msg: { type: string; payload: unknown }):
       return { type: "close_turn_refused", payload: normalizeCloseTurnRefused(msg.payload as WireCloseTurnRefused) };
     case "action_queued":
       return { type: "action_queued", payload: normalizeQueuedAction(msg.payload as WireQueuedAction) };
+    case "action_cancelled":
+      return { type: "action_cancelled", payload: normalizeActionCancelled(msg.payload as WireActionCancelled) };
     case "status_effects_updated":
       return {
         type: "status_effects_updated",
