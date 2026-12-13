@@ -2,7 +2,7 @@
 
 Os efeitos de status aparecem para ler em três lugares: a peça no mapa, o painel de ação e a lista de
 Personagens. Aplicar, editar e tirar é a F4 e já existe (`status-aplicar.md`);
-avisos e bloqueio são a F5 (ver "Limites conhecidos").
+avisos, luz, cadeado, bloqueio e status no histórico são a F5 e também já existem (`status-destaque.md`).
 Regras e decisões: `docs/superpowers/specs/2026-11-29-status-effects-front-f3-notas.md`. Contrato do fio:
 `System_X_System/docs/dev/api/match-status-effects.md`. Código: `src/features/match/status/`.
 
@@ -120,7 +120,9 @@ pelos olhos da peça), não o tabuleiro inteiro: faixas e barras nunca flutuam s
   depende de levar o personagem a 0 de vida e fechar o turno.
 - **F4 entregue** (`status-aplicar.md`): o mestre aplica, edita e tira. Para o jogador nada mudou: tocar numa etiqueta
   não faz nada e a faixa só abre a caixa.
-- **F5 fora:** avisos, luz na borda, cadeado, bloqueio, status no histórico.
+- **F5 entregue** (`status-destaque.md`): avisos, luz na borda, cadeado, bloqueio parcial, status no histórico e
+  Revelar. A leitura (as três telas acima) não mudou; o nome de NPC no jogador agora vem do `npc_cards` e, sem card,
+  é "Desconhecido" (no lugar do "?").
 - **A caixa aberta mora em `usePieceStackItems`:** abrir ou fechar uma caixa re-renderiza o corpo da página (a
   lista de itens muda); os filhos `memo` ficam parados.
 - Também fora: a pilha que se abre ao tocar, carregar personagens e barras dos outros para o jogador.

@@ -303,3 +303,17 @@ describe("normalizeWire — R33", () => {
     });
   });
 });
+
+describe("normalizeCombatMessage — action_cancelled blockedBy", () => {
+  it("turns a null or empty blockedBy into an absent key", () => {
+    expect(normalizeCombatMessage({ type: "action_cancelled", payload: { actionId: "a1", blockedBy: null } }))
+      .toEqual({ type: "action_cancelled", payload: { actionId: "a1" } });
+    expect(normalizeCombatMessage({ type: "action_cancelled", payload: { actionId: "a1", blockedBy: [] } }))
+      .toEqual({ type: "action_cancelled", payload: { actionId: "a1" } });
+  });
+
+  it("keeps a filled blockedBy", () => {
+    expect(normalizeCombatMessage({ type: "action_cancelled", payload: { actionId: "a1", blockedBy: ["stunned"] } }))
+      .toEqual({ type: "action_cancelled", payload: { actionId: "a1", blockedBy: ["stunned"] } });
+  });
+});

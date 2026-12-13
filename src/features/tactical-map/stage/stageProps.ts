@@ -1,6 +1,5 @@
 import type { TacticalMap, GridShape, SlotCoord, BgImage, FogState } from "../../../types/tacticalMap";
-import type { WallSegment, WallType, WallMaterial } from "../../../types/tacticalMap";
-import type { CharacterPrivateSummary } from "../../../types/characterSheet";
+import type { WallSegment, WallType, WallMaterial, PieceIdentity } from "../../../types/tacticalMap";
 import type { Selection, ToolKind } from "../store/editorStore";
 import type { SlotTriple } from "../utils/coords";
 import type { IntentPreview } from "../utils/intentGeometry";
@@ -27,7 +26,7 @@ export type TacticalMapStageProps = {
   // master having an actor selected, so it can't be the signal either).
   suppressPanOnPiecePress?: boolean;
   selection?: Selection;
-  npcMap?: Map<string, CharacterPrivateSummary>;
+  npcMap?: ReadonlyMap<string, PieceIdentity>;
   placingNpcId?: string | null;
   onPieceSelect?: (pieceId: string) => void;
   // Long-press (450ms) or right-click shortcut on a piece — §7.1: the same
@@ -64,7 +63,7 @@ export type TacticalMapStageProps = {
   // reenquadram.
   refitOnGridChange?: boolean;
   onPieceDragToRoster?: (pieceId: string) => void;
-  onPieceDragStart?: (pieceId: string, npc: CharacterPrivateSummary | undefined, point: { x: number; y: number }) => void;
+  onPieceDragStart?: (pieceId: string, npc: PieceIdentity | undefined, point: { x: number; y: number }) => void;
   onPieceDragEnd?: () => void;
   onNpcPlaced?: (slot: SlotCoord) => void;
   onNpcPlacementCancel?: () => void;

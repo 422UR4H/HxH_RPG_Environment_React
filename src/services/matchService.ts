@@ -2,6 +2,7 @@ import { httpClient } from "./httpClient";
 import config from "./config";
 import type { Match, Enrollment, Participant } from "../types/match";
 import type { MatchHistory } from "../types/matchHistory";
+import { normalizeMatchHistory } from "./normalizeMatchHistory";
 
 export const matchService = {
   createMatch: (token: string, matchData: object): Promise<Match> =>
@@ -32,8 +33,14 @@ export const matchService = {
 
   getHistory: (token: string, matchId: string): Promise<MatchHistory> =>
     httpClient
-      .get<MatchHistory>(`/matches/${matchId}/history`, config(token))
-      .then(({ data }) => data),
+      .get<Parameters<typeof normalizeMatchHistory>[0]>(`/matches/${matchId}/history`, config(token))
+      .then(({ data }) => normalizeMatchHistory(data)),
+
+  /** Mestre: revela a todos o que o efeito escondeu. 204 sem corpo; o histórico se relê por REST. */
+  revealStatusEffect: (token: string, matchId: string, effectId: string): Promise<void> =>
+    httpClient
+      .post(`/matches/${matchId}/status-effects/${effectId}/reveal`, {}, config(token))
+      .then(() => undefined),
 
   acceptEnrollment: (token: string, enrollmentId: string): Promise<void> =>
     httpClient

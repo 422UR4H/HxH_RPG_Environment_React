@@ -1,4 +1,5 @@
 import { useRef, type ReactNode, type Ref } from "react";
+import { GiPadlock } from "react-icons/gi";
 import { IoSend } from "react-icons/io5";
 import styled, { css } from "styled-components";
 import { RAIL_BAR_HEIGHT } from "../../../components/templates/MatchStageTemplate.styles";
@@ -15,6 +16,11 @@ export type RailNavItem = {
   pressed?: boolean;
   /** Anunciado, ainda sem função: desabilitado, com "em breve". */
   comingSoon?: boolean;
+  /**
+   * Bloqueado por um status (fora de ação): cadeado vermelho e texto apagado, com `aria-disabled`. O toque
+   * continua chegando em `onSelect` — quem decide o que mostrar (o motivo, não o painel) é a página.
+   */
+  locked?: boolean;
   ref?: Ref<HTMLButtonElement>;
 };
 
@@ -86,10 +92,16 @@ export default function RailNav({
             ref={item.ref}
             type="button"
             aria-pressed={item.pressed ?? (item.id === active && panelOpen)}
+            aria-disabled={item.locked || undefined}
             onClick={() => onSelect(item.id)}
           >
             {item.icon && <Icon aria-hidden>{item.icon}</Icon>}
             <span>{item.label}</span>
+            {item.locked && (
+              <Lock aria-hidden data-testid="rail-lock">
+                <GiPadlock />
+              </Lock>
+            )}
             {!!item.badge && <Badge>{item.badge}</Badge>}
           </NavButton>
         );
@@ -145,9 +157,33 @@ const NavButton = styled.button`
   padding: 8px 4px;
   cursor: pointer;
 
+  /* Bloqueado: o texto apaga; "pressionado" (o balão do motivo aberto) volta a acender, como no mockup. */
+  &[aria-disabled="true"] {
+    color: ${colors.textPlaceholder};
+  }
+
   &[aria-pressed="true"] {
     color: ${colors.textPrimary};
     background: ${colors.surfaceInput};
+  }
+`;
+
+/* O cadeado: no celular à direita do ícone, vazando para cima; na coluna, no canto do item. As medidas vêm do RailZone. */
+const Lock = styled.span`
+  position: absolute;
+  top: var(--rail-lock-top, -8px);
+  left: var(--rail-lock-left, calc(50% + 8px));
+  right: var(--rail-lock-right, auto);
+  display: flex;
+  width: var(--rail-lock-size, 20px);
+  height: var(--rail-lock-size, 20px);
+  color: ${colors.feedbackDanger};
+  pointer-events: none;
+
+  svg {
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 1px 1px ${colors.shadowStrong});
   }
 `;
 

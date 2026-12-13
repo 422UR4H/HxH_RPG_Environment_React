@@ -3,7 +3,7 @@ import { combatReducer, initialCombatState, pendingMoves, resolveLostCandidates 
 import type { CombatAction, CombatState, DeclaredAction, LostCandidate } from "../combatReducer";
 import type { HistoryAction, MatchHistory } from "../../../../types/matchHistory";
 import type { BarsPayload, MatchFullStatePayload, OwnReactionPayload, ReactionKind } from "../combatMessages";
-import type { ResolutionPayload } from "../combatMessages";
+import type { ResolutionPayload, StatusEffectKind } from "../combatMessages";
 
 const bars = (seq: number): BarsPayload => ({
   seq,
@@ -420,7 +420,7 @@ describe("resolveLostCandidates (F10)", () => {
     id, actorId: "c1", status: "queued", fromComposer: true, at: 0, detectedAt,
   });
   const history = (actionIds: string[], reactionIds: string[] = []): MatchHistory => ({
-    scenes: [{
+    characters: {}, scenes: [{
       uuid: "s1", category: "battle", briefDesc: "", createdAt: "",
       rounds: [{
         uuid: "r1", mode: "Race", createdAt: "",
@@ -428,7 +428,7 @@ describe("resolveLostCandidates (F10)", () => {
           uuid: `t${i}`, createdAt: "",
           action: { uuid: id, actorId: "c1", reactionKind: "" },
           reactions: reactionIds.map((r) => ({ uuid: r, actorId: "c2", reactionKind: "dodge" })),
-          masterActions: [],
+          statusEffects: [], masterActions: [],
         })),
         events: [],
       }],
@@ -641,12 +641,12 @@ describe("combatReducer — reações (Fase 7)", () => {
   it("resolveLostCandidates: o consumido por uma reação do histórico rodou", () => {
     const cand: LostCandidate = { id: "a9", actorId: "c1", status: "queued", fromComposer: true, at: 0, detectedAt: 100 };
     const history: MatchHistory = {
-      scenes: [{
+      characters: {}, scenes: [{
         uuid: "s1", category: "battle", briefDesc: "", createdAt: "",
         rounds: [{
           uuid: "r1", mode: "Race", createdAt: "", events: [],
           turns: [{
-            uuid: "t1", createdAt: "", masterActions: [],
+            uuid: "t1", createdAt: "", statusEffects: [], masterActions: [],
             action: { uuid: "a1", actorId: "c1", reactionKind: "" },
             reactions: [{ uuid: "r1", actorId: "c2", reactionKind: "closedEscape", consumedActionIds: ["a9"] }],
           }],
@@ -689,7 +689,7 @@ describe("combatReducer — action_cancelled", () => {
     expect(run([cancelled("zzz")], before)).toBe(before);
   });
 
-  const byStatus = (actionId: string, blockedBy?: string[]): CombatAction => ({ type: "action_cancelled", payload: { actionId, byStatus: true, blockedBy } });
+  const byStatus = (actionId: string, blockedBy?: StatusEffectKind[]): CombatAction => ({ type: "action_cancelled", payload: { actionId, byStatus: true, blockedBy } });
   const restored = (actionId: string): CombatAction => ({ type: "action_restored", payload: { actionId } as never });
 
   it("stores byStatus and the kinds by actionId", () => {
@@ -705,8 +705,8 @@ describe("combatReducer — action_cancelled", () => {
     expect(run([queued("a3"), cancelled("a3")]).cancelCauses).toEqual({});
   });
 
-  it("stores the cause even for an action no longer known", () => {
-    expect(run([byStatus("gone", ["dead"])]).cancelCauses).toEqual({ gone: { byStatus: true, kinds: ["dead"] } });
+  it("ignores an action this page does not know (its cause comes recorded in the history)", () => {
+    expect(run([byStatus("gone", ["dead"])]).cancelCauses).toEqual({});
   });
 
   it("restored drops the cause", () => {

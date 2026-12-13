@@ -587,6 +587,28 @@ describe("sendBlocked", () => {
     expect(sendBlocked({ verdict: ready, canDeclare: false })).toBe(true);
     expect(sendBlocked({ verdict: ready, canDeclare: true, unavailableReason: "x" })).toBe(true);
   });
+
+  describe("with the actor's status block", () => {
+    const base = { canDeclare: true };
+    const moveOnly = { ready: true, kind: "move" } as const;
+    const actOnly = { ready: true, kind: "act" } as const;
+    const both = { ready: true, kind: "combined" } as const;
+    it("a locked actor never sends", () => {
+      expect(sendBlocked({ ...base, verdict: actOnly, statusBlock: { locked: true } })).toBe(true);
+    });
+    it("a draft with a blocked move does not send, alone or combined", () => {
+      const statusBlock = { move: true };
+      expect(sendBlocked({ ...base, verdict: moveOnly, statusBlock })).toBe(true);
+      expect(sendBlocked({ ...base, verdict: both, statusBlock })).toBe(true);
+      expect(sendBlocked({ ...base, verdict: actOnly, statusBlock })).toBe(false);
+    });
+    it("a draft with a blocked attack does not send, alone or combined", () => {
+      const statusBlock = { attack: true };
+      expect(sendBlocked({ ...base, verdict: actOnly, statusBlock })).toBe(true);
+      expect(sendBlocked({ ...base, verdict: both, statusBlock })).toBe(true);
+      expect(sendBlocked({ ...base, verdict: moveOnly, statusBlock })).toBe(false);
+    });
+  });
 });
 
 describe("awaitsDestination", () => {

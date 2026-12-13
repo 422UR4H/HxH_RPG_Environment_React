@@ -213,12 +213,13 @@ tamanho do canvas e não pode esperar o ResizeObserver do cartão. Dicas e botõ
 - **Mestre inspecionando** um personagem enxerga pela névoa dele (comportamento anterior à F2):
   outras peças podem sumir do mapa até ele escolher alguém no "Agir por".
 
-## Onde a F3 entrou e a F5 entra
+## Onde a F3 e a F5 entraram
 
 - **F3 (etiquetas de status), entrou:** no topo do miolo do `ActionPanelFrame` (primeiro filho do `Scroll`, acima
   dos saldos), via `PanelStatusTags`, para o alvo e para si mesmo (`MasterActPanel`, `PlayerActionPanel`). Exceção: na
   escolha da casa da fuga (cartão encolhido) a linha "Escapar…" segue primeiro e as etiquetas vêm logo depois
   (`InlinePanelStatusTags`). Lista vazia não ocupa espaço. Ver `status-na-mesa.md`.
-- **F5 (aviso de bloqueio, cadeado):** no `ActionComposer` e no botão de enviar. Hoje o bloqueio é o
-  de antes (`sendBlocked`, `BlockableButton`/Tooltip, e a cor cinza do botão redondo e do
-  `FootSendButton`); o aviso e o cadeado se ligam nesses mesmos pontos.
+- **F5 (aviso de bloqueio, cadeado), entrou:** no `ActionComposer` e no botão de enviar. O bloqueio segue
+  `sendBlocked` (agora com `statusBlock`), `BlockableButton`/Tooltip e a cor cinza do botão redondo e do
+  `FootSendButton`; o cadeado mora no item "Ação" e o motivo do bloqueio parcial na linha `composer-status-hint`.
+  Ver `status-destaque.md`.

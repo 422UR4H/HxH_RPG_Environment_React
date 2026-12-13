@@ -8,7 +8,7 @@ import type { HistoryRow } from "./historyRows";
 /**
  * A aba Histórico das duas telas: as linhas e, no fim, o que este navegador declarou. O rodapé é
  * memorizado e o `pinKey` é texto: com as mesmas linhas e declaradas, o `EventStream` (memo) não
- * re-renderiza — abrir e fechar o Histórico ou a ficha não o toca. `onCancel` tem de ser estável.
+ * re-renderiza — abrir e fechar o Histórico ou a ficha não o toca. `onCancel` e `onReveal` têm de ser estáveis.
  */
 export default function HistoryTab({
   rows,
@@ -18,6 +18,7 @@ export default function HistoryTab({
   declared,
   showActor,
   onCancel,
+  onReveal,
 }: {
   rows: HistoryRow[];
   nameOf: (id: string) => string;
@@ -27,6 +28,8 @@ export default function HistoryTab({
   /** O mestre declara por vários NPCs: cada linha diz de quem é. */
   showActor?: boolean;
   onCancel: (id: string) => void;
+  /** Só o mestre: "Revelar" nos eventos de status. Estável. */
+  onReveal?: (effectId: string) => void;
 }) {
   const footer = useMemo(
     () => (
@@ -42,6 +45,7 @@ export default function HistoryTab({
       loadFailed={loadFailed}
       pinKey={declared.map((d) => `${d.id}:${d.status}`).join(",")}
       footer={footer}
+      onReveal={onReveal}
     />
   );
 }

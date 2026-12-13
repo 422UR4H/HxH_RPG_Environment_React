@@ -298,6 +298,11 @@ const railUpright = css`
   border-right: 1px solid ${colors.surfaceInput};
   --rail-item-flex: 0 0 auto;
   --rail-item-min-height: 64px;
+  /* O cadeado do item bloqueado: no canto, não à direita do ícone (o RailNav lê). */
+  --rail-lock-size: 18px;
+  --rail-lock-top: 3px;
+  --rail-lock-left: auto;
+  --rail-lock-right: 6px;
 `;
 
 /* Com colunas laterais não há cartão nem recorte: o fundo e a transição global (ResetStyle) de sempre. */
