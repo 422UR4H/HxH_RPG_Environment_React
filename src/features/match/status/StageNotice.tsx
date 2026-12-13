@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
-import type { HTMLAttributes } from "react";
-import styled from "styled-components";
+import type { HTMLAttributes, ReactNode } from "react";
+import styled, { css, keyframes } from "styled-components";
 import CloseButton from "../../../components/ions/CloseButton";
 import { useLatestCallback } from "../../../hooks/useLatestCallback";
 import { iconButtonFx } from "../../../styles/iconButtonFx";
@@ -17,6 +17,8 @@ export type StageNoticeBoxProps = Omit<HTMLAttributes<HTMLDivElement>, "children
   strong?: boolean;
   /** Etiquetas dos status do aviso, numa linha abaixo do texto. */
   effects?: readonly StatusEffect[];
+  /** Anel de tempo opcional (canto inferior direito); só o `StageNotice` o passa. */
+  timer?: ReactNode;
   onClose: () => void;
 };
 
@@ -25,7 +27,7 @@ export type StageNoticeBoxProps = Omit<HTMLAttributes<HTMLDivElement>, "children
  * X que vaza 10 px para cima e para a direita. Sem relógio: quem quer sumir sozinho usa `StageNotice`; o
  * balão do cadeado usa esta casca direto e fecha só no X/fora/Escape.
  */
-export function StageNoticeBox({ parts, tone, strong = false, effects, onClose, ...rest }: StageNoticeBoxProps) {
+export function StageNoticeBox({ parts, tone, strong = false, effects, timer, onClose, ...rest }: StageNoticeBoxProps) {
   return (
     <Box role="status" {...rest} $tone={tone} $strong={strong}>
       <span>
@@ -38,6 +40,7 @@ export function StageNoticeBox({ parts, tone, strong = false, effects, onClose, 
           ))}
         </Pills>
       )}
+      {timer}
       <CloseX type="button" aria-label="Fechar aviso" onClick={onClose}>
         <CloseIcon alt="" />
       </CloseX>
@@ -58,6 +61,8 @@ export default function StageNotice({
   durationMs: number | null;
 }) {
   const [held, setHeld] = useState(false);
+  // Cada soltura vale uma animação nova: o anel recomeça cheio, como o relógio.
+  const [releases, setReleases] = useState(0);
   const close = useLatestCallback(onClose);
 
   useEffect(() => {
@@ -67,11 +72,30 @@ export default function StageNotice({
   }, [durationMs, held, close]);
 
   const hold = () => setHeld(true);
-  const release = () => setHeld(false);
+  const release = () => {
+    setHeld(false);
+    setReleases((n) => n + 1);
+  };
   return (
     <StageNoticeBox
       {...box}
       onClose={onClose}
+      timer={
+        durationMs === null ? undefined : (
+          <TimerRing
+            key={releases}
+            aria-hidden="true"
+            viewBox="0 0 14 14"
+            data-testid="notice-timer"
+            data-state={held ? "held" : "running"}
+            $ms={durationMs}
+            $held={held}
+            $tone={box.tone}
+          >
+            <circle cx="7" cy="7" r={RING_R} />
+          </TimerRing>
+        )
+      }
       onPointerEnter={hold}
       onPointerLeave={release}
       onPointerDown={hold}
@@ -81,6 +105,41 @@ export default function StageNotice({
     />
   );
 }
+
+const RING_R = 5.5;
+const RING_LEN = 2 * Math.PI * RING_R;
+
+const drain = keyframes`
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: ${RING_LEN}; }
+`;
+
+/* No canto inferior direito, dentro do padding de 34 px sob o X. Começa nas 12 h e esvazia no sentido horário. */
+const TimerRing = styled.svg<{ $ms: number; $held: boolean; $tone: string }>`
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  transform: rotate(-90deg);
+
+  circle {
+    fill: none;
+    stroke: ${({ $tone }) => $tone};
+    stroke-width: 2;
+    stroke-dasharray: ${RING_LEN};
+    stroke-dashoffset: 0;
+    ${({ $held, $ms }) =>
+      !$held &&
+      css`
+        animation: ${drain} ${$ms}ms linear forwards;
+        @media (prefers-reduced-motion: reduce) {
+          animation: none;
+        }
+      `}
+  }
+`;
 
 const Box = styled.div<{ $tone: string; $strong: boolean }>`
   position: relative;

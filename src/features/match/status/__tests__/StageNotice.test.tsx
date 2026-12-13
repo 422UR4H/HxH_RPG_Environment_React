@@ -119,3 +119,37 @@ describe("StageNotice timer", () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("StageNotice time ring", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const ring = () => screen.queryByTestId("notice-timer");
+  const renderNotice = (durationMs: number | null) => {
+    render(<StageNotice parts={parts} tone={colors.statusEffectBody} durationMs={durationMs} onClose={() => {}} />);
+    return screen.getByRole("status");
+  };
+
+  it("shows a hidden-from-a11y ring only with a numeric duration", () => {
+    renderNotice(10_000);
+    expect(ring()).toHaveAttribute("aria-hidden", "true");
+    expect(ring()).toHaveAttribute("data-state", "running");
+  });
+
+  it("has no ring with a null duration nor in the bare box", () => {
+    renderNotice(null);
+    expect(ring()).toBeNull();
+    render(<StageNoticeBox parts={parts} tone={colors.feedbackDanger} onClose={() => {}} />);
+    expect(ring()).toBeNull();
+  });
+
+  it("stays full and still while held, and restarts a new animation on release", () => {
+    const notice = renderNotice(10_000);
+    const before = ring()!;
+    fireEvent.pointerEnter(notice, { pointerType: "mouse" });
+    expect(ring()).toHaveAttribute("data-state", "held");
+    fireEvent.pointerLeave(notice, { pointerType: "mouse" });
+    expect(ring()).toHaveAttribute("data-state", "running");
+    // O anel foi remontado: a animação recomeça do cheio.
+    expect(ring()).not.toBe(before);
+  });
+});

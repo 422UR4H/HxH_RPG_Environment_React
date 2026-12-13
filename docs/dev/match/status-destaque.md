@@ -44,6 +44,12 @@ negrito ("**Gon:** Você está **preso**. …"); com um só, sem prefixo.
   Todos têm X. **Segurar:** ponteiro sobre o aviso (mouse) ou dedo encostado (`pointerenter`/`pointerleave` e
   `pointerdown`/`up`/`cancel`) para o relógio; ao soltar o aviso ganha de novo o **tempo inteiro**. Soltar o botão
   do mouse sobre o aviso não solta. Um `onClose` novo não reinicia o relógio.
+- **Anel de tempo:** o aviso que some sozinho (`durationMs` numérico, só no `StageNotice`) leva um anel SVG de 14 px
+  no canto inferior direito, na cor da borda, `aria-hidden`. Começa cheio e esvazia linear em `durationMs` a partir
+  das 12 h (`stroke-dashoffset` por CSS, sem re-render por quadro). Segurando fica CHEIO e parado
+  (`data-state="held"`); ao soltar recomeça do cheio (`key` nova). Com `prefers-reduced-motion: reduce` não anima
+  (fica cheio): o texto e o fechamento por tempo não mudam. `null` e o balão do cadeado (`StageNoticeBox` puro)
+  não têm anel.
 - **Pilha:** ordem de chegada (o mais antigo em cima), depois dos avisos que já existiam (`MatchErrorBanner`,
   `ClockNotice`, `LostDeclaredNotice`). No máximo 4 de status/fila (`MAX_STATUS_NOTICES`): o 5º expulsa o mais
   antigo **que some sozinho**; se os 4 são "fica até fechar", o 5º entra (passa de 4) e nada é descartado.
@@ -64,8 +70,12 @@ negrito ("**Gon:** Você está **preso**. …"); com um só, sem prefixo.
 ## Luz na borda (`MapEdgeGlow`, `useEdgeGlow`)
 
 `MapEdgeGlow` é irmã direta do `CanvasWrapper` dentro do palco: `position: absolute`,
-`inset: 0 0 var(--stage-bottom-inset, 0px) 0`, `pointer-events: none`, `z-index: 25` (abaixo das dicas 29, barra 30,
-pílula 40, cartão 45 e avisos 50). Cobre **só o retângulo do mapa**. O estado vive dentro dela: só ela re-renderiza
+`inset: 0`, `pointer-events: none`, `z-index: 25` (abaixo das dicas 29, barra 30, pílula 40, cartão 45, avisos 50 e
+das sheets, 52+). Cobre **o palco inteiro, do header ao footer**, e **nunca encurta** pela ficha, pela bottom sheet
+da ação, pelo cartão do pé nem por sheet futura: não lê `--stage-bottom-inset`. As sheets ficam por cima do canvas e
+o brilho pisca por trás delas; se uma sheet nova ficar abaixo de 25, ajusta-se o brilho, não a sheet. O Histórico
+aberto e fixado é uma coluna que recorta o palco (inclusive na entrada, com `data-aside-cover`/`clip-path`): o brilho
+é filho do `StageZone`, então fica ao lado dele, nunca por baixo. O estado vive dentro dela: só ela re-renderiza
 ao disparar; a página só passa `lastGain`, `state.events` e `myActorIds`.
 
 - **Gatilhos** (`useEdgeGlow`): ganho de status (usa o `lastGain` do hook dos avisos, sem segundo diff; cor =
