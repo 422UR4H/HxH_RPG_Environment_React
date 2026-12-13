@@ -2634,11 +2634,13 @@ describe("GamePlayerPage", () => {
       );
     /** Sobe a mesa, espera os participantes e liga o relógio falso só depois (a rede de teste usa timers de verdade). */
     async function boot() {
-      renderPlayerPage();
+      const { queryClient } = renderPlayerPage();
       const ws = await waitForSocket();
       act(() => ws.onopen?.());
       fullState(ws);
       await waitFor(() => expect(screen.getAllByText("Gon").length).toBeGreaterThan(0));
+      // O full state invalida o Histórico: sem esperar a rebusca, ela pode responder depois da foto dos renders.
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       return ws;
     }
@@ -2775,6 +2777,17 @@ describe("GamePlayerPage", () => {
       update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 2 } })]);
       expect(glow()).toHaveAttribute("data-color", colors.statusEffectLife);
       expect(glow()).toHaveStyle({ pointerEvents: "none" });
+    });
+
+    it("covers the whole stage and never depends on --stage-bottom-inset", async () => {
+      const ws = await boot();
+      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 2 } })]);
+      const classes = Array.from(glow()!.classList);
+      // O repo não usa jest-styled-components: lê-se o CSS emitido no <style>.
+      const css = Array.from(document.querySelectorAll("style")).map((el) => el.textContent ?? "").join("\n");
+      const rule = classes.map((c) => new RegExp(`\\.${c}\\{([^}]*)\\}`).exec(css)?.[1]).find(Boolean) ?? "";
+      expect(rule).toContain("inset:0;");
+      expect(rule).not.toContain("--stage-bottom-inset");
     });
 
     it("uses the aptitude color for a weakened status", async () => {
@@ -2952,7 +2965,7 @@ describe("GamePlayerPage", () => {
     const headerHistory = () => screen.getByRole("button", { name: /(Ver|Ocultar) histórico/ });
     const settleMotion = () => act(() => new Promise((r) => setTimeout(r, MOTION_OPEN_MS + MOTION_FALLBACK_MS + 50)));
     async function openBoard() {
-      renderPlayerPage();
+      const { queryClient } = renderPlayerPage();
       const ws = await waitForSocket();
       act(() => ws.onopen?.());
       act(() =>
@@ -2964,6 +2977,8 @@ describe("GamePlayerPage", () => {
       );
       await screen.findByTestId("map-stub");
       await settleMotion();
+      // Sem busca em andamento antes das fotos de renders (a rebusca do Histórico contaria como render a mais).
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
       return ws;
     }
 
