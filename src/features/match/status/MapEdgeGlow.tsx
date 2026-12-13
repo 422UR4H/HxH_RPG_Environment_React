@@ -23,12 +23,16 @@ const flashReduced = keyframes`
 `;
 
 /**
- * Só o retângulo do mapa (irmã do `CanvasWrapper`; a folga de baixo é a do cartão que cobre o pé do mapa).
- * z-index 25: abaixo das dicas (29), barra (30), pílula (40), cartão (45) e avisos (50). Não pega toque.
+ * O palco inteiro, do header ao footer (`inset: 0` no `StageZone`; irmã do `CanvasWrapper`). NUNCA encurta pela
+ * ficha, pela bottom sheet da ação nem pelo cartão do pé: o brilho pisca por trás delas, e por isso não lê
+ * `--stage-bottom-inset` (um retângulo que acabasse numa linha reta acima da sheet ficava feio). O Histórico em
+ * coluna recorta o próprio palco, então o brilho fica ao lado dele sem vazar para baixo.
+ * z-index 25: abaixo das dicas (29), barra (30), pílula (40), cartão (45), avisos (50) e sheets (52+).
+ * Não pega toque.
  */
 const Glow = styled.div<{ $color: string; $reduced: boolean }>`
   position: absolute;
-  inset: 0 0 var(--stage-bottom-inset, 0px) 0;
+  inset: 0;
   z-index: 25;
   pointer-events: none;
   opacity: 0;
