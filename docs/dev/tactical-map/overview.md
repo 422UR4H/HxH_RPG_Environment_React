@@ -137,24 +137,17 @@ O plano original tinha 12 fases. Por que foi decidido assim (registro do design)
 `System_X_System/docs/superpowers/specs/2026-05-31-tactical-map-design.md`. O que vale hoje está
 nestes docs e no código; onde o código se afastou do spec, vale o código.
 
-Resumo do plano original (a distorção isométrica e a rotação entraram na fase 7 do front; paredes
-e névoa foram feitas; PNGs decorativos e edição durante a partida não existem):
+O que existe hoje:
 
-| # | Fase | Front | Back |
-|---|---|---|---|
-| 0 | Setup (walking skeleton) | ✓ | — |
-| 1 | Persistência + listagem | ✓ | ✓ |
-| 2 | Editor: malha | ✓ | — |
-| 3 | Editor: imagem de fundo | ✓ | — |
-| 4 | Editor: peças + altura Z | ✓ | — |
-| 5 | Editor: polish e mobile | ✓ | — |
-| 6 | Viewer in-match (GamePage) | ✓ | ✓ |
-| 7 | WebSocket sync | ✓ | ✓ |
-| 8 | Jogador: tap-to-move (intent) | ✓ | ✓ |
-| 9 | Distorção isométrica + rotação | ✓ | — |
-| 10 | Paredes / obstáculos | ✓ | — |
-| 11 | PNGs decorativos | ✓ | — |
-| 12 | Editar mapa durante partida (stretch) | ✓ | ✓ |
+- **Editor de mapa:** grade (quadrada e hexagonal), imagem de fundo, peças com altura Z, paredes e
+  portas; desfazer/refazer, atalhos e uso no celular.
+- **Mapa na partida:** o tabuleiro é do servidor e chega pelo WebSocket; o jogador move por
+  intenção (tocar na casa) e o mestre arruma o tabuleiro pelas ações do mestre.
+- **Distorção isométrica e rotação** da grade.
+- **Névoa e linha de visão:** o jogador vê o que os personagens dele veem e lembra das paredes já
+  vistas.
+
+Não existem: PNGs decorativos e editar o mapa em si (fundo, grade) durante a partida.
 
 ## Onde tem o quê
 

@@ -24,7 +24,7 @@ o foco). Trocar o foco muda só o que está acima do cartão, não a ação nem 
 Geometria (`matchHeadGeometry.ts` + `ActionHead.styles`): tudo é relativo à **largura do painel** (o
 `Root` da cabeça é um contêiner). Círculo `clamp(104px, 24cqi, 148px)`, com 58/104 dele acima da linha
 do painel; cada barra vai de 12 px da lateral até 26 px do centro, por trás do círculo, com a base 3 px
-acima da linha; os avatares da fila de alvos medem `--head-circle * 48 / 104` (48 px no círculo mínimo, ~68 no máximo) e a fila fica a 6 px do círculo (a ordem esquerda/direita não muda); número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
+acima da linha; os avatares da fila de alvos medem `--head-circle * 48 / 104` (48 px no círculo mínimo, ~68 no máximo) e a fila fica a 6 px do círculo. Ordem: os alvos marcados antes do que está no círculo vão à esquerda, os marcados depois à direita (critério atual, **pendente com o designer**; dono, 2026-12-01); número `clamp(13px, 3.8cqi, 20px)` (`--progress-font-size`, lido pela `ProgressBar`).
 A fila de avatares nunca rola na vertical, com qualquer número de alvos: quando não cabe, desliza só
 para o lado (dedo, roda), sem barra (`QueueSide`: `overflow-x: auto` sozinho faz o `overflow-y` valer `auto`,
 por isso o `overflow-y: hidden` explícito; vale para toda faixa de `src/features/match` que rola de lado; dono,
