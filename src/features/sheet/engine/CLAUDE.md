@@ -2,7 +2,12 @@
 
 Repete no front a montagem da ficha do back (Go), para a prévia ao vivo na criação/edição.
 O back continua sendo a fonte da verdade: o front envia só os valores-chave e o back recalcula.
-Plano e decisões: `docs/superpowers/plans/2026-11-01-sheet-live-preview.md`.
+
+**Decisões (dono, 2026-11-01):** duas implementações, Go no back e TS aqui (nem endpoint de prévia
+nem WASM); o motor fica desacoplado do app, para poder virar biblioteca. Pontos além do disponível
+(só se o nível de Físicos/Mentais caísse depois de distribuir) não são cortados: o diagrama mostra o
+saldo negativo e `validateCharacterSheet` bloqueia o envio ("Há N ponto(s) … além do disponível"), porque o
+back exige a soma exata. Por que foi decidido: `docs/superpowers/plans/2026-11-01-sheet-live-preview.md`.
 
 ## Contrato
 
@@ -24,7 +29,8 @@ em `utils/validateCharacterSheet.ts` e no back.
   `toWire` (`NewCharacterSheetResponse`). Mudou no Go → mude no arquivo correspondente.
 - **Copie os detalhes, não os "conserte":** `int(...)` do Go é `Math.trunc`; a `UpgradeCascade` é
   mutável (o atributo intermediário divide o exp e quem vem depois recebe o valor dividido);
-  `ProficiencyManager.get` procura antes nas conjuntas. Parecem bugs, mas são o comportamento do
+  `ProficiencyManager.get` procura antes nas conjuntas; nas barras, `current` acompanha `max`
+  enquanto forem iguais (na montagem, sempre). Parecem bugs, mas são o comportamento do
   back — e o teste de paridade quebra se divergirem.
 
 ## Paridade (golden files do back)

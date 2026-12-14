@@ -149,6 +149,25 @@ comportamento comparando o texto do `detail`: use o status com `isApiError(err,
 status)`. Ver `src/pages/CLAUDE.md` para o padrão de página completo, incluindo o
 loading guard para formulários dependentes de query.
 
+## Servidor que dorme (Render)
+
+O sistema online roda num plano gratuito que dorme: o primeiro acesso depois de um tempo parado leva de
+segundos a um minuto (dono, 2026-10-26). Três peças cuidam disso, e os textos moram num lugar só
+(`src/services/serverWake.ts`):
+
+- **Aquecer cedo.** Ao abrir o app (`App.tsx`), em qualquer página, com ou sem sessão, `warmUpServers()`
+  dispara em segundo plano `GET /readiness` na API (que toca o banco) e `GET /health` no servidor do
+  jogo (origem HTTP derivada do `VITE_WS_URL`), em `no-cors`, sem esperar resposta, no máximo uma vez a
+  cada 5 min por aba.
+- **Avisar.** Carregando há mais de 3 s, a tela mostra "O servidor está acordando…" (`ServerWakingHint`,
+  no `PageState` e embaixo do "Entrar").
+- **Reconectar por tempo, não por tentativas.** `useLobbyWs` e `useMatchWs` usam a mesma política
+  (`src/hooks/reconnectPolicy.ts`): espera que dobra a partir de 500 ms com teto de 5 s, por até 3 min
+  contados da primeira queda, dizendo "Acordando o servidor da mesa…". Esgotado o tempo, o lobby mostra
+  "Não foi possível conectar ao servidor da mesa." com "Tentar de novo" e a mesa fica em "Desconectado"
+  com "Reconectar". Os fechamentos com significado (lobby não aberto, outra aba, expulso, lobby
+  encerrado, sala do mestre fechada) não entram na política.
+
 ## Zona pixel-tuned — não mexer sem motivo
 
 Um punhado de arquivos tem valores de CSS ajustados **na mão, pixel a pixel**,

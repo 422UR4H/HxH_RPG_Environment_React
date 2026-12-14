@@ -29,6 +29,26 @@ Testar no tablet/celular pela rede local: `docs/dev/rede-local.md`.
 > (`MapHandlesLayer`, `WallsLayer`, `PieceSprite`) **não são cobertos por teste**.
 > Mudança nessa camada exige verificação visual no browser.
 
+## Documentos: vivo × registro (dono, 2026-12-13)
+
+A mesma regra do back (`System_X_System/.github/instructions/docs-workflow.instructions.md`), com as
+pastas daqui:
+
+- **Vivos** (sempre atuais, atualizados no mesmo PR ou conversa que muda a regra): `docs/dev/` (como
+  a tela e o código funcionam, por feature) e os `CLAUDE.md` (este e os de `src/`). Regra de jogo
+  não mora aqui: mora em `System_X_System/docs/game/`, e o contrato do fio em
+  `System_X_System/docs/dev/api/`.
+- **Registro, por definição:** tudo em `docs/superpowers/` (specs, planos, notas, prompts ao PO). O
+  spec se edita enquanto é desenhado; aprovado, não se atualiza mais. **Não anote nenhum spec como
+  histórico**: esta regra já diz isso.
+- **Decisão nova vai para o doc vivo**, nunca de volta para um spec aprovado: regra de tela em
+  `docs/dev/`, convenção de código no `CLAUDE.md` da camada, e a descrição do PR. Rodada de ajustes
+  do dono que muda o comportamento atualiza o doc vivo da feature no mesmo PR.
+- **Em conflito, o vivo vale.** Um doc vivo aponta para docs vivos; cita um spec só como "por que
+  foi decidido".
+- Regra ainda em conversa com o dono mora na seção "Em construção" da página viva de regras do back
+  (ex.: `System_X_System/docs/game/combate/efeitos-de-status.md`), não numa nota daqui.
+
 ## TypeScript
 
 `verbatimModuleSyntax` is on — type-only imports **must** use `import type { … }`. Mixing values and types in a plain `import` fails the build. Also enabled: `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly`.
