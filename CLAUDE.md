@@ -4,9 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Frontend for an HxH (Hunter x Hunter) RPG system — character sheets, campaigns, matches. Backend at `VITE_API_URL` (default `http://localhost:5000`). UI copy is mixed Brazilian Portuguese / English.
+Frontend for an HxH (Hunter x Hunter) RPG system — character sheets, campaigns, matches. Backend at `VITE_API_URL` (default `http://localhost:5000`). UI copy is Brazilian Portuguese (rule below).
 
 **Language rule:** code is English — identifiers (variables, functions, types, file names) and test titles (`describe`/`it`). Portuguese is for UI copy (and assertions on it), code comments, and the guard tests' failure messages (`noRawColors`, `noRawFonts`). Older test titles in Portuguese predate this rule; don't add new ones.
+
+**Idioma da tela** (dono, 2026-12-15): o texto da interface é em português. Termo de regra do jogo
+(nome de perícia, atributo, status, ação) segue `System_X_System/docs/game/`, a fonte do vocabulário
+(ex.: "Aptidões", "Forçar", "round livre"); o resto da interface é em português, sem jargão de RPG em
+inglês fora desse vocabulário. Telas antigas que ainda misturam inglês mudam quando forem tocadas.
 
 ## Commands
 
