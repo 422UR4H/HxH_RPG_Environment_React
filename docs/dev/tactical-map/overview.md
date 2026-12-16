@@ -9,7 +9,9 @@ Um **campo de batalha visual** dentro da partida. Tem:
 - Uma **malha** (grade) — quadrada ou hexagonal — definida pelo mestre
 - Uma **imagem de fundo** opcional (cenário) que o mestre sobe e ajusta
 - **Peças** representando personagens (NPCs e jogadores), posicionadas em slots da malha
-- No futuro: **paredes**, **decorações PNG** (árvores, casas), **itens** que podem ser pegos do chão
+- **Paredes** (com portas e janelas) e **névoa de guerra** por linha de visão. As regras de jogo
+  delas vivem no back: `System_X_System/docs/game/combate/paredes.md`
+- No futuro: **decorações PNG** (árvores, casas), **itens** que podem ser pegos do chão
 - No futuro distante: **múltiplos andares** (térreo, 1º andar, subsolo)
 
 Pense em um mapa físico de RPG de mesa — mas digital, multi-jogador, e capaz de muito mais.
@@ -102,29 +104,50 @@ E **validação visual** acontece no navegador, via rota `/dev/tactical-map-demo
 
 Tudo isso em [testing.md](./testing.md).
 
+## O editor de mapa — comportamento
+
+O que o mestre encontra no editor (`TacticalMapEditor`), conferido no código:
+
+- **Abas, nesta ordem:** Fundo, Grade, Peças, Paredes (e "Decorações", desativada com "Em breve"). Fundo vem antes de Grade porque a grade se
+  ajusta à imagem (botão "Encaixar Grade", nas duas abas).
+- **O mapa só se move enquanto é segurado:** sem inércia ao soltar (dono; registrado no refactor, 2026-08-06). Em qualquer aba,
+  arrastar fora do que a aba edita (ex.: fora da imagem na aba Fundo) move a câmera.
+- **Alças no canvas são objetos Pixi, nunca DOM por cima** (fase 7, 2026-06-08): vivem no mesmo
+  espaço de coordenadas que o que controlam, então rotação e perspectiva não pedem conta inversa.
+  Segurar Shift muda cursor e cor das alças da grade, para o modo especial não parecer bug.
+- **Desfazer/refazer:** botões na barra e `Ctrl/Cmd+Z`, `Shift+Ctrl/Cmd+Z` ou `Ctrl/Cmd+Y`. Com o
+  foco num `input`/`textarea`/`contenteditable`, o atalho é do campo. Um só listener de teclado no
+  editor, que também trata a seleção: `Delete` apaga a parede selecionada; na peça selecionada, as
+  setas movem para a casa vizinha livre e `Esc` desseleciona. Como o histórico agrupa, ver [state-management.md](./state-management.md).
+- **Paredes têm dois modos** (2026-06-12): **Selecionar** (padrão: arrastar move a câmera, clicar
+  numa parede a seleciona, clicar no vazio desseleciona) e **Desenhando · <tipo>** (escolhido no chip
+  do tipo: clique no ponto de encaixe põe ponto, Shift+clique é posição livre, duplo-clique, `Esc` ou
+  botão direito fecham a polilinha e continuam desenhando; porta e janela fecham sozinhas; `Esc` sem
+  nada em construção, ou clicar no chip ativo, volta a Selecionar). Sair da aba Paredes sempre volta
+  a Selecionar.
+- **Sair com alterações não salvas pergunta** (botão Voltar, logo do header e fechar a aba do
+  navegador). Enquanto há alteração, o rascunho fica também em `localStorage`
+  (`tactical-map-draft:<id>` ou `:new`).
+- **Salvar com casas fora da imagem pergunta** (`ConfirmDialog`) se pode cortar as colunas/linhas
+  descobertas à direita e embaixo.
+
 ## Fases do desenvolvimento
 
-O sistema vem em 12 fases. Cada uma = 1 PR. A ordem importa — fases posteriores assumem as anteriores prontas. A lista completa está no spec mestre:
+O plano original tinha 12 fases. Por que foi decidido assim (registro do design):
+`System_X_System/docs/superpowers/specs/2026-05-31-tactical-map-design.md`. O que vale hoje está
+nestes docs e no código; onde o código se afastou do spec, vale o código.
 
-> `docs/superpowers/specs/2026-05-31-tactical-map-design.md` (project root)
+O que existe hoje:
 
-Resumo rápido:
+- **Editor de mapa:** grade (quadrada e hexagonal), imagem de fundo, peças com altura Z, paredes e
+  portas; desfazer/refazer, atalhos e uso no celular.
+- **Mapa na partida:** o tabuleiro é do servidor e chega pelo WebSocket; o jogador move por
+  intenção (tocar na casa) e o mestre arruma o tabuleiro pelas ações do mestre.
+- **Distorção isométrica e rotação** da grade.
+- **Névoa e linha de visão:** o jogador vê o que os personagens dele veem e lembra das paredes já
+  vistas.
 
-| # | Fase | Front | Back |
-|---|---|---|---|
-| 0 | Setup (walking skeleton) | ✓ | — |
-| 1 | Persistência + listagem | ✓ | ✓ |
-| 2 | Editor: malha | ✓ | — |
-| 3 | Editor: imagem de fundo | ✓ | — |
-| 4 | Editor: peças + altura Z | ✓ | — |
-| 5 | Editor: polish e mobile | ✓ | — |
-| 6 | Viewer in-match (GamePage) | ✓ | ✓ |
-| 7 | WebSocket sync | ✓ | ✓ |
-| 8 | Jogador: tap-to-move (intent) | ✓ | ✓ |
-| 9 | Distorção isométrica + rotação | ✓ | — |
-| 10 | Paredes / obstáculos | ✓ | — |
-| 11 | PNGs decorativos | ✓ | — |
-| 12 | Editar mapa durante partida (stretch) | ✓ | ✓ |
+Não existem: PNGs decorativos e editar o mapa em si (fundo, grade) durante a partida.
 
 ## Onde tem o quê
 
@@ -164,4 +187,5 @@ System_X_System_React/
 4. Leia [sync-and-delta.md](./sync-and-delta.md) quando começar a Fase 7.
 5. Leia [testing.md](./testing.md) antes de escrever testes desta feature.
 
-E o spec mestre fica em `docs/superpowers/specs/2026-05-31-tactical-map-design.md` (project root) — é a referência completa, mais formal, pra IA ler em sessões futuras.
+O spec mestre (`System_X_System/docs/superpowers/specs/2026-05-31-tactical-map-design.md`) é o
+registro de por que o design é assim; o comportamento atual está nestes docs e no código.

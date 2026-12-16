@@ -77,6 +77,16 @@ O teste `src/styles/__tests__/noRawColors.test.ts` aplica isso: falha com cor cr
 - **Pixi:** o grupo `map` tem as cores do mapa. Converta com `toPixi(colors.mapX)` (`pixi.ts`); nunca
   `0xRRGGBB` no componente.
 
+## Anel de foco — `ResetStyle.ts`
+
+Um anel só no site todo (dono, 2026-10-26): `:focus-visible` com `outline: 2px solid var(--focus-ring)` e 3 px de
+afastamento, de especificidade zero (`:where`), então qualquer regra de componente vence. `--focus-ring` vale
+`actionHighlight` no `:root`; superfície clara redefine a variável (o cartão do login e do cadastro usa
+`actionHighlightOnLight`). Campos de texto, áreas de texto e selects ficam de fora: o navegador marca
+`:focus-visible` neles também no clique, e eles mostram o foco pela borda própria. Nenhum componente fica com
+`outline: none` sem um foco visível equivalente. Na seta de voltar, o halo dourado é só do hover; no foco por
+teclado fica só o anel.
+
 ## Exceções (allowlist do teste)
 
 - **Zona pixel-tuned** (`src/components/CLAUDE.md`): `CharacterSheetHeader`, `MentalsDiagram`,

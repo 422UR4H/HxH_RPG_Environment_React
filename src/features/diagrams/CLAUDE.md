@@ -2,8 +2,8 @@
 
 O losango físico, o mental e os princípios Nen aparecem na ficha e no painel de regras. A luz é uma
 só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para a pintura de progresso
-(feature futura) ter onde entrar. Regras completas e referência visual: spec §8,
-`System_X_System/docs/superpowers/specs/2026-11-11-sheet-rules-panel-design.md`.
+(feature futura) ter onde entrar. As regras valem aqui; por que foi decidido e a referência visual
+aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-11-sheet-rules-panel-design.md`.
 
 ## Peças
 
@@ -86,6 +86,22 @@ só peça (`GlowDiagram`) para os dois lugares parecerem o mesmo desenho e para 
   quadro da ficha, como antes. Na mesa (Chrome headless, CPU 4×, `perf.mjs`, 2026-12-04), maior
   quadro ao reabrir: mestre 117–317 ms, jogador 133–233 ms (main: 300–400 e 217–350).
 - **Pintado = cor, o resto = branco** (aceso, não apagado). A cor vai por cima, um pouco mais larga.
+- **Filamento branco contínuo:** o núcleo branco das linhas atravessa a bolinha até o centro e emenda
+  com o disco branco dela, sem quebra. Bolinha de aresta (médio) brilha menos que a de vértice, na
+  proporção do raio.
+- **Cor de cada diagrama** (2026-11-11): físico `diagramPhysical` (red600), mental `diagramMental`
+  (purple500), princípios Nen `diagramNen` (blue400). A luz não pintada é branca, com halo
+  `diagramLightHalo` (neutral300), porque um halo branco com os mesmos valores lê muito mais forte
+  que um colorido.
+- **Losango mental** = os vértices do físico **sem** as quatro contas de aresta (atributo mental não
+  tem médio); `mental_lozenge.svg` não é usado.
+- **Na ficha** os três diagramas vêm **inteiros pintados**, com o mesmo movimento do painel; rótulos,
+  números, botões +/− e posições ficam como estavam (zona pixel-tuned). **No painel de regras** a luz
+  fica sob as mesmas siglas, mas números e centro da habilidade ficam escondidos.
+- **Movimento:** ignição ao aparecer (linhas se desenham, bolinhas surgem em sequência), depois cada
+  camada respira devagar, cada bolinha pulsa ≤ ±5% no próprio ritmo e, a cada ~2 s, uma bolinha
+  abre o halo (≤ +13%) e volta. **Sem clarões.** Tempos e amplitudes em `glowLayers.ts`. Com
+  `prefers-reduced-motion`, o estado final já aceso, sem ignição nem respiração (`GlowDiagram`).
 - **Vazamento de 32% é o padrão do módulo** (`BLEED_FRACTION`): quando o progresso chega numa bolinha,
   a cor avança 32% pelas linhas vizinhas não pintadas. Não é um ajuste de um diagrama só.
 - **Cores só pelos aliases `diagram*`** de `tokens.ts` (8 de cor, mais o genérico `maskShow`, a cor

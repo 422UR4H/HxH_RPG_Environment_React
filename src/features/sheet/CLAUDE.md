@@ -67,6 +67,10 @@ perder o que o jogador já preencheu. Por isso o estado mora na URL e a ficha nu
   fichas **terminou de carregar com sucesso e veio vazia** (`isSuccess && !isFetching && length === 0`).
   Carregando ou com erro não conta como vazio. O NPC nunca abre sozinho.
 - A ficha embutida na partida (`sheetMode.embedded`) não tem "?".
+- **Encaixado, a ficha encosta no painel** (dono, 2026-12-02): `SheetContainer` com margem esquerda
+  `auto` e direita 0; o cinza que sobra em tela grande fica todo à esquerda, nunca entre a ficha e o
+  painel. Os botões flutuantes (`SheetBottomActions`) seguem as bordas da coluna e não se mexem ao abrir o
+  painel: a medida é por `ResizeObserver` na coluna, não só pelo `resize` da janela.
 - Abrir não pode travar: o primeiro quadro mostra só o painel, e os capítulos montam **um por tarefa**,
   o pedido primeiro e depois os vizinhos (`progressiveChapters.ts`). Capítulo que entra acima do
   aberto corrige a rolagem para a leitura não pular; chip ou link para um capítulo ainda não montado

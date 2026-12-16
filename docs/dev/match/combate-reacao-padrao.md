@@ -1,7 +1,7 @@
 # Combate no front — reação padrão, viés em teste passivo e ajuste na fila
 
-> Spec (cross-repo, no back): `HxH_RPG_System/docs/superpowers/specs/2026-10-12-default-reaction-and-queue-edits-design.md`
-> (EN + PT-BR). Contrato: `HxH_RPG_System/docs/dev/api/match-combat-ws.md` — `attach_reaction`,
+> Spec (cross-repo, no back): `System_X_System/docs/superpowers/specs/2026-10-12-default-reaction-and-queue-edits-design.md`
+> (EN + PT-BR). Contrato: `System_X_System/docs/dev/api/match-combat-ws.md` — `attach_reaction`,
 > `open_reaction`, `edit_action`, `close_turn`, `action_queued`, `resolution_updated`.
 > Branch dos dois PRs: `claude/jolly-sagan-gvfth9`.
 

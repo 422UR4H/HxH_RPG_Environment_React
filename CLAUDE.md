@@ -4,9 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Frontend for an HxH (Hunter x Hunter) RPG system — character sheets, campaigns, matches. Backend at `VITE_API_URL` (default `http://localhost:5000`). UI copy is mixed Brazilian Portuguese / English.
+Frontend for an HxH (Hunter x Hunter) RPG system — character sheets, campaigns, matches. Backend at `VITE_API_URL` (default `http://localhost:5000`). UI copy is Brazilian Portuguese (rule below).
 
 **Language rule:** code is English — identifiers (variables, functions, types, file names) and test titles (`describe`/`it`). Portuguese is for UI copy (and assertions on it), code comments, and the guard tests' failure messages (`noRawColors`, `noRawFonts`). Older test titles in Portuguese predate this rule; don't add new ones.
+
+**Idioma da tela** (dono, 2026-12-15): o texto da interface é em português. Termo de regra do jogo
+(nome de perícia, atributo, status, ação) segue `System_X_System/docs/game/`, a fonte do vocabulário
+(ex.: "Aptidões", "Forçar", "round livre"); o resto da interface é em português, sem jargão de RPG em
+inglês fora desse vocabulário. Telas antigas que ainda misturam inglês mudam quando forem tocadas.
 
 ## Commands
 
@@ -28,6 +33,26 @@ Testar no tablet/celular pela rede local: `docs/dev/rede-local.md`.
 > `ResizeObserver` com dimensão zero, então `TacticalMapStage` e toda a camada Pixi
 > (`MapHandlesLayer`, `WallsLayer`, `PieceSprite`) **não são cobertos por teste**.
 > Mudança nessa camada exige verificação visual no browser.
+
+## Documentos: vivo × registro (dono, 2026-12-13)
+
+A mesma regra do back (`System_X_System/.github/instructions/docs-workflow.instructions.md`), com as
+pastas daqui:
+
+- **Vivos** (sempre atuais, atualizados no mesmo PR ou conversa que muda a regra): `docs/dev/` (como
+  a tela e o código funcionam, por feature) e os `CLAUDE.md` (este e os de `src/`). Regra de jogo
+  não mora aqui: mora em `System_X_System/docs/game/`, e o contrato do fio em
+  `System_X_System/docs/dev/api/`.
+- **Registro, por definição:** tudo em `docs/superpowers/` (specs, planos, notas, prompts ao PO). O
+  spec se edita enquanto é desenhado; aprovado, não se atualiza mais. **Não anote nenhum spec como
+  histórico**: esta regra já diz isso.
+- **Decisão nova vai para o doc vivo**, nunca de volta para um spec aprovado: regra de tela em
+  `docs/dev/`, convenção de código no `CLAUDE.md` da camada, e a descrição do PR. Rodada de ajustes
+  do dono que muda o comportamento atualiza o doc vivo da feature no mesmo PR.
+- **Em conflito, o vivo vale.** Um doc vivo aponta para docs vivos; cita um spec só como "por que
+  foi decidido".
+- Regra ainda em conversa com o dono mora na seção "Em construção" da página viva de regras do back
+  (ex.: `System_X_System/docs/game/combate/efeitos-de-status.md`), não numa nota daqui.
 
 ## TypeScript
 

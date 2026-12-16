@@ -112,6 +112,10 @@ tem X e rola por dentro.
 
 ## Desempenho: o que re-renderiza a mesa
 
+Meta (dono, 2026-12-03): consumir só o recurso que a mesa precisa, sem número-alvo e sem otimizar além da
+conta; otimização não muda comportamento nem visual (uma troca "mais rápido, mas muda X" vai para o dono
+decidir). A respiração de cada bolinha dos diagramas fica.
+
 Regra: a página (`GameMasterPage`/`GamePlayerPage`) re-renderiza por estado da partida (reducer, WS,
 consultas) e por interação. O tique do relógio não re-renderiza a página; abrir ou fechar a ficha, o
 Histórico ou o cartão re-renderiza a página, mas não o mapa, a ficha, o Histórico nem o painel.
@@ -135,6 +139,14 @@ Histórico ou o cartão re-renderiza a página, mas não o mapa, a ficha, o Hist
   re-render the … page while the story clock runs") contam renders do filho memorizado antes e depois da ação.
   Passou prop nova a um deles: rode esses testes; uma prop instável faz a contagem subir. Tempo de verdade,
   só no browser (Profiler do React DevTools, CPU 4× mais lenta no Chrome).
+
+## Sem o "voltar" do navegador por gesto
+
+Enquanto a mesa está montada, `html`, `body` e `#root` têm `overscroll-behavior-x: none`
+(`MatchOverscrollGuard`, `createGlobalStyle` do `MatchStageTemplate`; fora da mesa nada muda). Sem isso, no
+Chrome do Android, arrastar de lado uma faixa que não tem o que rolar (avatares dos alvos, pílulas de alvo,
+faixa da coluna esquerda) chegava à página e virava voltar/avançar (2026-12-03). Nenhuma rolagem horizontal
+da mesa depende de passar o gesto adiante.
 
 ## Pilha de camadas (z-index)
 
@@ -350,6 +362,8 @@ teste; só a função `resizeShift` tem.
 
 ## Movimento
 
+Abrir e fechar com movimento é o padrão da `/game` (dono, 2026-12-03); os diálogos centrais (confirmações,
+Nova cena, Encerrar partida), que não vêm de uma borda, ficam fora.
 Tudo o que abre e fecha na mesa usa o mesmo movimento (`src/styles/motion.ts`): desliza da borda de onde
 vem; abrir 320 ms em desaceleração cúbica (`MOTION_OPEN_*`), fechar 240 ms em aceleração cúbica
 (`MOTION_CLOSE_*`). A folha e o cartão (`cardSheet.ts`) só compartilham os números (a curva deles é JS,

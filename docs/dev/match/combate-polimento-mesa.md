@@ -250,7 +250,9 @@ preenchimentos não levam contorno.
   Ver [Movimentos empilhados](#movimentos-empilhados) abaixo.
 
 - **Custo (§16):** o texto de custo é "Custo:" (antes "Cobra:"), montado por `costLabel(bars)` em
-  `combatText.ts` e usado por `QueuePanel` e `ReactionConfigDialog`. O diálogo de cancelar só
+  `combatText.ts` e usado por `QueuePanel` e `ReactionConfigDialog`. O que uma ação ou reação
+  gasta nunca se diz "consome": "consumir" é o que a reação faz com a ação da fila, e as duas
+  ideias aparecem juntas na caixa da reação (dono, 2026-10-10). O diálogo de cancelar só
   mostra a linha da Desvantagem ("Até o fim da rodada, o que este personagem fizer de novo rola a
   velocidade com Desvantagem") em **Race** — as páginas passam `showSwapCost={state.roundMode === "Race"}`.
 - **No histórico:** o evento `actionCancelled` vira uma linha "ação cancelada" (`historyRows.ts`),
