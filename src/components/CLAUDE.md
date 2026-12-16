@@ -103,7 +103,8 @@ Valem para o site todo; saíram das rodadas de polimento pré-TCC (2026-10/11). 
   desenham o `CharacterSheetTemplate` e na lista de fichas; `world` em todas as outras, inclusive a rota `*` (dono,
   2026-10-26). O erro tem "Tentar de novo" (principal) e "Voltar para …": lado a lado, cada um na largura do texto;
   empilhados, os dois na largura toda, com o principal em cima. No carregando, depois de 3 s aparece o
-  `ServerWakingHint` ("O servidor está acordando…"); o "Entrar" do login usa o mesmo.
+  aviso `SERVER_WAKING_HINT` ("O servidor está acordando. Isso pode levar até um minuto."); o "Entrar"
+  do login mostra o mesmo texto pelo átomo `ServerWakingHint`.
 - **Erro de formulário** (campo, banner de erro do servidor, ficha): sempre o trecho `errorBox`
   (`src/styles/errorBox.ts`): fundo escurecido, borda de 1 px e texto em `feedbackDanger`. Erro novo reaproveita
   o trecho, não inventa outra caixa. O vermelho mais claro (`feedbackDangerText`) foi recusado para isso (dono,

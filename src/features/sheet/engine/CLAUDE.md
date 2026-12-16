@@ -4,8 +4,11 @@ Repete no front a montagem da ficha do back (Go), para a prévia ao vivo na cria
 O back continua sendo a fonte da verdade: o front envia só os valores-chave e o back recalcula.
 
 **Decisões (dono, 2026-11-01):** duas implementações, Go no back e TS aqui (nem endpoint de prévia
-nem WASM); o motor fica desacoplado do app, para poder virar biblioteca. Pontos além do disponível
-(só se o nível de Físicos/Mentais caísse depois de distribuir) não são cortados: o diagrama mostra o
+nem WASM); o motor fica desacoplado do app, para poder virar biblioteca.
+
+**Pontos além do disponível** (achado da implementação, 2026-11-01, pelo padrão de validação no
+envio; revisar se o caso surgir), só se o nível de Físicos/Mentais caísse depois de distribuir, não
+são cortados: o diagrama mostra o
 saldo negativo e `validateCharacterSheet` bloqueia o envio ("Há N ponto(s) … além do disponível"), porque o
 back exige a soma exata. Por que foi decidido: `docs/superpowers/plans/2026-11-01-sheet-live-preview.md`.
 

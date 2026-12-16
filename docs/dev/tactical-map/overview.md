@@ -108,7 +108,7 @@ Tudo isso em [testing.md](./testing.md).
 
 O que o mestre encontra no editor (`TacticalMapEditor`), conferido no código:
 
-- **Abas, nesta ordem:** Fundo, Grade, Peças, Paredes. Fundo vem antes de Grade porque a grade se
+- **Abas, nesta ordem:** Fundo, Grade, Peças, Paredes (e "Decorações", desativada com "Em breve"). Fundo vem antes de Grade porque a grade se
   ajusta à imagem (botão "Encaixar Grade", nas duas abas).
 - **O mapa só se move enquanto é segurado:** sem inércia ao soltar (dono; registrado no refactor, 2026-08-06). Em qualquer aba,
   arrastar fora do que a aba edita (ex.: fora da imagem na aba Fundo) move a câmera.
@@ -117,8 +117,8 @@ O que o mestre encontra no editor (`TacticalMapEditor`), conferido no código:
   Segurar Shift muda cursor e cor das alças da grade, para o modo especial não parecer bug.
 - **Desfazer/refazer:** botões na barra e `Ctrl/Cmd+Z`, `Shift+Ctrl/Cmd+Z` ou `Ctrl/Cmd+Y`. Com o
   foco num `input`/`textarea`/`contenteditable`, o atalho é do campo. Um só listener de teclado no
-  editor, que também trata a peça selecionada (setas movem para a casa vizinha livre, `Esc`
-  desseleciona). Como o histórico agrupa, ver [state-management.md](./state-management.md).
+  editor, que também trata a seleção: `Delete` apaga a parede selecionada; na peça selecionada, as
+  setas movem para a casa vizinha livre e `Esc` desseleciona. Como o histórico agrupa, ver [state-management.md](./state-management.md).
 - **Paredes têm dois modos** (2026-06-12): **Selecionar** (padrão: arrastar move a câmera, clicar
   numa parede a seleciona, clicar no vazio desseleciona) e **Desenhando · <tipo>** (escolhido no chip
   do tipo: clique no ponto de encaixe põe ponto, Shift+clique é posição livre, duplo-clique, `Esc` ou

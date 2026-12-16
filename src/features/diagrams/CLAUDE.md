@@ -100,7 +100,8 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
   fica sob as mesmas siglas, mas números e centro da habilidade ficam escondidos.
 - **Movimento:** ignição ao aparecer (linhas se desenham, bolinhas surgem em sequência), depois cada
   camada respira devagar, cada bolinha pulsa ≤ ±5% no próprio ritmo e, a cada ~2 s, uma bolinha
-  abre o halo (≤ +13%) e volta. **Sem clarões.** Tempos e amplitudes em `glowLayers.ts`.
+  abre o halo (≤ +13%) e volta. **Sem clarões.** Tempos e amplitudes em `glowLayers.ts`. Com
+  `prefers-reduced-motion`, o estado final já aceso, sem ignição nem respiração (`GlowDiagram`).
 - **Vazamento de 32% é o padrão do módulo** (`BLEED_FRACTION`): quando o progresso chega numa bolinha,
   a cor avança 32% pelas linhas vizinhas não pintadas. Não é um ajuste de um diagrama só.
 - **Cores só pelos aliases `diagram*`** de `tokens.ts` (8 de cor, mais o genérico `maskShow`, a cor
