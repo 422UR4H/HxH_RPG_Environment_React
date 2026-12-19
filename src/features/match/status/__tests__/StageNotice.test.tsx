@@ -35,6 +35,40 @@ describe("StageNoticeBox", () => {
     expect(screen.getByText("atordoado")).toHaveStyle({ fontWeight: "bold" });
   });
 
+  it("cancels the browser menu of a touch long press, but not the mouse right click", () => {
+    render(<StageNoticeBox parts={parts} tone={colors.statusEffectBody} onClose={() => {}} />);
+    const notice = screen.getByRole("status");
+    fireEvent.pointerDown(notice, { pointerType: "touch" });
+    expect(fireEvent.contextMenu(notice)).toBe(false);
+    fireEvent.pointerDown(notice, { pointerType: "mouse" });
+    expect(fireEvent.contextMenu(notice)).toBe(true);
+  });
+
+  it("composes the caller's pointerdown and contextmenu handlers", () => {
+    const onPointerDown = vi.fn();
+    const onContextMenu = vi.fn();
+    render(
+      <StageNoticeBox
+        parts={parts}
+        tone={colors.statusEffectBody}
+        onClose={() => {}}
+        onPointerDown={onPointerDown}
+        onContextMenu={onContextMenu}
+      />,
+    );
+    const notice = screen.getByRole("status");
+    fireEvent.pointerDown(notice, { pointerType: "touch" });
+    expect(fireEvent.contextMenu(notice)).toBe(false);
+    expect(onPointerDown).toHaveBeenCalledTimes(1);
+    expect(onContextMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it("the X image cannot be dragged", () => {
+    render(<StageNoticeBox parts={parts} tone={colors.statusEffectBody} onClose={() => {}} />);
+    const img = screen.getByRole("button", { name: "Fechar aviso" }).querySelector("img")!;
+    expect(img).toHaveAttribute("draggable", "false");
+  });
+
   it("common variant: 1 px border and plain bold", () => {
     render(<StageNoticeBox parts={parts} tone={colors.statusEffectBody} onClose={() => {}} />);
     expect(screen.getByRole("status")).toHaveStyle({ borderWidth: "1px" });
@@ -113,6 +147,14 @@ describe("StageNotice timer", () => {
     expect(onClose).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(1); });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("a touch long press on the notice does not open the browser menu and still holds", () => {
+    const { onClose, notice } = setup();
+    fireEvent.pointerDown(notice, { pointerType: "touch" });
+    expect(fireEvent.contextMenu(notice)).toBe(false);
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("a cancelled touch releases the hold", () => {

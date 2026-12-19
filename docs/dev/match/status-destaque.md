@@ -66,6 +66,10 @@ negrito ("**Gon:** Você está **preso**. …"); com um só, sem prefixo.
   **Forte** (fora de ação e o balão do cadeado): borda de 2 px em `colors.feedbackDanger` (o `red600` do
   `errorBox`), fonte 14 px, o negrito em vermelho (inclusive o prefixo do nome). **Sem sombra**: os avisos de hoje
   não têm e a casca segue os vizinhos. `role="status"`; X com `aria-label="Fechar aviso"`.
+  **Segurar sem menu do navegador** (todos os avisos e o balão): `-webkit-touch-callout: none` e `user-select: none`
+  na caixa, `contextmenu` cancelado quando o último ponteiro não é mouse (padrão do `Tooltip`; o botão direito do
+  mouse segue livre) e o X com `draggable={false}`. Quem passa `onPointerDown`/`onContextMenu` é composto, não
+  sobrescrito.
 - **`blocked_by_status`:** `combatErrorMessages.ts` mostra a `message` do servidor **sem o prefixo** do
   `sentType` ("Não foi possível declarar a ação: …" some só para esse `code`) e sem destaque parcial em vermelho
   (destacar exigiria parsear). Os outros códigos continuam como eram.

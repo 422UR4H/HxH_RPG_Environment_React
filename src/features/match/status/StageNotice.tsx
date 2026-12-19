@@ -27,9 +27,34 @@ export type StageNoticeBoxProps = Omit<HTMLAttributes<HTMLDivElement>, "children
  * X que vaza 10 px para cima e para a direita. Sem relógio: quem quer sumir sozinho usa `StageNotice`; o
  * balão do cadeado usa esta casca direto e fecha só no X/fora/Escape.
  */
-export function StageNoticeBox({ parts, tone, strong = false, effects, timer, onClose, ...rest }: StageNoticeBoxProps) {
+export function StageNoticeBox({
+  parts,
+  tone,
+  strong = false,
+  effects,
+  timer,
+  onClose,
+  onPointerDown,
+  onContextMenu,
+  ...rest
+}: StageNoticeBoxProps) {
+  // Como no `Tooltip`: o segurar do dedo abre o menu do navegador (Android); o botão direito do mouse, não.
+  const lastPointer = useRef("mouse");
   return (
-    <Box role="status" {...rest} $tone={tone} $strong={strong}>
+    <Box
+      role="status"
+      {...rest}
+      onPointerDown={(e) => {
+        lastPointer.current = e.pointerType;
+        onPointerDown?.(e);
+      }}
+      onContextMenu={(e) => {
+        if (lastPointer.current !== "mouse") e.preventDefault();
+        onContextMenu?.(e);
+      }}
+      $tone={tone}
+      $strong={strong}
+    >
       <span>
         {parts.map((p, i) => (p.bold ? <b key={i}>{p.text}</b> : <Fragment key={i}>{p.text}</Fragment>))}
       </span>
@@ -42,7 +67,7 @@ export function StageNoticeBox({ parts, tone, strong = false, effects, timer, on
       )}
       {timer}
       <CloseX type="button" aria-label="Fechar aviso" onClick={onClose}>
-        <CloseIcon alt="" />
+        <CloseIcon alt="" draggable={false} />
       </CloseX>
     </Box>
   );
@@ -163,6 +188,10 @@ const Box = styled.div<{ $tone: string; $strong: boolean }>`
   color: ${colors.textPrimary};
   font-size: ${({ $strong }) => ($strong ? 14 : 13)}px;
   line-height: 1.4;
+  /* Segurar o aviso pausa o tempo: sem seleção de texto nem o menu de toque longo (Android e iOS). */
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
 
   /* O reset zera o peso do b: o negrito do texto corrido do site volta aqui. */
   b {
