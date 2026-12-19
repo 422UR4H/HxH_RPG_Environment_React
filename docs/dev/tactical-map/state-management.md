@@ -150,6 +150,15 @@ Pra excluir certos campos do histórico, dá pra configurar `partialize` no zund
 
 Tudo isso configurado no esqueleto da Fase 0; você herda funcionando.
 
+**Como está hoje** (`store/editorStore.ts`; mexer em qualquer um dos três muda o desfazer de jeito
+não óbvio, refactor do mapa, 2026-08-06):
+
+- `partialize: (s) => ({ map: s.map })`: ferramenta, seleção e `isDirty` não viram passo.
+- `equality` por referência de `map`: um `set` que não troca o `map` não cria passo.
+- `handleSet` com debounce de 400 ms: uma rajada contínua (slider, digitação, um arraste) vira
+  **um** passo, cujo estado anterior é o de antes da rajada. Desfazer, refazer e pausar descarregam
+  a rajada pendente antes.
+
 ## Save explícito — o fluxo completo
 
 Quando o mestre clica "Salvar":

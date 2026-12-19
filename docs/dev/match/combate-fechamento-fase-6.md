@@ -2,7 +2,7 @@
 
 > Spec: `docs/superpowers/specs/2026-09-27-front-combat-phase-6-closure-design.md`.
 > Plano: `docs/superpowers/plans/2026-09-27-front-combat-phase-6-closure.md`.
-> Ledger (linhas `Ruling:`): `.superpowers/sdd/2026-09-27-front-combat-phase-6-closure/progress.md`.
+> Ledger (linhas `Ruling:`): `.superpowers/sdd/2026-09-27-front-combat-phase-6-closure/progress.md` (local, não versionado; as rulings que valem estão descritas aqui).
 > Contrato: `System_X_System/docs/dev/api/match-combat-ws.md`, `match-history.md`, `match-maps.md`
 > (PR #82 do back).
 
@@ -29,8 +29,8 @@ seções que ficaram velhas lá apontam para cá.
 | F15 | Uma partida pode começar do tabuleiro final de outra. |
 | F16 | Iniciar a partida não grava mais no mapa da campanha. |
 
-As decisões de desenho da sessão estão na tabela do spec §10. As que vieram depois estão no
-ledger. As que mais pesam no código são as seções abaixo.
+As decisões que valem estão nas seções abaixo (o porquê de cada uma: spec §10 e os rulings do
+ledger).
 
 ## O WS avisa, o REST busca
 

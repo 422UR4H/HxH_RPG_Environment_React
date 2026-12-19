@@ -93,7 +93,7 @@ some sozinho quando o turno muda ou a rolagem deixa de existir (a reação sumiu
 
 | # | Decisão |
 |---|---|
-| F1 | Só reações **abertas** ganham edição; as pendentes não (o servidor aceita, mas elas não entram no cálculo: seria um controle que não muda nada). Abrir e então editar cobre o caso. |
+| F1 | ~~Só reações **abertas** ganham edição; as pendentes não.~~ Caiu com a reação padrão (dono, 2026-10-12): toda reação entra no cálculo e ganha edição, aberta ou não — ver `combate-reacao-padrao.md`. |
 | F2 | Editor inline, um por vez, com Aplicar / Desfazer / Cancelar (cabe no bottom sheet do celular; sem diálogo a mais). |
 | F3 | Push/Grab manda na hora, sem "Aplicar" (escolha binária e reversível). |
 | F4 | Sem estado otimista: o servidor é a fonte. |
@@ -110,9 +110,8 @@ número voltar; o jogador não vê nada disso até o turno fechar.
 
 ## O que não tem teste / limitações conhecidas
 
-- **Reação pendente não é editável** (F1): é preciso "Dar a palavra" antes.
-- **Esquiva e defesa passivas de quem não reagiu não são editáveis.** Um alvo sem reação aberta
-  não ganha linha nenhuma; é pendência do documento mestre, não deste front.
+- ~~Esquiva e defesa passivas de quem não reagiu não são editáveis.~~ Resolvido pela reação
+  padrão (2026-10-12): ver `combate-reacao-padrao.md`.
 - **Fora do painel:** `Evasion` das fechadas, `speed`, `feint`, o `moveSpeed` da própria ação e
   as perícias (`skillName`).
 - O movimento (`moveSpeed`) não mostra o total ao lado do "Editar".

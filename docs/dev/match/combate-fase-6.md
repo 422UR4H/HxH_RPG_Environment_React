@@ -1,7 +1,7 @@
 # Fase 6 do combate — desenho no front
 
 > Spec de design: `docs/superpowers/specs/2026-09-22-front-combat-phase-6-design.md`.
-> Ledger de implementação (rulings que corrigem o spec): `.superpowers/sdd/2026-09-22-front-combat-phase-6/progress.md`.
+> Ledger de implementação (rulings que corrigem o spec): `.superpowers/sdd/2026-09-22-front-combat-phase-6/progress.md` (local, não versionado; as rulings que valem estão descritas aqui).
 > Contrato: `System_X_System/docs/dev/api/match-combat-ws.md`.
 
 > **Leia primeiro a seção "Revisão da Fase 6" no fim deste arquivo.** Ela substitui o

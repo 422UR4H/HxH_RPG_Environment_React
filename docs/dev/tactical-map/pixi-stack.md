@@ -103,7 +103,8 @@ E pronto:
 - **drag**: arrastar a câmera com o dedo / mouse
 - **pinch**: zoom com 2 dedos no mobile
 - **wheel**: zoom com a rodinha do mouse
-- **decelerate**: inércia ao soltar
+- **decelerate**: inércia ao soltar. **Não usamos** (ver "Invariantes" abaixo): o nosso viewport
+  liga só `pinch()` e `wheel()`, e o pan é feito por handlers próprios.
 
 Configura limites: zoom mínimo/máximo, área de pan, snap-back. Tudo via props.
 
@@ -145,7 +146,7 @@ Tap em **slot vazio** (sem peça): nenhuma sprite intercepta; o evento "sobe" pr
 
 ## Performance — o que você precisa saber
 
-Resumo das otimizações chave (já documentadas no spec, mas vale recapitular):
+Resumo das otimizações chave:
 
 | Coisa | Por quê | Como |
 |---|---|---|
@@ -220,6 +221,33 @@ Cinco armadilhas do Pixi v8 nesse caminho:
 `Graphics.cut()` foi avaliado e descartado: earcut não define comportamento para furos
 sobrepostos (jogador com duas peças), e `cut()` anexa o segundo furo em diante também à
 instrução de fill anterior.
+
+## Invariantes da camada Pixi
+
+Cada um resolve um bug que já aconteceu ou aconteceria, e tem comentário na origem; mudança que
+torne o comentário mentira está errada (levantados no refactor do mapa, 2026-08-06). Os de
+`LosSplit` e máscara estão na seção do fog, acima.
+
+- **Pan por handlers próprios na `window`, sem `decelerate()`** (`stage/ViewportInner.tsx`): o
+  mapa só se move enquanto é segurado; inércia ao soltar foi recusada pelo dono. Os listeners ficam
+  na `window` porque `app.renderer`/`app.canvas` pode não existir na hora do efeito, e `app` não
+  muda de referência para o efeito rodar de novo.
+- **Linhas da grade em espaço de mundo** (`stage/GridLayer.tsx`): cada extremidade passa por
+  `applyTransform`; nunca um container Pixi com skew, que engrossa o traço de forma desigual e faz
+  linha sumir em certas combinações de perspectiva e zoom.
+- **Alças são objetos Pixi**, nunca DOM sobre o canvas (`MapHandlesLayer`): ficam no mesmo espaço
+  de coordenadas do que controlam.
+- **Carregando do fundo em `useLayoutEffect`** (`TacticalMapStage.tsx`): roda antes da pintura;
+  com `useEffect`, um `blob:` em cache dispara `onload` antes e o aviso de carregando nunca aparece.
+- **Avatar do R2 vira blob URL** (`utils/avatarTexture.ts`, `getAvatarBlobUrl`): `fetch` com
+  `mode: "cors"` e sufixo `?pixi=1`, que cria no CDN uma entrada de cache cuja primeira requisição
+  é sempre este fetch CORS (a resposta guardada tem `Access-Control-Allow-Origin`). Blob URL é
+  same-origin, seguro para textura WebGL.
+- **No salvar** (`TacticalMapEditor.tsx`): `grid.originX/originY` entram na posição do fundo e a
+  grade vai ancorada em (0,0), porque o contrato do back não tem origem; e `bg.r2Url` substitui
+  `bg.url`, que pode ser `blob:`.
+- **Histórico do editor** (`partialize`, `equality`, debounce de 400 ms): ver
+  [state-management.md](./state-management.md).
 
 ## Onde aprender mais
 
