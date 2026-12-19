@@ -656,15 +656,15 @@ describe("GamePlayerPage", () => {
 
       act(() => ws.emit("action_cancelled", { actionId: "action-1", blockedBy: ["stunned"] }));
       const notice = await waitFor(() => {
-        const found = screen.getAllByRole("status").find((el) => /saiu da fila/.test(el.textContent ?? ""));
+        const found = screen.getAllByRole("status").find((el) => /foi perdida/.test(el.textContent ?? ""));
         expect(found).toBeDefined();
         return found!;
       });
-      expect(notice).toHaveTextContent(/^Sua ação Atacar Killua.* saiu da fila porque você ficou atordoado\.$/);
+      expect(notice).toHaveTextContent(/^Sua ação Atacar Killua.* foi perdida porque você ficou atordoado\.$/);
       expect(screen.queryAllByTestId("declared-row")).toHaveLength(0);
 
       await user.click(within(notice).getByRole("button", { name: "Fechar aviso" }));
-      expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
+      expect(screen.queryAllByRole("status").some((el) => /foi perdida/.test(el.textContent ?? ""))).toBe(false);
     });
 
     it("action_restored takes the left-the-queue notice away and the action is declared again", async () => {
@@ -675,7 +675,7 @@ describe("GamePlayerPage", () => {
       await declare(ws, attackC2, "action-1");
       act(() => ws.emit("action_cancelled", { actionId: "action-1", blockedBy: ["stunned"] }));
       await waitFor(() => {
-        expect(screen.getAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(true);
+        expect(screen.getAllByRole("status").some((el) => /foi perdida/.test(el.textContent ?? ""))).toBe(true);
       });
 
       act(() => ws.emit("action_restored", {
@@ -683,7 +683,7 @@ describe("GamePlayerPage", () => {
         action: { uuid: "action-1", actorId: "c1", targetId: ["c2"], attack: { weapon: "Fist" } },
       }));
       await waitFor(() => {
-        expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
+        expect(screen.queryAllByRole("status").some((el) => /foi perdida/.test(el.textContent ?? ""))).toBe(false);
       });
       expect(screen.getAllByTestId("declared-row")).toHaveLength(1);
     });
@@ -699,7 +699,7 @@ describe("GamePlayerPage", () => {
       await user.click(await screen.findByRole("button", { name: "Cancelar ação" }));
       act(() => ws.emit("action_cancelled", { actionId: "action-1" }));
       await waitFor(() => expect(screen.queryAllByTestId("declared-row")).toHaveLength(0));
-      expect(screen.queryAllByRole("status").some((el) => /saiu da fila/.test(el.textContent ?? ""))).toBe(false);
+      expect(screen.queryAllByRole("status").some((el) => /foi perdida/.test(el.textContent ?? ""))).toBe(false);
     });
 
     it("perdida de verdade: aviso, o rascunho volta e nada é reenviado", async () => {

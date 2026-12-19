@@ -240,7 +240,7 @@ export function rowLine(row: HistoryRow, nameOf: (id: string) => string, gridKin
       // status), só "um status".
       if (row.byStatus || (row.blockedBy && row.blockedBy.length > 0)) {
         const cause = row.blockedBy && row.blockedBy.length > 0 ? joinPt(row.blockedBy.map(blockedByNoun)) : "um status";
-        return { kind: "cancelled", text: what ? `Cancelada por ${cause}: ${lowerFirst(what)}` : `Cancelada por ${cause}` };
+        return { kind: "cancelled", text: what ? `Perdida por ${cause}: ${lowerFirst(what)}` : `Perdida por ${cause}` };
       }
       // Sem causa de status: o histórico não sabe quem cancelou (o back grava, mas não manda; e as linhas antigas
       // não distinguem o jogador de uma derrubada por status), então a linha não nomeia quem foi.
