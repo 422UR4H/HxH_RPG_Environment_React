@@ -157,6 +157,32 @@ describe("StageNotice timer", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("a finger dragged off the notice stays held until the finger is lifted", () => {
+    const { onClose, notice } = setup(6_000);
+    fireEvent.pointerDown(notice, { pointerType: "touch" });
+    fireEvent.pointerLeave(notice, { pointerType: "touch" });
+    expect(screen.getByTestId("notice-timer")).toHaveAttribute("data-state", "held");
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerUp(notice, { pointerType: "touch" });
+    expect(screen.getByTestId("notice-timer")).toHaveAttribute("data-state", "running");
+    act(() => { vi.advanceTimersByTime(6_000); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("the mouse holds on enter and releases on leave", () => {
+    const { notice } = setup();
+    fireEvent.pointerEnter(notice, { pointerType: "mouse" });
+    expect(screen.getByTestId("notice-timer")).toHaveAttribute("data-state", "held");
+    fireEvent.pointerLeave(notice, { pointerType: "mouse" });
+    expect(screen.getByTestId("notice-timer")).toHaveAttribute("data-state", "running");
+  });
+
+  it("the notice box blocks browser touch gestures", () => {
+    const { notice } = setup();
+    expect(notice).toHaveStyle({ touchAction: "none" });
+  });
+
   it("a cancelled touch releases the hold", () => {
     const { onClose, notice } = setup();
     fireEvent.pointerDown(notice, { pointerType: "touch" });

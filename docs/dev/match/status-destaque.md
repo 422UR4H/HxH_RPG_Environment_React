@@ -41,8 +41,9 @@ negrito ("**Gon:** Você está **preso**. …"); com um só, sem prefixo.
   {estado}. **Já pode agir.**" Os outros "saiu" não avisam.
 - **"Sua ação saiu da fila":** vem do `cancelledOwn` do reducer (ver "Cancelamento da própria ação").
 - **Tempos:** 10 s (`GAIN_NOTICE_MS`), "Já pode agir" 6 s (`CAN_ACT_AGAIN_MS`), "saiu da fila" fica até fechar.
-  Todos têm X. **Segurar:** ponteiro sobre o aviso (mouse) ou dedo encostado (`pointerenter`/`pointerleave` e
-  `pointerdown`/`up`/`cancel`) **pausa** o relógio; ao soltar ele continua de onde parou, com o tempo que faltava
+  Todos têm X. **Segurar:** ponteiro sobre o aviso (mouse: `pointerenter`/`pointerleave`) ou dedo encostado
+  (`pointerdown`/`up`/`cancel`) **pausa** o relógio. O dedo vale até **soltar**, mesmo arrastando sobre o aviso
+  (`touch-action: none` na caixa evita o `pointercancel` do navegador; `pointerleave` só solta para mouse); ao soltar ele continua de onde parou, com o tempo que faltava
   (padrão de toast; decisão do dono, 2026-12-19 — antes ganhava o tempo inteiro de novo). O `StageNotice` guarda o
   restante num ref e desconta o tempo corrido (`Date.now()`) ao segurar. Soltar o botão do mouse sobre o aviso não
   solta. Um `onClose` novo não reinicia o relógio; um `durationMs` novo com o aviso aberto recomeça a conta.

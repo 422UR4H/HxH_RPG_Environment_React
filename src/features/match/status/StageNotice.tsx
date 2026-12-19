@@ -80,8 +80,10 @@ export function StageNoticeBox({
 
 /**
  * Aviso da pilha que some sozinho em `durationMs` (R5). Com o mouse sobre ele ou um dedo encostado o
- * relógio e o anel PAUSAM; ao sair/soltar, continuam de onde pararam, com o tempo que faltava (padrão de
- * toast; decisão do dono, 2026-12-19). `durationMs` nulo = fica até fechar.
+ * relógio e o anel PAUSAM; ao sair (mouse) ou soltar o dedo, continuam de onde pararam, com o tempo que
+ * faltava (padrão de toast; decisão do dono, 2026-12-19). Segurar com o dedo vale até SOLTAR, mesmo arrastando
+ * sobre o aviso: só o mouse solta ao sair; o dedo/caneta só no `pointerup` (ou `pointercancel`, interrupção
+ * do sistema). `durationMs` nulo = fica até fechar.
  */
 export default function StageNotice({
   durationMs,
@@ -135,8 +137,9 @@ export default function StageNotice({
           </TimerRing>
         )
       }
-      onPointerEnter={hold}
-      onPointerLeave={release}
+      // Com toque o `pointerdown` já segura; entrar/sair só vale para o mouse (arrastar o dedo não solta).
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") hold(); }}
+      onPointerLeave={(e) => { if (e.pointerType === "mouse") release(); }}
       onPointerDown={hold}
       // O mouse continua sobre o aviso depois de soltar o botão: só o dedo/caneta solta aqui.
       onPointerUp={(e) => { if (e.pointerType !== "mouse") release(); }}
@@ -195,6 +198,9 @@ const Box = styled.div<{ $tone: string; $strong: boolean }>`
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
+  /* O arraste do dedo sobre o aviso não pode virar gesto do navegador (rolagem/pan), que cancela o toque e
+     soltaria o relógio. A pilha de avisos não rola, então nada se perde. */
+  touch-action: none;
 
   /* O reset zera o peso do b: o negrito do texto corrido do site volta aqui. */
   b {
