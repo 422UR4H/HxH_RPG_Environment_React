@@ -17,7 +17,10 @@ export type StageNoticeBoxProps = Omit<HTMLAttributes<HTMLDivElement>, "children
   strong?: boolean;
   /** Etiquetas dos status do aviso, numa linha abaixo do texto. */
   effects?: readonly StatusEffect[];
-  /** Anel de tempo opcional (canto inferior direito); só o `StageNotice` o passa. */
+  /**
+   * Anel de tempo opcional; só o `StageNotice` o passa. Sem etiquetas vai logo depois do texto (nunca sob o X);
+   * com etiquetas, no canto inferior direito.
+   */
   timer?: ReactNode;
   onClose: () => void;
 };
@@ -38,6 +41,7 @@ export function StageNoticeBox({
   onContextMenu,
   ...rest
 }: StageNoticeBoxProps) {
+  const hasEffects = !!effects && effects.length > 0;
   // Como no `Tooltip`: o segurar do dedo abre o menu do navegador (Android); o botão direito do mouse, não.
   const lastPointer = useRef("mouse");
   return (
@@ -57,15 +61,16 @@ export function StageNoticeBox({
     >
       <span>
         {parts.map((p, i) => (p.bold ? <b key={i}>{p.text}</b> : <Fragment key={i}>{p.text}</Fragment>))}
+        {timer && !hasEffects && <TimerInline>{timer}</TimerInline>}
       </span>
-      {effects && effects.length > 0 && (
+      {hasEffects && (
         <Pills role="list">
           {effects.map((e) => (
             <StatusTag key={e.id} effect={e} />
           ))}
         </Pills>
       )}
-      {timer}
+      {timer && hasEffects && <TimerCorner>{timer}</TimerCorner>}
       <CloseX type="button" aria-label="Fechar aviso" onClick={onClose}>
         <CloseIcon alt="" draggable={false} />
       </CloseX>
@@ -148,11 +153,9 @@ const drain = keyframes`
   to { stroke-dashoffset: ${RING_LEN}; }
 `;
 
-/* No canto inferior direito, dentro do padding de 34 px sob o X. Começa nas 12 h e esvazia no sentido horário. */
+/* Começa nas 12 h e esvazia no sentido horário. Onde ele fica é do `StageNoticeBox` (`TimerInline`/`TimerCorner`). */
 const TimerRing = styled.svg<{ $ms: number; $held: boolean; $tone: string }>`
-  position: absolute;
-  right: 10px;
-  bottom: 6px;
+  display: block;
   width: 14px;
   height: 14px;
   pointer-events: none;
@@ -198,6 +201,23 @@ const Box = styled.div<{ $tone: string; $strong: boolean }>`
     font-weight: bold;
     ${({ $strong }) => $strong && `color: ${colors.feedbackDanger};`}
   }
+`;
+
+/* Aviso sem etiquetas (uma linha, o X encostado): logo depois do texto, no meio da linha, sem altura nova. */
+const TimerInline = styled.span`
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: middle;
+  line-height: 0;
+`;
+
+/* Aviso com etiquetas: no canto inferior direito, dentro do padding de 34 px, abaixo do X. */
+const TimerCorner = styled.span`
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  line-height: 0;
+  pointer-events: none;
 `;
 
 const Pills = styled.div`

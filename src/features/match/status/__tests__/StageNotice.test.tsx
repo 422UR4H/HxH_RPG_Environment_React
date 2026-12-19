@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import StageNotice, { StageNoticeBox } from "../StageNotice";
 import type { StatusEffect } from "../../combat/combatMessages";
 import { colors } from "../../../../styles/tokens";
@@ -197,6 +197,18 @@ describe("StageNotice time ring", () => {
     expect(ring()).toBeNull();
     render(<StageNoticeBox parts={parts} tone={colors.feedbackDanger} onClose={() => {}} />);
     expect(ring()).toBeNull();
+  });
+
+  it("without tags the ring sits right after the text; with tags it stays out of the text, in the corner", () => {
+    renderNotice(6_000);
+    const text = screen.getByRole("status").firstElementChild!;
+    expect(text).toHaveTextContent("Você está atordoado.");
+    expect(text).toContainElement(ring());
+    cleanup();
+    render(<StageNotice parts={parts} tone={colors.statusEffectBody} effects={[stunned]} durationMs={10_000} onClose={() => {}} />);
+    const withTags = screen.getByRole("status");
+    expect(withTags).toContainElement(ring());
+    expect(withTags.firstElementChild).not.toContainElement(ring());
   });
 
   it("pauses the same animation while held and resumes it on release, without remounting", () => {

@@ -47,7 +47,10 @@ negrito ("**Gon:** Você está **preso**. …"); com um só, sem prefixo.
   restante num ref e desconta o tempo corrido (`Date.now()`) ao segurar. Soltar o botão do mouse sobre o aviso não
   solta. Um `onClose` novo não reinicia o relógio; um `durationMs` novo com o aviso aberto recomeça a conta.
 - **Anel de tempo:** o aviso que some sozinho (`durationMs` numérico, só no `StageNotice`) leva um anel SVG de 14 px
-  no canto inferior direito, na cor da borda, `aria-hidden`. Começa cheio e esvazia linear em `durationMs` a partir
+  na cor da borda, `aria-hidden`. Onde fica é do `StageNoticeBox`, pelo `effects`: **sem etiquetas** vai logo depois
+  do texto, na mesma linha (inline, 6 px à esquerda, `vertical-align: middle`), para não entrar sob o X nem aumentar
+  o aviso de uma linha (decisão do dono, 2026-12-19; se a última linha estiver cheia ele desce com a última
+  palavra); **com etiquetas** fica no canto inferior direito, abaixo do X. Começa cheio e esvazia linear em `durationMs` a partir
   das 12 h (`stroke-dashoffset` por CSS, sem re-render por quadro). É uma animação só, da duração inteira: segurando
   ela pausa no ponto exato (`animation-play-state: paused`, `data-state="held"`) e ao soltar continua dali, em
   sincronia com o relógio (sem remontar). Com `prefers-reduced-motion: reduce` não anima
