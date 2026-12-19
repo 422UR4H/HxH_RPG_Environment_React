@@ -131,6 +131,22 @@ O que o mestre encontra no editor (`TacticalMapEditor`), conferido no código:
 - **Salvar com casas fora da imagem pergunta** (`ConfirmDialog`) se pode cortar as colunas/linhas
   descobertas à direita e embaixo.
 
+## Como a parede aparece no mapa
+
+Regra de tela, que antes morava em `System_X_System/docs/game/combate/paredes.md` (movida pela PO,
+2026-12-19). O traço segue o estado da parede (`WallsLayer.tsx`):
+
+| Estado | Condição | Traço |
+|---|---|---|
+| Intacta | `hp == maxHp` | Cor cheia, opacidade 1.0 |
+| Danificada | `0 < hp < maxHp` | Tracejada, opacidade 0.8 |
+| Destruída | `destroyed` | Pontilhada fina, opacidade 0.4, com um × em cada ponta |
+| Indestrutível | `maxHp == 0` | Cor cheia, opacidade 1.0, sem barra de vida |
+
+O tipo muda o traço antes do estado: a porta secreta sai sempre tracejada (vista pelo mestre; para os
+jogadores ela é parede comum até ser revelada), o terreno sai pontilhado e a porta aberta tem
+desenho próprio. Porta e janela levam o símbolo do tipo, apagado junto quando a parede é destruída.
+
 ## Fases do desenvolvimento
 
 O plano original tinha 12 fases. Por que foi decidido assim (registro do design):
