@@ -15,7 +15,8 @@ const BALLOON_Z_INDEX = 58;
 
 /**
  * O balão do motivo (R10): o aviso forte do cadeado, que abre ao tocar no "Ação" bloqueado ou no mapa em
- * vez do painel. Fecha no X, tocando fora ou no Escape; tocar no item é da página (ela alterna).
+ * vez do painel. Fecha no X, tocando fora ou no Escape; tocar no item é da página (ela alterna). O fechamento
+ * por toque fora avisa por `onDismissOutside` (quando dado): a página engole o resto daquele gesto.
  * Vai num portal no `body`, medido a partir do item: o palco corta (`overflow`) e o item mora na navegação,
  * fora dele.
  */
@@ -24,18 +25,22 @@ export default function ActionLockBalloon({
   effect,
   placement,
   onClose,
+  onDismissOutside,
 }: {
   anchorRef: RefObject<HTMLElement | null>;
   /** O efeito que trava a ação (o primeiro de `actionBlock().locked`). */
   effect: StatusEffect;
   placement: BalloonPlacement;
   onClose: () => void;
+  /** Fechou por `pointerdown` fora (no lugar de `onClose`); X e Escape seguem `onClose`. */
+  onDismissOutside?: () => void;
 }) {
   const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
   const [box, setBox] = useState<BalloonBox | null>(null);
   // Altura do balão, medida depois de pintado: ao lado, ele não pode subir por cima da barra da página.
   const [height, setHeight] = useState(0);
   const close = useLatestCallback(onClose);
+  const dismissOutside = useLatestCallback(() => (onDismissOutside ?? onClose)());
 
   const measure = useLatestCallback(() => {
     const item = anchorRef.current?.getBoundingClientRect();
@@ -56,7 +61,7 @@ export default function ActionLockBalloon({
       if (!(target instanceof Node)) return;
       // Tocar no item alterna (a página); tocar no balão é dele.
       if (wrap?.contains(target) || anchorRef.current?.contains(target)) return;
-      close();
+      dismissOutside();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
@@ -67,7 +72,7 @@ export default function ActionLockBalloon({
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [wrap, anchorRef, close]);
+  }, [wrap, anchorRef, close, dismissOutside]);
 
   if (!box) return null;
   return createPortal(

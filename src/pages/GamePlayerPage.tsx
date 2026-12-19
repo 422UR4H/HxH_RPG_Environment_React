@@ -132,6 +132,40 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   }, [locked]);
   const toggleLockBalloon = useCallback(() => setLockBalloon((o) => !o), []);
   const closeLockBalloon = useCallback(() => setLockBalloon(false), []);
+  // O toque fora que fecha o balão não pode, ao soltar no mapa, reabri-lo (piscava): liga no fechamento por fora
+  // e desliga ao fim daquele gesto, depois de todos os handlers do `pointerup` (inclusive os do Pixi).
+  const swallowLockTap = useRef(false);
+  const dismissLockBalloonOutside = useCallback(() => {
+    swallowLockTap.current = true;
+    setLockBalloon(false);
+  }, []);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Um gesto novo começa limpo, mesmo se o fim do anterior se perdeu (o fechamento por fora vem depois, no document).
+    const onDown = () => {
+      swallowLockTap.current = false;
+    };
+    const onEnd = () => {
+      if (!swallowLockTap.current) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        swallowLockTap.current = false;
+      }, 0);
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onEnd, true);
+    window.addEventListener("pointercancel", onEnd, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onEnd, true);
+      window.removeEventListener("pointercancel", onEnd, true);
+    };
+  }, []);
+  /** O mapa (ou o aviso de reação) pedindo o motivo fora de ação: reabre o balão, salvo no gesto que o fechou. */
+  const openLockBalloonFromMap = useCallback(() => {
+    if (!swallowLockTap.current) setLockBalloon(true);
+  }, []);
   // O mestre encerrou a partida: a mesa sai do histórico e o jogador vai para a página dela.
   useMatchEndedRedirect({
     token,
@@ -301,7 +335,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       if (!actorId || composerClosed) return;
       // Fora de ação o toque no mapa não compõe nada: mostra o motivo no lugar do painel.
       if (locked) {
-        setLockBalloon(true);
+        openLockBalloonFromMap();
         return;
       }
       if (card && reopenHeld()) return;
@@ -309,7 +343,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       setRailActive("acao");
       setPanelOpen(true);
     },
-    [actorId, composerClosed, locked, card, reopenHeld, setPanelOpen],
+    [actorId, composerClosed, locked, openLockBalloonFromMap, card, reopenHeld, setPanelOpen],
   );
 
   const handlePieceTap = useLatestCallback(
@@ -429,14 +463,14 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     !!map && !picking && waitingIds.length > 0 && !reactionSectionShown && (layout.stacked || !reactionPiecesOnScreen);
   const showReactionSection = useCallback(() => {
     if (locked) {
-      setLockBalloon(true);
+      openLockBalloonFromMap();
       return;
     }
     if (card && reopenHeld()) return;
     setSheetOpen(false);
     setRailActive("acao");
     setPanelOpen(true);
-  }, [locked, card, reopenHeld, setPanelOpen, setSheetOpen]);
+  }, [locked, openLockBalloonFromMap, card, reopenHeld, setPanelOpen, setSheetOpen]);
 
   // A pilha sobre as peças (faixa de status, barras e balão). O jogador só vê o que o servidor manda nas
   // barras e os próprios: o reducer pode ainda guardar a última lista de quem saiu da vista.
@@ -797,6 +831,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
           effect={locked}
           placement={layout.stacked ? "above" : "beside"}
           onClose={closeLockBalloon}
+          onDismissOutside={dismissLockBalloonOutside}
         />
       )}
       <ReactionDialogHost token={token} matchId={matchId} controls={controls} nameOf={nameOf} />

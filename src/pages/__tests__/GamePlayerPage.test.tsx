@@ -2454,6 +2454,69 @@ describe("GamePlayerPage", () => {
         expect(storedDraft()).toBeNull();
       });
 
+      // O mapa reconhece o toque no pointerup e o balão desliga a trava num setTimeout(0) depois dele.
+      const gestureEnds = async () => {
+        fireEvent.pointerUp(window);
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      };
+
+      it("the tap outside that closes the balloon does not reopen it on the map; the next tap does", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        act(() => railButton("Ação").click());
+        expect(balloon()).not.toBeNull();
+        // Um gesto só: pointerdown fora (no mapa) fecha, e o toque no slot vazio que ele vira não reabre.
+        fireEvent.pointerDown(emptySlot());
+        expect(balloon()).toBeNull();
+        tapEmpty();
+        expect(balloon()).toBeNull();
+        await gestureEnds();
+        expect(balloon()).toBeNull();
+        expect(panelIsOpen()).toBe(false);
+        expect(storedDraft()).toBeNull();
+        // O toque seguinte no mapa volta ao normal: reabre o motivo.
+        fireEvent.pointerDown(emptySlot());
+        tapEmpty();
+        expect(balloon()).not.toBeNull();
+        expect(panelIsOpen()).toBe(false);
+      });
+
+      it("the tap outside that closes the balloon does not reopen it from a piece either", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        act(() => railButton("Ação").click());
+        fireEvent.pointerDown(screen.getByTestId("select-actor-c2"));
+        tapPiece("c2");
+        expect(balloon()).toBeNull();
+        await gestureEnds();
+        tapPiece("c2");
+        expect(balloon()).not.toBeNull();
+      });
+
+      it("closing on the X does not swallow the next tap on the map", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        act(() => railButton("Ação").click());
+        const x = within(balloon()!).getByRole("button", { name: "Fechar aviso" });
+        fireEvent.pointerDown(x);
+        fireEvent.click(x);
+        expect(balloon()).toBeNull();
+        tapEmpty();
+        expect(balloon()).not.toBeNull();
+      });
+
+      it("a cancelled gesture also ends the swallow", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        act(() => railButton("Ação").click());
+        fireEvent.pointerDown(document.body);
+        expect(balloon()).toBeNull();
+        fireEvent.pointerCancel(window);
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+        tapEmpty();
+        expect(balloon()).not.toBeNull();
+      });
+
       it("opening and closing the balloon does not re-render the panel content", async () => {
         const ws = await openBoard();
         setStatuses(ws, [effect("stunned")]);

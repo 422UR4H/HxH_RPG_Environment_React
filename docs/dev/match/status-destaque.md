@@ -109,7 +109,11 @@ ao disparar; a página só passa `lastGain`, `state.events` e `myActorIds`.
   `StageNoticeBox` forte num portal no `body`, `position: fixed`, medido do item "Ação". `above` no empilhado
   (largura `min(vw - 40, 440)`), `beside` na coluna/deitado, com seta. Fecha no X, em `pointerdown` fora e no Escape;
   tocar no item alterna. `z-index: 58` (acima da navegação e dos véus, 55; abaixo da gaveta, 60). O toque no mapa que
-  abriria o painel (compor ação, reação) abre o balão em vez dele. Tocar numa peça do mapa com o balão aberto fecha e reabre (resposta 38). Se o painel está aberto quando o bloqueio chega,
+  abriria o painel (compor ação, reação) abre o balão em vez dele. O toque fora que fecha o balão **só fecha** (decisão do dono, 2026-12-19; antes, tocar numa peça fechava e reabria):
+  o fechamento por `pointerdown` fora chama `onDismissOutside`, a página liga um ref que engole o resto daquele gesto
+  nos dois ramos `locked` (`composeFromMap` e `showReactionSection`, pelo ajudante `openLockBalloonFromMap`) e o
+  desliga num `setTimeout(0)` após o `pointerup`/`pointercancel` (listener em `window`, captura; um `pointerdown`
+  novo também zera). O toque seguinte no mapa reabre como antes; X e Escape não engolem nada. Se o painel está aberto quando o bloqueio chega,
   ele fecha (o rascunho fica guardado) e o "Enviar ação" fica cinza. Com a aba Ficha aberta no painel (colunas), o bloqueio que chega não fecha o painel (resposta 33).
 - **Bloqueio parcial** (o painel abre). Dois mecanismos distintos (decisão do dono, 2026-12-08 e 2026-12-11):
   - **Preso (`restrained`) apaga o Mover** (`block.move`): `BlockableButton` com `blockedReason`, o toque numa casa
