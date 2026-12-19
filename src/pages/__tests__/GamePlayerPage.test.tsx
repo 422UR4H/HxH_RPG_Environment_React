@@ -2454,9 +2454,10 @@ describe("GamePlayerPage", () => {
         expect(storedDraft()).toBeNull();
       });
 
-      // O mapa reconhece o toque no pointerup e o balão desliga a trava num setTimeout(0) depois dele.
+      // O mapa reconhece o toque no pointerup; a trava desliga num setTimeout(0) depois do click do mesmo gesto.
       const gestureEnds = async () => {
         fireEvent.pointerUp(window);
+        fireEvent.click(window);
         await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
       };
 
@@ -2491,6 +2492,35 @@ describe("GamePlayerPage", () => {
         await gestureEnds();
         tapPiece("c2");
         expect(balloon()).not.toBeNull();
+      });
+
+      it("the tap outside that closes the balloon does not reopen it from the reaction hint clicked in the same gesture", async () => {
+        const ws = await openBoard();
+        setStatuses(ws, [effect("stunned")]);
+        act(() =>
+          ws.emit("turn_opened", {
+            turnId: "t1", actorId: "c2", actionId: "a1", actionType: "",
+            action: { uuid: "a1", actorId: "c2", reactionKind: "", targetId: ["c1"], attack: {} },
+          }),
+        );
+        const hint = screen.getByRole("button", { name: "Você é alvo — reaja no painel." });
+        act(() => railButton("Ação").click());
+        expect(balloon()).not.toBeNull();
+        // Um gesto só, na ordem do Android: pointerdown fora fecha, pointerup, e o click no aviso de reação chega depois.
+        fireEvent.pointerDown(hint);
+        expect(balloon()).toBeNull();
+        fireEvent.pointerUp(hint);
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+        fireEvent.click(hint);
+        expect(balloon()).toBeNull();
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+        expect(balloon()).toBeNull();
+        expect(panelIsOpen()).toBe(false);
+        // O toque seguinte no aviso volta ao normal: reabre o motivo.
+        fireEvent.pointerDown(hint);
+        fireEvent.click(hint);
+        expect(balloon()).not.toBeNull();
+        expect(panelIsOpen()).toBe(false);
       });
 
       it("closing on the X does not swallow the next tap on the map", async () => {

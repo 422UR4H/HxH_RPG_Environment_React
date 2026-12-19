@@ -115,8 +115,10 @@ ao disparar; a página só passa `lastGain`, `state.events` e `myActorIds`.
   abriria o painel (compor ação, reação) abre o balão em vez dele. O toque fora que fecha o balão **só fecha** (decisão do dono, 2026-12-19; antes, tocar numa peça fechava e reabria):
   o fechamento por `pointerdown` fora chama `onDismissOutside`, a página liga um ref que engole o resto daquele gesto
   nos dois ramos `locked` (`composeFromMap` e `showReactionSection`, pelo ajudante `openLockBalloonFromMap`) e o
-  desliga num `setTimeout(0)` após o `pointerup`/`pointercancel` (listener em `window`, captura; um `pointerdown`
-  novo também zera). O toque seguinte no mapa reabre como antes; X e Escape não engolem nada. Se o painel está aberto quando o bloqueio chega,
+  desliga num `setTimeout(0)` após o `click`/`pointercancel` daquele gesto (listener em `window`, captura). O mapa
+  reconhece no `pointerup`, antes do `click`; o aviso de reação é um `click`, que no Chrome Android chega numa tarefa
+  separada depois do `pointerup` — por isso o fim é o `click`, não o `pointerup`. Gesto que vira arraste não gera
+  `click`: o `pointerdown` do próximo zera. O toque seguinte no mapa reabre como antes; X e Escape não engolem nada. Se o painel está aberto quando o bloqueio chega,
   ele fecha (o rascunho fica guardado) e o "Enviar ação" fica cinza. Com a aba Ficha aberta no painel (colunas), o bloqueio que chega não fecha o painel (resposta 33).
 - **Bloqueio parcial** (o painel abre). Dois mecanismos distintos (decisão do dono, 2026-12-08 e 2026-12-11):
   - **Preso (`restrained`) apaga o Mover** (`block.move`): `BlockableButton` com `blockedReason`, o toque numa casa

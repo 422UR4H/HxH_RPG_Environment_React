@@ -133,7 +133,9 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   const toggleLockBalloon = useCallback(() => setLockBalloon((o) => !o), []);
   const closeLockBalloon = useCallback(() => setLockBalloon(false), []);
   // O toque fora que fecha o balão não pode, ao soltar no mapa, reabri-lo (piscava): liga no fechamento por fora
-  // e desliga ao fim daquele gesto, depois de todos os handlers do `pointerup` (inclusive os do Pixi).
+  // e desliga ao fim daquele gesto: no `click` dele (depois do `pointerup`, onde o mapa e o Pixi reconhecem o toque,
+  // e de todos os handlers de `click`, como o do aviso de reação — no Android ele chega numa tarefa separada) ou no
+  // `pointercancel`. Gesto que vira arraste não gera `click`: o `pointerdown` do próximo zera.
   const swallowLockTap = useRef(false);
   const dismissLockBalloonOutside = useCallback(() => {
     swallowLockTap.current = true;
@@ -153,12 +155,12 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
       }, 0);
     };
     window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("pointerup", onEnd, true);
+    window.addEventListener("click", onEnd, true);
     window.addEventListener("pointercancel", onEnd, true);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("pointerup", onEnd, true);
+      window.removeEventListener("click", onEnd, true);
       window.removeEventListener("pointercancel", onEnd, true);
     };
   }, []);
