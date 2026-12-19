@@ -49,6 +49,9 @@ function Harness({
   canDeclare = true,
   blockedReason,
   unavailableReason,
+  moveBlockedReason,
+  moveHoldReason,
+  attackHoldReason,
   spy,
   balances,
   showDeclare,
@@ -62,6 +65,9 @@ function Harness({
   canDeclare?: boolean;
   blockedReason?: string;
   unavailableReason?: string;
+  moveBlockedReason?: string;
+  moveHoldReason?: string;
+  attackHoldReason?: string;
   spy?: (d: ActionDraft) => void;
 }) {
   const [draft, setDraft] = useState(initial);
@@ -85,6 +91,9 @@ function Harness({
       canDeclare={canDeclare}
       blockedReason={blockedReason}
       unavailableReason={unavailableReason}
+      moveBlockedReason={moveBlockedReason}
+      moveHoldReason={moveHoldReason}
+      attackHoldReason={attackHoldReason}
     />
   );
 }
@@ -104,6 +113,96 @@ describe("ActionComposer", () => {
     expect(screen.getByTestId("composer-hint")).toHaveTextContent(WAIT);
     fireEvent.click(moveToggle());
     expect(moveToggle()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  describe("partial block by status", () => {
+    const PRESO = "Você está preso e não pode se deslocar.";
+    const PARALISADO = "Você está paralisado e não pode atacar.";
+    const reasonHint = () => screen.getByTestId("composer-status-hint");
+
+    it("greys out only Mover, keeps Atacar free and shows the reason below", () => {
+      render(<Harness moveBlockedReason={PRESO} />);
+      expect(moveToggle()).toHaveAttribute("aria-disabled", "true");
+      expect(attackToggle()).not.toHaveAttribute("aria-disabled");
+      expect(reasonHint()).toHaveTextContent(PRESO);
+      fireEvent.click(moveToggle());
+      expect(moveToggle()).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(attackToggle());
+      expect(attackToggle()).toHaveAttribute("aria-pressed", "true");
+    });
+
+    const ATTACK_DRAFT = { moveMode: "none", act: { targets: ["hisoka"] } } as ActionDraft;
+
+    it("Paralisado in attack greys out nothing, shows the reason before composing and composes freely", () => {
+      render(<Harness showDeclare attackHoldReason={PARALISADO} />);
+      expect(reasonHint()).toHaveTextContent(PARALISADO);
+      expect(attackToggle()).not.toHaveAttribute("aria-disabled");
+      expect(moveToggle()).not.toHaveAttribute("aria-disabled");
+      fireEvent.click(attackToggle());
+      expect(attackToggle()).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("Paralisado in attack holds the send; once the paralysis is gone the same draft sends", () => {
+      const { unmount } = render(<Harness showDeclare attackHoldReason={PARALISADO} initial={ATTACK_DRAFT} />);
+      expect(declare()).toBeDisabled();
+      unmount();
+      render(<Harness showDeclare initial={ATTACK_DRAFT} />);
+      expect(declare()).not.toBeDisabled();
+    });
+
+    it("Paralisado in movement holds only a draft that has the move", () => {
+      const MOVER = "Você está paralisado e não pode se mover.";
+      render(<Harness showDeclare moveHoldReason={MOVER} initial={{ moveMode: "manual", to: [4, 4, 0] }} />);
+      expect(moveToggle()).not.toHaveAttribute("aria-disabled");
+      expect(reasonHint()).toHaveTextContent(MOVER);
+      expect(declare()).toBeDisabled();
+    });
+
+    it("shows both reasons when Preso and a Paralisado hold are together", () => {
+      render(<Harness moveBlockedReason={PRESO} attackHoldReason={PARALISADO} />);
+      expect(reasonHint()).toHaveTextContent(`${PRESO} ${PARALISADO}`);
+      expect(attackToggle()).not.toHaveAttribute("aria-disabled");
+    });
+
+    it("Preso with Mover already on: tapping turns it off; off, tapping does not turn it on", () => {
+      render(<Harness moveBlockedReason={PRESO} initial={{ moveMode: "manual", to: [4, 4, 0] }} />);
+      expect(moveToggle()).toHaveAttribute("aria-disabled", "true");
+      expect(moveToggle()).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(moveToggle());
+      expect(moveToggle()).toHaveAttribute("aria-pressed", "false");
+      expect(moveToggle()).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(moveToggle());
+      expect(moveToggle()).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("Preso with Mover on and an attack: the send is held until Mover is turned off", () => {
+      render(
+        <Harness showDeclare moveBlockedReason={PRESO}
+          initial={{ moveMode: "manual", to: [4, 4, 0], act: { targets: ["hisoka"] } } as ActionDraft} />,
+      );
+      expect(declare()).toBeDisabled();
+      fireEvent.click(moveToggle());
+      expect(declare()).not.toBeDisabled();
+    });
+
+    it("the starting hint no longer asks for the blocked half", () => {
+      render(<Harness moveBlockedReason={PRESO} />);
+      expect(screen.getByTestId("composer-hint")).toHaveTextContent("Toque em alguém (ou numa parede) para agir.");
+      expect(screen.getByTestId("composer-hint")).not.toHaveTextContent("espaço vazio");
+    });
+
+    it("a draft that already holds the Preso move cannot be declared", () => {
+      render(<Harness showDeclare moveBlockedReason={PRESO} initial={{ moveMode: "manual", to: [4, 4, 0] }} />);
+      expect(declare()).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Limpar" }));
+      expect(reasonHint()).toHaveTextContent(PRESO);
+    });
+
+    it("the room-unavailable reason wins over the status reason", () => {
+      render(<Harness unavailableReason={WAIT} moveBlockedReason={PRESO} />);
+      expect(screen.getByTestId("composer-hint")).toHaveTextContent(WAIT);
+      expect(screen.queryByTestId("composer-status-hint")).toBeNull();
+    });
   });
 
   it("makes the blocked wrappers fill their cell", () => {
@@ -280,16 +379,48 @@ describe("ActionComposer — leaner panel", () => {
 });
 
 describe("ActionComposer — wall distance hint", () => {
-  const renderWith = (outOfReach: boolean) => {
+  const renderWith = (outOfReach: boolean, moveBlockedReason?: string) => {
     const draft: ActionDraft = { ...chooseWallTarget(emptyDraft(), door), moveMode: "stay" };
     const resolved = { act: { targets: ["door"], kind: "open" as const, verbs: ["open" as const, "attack" as const] }, targetSteps: 6, approachBlocked: false, outOfReach };
     render(
       <ActionComposer
         draft={draft} resolved={resolved} verdict={draftVerdict(resolved)} catalogue={catalogue}
         defaultCategory="Dash" nameOf={nameOf} onDraftChange={() => {}} onDeclare={() => {}} canDeclare
+        moveBlockedReason={moveBlockedReason}
       />,
     );
   };
+
+  it("asks to turn Move on in the out-of-reach hint when Mover is free", () => {
+    renderWith(true);
+    expect(screen.getByTestId("composer-hint")).toHaveTextContent(/ligue Mover/);
+  });
+
+  it("only says the wall is out of reach when Mover is blocked by a status", () => {
+    renderWith(true, "Você está preso e não pode se deslocar.");
+    expect(screen.getByTestId("composer-hint")).toHaveTextContent("Porta está fora do alcance.");
+    expect(screen.getByTestId("composer-hint")).not.toHaveTextContent(/ligue Mover|destino/);
+  });
+
+  it("with Mover blocked, nothing in the whole composer asks for Mover or a destination, and the reach line appears once", () => {
+    renderWith(true, "Você está preso e não pode se deslocar.");
+    const text = screen.getByLabelText("Compor ação").textContent ?? "";
+    expect(text).not.toMatch(/ligue Mover|destino/);
+    expect(text.match(/está fora do alcance/g)).toHaveLength(1);
+  });
+
+  it("with Mover blocked and no free square next to the wall, it still does not ask for a destination", () => {
+    const draft: ActionDraft = { ...chooseWallTarget(emptyDraft(), door), moveMode: "stay" };
+    const resolved = { act: { targets: ["door"], kind: "open" as const, verbs: ["open" as const, "attack" as const] }, targetSteps: 6, approachBlocked: true, outOfReach: true };
+    render(
+      <ActionComposer
+        draft={draft} resolved={resolved} verdict={draftVerdict(resolved)} catalogue={catalogue}
+        defaultCategory="Dash" nameOf={nameOf} onDraftChange={() => {}} onDeclare={() => {}} canDeclare
+        moveBlockedReason="Você está preso e não pode se deslocar."
+      />,
+    );
+    expect(screen.getByLabelText("Compor ação").textContent ?? "").not.toMatch(/ligue Mover|destino/);
+  });
 
   it("asks to turn Move on only when the wall is actually out of reach", () => {
     renderWith(true);

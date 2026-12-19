@@ -1,11 +1,12 @@
 import type { GridKind } from "../../../types/tacticalMap";
 import type { TableEvent } from "./combatReducer";
 import type { ResolutionTarget, SceneCategory, WallTurnResult } from "./combatMessages";
-import type { HistoryMasterAction, HistoryMove, HistoryTurn } from "../../../types/matchHistory";
+import type { HistoryCharacters, HistoryMasterAction, HistoryMove, HistoryStatusEvent, HistoryTurn } from "../../../types/matchHistory";
 import { joinPt } from "../../../utils/joinPt";
-import { blockedByNoun } from "../status/statusCatalog";
+import { statusState } from "../status/playerStatus";
+import { blockedByNoun, statusLabel, statusNumber } from "../status/statusCatalog";
 import { noticeText } from "../clock/clockNotice";
-import type { HistoryRow } from "./historyRows";
+import type { ConcealedRef, HistoryRow } from "./historyRows";
 import { SCENE_LABEL } from "./sceneLabels";
 import { avoidedVerb, describeDeclared, describeHistoryAction, formatSlot, interactLabel, withWeapon, ROUND_MODE_LABELS } from "./combatText";
 
@@ -25,10 +26,32 @@ export type HistoryCardKind =
   | "hp" // hp_changed com hpChange === 0
   | "master" // master_action
   | "cancelled" // action_cancelled
+  | "status" // mudança de efeito de status fora de turno
   | "system"; // round_closed, round_mode_changed, scene(_changed), clock
 
-/** `details`: o que vai junto da linha — as master actions feitas dentro de um turno. */
-export type HistoryLine = { kind: HistoryCardKind; text: string; details?: string[] };
+/** Um "Revelar" que a linha oferece: o efeito a revelar e o texto do botão. */
+export type RevealAction = { effectId: string; label: string };
+
+/** O que a linha diz sobre revelar: botão(ões) ou o "revelado" miúdo. A página só decide se mostra o botão. */
+type Revealable = { reveal?: RevealAction[]; revealed?: boolean };
+
+/** Uma linha de detalhe dentro do card do turno: master action ou mudança de status. */
+export type HistoryDetail = { text: string } & Revealable;
+
+/**
+ * `details`: o que vai junto da linha — as master actions e os status feitos dentro de um turno.
+ * `concealed`: o turno traz a marca "Escondido" (só o mestre recebe `concealedBy`).
+ */
+export type HistoryLine = { kind: HistoryCardKind; text: string; details?: HistoryDetail[]; concealed?: boolean } & Revealable;
+
+/** O nome de um personagem no histórico: primeiro o `characters` que o servidor mandou, depois o da página. */
+export function historyNameOf(
+  characters: HistoryCharacters | undefined,
+  nameOf: (id: string) => string,
+): (id: string) => string {
+  if (!characters) return nameOf;
+  return (id) => characters[id]?.nickName ?? nameOf(id);
+}
 
 /** O desfecho de um alvo — o mesmo texto no ao vivo e no REST (W1: verbo por `reaction.kind`,
  * igual a ResolutionDetails via `avoidedVerb`). Uma fuga que falhou diz onde caiu (F14) só
@@ -121,12 +144,49 @@ function masterActionText(ma: HistoryMasterAction, nameOf: (id: string) => strin
   }
 }
 
+/** O Morto não é "ficou morto": é "morreu"/"voltou à vida" (R17). */
+function statusEventText(ev: HistoryStatusEvent, nameOf: (id: string) => string): string {
+  const e = ev.statusEffect;
+  const who = nameOf(ev.characterId);
+  if (e.kind === "dead") {
+    if (ev.change === "applied") return `${who} morreu.`;
+    if (ev.change === "removed") return `${who} voltou à vida.`;
+  }
+  const number = statusNumber(e);
+  const label = number === undefined ? statusLabel(e) : `${statusLabel(e)} ${number}`;
+  const extras = e.kind === "dead" || (number === undefined && !e.alias) ? "" : ` (${[label, e.alias].filter(Boolean).join(" · ")})`;
+  if (ev.change === "applied") return `${who} ficou ${statusState(e)}${extras}.`;
+  if (ev.change === "removed") return `${who} não está mais ${statusState(e)}${extras}.`;
+  return `${statusLabel(e)} de ${who} mudou${extras}.`;
+}
+
+/** R18: "Revelar" só no evento que a mesa não viu; "revelado" no que já foi; o Morto é público e nunca. */
+function statusReveal(ev: HistoryStatusEvent): Revealable {
+  const e = ev.statusEffect;
+  if (e.kind === "dead") return {};
+  if (ev.revealed === true) return { revealed: true };
+  if (ev.revealed === false && e.public === false) return { reveal: [{ effectId: e.id, label: "Revelar" }] };
+  return {};
+}
+
+function statusDetail(ev: HistoryStatusEvent, nameOf: (id: string) => string): HistoryDetail {
+  return { text: statusEventText(ev, nameOf), ...statusReveal(ev) };
+}
+
+/** Com mais de um Escondido a cobrir o turno, o botão diz de quem é (R18); sem achar o dono, só "Revelar". */
+function concealedReveals(concealed: ConcealedRef[], nameOf: (id: string) => string): RevealAction[] {
+  return concealed.map(({ effectId, characterId }) => ({
+    effectId,
+    label: concealed.length > 1 && characterId ? `Revelar ${nameOf(characterId)}` : "Revelar",
+  }));
+}
+
 function moveText(move: HistoryMove, gridKind: GridKind): string {
   return move.position ? `moveu para ${formatSlot(move.position, gridKind)} (${move.category})` : `moveu (${move.category})`;
 }
 
 /** Um turno fechado como o REST o guarda (já projetado para quem pede). */
-function turnLine(turn: HistoryTurn, nameOf: (id: string) => string, gridKind: GridKind): HistoryLine {
+function turnLine(turn: HistoryTurn, nameOf: (id: string) => string, gridKind: GridKind, concealed?: ConcealedRef[]): HistoryLine {
   const a = turn.action;
   const parts: string[] = [];
   if (a.move) parts.push(moveText(a.move, gridKind));
@@ -143,7 +203,14 @@ function turnLine(turn: HistoryTurn, nameOf: (id: string) => string, gridKind: G
   return {
     kind: "turn",
     text: `Turno de ${nameOf(a.actorId)}${what}${outcomes.length ? ` · ${outcomes.join(", ")}` : ""}`,
-    details: turn.masterActions.map((ma) => masterActionText(ma, nameOf, gridKind)),
+    details: [
+      ...turn.masterActions.map((ma) => ({ text: masterActionText(ma, nameOf, gridKind) })),
+      // Em ordem de `happenedAt` (o servidor já entrega assim; o sort é estável para empates).
+      ...[...turn.statusEffects]
+        .sort((x, y) => Date.parse(x.happenedAt) - Date.parse(y.happenedAt))
+        .map((ev) => statusDetail(ev, nameOf)),
+    ],
+    ...(concealed?.length ? { concealed: true, reveal: concealedReveals(concealed, nameOf) } : {}),
   };
 }
 
@@ -151,7 +218,9 @@ export function rowLine(row: HistoryRow, nameOf: (id: string) => string, gridKin
   if (row.source === "live") return eventLine(row.event, nameOf, gridKind);
   switch (row.kind) {
     case "turn":
-      return turnLine(row.turn, nameOf, gridKind);
+      return turnLine(row.turn, nameOf, gridKind, row.concealed);
+    case "status":
+      return { kind: "status", text: statusEventText(row.event, nameOf), ...statusReveal(row.event) };
     case "scene":
       return { kind: "system", text: `Cena: ${sceneLabel(row.scene.briefDesc, row.scene.category)}` };
     case "round_closed":

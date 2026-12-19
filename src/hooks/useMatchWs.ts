@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BgImage, GridShape, Piece, PieceView, SlotCoord, WallSegment } from "../types/tacticalMap";
 import type { EndMatchPayload } from "../features/match/clock/clockMessages";
 import type {
-  ApplyStatusEffectPayload, AttachReactionPayload, ChangeScenePayload, CombatServerMessage, EditActionPayload, EditStatusEffectPayload, RemoveStatusEffectPayload, EnqueueActionPayload, MasterActionPayload, RoundMode,
+  ApplyStatusEffectPayload, AttachReactionPayload, ChangeScenePayload, CombatServerMessage, EditActionPayload, EditStatusEffectPayload, RemoveStatusEffectPayload, EnqueueActionPayload, MasterActionPayload, NpcCard, RoundMode,
 } from "../features/match/combat/combatMessages";
 import { normalizeCombatMessage } from "../features/match/combat/normalizeWire";
 import { createReconnectPolicy } from "./reconnectPolicy";
@@ -178,6 +178,11 @@ type UseMatchWsOptions = {
   /** `npc_added` (s→c, mesa inteira): o WS avisa, quem tem permissão rebusca por REST. */
   onNpcAdded?: (characterId: string) => void;
   /**
+   * `npc_cards` (s→c, só o jogador, por conexão): nome e rosto dos NPCs que o jogador percebe,
+   * logo antes da primeira mensagem que os cita. Não é mensagem de combate: não passa pelo reducer.
+   */
+  onNpcCards?: (cards: NpcCard[]) => void;
+  /**
    * `master_action_enqueued` (s→c): só avisa — o que o mestre fez volta pelo histórico (REST).
    * Mesa inteira na nota de turno; só o mestre nas ações de peça (o eco carrega a posição).
    */
@@ -205,6 +210,7 @@ export function useMatchWs({
   onBoardUnavailable,
   onCombatMessage,
   onNpcAdded,
+  onNpcCards,
   onMasterActionEnqueued,
   onMasterActionRecorded,
 }: UseMatchWsOptions) {
@@ -236,6 +242,8 @@ export function useMatchWs({
   onCombatMessageRef.current = onCombatMessage;
   const onNpcAddedRef = useRef(onNpcAdded);
   onNpcAddedRef.current = onNpcAdded;
+  const onNpcCardsRef = useRef(onNpcCards);
+  onNpcCardsRef.current = onNpcCards;
   const onMasterActionEnqueuedRef = useRef(onMasterActionEnqueued);
   onMasterActionEnqueuedRef.current = onMasterActionEnqueued;
   const onMasterActionRecordedRef = useRef(onMasterActionRecorded);
@@ -391,6 +399,9 @@ export function useMatchWs({
           } else if (msg.type === "npc_added") {
             const p = msg.payload as { characterId?: string };
             if (p.characterId) onNpcAddedRef.current?.(p.characterId);
+          } else if (msg.type === "npc_cards") {
+            const p = msg.payload as { cards?: NpcCard[] | null };
+            if (p.cards?.length) onNpcCardsRef.current?.(p.cards);
           } else if (msg.type === "master_action_enqueued") {
             onMasterActionEnqueuedRef.current?.();
           } else if (msg.type === "master_action_recorded") {

@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import styled from "styled-components";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import BlockableButton from "../BlockableButton";
 
 describe("BlockableButton", () => {
@@ -17,6 +17,17 @@ describe("BlockableButton", () => {
     const marks = container.querySelectorAll("img");
     expect(marks).toHaveLength(2); // o "?" e o espelho que reserva o lado esquerdo
     marks.forEach((m) => expect(m).toHaveAttribute("aria-hidden", "true"));
+    expect(screen.getByRole("button")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("ignores the click when blocked, unless allowClickWhenBlocked is set", () => {
+    const onClick = vi.fn();
+    const { rerender } = render(<BlockableButton blockedReason="Motivo" onClick={onClick}>Mover</BlockableButton>);
+    fireEvent.click(screen.getByRole("button"));
+    expect(onClick).not.toHaveBeenCalled();
+    rerender(<BlockableButton blockedReason="Motivo" allowClickWhenBlocked onClick={onClick}>Mover</BlockableButton>);
+    fireEvent.click(screen.getByRole("button"));
+    expect(onClick).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button")).toHaveAttribute("aria-disabled", "true");
   });
 

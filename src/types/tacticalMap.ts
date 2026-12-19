@@ -49,6 +49,12 @@ export type BgImage = {
 } | null;
 
 // ─── Peça ──────────────────────────────────────────────────────────────────
+/**
+ * O que o sprite de uma peça lê de quem ela representa: nome e rosto. Uma ficha da campanha
+ * (`CharacterPrivateSummary`) e o card de NPC do jogador (`npc_cards`) cabem aqui.
+ */
+export type PieceIdentity = { nickName: string; avatarUrl?: string };
+
 export type Piece = {
   id: string;          // uuid próprio da peça no mapa (não é character.id)
   characterId: string; // FK pra CharacterSheet (jogador ou NPC)

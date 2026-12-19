@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import RailNav from "../RailNav";
 import { NAV_RAISE, notchPath } from "../railNotch";
 import { RAIL_BAR_HEIGHT } from "../../../../components/templates/MatchStageTemplate.styles";
@@ -38,6 +38,30 @@ describe("RailNav", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Fila" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("a locked item keeps firing onSelect, has the lock and aria-disabled, and keeps its name", () => {
+    const onSelect = vi.fn();
+    render(
+      <RailNav
+        items={[{ id: "acao", label: "Ação", icon: "⚔", locked: true }, { id: "ficha", label: "Ficha" }]}
+        active="acao"
+        panelOpen={false}
+        onSelect={onSelect}
+      />,
+    );
+    const locked = screen.getByRole("button", { name: "Ação" });
+    expect(locked).toHaveAttribute("aria-disabled", "true");
+    expect(locked).not.toBeDisabled();
+    const lock = within(locked).getByTestId("rail-lock");
+    expect(lock).toHaveAttribute("aria-hidden", "true");
+    expect(lock).toHaveStyle({ color: colors.feedbackDanger });
+    fireEvent.click(locked);
+    expect(onSelect).toHaveBeenCalledWith("acao");
+    // O vizinho não ganha nada.
+    const other = screen.getByRole("button", { name: "Ficha" });
+    expect(other).not.toHaveAttribute("aria-disabled");
+    expect(within(other).queryByTestId("rail-lock")).toBeNull();
   });
 
   it("mostra o contador quando há badge", () => {

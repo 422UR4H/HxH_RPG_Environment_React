@@ -66,6 +66,7 @@ export function combatErrorText(code: string, message: string, sentType?: string
   const specific = sentType ? byCodeAndSentType[`${code}:${sentType}`] : undefined;
   if (specific) return specific;
   const base = message || byCode[code] || "Erro do servidor.";
-  const prefix = sentType ? bySentType[sentType] : undefined;
+  // `blocked_by_status`: a frase do servidor já diz quem está impedido e por quê; um prefixo a repetiria.
+  const prefix = sentType && code !== "blocked_by_status" ? bySentType[sentType] : undefined;
   return prefix ? `${prefix}: ${base}` : base;
 }

@@ -4,8 +4,7 @@ import type { Container, FederatedPointerEvent } from "pixi.js";
 import type { Graphics as PixiGraphics } from "pixi.js";
 import gungiFrameUrl from "../../../assets/icons/gungi.svg";
 import avatarPlaceholderUrl from "../../../assets/placeholder/avatar.png";
-import type { GridShape, Piece } from "../../../types/tacticalMap";
-import type { CharacterPrivateSummary } from "../../../types/characterSheet";
+import type { GridShape, Piece, PieceIdentity } from "../../../types/tacticalMap";
 import { slotToWorld, slotScreenInradius, stackOffsetToPx } from "../utils/coords";
 import { getAvatarBlobUrl, getAvatarInsetShadowTexture } from "../utils/avatarTexture";
 import PieceShadow from "./PieceShadow";
@@ -30,7 +29,7 @@ const DEAD_VEIL_ALPHA = 0.4;
 type PieceSpriteProps = {
   piece: Piece;
   grid: GridShape;
-  npc?: CharacterPrivateSummary;
+  npc?: PieceIdentity;
   isSelected: boolean;
   isTarget?: boolean;
   /** Personagem morto: véu `shade` a 40% só sobre o avatar (o aro de gungi fica intacto; o relevo do avatar vai por cima do véu). */

@@ -6,6 +6,8 @@ import questionMark from "../../assets/icons/questionmark-sm.svg";
 type BlockableButtonProps = ComponentPropsWithoutRef<"button"> & {
   /** Com motivo, a ação fica indisponível e o motivo é a explicação. Sem motivo, é um botão comum. */
   blockedReason?: string;
+  /** Com motivo, o botão apagado ainda aceita o clique (só para desligar o que já estava ligado). Padrão: ignora. */
+  allowClickWhenBlocked?: boolean;
   /** Repassado ao Tooltip: o botão ocupa a largura do contêiner. */
   stretch?: boolean;
   /** Onde o rótulo fica no botão: "center" (padrão) ou "start" (itens de menu alinhados à esquerda). */
@@ -22,6 +24,7 @@ type BlockableButtonProps = ComponentPropsWithoutRef<"button"> & {
 export default function BlockableButton({
   blockedReason,
   stretch,
+  allowClickWhenBlocked = false,
   labelAlign = "center",
   onClick,
   children,
@@ -36,7 +39,7 @@ export default function BlockableButton({
         type={type}
         aria-disabled={blocked || undefined}
         // Bloqueado não age nem envia formulário; o clique segue até o Tooltip, que mostra o motivo.
-        onClick={blocked ? (e) => e.preventDefault() : onClick}
+        onClick={blocked && !allowClickWhenBlocked ? (e) => e.preventDefault() : onClick}
       >
         <Inner>
           {/* Espelho invisível do "?": reserva o mesmo espaço do lado esquerdo e mantém o rótulo no centro. */}

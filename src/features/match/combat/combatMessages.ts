@@ -156,7 +156,7 @@ export type ActionCancelledPayload = {
    * recebe todos; o dono, só os que vê. Ausente no `cancel_action` de quem declarou — e nos movimentos
    * empilhados que caem em cascata sem status.
    */
-  blockedBy?: string[];
+  blockedBy?: StatusEffectKind[];
   /**
    * `true` quando um status (ou a morte) tirou a ação da fila — também quando o `blockedBy` do dono não vem
    * (ele não vê o status). Ausente no `cancel_action`.
@@ -410,6 +410,12 @@ export type MatchFullStatePayload = {
   /** `characterId` → lista já projetada para este destinatário; ausente = ninguém tem nada visível. */
   statusEffects?: Record<string, StatusEffect[]>;
 };
+
+/**
+ * Um item de `npc_cards` (s→c, só jogador): nome e rosto de um NPC que ele percebe. `avatarUrl` é
+ * omitido quando a ficha não tem. Só dá nome a um id; não põe o NPC em lista nenhuma.
+ */
+export type NpcCard = { characterId: string; nickName: string; avatarUrl?: string; masterUuid: string };
 
 export type WsErrorPayload = { code: string; message: string };
 

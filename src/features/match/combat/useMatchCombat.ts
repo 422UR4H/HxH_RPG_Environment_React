@@ -29,7 +29,7 @@ type Options = {
   Parameters<typeof useMatchWs>[0],
   | "onWallStateChanged" | "onWallHpChanged" | "onMapFullState" | "onVisibilityUpdated"
   | "onPieceView"
-  | "onWallRevealed" | "onPieceMoved" | "onPieceRemoved" | "onBoardUnavailable"
+  | "onWallRevealed" | "onPieceMoved" | "onPieceRemoved" | "onBoardUnavailable" | "onNpcCards"
 >;
 
 type SendOptions = {
@@ -39,8 +39,13 @@ type SendOptions = {
 
 let localSeq = 0;
 
-/** As mensagens que o servidor só emite depois de gravar o que o histórico mostra. */
-const HISTORY_TYPES = new Set(["turn_closed", "scene_changed", "round_mode_changed", "round_closed"]);
+/**
+ * As mensagens que o servidor só emite depois de gravar o que o histórico mostra. Inclui
+ * `status_effects_updated`: um status mudado fora de turno entra em `rounds[].events` na hora.
+ */
+const HISTORY_TYPES = new Set([
+  "turn_closed", "scene_changed", "round_mode_changed", "round_closed", "status_effects_updated",
+]);
 // Só estas mudanças do relógio viram linha no histórico; play/round/limit/scene/end não.
 const HISTORY_CLOCK_KINDS = new Set(["start", "adjust", "set", "pause"]);
 
@@ -138,6 +143,17 @@ export function useMatchCombat({
     [sendEnqueueAction],
   );
 
+  // O `cancel_action` do próprio jogador volta como `action_cancelled` igual ao de um status que
+  // ele não vê: o registro do id é o que separa um do outro (só nasce quando o envio saiu).
+  const cancelAction = useCallback(
+    (actionId: string): boolean => {
+      if (!sendCancelAction(actionId)) return false;
+      dispatch({ type: "CANCEL_REQUESTED", payload: { actionId } });
+      return true;
+    },
+    [sendCancelAction],
+  );
+
   const masterAction = useCallback(
     (payload: MasterActionPayload) => sendMasterAction(payload),
     [sendMasterAction],
@@ -163,7 +179,7 @@ export function useMatchCombat({
       enqueueAction,
       openNextAction: sendOpenNextAction,
       pullAction: sendPullAction,
-      cancelAction: sendCancelAction,
+      cancelAction,
       closeTurn: sendCloseTurn,
       changeRoundMode: sendChangeRoundMode,
       masterAction,
@@ -185,7 +201,7 @@ export function useMatchCombat({
       removeStatusEffect: sendRemoveStatusEffect,
     }),
     [
-      enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, sendCancelAction, sendCloseTurn,
+      enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, cancelAction, sendCloseTurn,
       sendChangeRoundMode, sendAddNpc, sendChangeScene, sendEditAction, sendOpenReaction, sendWatchPieceView,
       sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock, sendGetCombatSummary, sendEndMatch,
       sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
@@ -205,6 +221,7 @@ export function useMatchCombat({
         dispatch({ type: "LOST_CANDIDATES_RESOLVED", payload }),
       [],
     ),
+    dismissCancelledOwn: useCallback((id: string) => dispatch({ type: "CANCELLED_OWN_DISMISSED", payload: { id } }), []),
     dismissDeclared: useCallback(
       (ids: string[]) => { if (ids.length) dispatch({ type: "DECLARED_DISMISSED", payload: { ids } }); },
       [],

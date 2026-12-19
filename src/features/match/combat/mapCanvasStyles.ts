@@ -34,18 +34,19 @@ export const NoMapMessage = styled(MapLoadingMessage)`
 `;
 
 /**
- * A pilha de avisos sobre o mapa (erro do WS, declaradas perdidas): uma coluna abaixo da
- * barra geral, para um aviso que quebra em duas linhas empurrar o outro em vez de cobri-lo.
- * Não captura toque no vazio — o mapa embaixo continua tocável. Desce junto com a barra geral
- * para baixo da pílula do relógio (os mesmos 52 px de antes, contados a partir dela).
+ * A pilha de avisos sobre o mapa (erro do WS, relógio, declaradas perdidas, status do jogador): uma coluna
+ * abaixo da barra geral, para um aviso que quebra em duas linhas empurrar o outro em vez de cobri-lo.
+ * Não captura toque no vazio — o mapa embaixo continua tocável. Desce junto com a barra geral para baixo
+ * da pílula do relógio; o X dos avisos de status vaza 10 px para cima, e os 14 px de folga o deixam 4 px
+ * abaixo da pílula (não disputa o toque com o "Histórico"). 20 px de cada lado no celular, 440 px no computador.
  */
 export const StageNotices = styled.div`
   position: absolute;
-  top: calc(${CLOCK_PILL_BOTTOM_CSS} + 12px);
+  top: calc(${CLOCK_PILL_BOTTOM_CSS} + 14px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;
-  width: min(92%, 520px);
+  width: min(calc(100% - 40px), 440px);
   display: flex;
   flex-direction: column;
   align-items: center;

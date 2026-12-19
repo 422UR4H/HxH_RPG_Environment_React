@@ -10,7 +10,7 @@ import { useMatchParticipants } from "../../../hooks/useMatchParticipants";
 import { useCampaignDetails } from "../../../hooks/useCampaignDetails";
 import { isSameSlot, slotToTriple, tripleToSlot } from "../../tactical-map/utils/coords";
 import type { SlotTriple } from "../../tactical-map/utils/coords";
-import type { Piece, PieceView } from "../../../types/tacticalMap";
+import type { Piece, PieceIdentity, PieceView } from "../../../types/tacticalMap";
 import { tableMap } from "./tableMap";
 import { useLiveMapSync } from "./useLiveMapSync";
 import { useMatchCombat } from "./useMatchCombat";
@@ -27,12 +27,21 @@ import { wallName } from "./wallVerbs";
 import { actionMechanicsText, actorResultText, reactionMechanicsText, targetResultText } from "./balloonText";
 import type { BalloonTone } from "./balloonText";
 import type { FocusSubject } from "./panelFocus";
+import type { NpcCard } from "./combatMessages";
+import { UNKNOWN_NAME } from "../status/visibleRoster";
 
 export type TableBalloon = { characterId: string; text: string; tone: BalloonTone };
+
+// Sem nenhum card: o `Map` vazio de antes do primeiro `npc_cards`, uma referência só.
+const NO_NPC_CARDS: ReadonlyMap<string, NpcCard> = new Map();
 
 // Antes do tabuleiro chegar, a mesma lista vazia a cada render: um `[]` novo refaria a cadeia toda do compositor
 // (peças → contexto → rascunho resolvido) e derrubaria o memo do painel e do mapa.
 const NO_PIECES: Piece[] = [];
+
+function sameCard(a: NpcCard | undefined, b: NpcCard): boolean {
+  return !!a && a.nickName === b.nickName && a.avatarUrl === b.avatarUrl && a.masterUuid === b.masterUuid;
+}
 
 export function useGameTable({
   token,
@@ -104,6 +113,18 @@ export function useGameTable({
   const [fullStateSeq, setFullStateSeq] = useState(0);
   // Mestre: o último `piece_view` recebido; some a cada `match_full_state` (reconexão).
   const [pieceView, setPieceView] = useState<PieceView | undefined>(undefined);
+  // Nome e rosto dos NPCs que o jogador percebe (`npc_cards`). Chegam por conexão, antes da primeira
+  // mensagem que cita o NPC, e valem até o fim da partida: reconectar não os apaga (o servidor os
+  // manda de novo, e um card novo do mesmo id substitui o antigo). Só substitui o `Map` quando algo mudou.
+  const [npcCards, setNpcCards] = useState<ReadonlyMap<string, NpcCard>>(NO_NPC_CARDS);
+  const onNpcCards = useCallback((cards: NpcCard[]) => {
+    setNpcCards((prev) => {
+      if (cards.every((c) => sameCard(prev.get(c.characterId), c))) return prev;
+      const next = new Map(prev);
+      for (const c of cards) next.set(c.characterId, c);
+      return next;
+    });
+  }, []);
   const combat = useMatchCombat({
     matchUuid: matchId,
     userUuid: user?.uuid,
@@ -113,6 +134,7 @@ export function useGameTable({
     onWallHpChanged: live.handleWallHpChanged,
     onMapFullState,
     onBoardUnavailable,
+    onNpcCards,
     onVisibilityUpdated: live.handleVisibilityUpdated,
     onPieceView: setPieceView,
     onWallRevealed: live.handleWallRevealed,
@@ -235,17 +257,30 @@ export function useGameTable({
 
   // Personagens e paredes: uma parede é alvo como uma peça, e a fila, o histórico, as
   // declaradas e os balões a nomeiam pelo tipo e material ("Porta de madeira").
+  // Ordem: participantes → cards de NPC (`npc_cards`, só o jogador os recebe) → fichas da campanha →
+  // parede → "Desconhecido" (um NPC Escondido não tem card: o jogador não sabe quem é).
   const nameOf = useCallback(
     (id: string) => {
       const p = participants.find((x) => x.characterSheet.uuid === id);
       if (p) return p.characterSheet.nickName;
+      const card = npcCards.get(id)?.nickName;
+      if (card) return card;
       const npc = live.npcMap.get(id)?.nickName;
       if (npc) return npc;
       const wall = live.liveWalls.find((w) => w.id === id);
-      return wall ? wallName(wall) : "?";
+      return wall ? wallName(wall) : UNKNOWN_NAME;
     },
-    [participants, live.npcMap, live.liveWalls],
+    [participants, npcCards, live.npcMap, live.liveWalls],
   );
+
+  // Nome e rosto que o Pixi desenha em cada peça: as fichas da campanha mais os cards de NPC. Sem card
+  // (o mestre nunca os recebe) é o próprio mapa da campanha, a mesma referência.
+  const pieceIdentities = useMemo<ReadonlyMap<string, PieceIdentity>>(() => {
+    if (npcCards.size === 0) return live.npcMap;
+    const m = new Map<string, PieceIdentity>(live.npcMap);
+    npcCards.forEach((c) => m.set(c.characterId, { nickName: c.nickName, avatarUrl: c.avatarUrl }));
+    return m;
+  }, [live.npcMap, npcCards]);
 
   // Quem o painel de ação mostra no círculo: parede (com a vida ao vivo) ou personagem.
   const subjectOf = useCallback(
@@ -259,10 +294,10 @@ export function useGameTable({
         kind: "character",
         id,
         name: nameOf(id),
-        avatarUrl: p?.characterSheet.avatarUrl ?? live.npcMap.get(id)?.avatarUrl,
+        avatarUrl: p?.characterSheet.avatarUrl ?? npcCards.get(id)?.avatarUrl ?? live.npcMap.get(id)?.avatarUrl,
       };
     },
-    [participants, live.npcMap, live.liveWalls, nameOf],
+    [participants, npcCards, live.npcMap, live.liveWalls, nameOf],
   );
 
   // ─── Balões (spec §4.9) ────────────────────────────────────────────────────
@@ -338,6 +373,8 @@ export function useGameTable({
     balloons,
     nameOf,
     subjectOf,
+    npcCards,
+    pieceIdentities,
     canDeclare,
     blockedReason,
     declare,

@@ -320,3 +320,67 @@ describe("useMatchCombat — status effects (F4)", () => {
     expect(result.current.state.ownReactions.map((r) => r.reactionId)).toEqual(["r1"]);
   });
 });
+
+describe("useMatchCombat — F5 status wire", () => {
+  const card = { characterId: "n1", nickName: "Uvogin", masterUuid: "mu" };
+
+  it("forwards npc_cards to onNpcCards without touching the reducer state", () => {
+    const onNpcCards = vi.fn();
+    const { result, ws } = mount({ onNpcCards });
+    const before = result.current.state;
+    act(() => { ws.emit("npc_cards", { cards: [card] }); });
+    expect(onNpcCards).toHaveBeenCalledWith([card]);
+    expect(result.current.state).toBe(before);
+  });
+
+  it("status_effects_updated asks the page to reread the history", () => {
+    const onHistoryChanged = vi.fn();
+    const { ws } = mount({ onHistoryChanged });
+    act(() => { ws.emit("status_effects_updated", { characterId: "c1", statusEffects: [] }); });
+    expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancelAction sends cancel_action and registers the id; the answering action_cancelled gives no notice", () => {
+    const { result, ws } = mount();
+    act(() => { result.current.send.enqueueAction({ actorId: "c1", move }); });
+    act(() => { ws.emit("action_enqueued", { actionId: "a1" }); });
+    act(() => { result.current.send.cancelAction("a1"); });
+    expect(ws.sent("cancel_action")).toEqual([{ actionId: "a1" }]);
+    expect(result.current.state.cancelRequested).toEqual(["a1"]);
+    act(() => { ws.emit("action_cancelled", { actionId: "a1" }); });
+    expect(result.current.state.cancelledOwn).toEqual([]);
+    expect(result.current.state.cancelRequested).toEqual([]);
+  });
+
+  it("a cancel_action refused by the server drops the registration", () => {
+    const { result, ws } = mount();
+    act(() => { result.current.send.cancelAction("a1"); });
+    act(() => { ws.emit("error", { code: "x", message: "m" }); });
+    expect(result.current.state.cancelRequested).toEqual([]);
+  });
+
+  it("does not register when the socket could not send", () => {
+    const { result } = renderHook(() => useMatchCombat({ matchUuid: "m1", userUuid: "u1", token: "t" }));
+    act(() => { result.current.send.cancelAction("a1"); });
+    expect(result.current.state.cancelRequested).toEqual([]);
+  });
+
+  it("a status cancelling an own action leaves a notice that dismissCancelledOwn removes", () => {
+    const { result, ws } = mount();
+    act(() => { result.current.send.enqueueAction({ actorId: "c1", move }); });
+    act(() => { ws.emit("action_enqueued", { actionId: "a1" }); });
+    act(() => { ws.emit("action_cancelled", { actionId: "a1", blockedBy: ["stunned"] }); });
+    expect(result.current.state.cancelledOwn).toMatchObject([{ id: "a1", blockedBy: ["stunned"], declared: { actorId: "c1" } }]);
+    act(() => { result.current.dismissCancelledOwn("a1"); });
+    expect(result.current.state.cancelledOwn).toEqual([]);
+  });
+
+  it("keeps the same send object and dismiss callback across renders", () => {
+    const { result, rerender } = mount();
+    const { send, dismissCancelledOwn } = result.current;
+    rerender();
+    expect(result.current.send).toBe(send);
+    expect(result.current.dismissCancelledOwn).toBe(dismissCancelledOwn);
+  });
+});
+

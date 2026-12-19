@@ -623,6 +623,33 @@ describe("useMatchWs — fechamento da Fase 6", () => {
     expect(onNpcAdded).toHaveBeenCalledWith("npc-1");
   });
 
+  it("npc_cards chega ao onNpcCards, sem ir para o combate nem gerar o aviso de tipo não tratado", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const onNpcCards = vi.fn();
+    const onCombatMessage = vi.fn();
+    renderHook(() => useMatchWs({ matchUuid: "m1", token: "t", onNpcCards, onCombatMessage }));
+    const ws = flushConnect();
+    ws.onopen?.();
+    const cards = [
+      { characterId: "n1", nickName: "Uvogin", avatarUrl: "https://x/a.png", masterUuid: "m" },
+      { characterId: "n2", nickName: "Guarda", masterUuid: "m" },
+    ];
+    act(() => { ws.emit("npc_cards", { cards }); });
+    expect(onNpcCards).toHaveBeenCalledWith(cards);
+    expect(onCombatMessage).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it("npc_cards sem lista de cards é ignorado", () => {
+    const onNpcCards = vi.fn();
+    renderHook(() => useMatchWs({ matchUuid: "m1", token: "t", onNpcCards }));
+    const ws = flushConnect();
+    ws.onopen?.();
+    act(() => { ws.emit("npc_cards", {}); });
+    expect(onNpcCards).not.toHaveBeenCalled();
+  });
+
   it("master_action_enqueued chama onMasterActionEnqueued, sem ir para o combate", () => {
     const onMasterActionEnqueued = vi.fn();
     const onCombatMessage = vi.fn();
