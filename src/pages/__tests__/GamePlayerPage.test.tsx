@@ -2641,7 +2641,8 @@ describe("GamePlayerPage", () => {
       await waitFor(() => expect(screen.getAllByText("Gon").length).toBeGreaterThan(0));
       // O full state invalida o Histórico: sem esperar a rebusca, ela pode responder depois da foto dos renders.
       await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      // Date também: o aviso desconta o tempo corrido ao ser segurado.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: Date.now() });
       return ws;
     }
     // O texto do aviso é quebrado em <b>: acha-se pelo papel e pelo texto corrido.
@@ -2686,7 +2687,7 @@ describe("GamePlayerPage", () => {
       expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();
     });
 
-    it("holding the notice with the mouse stops the clock and gives the whole time back", async () => {
+    it("holding the notice with the mouse pauses the clock and resumes the time left", async () => {
       const ws = await boot();
       update(ws, "c1", [effect("prone")]);
       const notice = stackNotice(/Você caiu/)!;
@@ -2695,7 +2696,7 @@ describe("GamePlayerPage", () => {
       act(() => { vi.advanceTimersByTime(60_000); });
       expect(stackNotice(/Você caiu/)).toBeInTheDocument();
       fireEvent.pointerLeave(notice, { pointerType: "mouse" });
-      act(() => { vi.advanceTimersByTime(9_999); });
+      act(() => { vi.advanceTimersByTime(999); });
       expect(stackNotice(/Você caiu/)).toBeInTheDocument();
       act(() => { vi.advanceTimersByTime(1); });
       expect(stackNotice(/Você caiu/)).not.toBeInTheDocument();

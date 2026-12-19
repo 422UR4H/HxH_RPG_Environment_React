@@ -42,12 +42,15 @@ negrito ("**Gon:** Você está **preso**. …"); com um só, sem prefixo.
 - **"Sua ação saiu da fila":** vem do `cancelledOwn` do reducer (ver "Cancelamento da própria ação").
 - **Tempos:** 10 s (`GAIN_NOTICE_MS`), "Já pode agir" 6 s (`CAN_ACT_AGAIN_MS`), "saiu da fila" fica até fechar.
   Todos têm X. **Segurar:** ponteiro sobre o aviso (mouse) ou dedo encostado (`pointerenter`/`pointerleave` e
-  `pointerdown`/`up`/`cancel`) para o relógio; ao soltar o aviso ganha de novo o **tempo inteiro**. Soltar o botão
-  do mouse sobre o aviso não solta. Um `onClose` novo não reinicia o relógio.
+  `pointerdown`/`up`/`cancel`) **pausa** o relógio; ao soltar ele continua de onde parou, com o tempo que faltava
+  (padrão de toast; decisão do dono, 2026-12-19 — antes ganhava o tempo inteiro de novo). O `StageNotice` guarda o
+  restante num ref e desconta o tempo corrido (`Date.now()`) ao segurar. Soltar o botão do mouse sobre o aviso não
+  solta. Um `onClose` novo não reinicia o relógio; um `durationMs` novo com o aviso aberto recomeça a conta.
 - **Anel de tempo:** o aviso que some sozinho (`durationMs` numérico, só no `StageNotice`) leva um anel SVG de 14 px
   no canto inferior direito, na cor da borda, `aria-hidden`. Começa cheio e esvazia linear em `durationMs` a partir
-  das 12 h (`stroke-dashoffset` por CSS, sem re-render por quadro). Segurando fica CHEIO e parado
-  (`data-state="held"`); ao soltar recomeça do cheio (`key` nova). Com `prefers-reduced-motion: reduce` não anima
+  das 12 h (`stroke-dashoffset` por CSS, sem re-render por quadro). É uma animação só, da duração inteira: segurando
+  ela pausa no ponto exato (`animation-play-state: paused`, `data-state="held"`) e ao soltar continua dali, em
+  sincronia com o relógio (sem remontar). Com `prefers-reduced-motion: reduce` não anima
   (fica cheio): o texto e o fechamento por tempo não mudam. `null` e o balão do cadeado (`StageNoticeBox` puro)
   não têm anel.
 - **Pilha:** ordem de chegada (o mais antigo em cima), depois dos avisos que já existiam (`MatchErrorBanner`,

@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
-import styled, { css, keyframes } from "styled-components";
+import styled, { keyframes } from "styled-components";
 import CloseButton from "../../../components/ions/CloseButton";
 import { useLatestCallback } from "../../../hooks/useLatestCallback";
 import { iconButtonFx } from "../../../styles/iconButtonFx";
@@ -50,8 +50,8 @@ export function StageNoticeBox({ parts, tone, strong = false, effects, timer, on
 
 /**
  * Aviso da pilha que some sozinho em `durationMs` (R5). Com o mouse sobre ele ou um dedo encostado o
- * relógio para; ao sair/soltar, ganha o tempo INTEIRO de novo (para terminar de ler).
- * `durationMs` nulo = fica até fechar.
+ * relógio e o anel PAUSAM; ao sair/soltar, continuam de onde pararam, com o tempo que faltava (padrão de
+ * toast; decisão do dono, 2026-12-19). `durationMs` nulo = fica até fechar.
  */
 export default function StageNotice({
   durationMs,
@@ -61,21 +61,31 @@ export default function StageNotice({
   durationMs: number | null;
 }) {
   const [held, setHeld] = useState(false);
-  // Cada soltura vale uma animação nova: o anel recomeça cheio, como o relógio.
-  const [releases, setReleases] = useState(0);
   const close = useLatestCallback(onClose);
+  // O tempo que falta (pausado entre um segurar e o soltar) e a duração a que ele se refere.
+  const remaining = useRef(durationMs);
+  const remainingOf = useRef(durationMs);
 
   useEffect(() => {
-    if (durationMs === null || held) return;
-    const timer = setTimeout(close, durationMs);
-    return () => clearTimeout(timer);
+    if (durationMs === null) return;
+    // Duração nova com o aviso aberto recomeça a conta inteira, como antes.
+    if (remainingOf.current !== durationMs) {
+      remainingOf.current = durationMs;
+      remaining.current = durationMs;
+    }
+    if (held) return;
+    const left = remaining.current ?? durationMs;
+    const startedAt = Date.now();
+    const timer = setTimeout(close, left);
+    return () => {
+      clearTimeout(timer);
+      // Segurou (ou a duração mudou): guarda o que faltava para retomar dali.
+      remaining.current = Math.max(0, left - (Date.now() - startedAt));
+    };
   }, [durationMs, held, close]);
 
   const hold = () => setHeld(true);
-  const release = () => {
-    setHeld(false);
-    setReleases((n) => n + 1);
-  };
+  const release = () => setHeld(false);
   return (
     <StageNoticeBox
       {...box}
@@ -83,7 +93,6 @@ export default function StageNotice({
       timer={
         durationMs === null ? undefined : (
           <TimerRing
-            key={releases}
             aria-hidden="true"
             viewBox="0 0 14 14"
             data-testid="notice-timer"
@@ -130,14 +139,12 @@ const TimerRing = styled.svg<{ $ms: number; $held: boolean; $tone: string }>`
     stroke-width: 2;
     stroke-dasharray: ${RING_LEN};
     stroke-dashoffset: 0;
-    ${({ $held, $ms }) =>
-      !$held &&
-      css`
-        animation: ${drain} ${$ms}ms linear forwards;
-        @media (prefers-reduced-motion: reduce) {
-          animation: none;
-        }
-      `}
+    /* Uma animação só, da duração inteira: segurar pausa no ponto exato, junto com o relógio. */
+    animation: ${drain} ${({ $ms }) => $ms}ms linear forwards;
+    animation-play-state: ${({ $held }) => ($held ? "paused" : "running")};
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
   }
 `;
 

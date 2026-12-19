@@ -66,26 +66,27 @@ describe("StageNotice timer", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("pauses while the mouse is over and gives the whole time back on leave", () => {
+  it("pauses while the mouse is over and resumes the time left on leave", () => {
     const { onClose, notice } = setup();
     act(() => { vi.advanceTimersByTime(8_000); });
     fireEvent.pointerEnter(notice, { pointerType: "mouse" });
     act(() => { vi.advanceTimersByTime(60_000); });
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.pointerLeave(notice, { pointerType: "mouse" });
-    act(() => { vi.advanceTimersByTime(9_999); });
+    act(() => { vi.advanceTimersByTime(1_999); });
     expect(onClose).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(1); });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("pauses while a finger is down and restarts the whole time on release", () => {
+  it("pauses while a finger is down and resumes the time left on release", () => {
     const { onClose, notice } = setup(6_000);
+    act(() => { vi.advanceTimersByTime(1_000); });
     fireEvent.pointerDown(notice, { pointerType: "touch" });
     act(() => { vi.advanceTimersByTime(30_000); });
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.pointerUp(notice, { pointerType: "touch" });
-    act(() => { vi.advanceTimersByTime(5_999); });
+    act(() => { vi.advanceTimersByTime(4_999); });
     expect(onClose).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(1); });
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -98,6 +99,20 @@ describe("StageNotice timer", () => {
     fireEvent.pointerUp(notice, { pointerType: "mouse" });
     act(() => { vi.advanceTimersByTime(60_000); });
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("several holds add up: each release resumes what was left", () => {
+    const { onClose, notice } = setup();
+    for (let i = 0; i < 3; i++) {
+      act(() => { vi.advanceTimersByTime(3_000); });
+      fireEvent.pointerDown(notice, { pointerType: "touch" });
+      act(() => { vi.advanceTimersByTime(20_000); });
+      fireEvent.pointerUp(notice, { pointerType: "touch" });
+    }
+    act(() => { vi.advanceTimersByTime(999); });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("a cancelled touch releases the hold", () => {
@@ -142,14 +157,15 @@ describe("StageNotice time ring", () => {
     expect(ring()).toBeNull();
   });
 
-  it("stays full and still while held, and restarts a new animation on release", () => {
+  it("pauses the same animation while held and resumes it on release, without remounting", () => {
     const notice = renderNotice(10_000);
     const before = ring()!;
     fireEvent.pointerEnter(notice, { pointerType: "mouse" });
     expect(ring()).toHaveAttribute("data-state", "held");
+    expect(ring()).toBe(before);
     fireEvent.pointerLeave(notice, { pointerType: "mouse" });
     expect(ring()).toHaveAttribute("data-state", "running");
-    // O anel foi remontado: a animação recomeça do cheio.
-    expect(ring()).not.toBe(before);
+    // O mesmo anel: a animação continua do ponto em que parou.
+    expect(ring()).toBe(before);
   });
 });
