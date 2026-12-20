@@ -39,7 +39,7 @@ export const Reading = styled.span`
   small { font-size: inherit; color: ${colors.textPlaceholderStrong}; }
 `;
 
-export const Track = styled.span<{ $color: string; $applied: boolean }>`
+export const Track = styled.span<{ $color: string; $editing: boolean }>`
   display: block;
   height: 10px;
   position: relative;
@@ -49,21 +49,21 @@ export const Track = styled.span<{ $color: string; $applied: boolean }>`
   box-shadow: 0 0 0 1px ${colors.shadowStrong};
   span {
     position: absolute;
+    left: 0;
     top: 0;
     bottom: 0;
     background: ${({ $color }) => $color};
     transition: width 320ms ease-out;
   }
-  /* Na confirmação, a prévia encolhe no mesmo ritmo da barra que chega do servidor. */
-  .gain, .loss {
-    transition-property: left, width;
-    transition-duration: ${({ $applied }) => $applied ? "320ms" : "190ms"};
-    transition-timing-function: ${({ $applied }) => $applied ? "ease-out" : "cubic-bezier(.2, .7, .3, 1)"};
-  }
-  .gain { background: color-mix(in srgb, ${({ $color }) => $color}, ${colors.textPrimary} 45%); }
   .loss { background: color-mix(in srgb, ${({ $color }) => $color}, ${colors.shade} 35%); }
+  /* Um único recorte revela a perda abaixo do valor atual ou o ganho acima dele. */
+  .preview {
+    width: 100%;
+    background: color-mix(in srgb, ${({ $color }) => $color}, ${colors.textPrimary} 45%);
+    transition: clip-path ${({ $editing }) => $editing ? "190ms ease-in-out" : "320ms ease-out"};
+  }
   @media (prefers-reduced-motion: reduce) {
-    span, .gain, .loss { transition: none; }
+    span, .preview { transition: none; }
   }
 `;
 

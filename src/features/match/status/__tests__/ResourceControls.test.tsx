@@ -77,6 +77,29 @@ describe("ResourceControls", () => {
     expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 
+  it("moves the same preview edge across the live value for operations and typed targets", () => {
+    restorePointer = mockPointer("mouse");
+    render(<ResourceControls vitals={vitals} initiallyExpanded onAdjust={vi.fn()} />);
+    const life = bar("Vida");
+    const edge = life.querySelector(".preview");
+    const expectTarget = (target: number) => {
+      expect(edge).toHaveStyle({ clipPath: `inset(0 ${100 - target}% 0 0)` });
+      expect(life.querySelector(".preview")).toBe(edge);
+      expect(life).toHaveAttribute("aria-valuenow", "68");
+    };
+    expectTarget(58);
+    action("Somar");
+    expectTarget(78);
+    action("Retirar");
+    expectTarget(58);
+    action("Definir");
+    expectTarget(68);
+    for (const value of [80, 35, 71]) {
+      fireEvent.change(amount(), { target: { value: String(value) } });
+      expectTarget(value);
+    }
+  });
+
   it("expands from a bar and previews without modifying the live value", () => {
     const send = vi.fn();
     render(<ResourceControls vitals={vitals} initiallyExpanded={false} onAdjust={send} />);

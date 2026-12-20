@@ -59,17 +59,18 @@ function ResourceBar({ resource, bar, active, editorId, onSelect, target, applie
   applied: boolean;
 }) {
   const { current, max, min = 0 } = bar;
-  const level = percent(current, max);
+  const fill = { width: `${percent(current, max)}%` };
   const aim = percent(target ?? current, max);
   return (
     <Line as={onSelect ? "button" : "div"} type={onSelect ? "button" : undefined}
       $active={active} aria-expanded={onSelect ? active : undefined} aria-controls={editorId} onClick={onSelect}>
       <b>{labels[resource]}</b>
-      <Track $color={paint[resource]} $applied={applied} role="progressbar" aria-label={labels[resource]}
+      <Track $color={paint[resource]} $editing={active && !applied} role="progressbar" aria-label={labels[resource]}
         aria-valuenow={current} aria-valuemin={Math.min(current, min)} aria-valuemax={max}>
-        <span style={{ width: `${level}%` }} />
-        <span className="loss" style={{ left: `${Math.min(level, aim)}%`, width: `${Math.max(0, level - aim)}%` }} />
-        <span className="gain" style={{ left: `${level}%`, width: `${Math.max(0, aim - level)}%` }} />
+        <span className="loss" style={fill} />
+        <span className="preview" style={{ clipPath: `inset(0 ${100 - aim}% 0 0)` }}>
+          <span style={fill} />
+        </span>
       </Track>
       <Reading>{current} <small>/ {max}</small></Reading>
     </Line>

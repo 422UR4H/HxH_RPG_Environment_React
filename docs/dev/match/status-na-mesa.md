@@ -100,8 +100,10 @@ O `Collapse` anima a abertura e o fechamento em 280 ms e tira o editor recolhido
 teclado. O topo fica estável para o segundo toque sempre que houver espaço no mapa.
 A divisória mantém as mesmas margens nos dois estados. O seletor segmentado e o `NumberStepper`
 usam o tema neutro neste popover. A prévia mostra o resultado e a diferença, clareia ganhos em 45%
-e escurece perdas em 35%. A transição acompanha a escolha em 190 ms e a aplicação em 320 ms,
-respeitando a preferência por movimento reduzido.
+e escurece perdas em 35%. Um único recorte anima a prévia em 190 ms. Ao inverter o sentido,
+inclusive ao digitar em Definir, a faixa anterior encolhe até o valor atual e a outra cresce
+logo em seguida, sem pausa nem sobreposição. A aplicação leva 320 ms. Ambas as transições
+respeitam a preferência por movimento reduzido.
 
 `adjust_status_bar` envia o recurso, a operação, o valor, o atual visto pelo mestre e um `requestId`.
 Retirar e Somar usam quantidades positivas. Definir aceita o intervalo da ficha, inclusive Vida
