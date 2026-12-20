@@ -26,6 +26,14 @@ describe("PieceStatusBox", () => {
     expect(screen.queryByText("Gon")).toBeNull();
   });
 
+  it("names a lower piece when the top piece has bars but no effects", () => {
+    render(<PieceStatusBox isMaster playerName={names} groups={[
+      { characterId: "a", name: "Gon", effects: [], owner },
+      { characterId: "b", name: "Killua", effects: [fx("prone")], owner },
+    ]}><div>Vida</div></PieceStatusBox>);
+    expect(screen.getByText("Killua")).toBeVisible();
+  });
+
   it("names both groups, in order", () => {
     render(<PieceStatusBox isMaster={false} playerName={names} groups={[
       { characterId: "a", name: "Gon", effects: [fx("prone")], owner },

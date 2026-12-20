@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import MapPieceOverlay from "../MapPieceOverlay";
 import type { MapPieceAnchor } from "../MapPieceOverlay";
+import { PieceStack } from "../../status/PieceStack";
 
 const anchor = (over: Partial<MapPieceAnchor> = {}): MapPieceAnchor => ({
   key: "a", x: 100, y: 100, radius: 10, placement: "below", node: <span />, ...over,
@@ -65,11 +66,43 @@ describe("MapPieceOverlay", () => {
   // O jsdom não tem layout: a caixa de cada item vem de uma tabela, pelo `data-anchor` dele.
   function mockRects(rects: Record<string, { x: number; y: number; w: number; h: number }>) {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const r = rects[this.dataset.anchor ?? ""] ?? { x: 0, y: 0, w: 0, h: 0 };
+      const key = this.dataset.anchor ?? this.dataset.statusAnchor ??
+        (this.hasAttribute("data-stack-balloon") ? "bubble" : "");
+      const r = rects[key] ?? { x: 0, y: 0, w: 0, h: 0 };
       return { x: r.x, y: r.y, left: r.x, top: r.y, width: r.w, height: r.h, right: r.x + r.w, bottom: r.y + r.h, toJSON: () => r } as DOMRect;
     });
   }
   const shiftOf = (text: string) => screen.getByText(text).parentElement as HTMLElement;
+
+  it("keeps each status above its own token when neighboring balloons overlap", () => {
+    mockRects({
+      a: { x: 50, y: 32, w: 100, h: 54 }, b: { x: 90, y: 32, w: 100, h: 54 },
+      bubble: { x: 0, y: 0, w: 100, h: 20 },
+      first: { x: 84, y: 56, w: 32, h: 30 }, second: { x: 124, y: 56, w: 32, h: 30 },
+    });
+    const { container } = render(<MapPieceOverlay width={800} height={600} anchors={[
+      anchor({ key: "a", placement: "above", node: <PieceStack anchorKey="first" strip={<button>A</button>} balloon={<span>um</span>} /> }),
+      anchor({ key: "b", placement: "above", x: 140, node: <PieceStack anchorKey="second" strip={<button>B</button>} balloon={<span>dois</span>} /> }),
+    ]} />);
+    const second = container.querySelector<HTMLElement>("[data-anchor=b] > div")!;
+    expect(second.style.transform).toBe("");
+    expect(second.style.getPropertyValue("--balloon-y")).toBe("-24px");
+  });
+
+  it("keeps the balloon above its own status when a neighboring reaction flips at the edge", () => {
+    mockRects({
+      a: { x: 10, y: 516, w: 80, h: 54 }, r: { x: 76, y: 590, w: 80, h: 60 },
+      bubble: { x: 30, y: 516, w: 40, h: 20 },
+      first: { x: 10, y: 540, w: 80, h: 30 },
+    });
+    const { container } = render(<MapPieceOverlay width={800} height={600} anchors={[
+      anchor({ key: "a", x: 50, y: 580, placement: "above", node: <PieceStack anchorKey="first" strip={<button>A</button>} balloon={<span>um</span>} /> }),
+      anchor({ key: "r", x: 116, y: 580, placement: "below", node: <span>reação</span> }),
+    ]} />);
+    const content = container.querySelector<HTMLElement>("[data-anchor=a] > div")!;
+    expect(content.style.transform).toBe("translateY(-64px)");
+    expect(content.style.getPropertyValue("--balloon-y")).toBe("0px");
+  });
 
   it("balões que se sobrepõem empilham: o primeiro fica, o outro sobe o bastante", () => {
     mockRects({ a: { x: 90, y: 60, w: 40, h: 20 }, b: { x: 90, y: 60, w: 40, h: 20 } });

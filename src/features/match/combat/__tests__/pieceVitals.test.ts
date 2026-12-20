@@ -8,9 +8,14 @@ const participant = (priv?: object) =>
 describe("pieceVitals", () => {
   it("prefers the live HP over the private sheet", () => {
     const v = pieceVitals("c1", [participant({ health: { current: 9, max: 10 }, stamina: { current: 3, max: 5 } })], {
-      c1: { hp: 4, maxHp: 10 },
+      c1: { hp: { current: 4, max: 10 } },
     });
     expect(v).toEqual({ hp: { current: 4, max: 10 }, sp: { current: 3, max: 5 } });
+  });
+
+  it("keeps the live stamina and aura over stale REST values", () => {
+    const live = { sp: { current: 1, max: 4 }, aura: { current: 0, max: 9 } };
+    expect(pieceVitals("c1", [participant({ stamina: { current: 4, max: 4 } })], { c1: live })).toEqual(live);
   });
 
   it("falls back to the private health", () => {

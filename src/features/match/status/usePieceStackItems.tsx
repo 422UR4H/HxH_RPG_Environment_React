@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
 import type { Piece } from "../../../types/tacticalMap";
-import { NO_STATUS_EFFECTS } from "../combat/combatReducer";
-import type { StatusEffect } from "../combat/combatMessages";
+import { NO_STATUS_EFFECTS, type CombatState } from "../combat/combatReducer";
+import type { AdjustStatusBarPayload, StatusEffect } from "../combat/combatMessages";
 import { balloonAnchoredItems } from "../combat/anchoredItems";
 import type { PieceAnchoredItem } from "../combat/PieceAnchoredLayer";
 import type { TableBalloon } from "../combat/useGameTable";
@@ -13,6 +13,8 @@ import { PieceStatusBox } from "./PieceStatusBox";
 import type { BoxGroup } from "./PieceStatusBox";
 import { PieceStatusStrip } from "./PieceStatusStrip";
 import { statusStripLayout } from "./statusStripLayout";
+import { isDead } from "./statusCatalog";
+import { ResourceControls } from "./ResourceControls";
 import { PieceVitalBars } from "./PieceVitalBars";
 import { UNKNOWN_PLAYER_NAME } from "./statusVisibility";
 import type { StatusOwner } from "./statusVisibility";
@@ -32,6 +34,8 @@ type Args = {
   isMaster: boolean;
   /** Jogador: quem ele enxerga (os próprios + as barras). Fora disso não há faixa nem barras. Mestre: sem. */
   seenIds?: ReadonlySet<string>;
+  onAdjust?: (payload: AdjustStatusBarPayload) => void;
+  adjustments?: CombatState["adjustments"];
   barsOf: (characterId: string) => Vitals;
   balloons: TableBalloon[];
   nameOf: (id: string) => string;
@@ -50,9 +54,9 @@ type Args = {
  */
 export function usePieceStackItems({
   pieces, topPieceId, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName,
-  onEditStatus, onApplyStatus,
+  onEditStatus, onApplyStatus, onAdjust, adjustments,
 }: Args): PieceAnchoredItem[] {
-  const { openKey, toggle, close } = useStatusBoxOpen();
+  const { openKey, openedFromBars, toggle, close } = useStatusBoxOpen();
   const cells = useMemo(() => cellGroups(pieces, topPieceId), [pieces, topPieceId]);
   // A peça de cima mudou ou saiu da casa: a caixa aberta ficou sem dono e não pode reabrir sozinha depois.
   useEffect(() => {
@@ -79,13 +83,15 @@ export function usePieceStackItems({
       const effects = effectsOf(topId);
       const extraCount = memberIds.slice(1).reduce((sum, id) => sum + effectsOf(id).length, 0);
       const vitals = !seenIds || seenIds.has(topId) ? barsOf(topId) : {};
-      const hasBars = !!(vitals.hp || vitals.sp);
+      const hasBars = !!(vitals.hp || vitals.sp || vitals.aura);
       const hasStrip = effects.length + extraCount > 0;
       const balloon = balloonNodes.get(topId);
       if (hasStrip || hasBars) {
         const open = openKey === topId;
         // Fora do `node`: a camada o chama a cada quadro de pan/zoom, e uma função nova derrubaria o memo da faixa.
         const onToggle = () => toggle(topId);
+        const onToggleBars = () => toggle(topId, true);
+        const adjustment = adjustments?.[topId];
         const groups: BoxGroup[] = open
           ? memberIds.map((id) => ({ characterId: id, name: nameOf(id), effects: effectsOf(id), owner: ownerOf(id) }))
           : [];
@@ -95,15 +101,17 @@ export function usePieceStackItems({
           placement: "above",
           raised: open,
           node: (radius) => {
-            const { chip, scale } = statusStripLayout(radius);
+            const { chip, scale, limit } = statusStripLayout(radius);
             return (
             <PieceStack
+              radius={radius}
               anchorKey={topId}
               strip={hasStrip && (
                 <PieceStatusStrip
                   effects={effects}
                   extraCount={extraCount}
                   compact={2 * radius < chip}
+                  limit={limit}
                   scale={scale}
                   isMaster={isMaster}
                   label={nameOf(topId)}
@@ -111,8 +119,22 @@ export function usePieceStackItems({
                   onToggle={onToggle}
                 />
               )}
-              box={open && <PieceStatusBox groups={groups} isMaster={isMaster} playerName={playerName} onEdit={onEdit} onApply={onApply} />}
-              bars={hasBars && <PieceVitalBars vitals={vitals} radius={radius} />}
+              box={open && (
+                <PieceStatusBox groups={groups} isMaster={isMaster} playerName={playerName} onEdit={onEdit} onApply={onApply}>
+                  {hasBars && <ResourceControls
+                    key={openedFromBars ? "bars" : "effects"}
+                    vitals={vitals}
+                    initiallyExpanded={openedFromBars}
+                    showDivider={isMaster || hasStrip}
+                    onAdjust={isMaster && onAdjust ? (change) => onAdjust({ ...change, characterId: topId }) : undefined}
+                    pending={adjustment?.pending}
+                    error={adjustment?.error}
+                    dead={isDead(effects)}
+                  />}
+                </PieceStatusBox>
+              )}
+              bars={hasBars && <PieceVitalBars vitals={vitals} radius={radius} expanded={open}
+                label={nameOf(topId)} onToggle={onToggleBars} />}
               balloon={balloon}
             />
             );
@@ -126,5 +148,5 @@ export function usePieceStackItems({
       items.push({ key: `stack-${characterId}`, characterId, placement: "above", node: <PieceStack balloon={balloon} /> });
     }
     return items;
-  }, [cells, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName, openKey, toggle, onEdit, onApply]);
+  }, [cells, statusEffects, isMaster, seenIds, barsOf, balloons, nameOf, ownerOf, playerName, openKey, openedFromBars, toggle, onEdit, onApply, onAdjust, adjustments]);
 }

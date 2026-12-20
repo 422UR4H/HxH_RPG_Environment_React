@@ -4,7 +4,7 @@
  */
 export function vitalBarsLayout(radius: number) {
   const pieceD = 1.8 * radius;
-  const thickness = Math.max(5, Math.round(0.1 * pieceD));
-  const gap = Math.max(2, Math.round(0.4 * Math.max(5, Math.round(0.08 * pieceD))));
+  const thickness = Math.max(5, Math.round(0.08 * pieceD));
+  const gap = Math.max(2, Math.round(0.4 * thickness));
   return { width: 1.6 * radius, thickness, gap, radius: Math.max(3, Math.round(thickness * 0.6)) };
 }

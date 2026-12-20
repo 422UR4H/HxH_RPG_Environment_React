@@ -29,7 +29,7 @@ import PlayerActionPanel from "../features/match/combat/PlayerActionPanel";
 import { awaitsDestination, sendBlocked } from "../features/match/combat/actionDraft";
 import type { ActionDraft } from "../features/match/combat/actionDraft";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
-import { pieceVitals, useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { pieceVitals, useFocusVitals, withLiveVitals } from "../features/match/combat/useFocusVitals";
 import { NO_VITALS, anonymousPlayerName, usePieceStackItems } from "../features/match/status/usePieceStackItems";
 import type { StatusOwner } from "../features/match/status/statusVisibility";
 import { useCardDismiss } from "../features/match/combat/useCardDismiss";
@@ -485,8 +485,8 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   );
   const deadIds = useStableSet(useMemo(() => deadCharacterIds(state.statusEffects, seenIds), [state.statusEffects, seenIds]));
   const barsOf = useCallback(
-    (id: string) => (myActorIds.has(id) ? pieceVitals(id, game.participants, state.hp) : NO_VITALS),
-    [myActorIds, game.participants, state.hp],
+    (id: string) => (myActorIds.has(id) ? pieceVitals(id, game.participants, state.vitals) : NO_VITALS),
+    [myActorIds, game.participants, state.vitals],
   );
   const ownerOf = useCallback(
     (id: string): StatusOwner => ({
@@ -524,8 +524,11 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Os NPCs das barras entram com o card (o REST não os manda ao jogador) — só depois da lista de participantes,
   // para um personagem de jogador ainda não carregado não aparecer como NPC "Desconhecido".
   const visibleParticipants = useMemo(
-    () => visibleRoster(game.participants, seenIds, game.participantsLoaded ? game.npcCards : undefined),
-    [game.participants, game.participantsLoaded, game.npcCards, seenIds],
+    () => withLiveVitals(
+      visibleRoster(game.participants, seenIds, game.participantsLoaded ? game.npcCards : undefined),
+      state.vitals,
+    ),
+    [game.participants, game.participantsLoaded, game.npcCards, seenIds, state.vitals],
   );
 
   // Quem está no círculo do painel: o alvo em foco; sem alvo, quem age.
@@ -542,7 +545,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
     subject: headSubject,
     allowed: headIsMine,
     participants: game.participants,
-    liveHp: state.hp,
+    liveVitals: state.vitals,
   });
 
   const blockedInput = { verdict: composer.verdict, canDeclare: game.canDeclare, statusBlock };
@@ -614,7 +617,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         onPanelCover={setMapCover}
         sheet={
           sheetAsZone ? (
-            <MatchSheetPanel token={token} sheetUuid={actorId} liveHp={actorId ? state.hp[actorId] : undefined} />
+            <MatchSheetPanel token={token} sheetUuid={actorId} liveVitals={actorId ? state.vitals[actorId] : undefined} />
           ) : undefined
         }
         sheetOpen={sheetOpen}
@@ -660,7 +663,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         }
         panel={
           !sheetAsZone && railActive === "ficha" ? (
-            <MatchSheetPanel token={token} sheetUuid={actorId} liveHp={actorId ? state.hp[actorId] : undefined} />
+            <MatchSheetPanel token={token} sheetUuid={actorId} liveVitals={actorId ? state.vitals[actorId] : undefined} />
           ) : actorId ? (
             <PlayerActionPanel
               subject={headSubject}

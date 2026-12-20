@@ -165,6 +165,24 @@ export type ActionCancelledPayload = {
 };
 /** `cancel_action`: só ação ainda na fila; a autorização é por ação (cada um cancela o que declarou). */
 export type CancelActionPayload = { actionId: string };
+export type VitalResource = "hp" | "sp" | "aura";
+export type CharacterVitals = Partial<Record<VitalResource, { current: number; max: number; min?: number }>>;
+
+export type AdjustStatusBarPayload = {
+  characterId: string;
+  resource: VitalResource;
+  operation: "add" | "subtract" | "set";
+  value: number;
+  expectedCurrent: number;
+  requestId?: string;
+};
+
+export type VitalsUpdatedPayload = {
+  characterId: string;
+  vitals: CharacterVitals;
+  requestId?: string;
+};
+
 export type HpChangedPayload = {
   characterId: string;
   hp: number;
@@ -345,6 +363,8 @@ export type StatusEffectParams = {
 export type StatusEffect = {
   id: string; kind: StatusEffectKind; sense?: SenseKind; aptitude?: Aptitude;
   params: StatusEffectParams; alias?: string; appliedAt: string;
+  /** Projeção do servidor para o único jogador autorizado. */
+  onlyYou?: boolean;
   /** Só o mestre. */ visibility?: StatusVisibility;
   /** Só o mestre: listado para todo jogador. */ public?: boolean;
   /** Só o mestre: a âncora da última mudança ainda pendente no turno aberto (ação ou reação). */
@@ -378,6 +398,8 @@ export type RemoveStatusEffectPayload = { statusEffectId: string; restoreCancell
 export type StatusEffectsUpdatedPayload = { characterId: string; statusEffects: StatusEffect[] };
 
 export type MatchFullStatePayload = {
+  /** Barras privadas da sessão. Mestre e dono da ficha. */
+  vitals?: Record<string, CharacterVitals>;
   scene?: ScenePayload;
   /** "" quando não há round ativo. */
   roundMode: RoundMode | "";
@@ -428,6 +450,7 @@ export type CombatServerMessage =
   | { type: "turn_opened"; payload: TurnOpenedPayload }
   | { type: "turn_closed"; payload: TurnClosedPayload }
   | { type: "resolution_updated"; payload: ResolutionPayload }
+  | { type: "character_vitals_updated"; payload: VitalsUpdatedPayload }
   | { type: "character_hp_changed"; payload: HpChangedPayload }
   | { type: "round_closed"; payload: RoundClosedPayload }
   | { type: "round_mode_changed"; payload: RoundModeChangedPayload }

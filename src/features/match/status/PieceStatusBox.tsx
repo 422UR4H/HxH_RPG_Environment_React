@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef } from "react";
+import { type ReactNode, memo, useLayoutEffect, useRef } from "react";
 import styled, { keyframes } from "styled-components";
 import { GiSemiClosedEye } from "react-icons/gi";
 import penIcon from "../../../assets/icons/pen.svg";
@@ -7,12 +7,13 @@ import { alpha, colors } from "../../../styles/tokens";
 import { boxShift } from "../combat/overlayLayout";
 import type { StatusEffect } from "../combat/combatMessages";
 import { sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
-import { isDimmedForMaster, whoSeesLabel } from "./statusVisibility";
+import { isStatusDimmed, whoSeesLabel } from "./statusVisibility";
 import type { StatusOwner } from "./statusVisibility";
 
 export type BoxGroup = { characterId: string; name: string; effects: readonly StatusEffect[]; owner: StatusOwner };
 
 type Props = {
+  children?: ReactNode;
   groups: BoxGroup[];
   isMaster: boolean;
   playerName: (userId: string) => string;
@@ -27,37 +28,56 @@ type Props = {
  * linha ganha o lápis e a caixa termina num "＋ Aplicar status" só, para o personagem de cima (os outros da casa
  * se marcam no "Aplicar em").
  */
-function PieceStatusBoxBase({ groups, isMaster, playerName, onEdit, onApply }: Props) {
+function PieceStatusBoxBase({ children, groups, isMaster, playerName, onEdit, onApply }: Props) {
   const visible = groups.filter((g) => g.effects.length > 0);
   const boxRef = useRef<HTMLDivElement>(null);
 
-  // Mantém a caixa dentro da camada do mapa (mesma margem dos balões). Mede ao abrir: a caixa
-  // fecha em qualquer toque no mapa, então não precisa ouvir pan/zoom. O centro vem do rect
-  // (a animação de crescer escala em torno dele); a largura, de offsetWidth (sem a escala).
   useLayoutEffect(() => {
     const el = boxRef.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      event.stopPropagation();
+      if (event.ctrlKey || el.scrollHeight <= el.clientHeight) event.preventDefault();
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // Mede a âncora, que não sofre a animação da caixa. Expandir o editor muda a altura.
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    const anchor = el?.parentElement;
     const layer = el?.closest("[data-overlay-layer]");
-    if (!el || !layer) return;
-    const rect = el.getBoundingClientRect();
-    const layerRect = layer.getBoundingClientRect();
-    const current = parseFloat(el.style.getPropertyValue("--shift")) || 0;
-    const width = el.offsetWidth;
-    const left = rect.left + rect.width / 2 - width / 2 - current;
-    const shift = boxShift(left, width, layerRect.left, layerRect.width);
-    el.style.setProperty("--shift", `${shift}px`);
-    el.style.maxWidth = `${layerRect.width - 8}px`;
+    if (!el || !anchor || !layer) return;
+    const fit = () => {
+      const bounds = layer.getBoundingClientRect();
+      const rect = anchor.getBoundingClientRect();
+      el.style.maxWidth = `${bounds.width - 8}px`;
+      el.style.maxHeight = `${bounds.height - 8}px`;
+      const left = rect.left + (rect.width - el.offsetWidth) / 2;
+      const top = rect.top + (rect.height - el.offsetHeight) / 2;
+      el.style.setProperty("--shift", `${boxShift(left, el.offsetWidth, bounds.left, bounds.width)}px`);
+      el.style.setProperty("--rise", `${boxShift(top, el.offsetHeight, bounds.top, bounds.height)}px`);
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    observer.observe(layer);
+    return () => observer.disconnect();
   }, [groups]);
 
   return (
-    <Box ref={boxRef} role="group" aria-label="Status">
+    <Box ref={boxRef} data-status-box role="group" aria-label="Status">
+      {children}
       {visible.map((g) => (
         <Group key={g.characterId}>
-          {visible.length > 1 && <GroupName>{g.name}</GroupName>}
+          {(visible.length > 1 || (children && g !== groups[0])) && <GroupName>{g.name}</GroupName>}
           {sortStatuses([...g.effects]).map((e) => {
             const Icon = statusIcon(e);
             const color = statusColor(e);
             const number = statusNumber(e);
-            const dimmed = isMaster && isDimmedForMaster(e);
+            const dimmed = isStatusDimmed(e, isMaster);
             return (
               <Row key={e.id} $color={color} $dimmed={dimmed} $editable={!!onEdit}>
                 <IconBox $color={color}><Icon aria-hidden="true" /></IconBox>
@@ -67,6 +87,7 @@ function PieceStatusBoxBase({ groups, isMaster, playerName, onEdit, onApply }: P
                 </Text>
                 <Right>
                   {number !== undefined && <Seal $color={color}>{number}</Seal>}
+                  {!isMaster && e.onlyYou && <Who><GiSemiClosedEye aria-hidden="true" />só você e o mestre</Who>}
                   {isMaster && (e.public === true
                     ? <Who $public>público</Who>
                     : <Who><GiSemiClosedEye aria-hidden="true" />{whoSeesLabel(e, g.owner, playerName)}</Who>)}
@@ -91,8 +112,8 @@ function PieceStatusBoxBase({ groups, isMaster, playerName, onEdit, onApply }: P
 export const PieceStatusBox = memo(PieceStatusBoxBase);
 
 const grow = keyframes`
-  from { opacity: 0; transform: translate(calc(-50% + var(--shift, 0px)), -50%) scale(0.3); }
-  to { opacity: 1; transform: translate(calc(-50% + var(--shift, 0px)), -50%) scale(1); }
+  from { opacity: 0; transform: translate(calc(-50% + var(--shift, 0px)), calc(-50% + var(--rise, 0px))) scale(0.3); }
+  to { opacity: 1; transform: translate(calc(-50% + var(--shift, 0px)), calc(-50% + var(--rise, 0px))) scale(1); }
 `;
 
 // Cresce do centro da faixa (o pai) para todos os lados.
@@ -101,14 +122,17 @@ const Box = styled.div`
   top: 50%;
   left: 50%;
   z-index: 1;
-  transform: translate(calc(-50% + var(--shift, 0px)), -50%);
-  transform-origin: calc(50% - var(--shift, 0px)) 50%; /* cresce a partir do centro da faixa */
+  transform: translate(calc(-50% + var(--shift, 0px)), calc(-50% + var(--rise, 0px)));
+  transform-origin: calc(50% - var(--shift, 0px)) calc(50% - var(--rise, 0px)); /* cresce a partir do centro da faixa */
   display: flex;
   flex-direction: column;
   gap: 4px;
   width: max-content;
   min-width: 190px;
   max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  > * { flex-shrink: 0; }
   padding: 6px;
   box-sizing: border-box;
   border-radius: 12px;

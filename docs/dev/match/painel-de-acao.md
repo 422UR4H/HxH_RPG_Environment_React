@@ -205,13 +205,14 @@ template mede o cartão na fase de layout de cada commit: ao girar, o enquadrame
 tamanho do canvas e não pode esperar o ResizeObserver do cartão. Dicas e botões de canto sobem
 `--stage-bottom-inset` junto com o cartão, até 60% do palco + o círculo; acima disso ficam atrás dele.
 
+O painel recebe Vida e Stamina ao vivo pela sessão. A ficha e os dados privados do participante
+completam os valores ainda ausentes, conforme [Status na mesa](status-na-mesa.md).
+
 ## Limites conhecidos
 
 - **Mestre agindo por personagem de jogador espera o back:** o servidor ainda recusa
   (`System_X_System/docs/dev/api/match-combat-ws.md` §2, ficha de jogador negada ao mestre). Até lá
   o personagem de jogador só é visto.
-- **Stamina não é ao vivo:** vem da ficha (ou do dado privado do participante), não do WS como a
-  vida; a barra de SP pode ficar atrás até a ficha ser rebuscada.
 - **Grade hexagonal:** uma peça de borda levantada/empilhada tocada fora da própria casa pode também
   recolher o cartão (o teste "fora da grade" é geométrico).
 - **Mestre inspecionando** um personagem enxerga pela névoa dele (comportamento anterior à F2):

@@ -45,7 +45,7 @@ import { useMatchDetails } from "../hooks/useMatchDetails";
 import { useStoryClockStore } from "../features/match/clock/storyClockStore";
 import MasterActPanel from "../features/match/combat/MasterActPanel";
 import { useFocusedTarget } from "../features/match/combat/panelFocus";
-import { pieceVitals, useFocusVitals } from "../features/match/combat/useFocusVitals";
+import { pieceVitals, useFocusVitals, withLiveVitals } from "../features/match/combat/useFocusVitals";
 import { deadCharacterIds } from "../features/match/status/statusCatalog";
 import { useStableSet } from "../features/match/status/useStableSet";
 import { usePieceStackItems } from "../features/match/status/usePieceStackItems";
@@ -679,22 +679,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     document.querySelector(`[data-testid="character-row-${inspectedId}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [inspectedId]);
 
-  // HP de todo mundo: o REST do carregamento, sobreposto pelo HP ao vivo.
-  const participantsWithLiveHp = useMemo(
-    () =>
-      participants.map((p) => {
-        const live = state.hp[p.characterSheet.uuid];
-        const priv = p.characterSheet.private;
-        if (!live || !priv) return p;
-        return {
-          ...p,
-          characterSheet: {
-            ...p.characterSheet,
-            private: { ...priv, health: { ...priv.health, current: live.hp, max: live.maxHp } },
-          },
-        };
-      }),
-    [participants, state.hp],
+  const liveParticipants = useMemo(
+    () => withLiveVitals(participants, state.vitals),
+    [participants, state.vitals],
   );
 
   // Quem está no círculo do painel: com ator, o alvo em foco (ou ele mesmo); sem ator, o inspecionado.
@@ -708,7 +695,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     subject: headSubject,
     allowed: true,
     participants,
-    liveHp: state.hp,
+    liveVitals: state.vitals,
   });
   // Desligar "agindo": solta o NPC e o deixa inspecionado.
   const releaseActor = useLatestCallback(() => {
@@ -1010,7 +997,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     [participants],
   );
   // O mestre vê as barras de todos.
-  const barsOf = useCallback((id: string) => pieceVitals(id, participants, state.hp), [participants, state.hp]);
+  const barsOf = useCallback((id: string) => pieceVitals(id, participants, state.vitals), [participants, state.vitals]);
   const deadIds = useStableSet(useMemo(() => deadCharacterIds(state.statusEffects), [state.statusEffects]));
   // F4: a tela de status aberta (aplicar/editar). As portas (caixa da peça, lista de Personagens) recebem
   // abridores estáveis: abrir não re-renderiza o mapa, o painel nem a lista.
@@ -1056,6 +1043,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     playerName,
     onEditStatus: openStatusEdit,
     onApplyStatus: openStatusApply,
+    onAdjust: combat.send.adjustStatusBar,
+    adjustments: state.adjustments,
   });
   // Botões de reação (abaixo da peça) e a pilha (acima): a mesma camada, os mesmos helpers nas duas telas.
   const anchoredItems: PieceAnchoredItem[] = useCombatAnchoredItems(controls, nameOf, stackItems);
@@ -1221,7 +1210,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
           <MatchSheetPanel
             token={token}
             sheetUuid={sheetId}
-            liveHp={sheetId ? state.hp[sheetId] : undefined}
+            liveVitals={sheetId ? state.vitals[sheetId] : undefined}
             emptyHint={`${verb} numa peça ou num personagem para abrir a ficha.`}
           />
         }
@@ -1439,7 +1428,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             }
             personagens={
               <MasterCharactersTab
-                participants={participantsWithLiveHp}
+                participants={liveParticipants}
                 offBoardIds={offBoardIds}
                 onCardDragStart={handleCardDragStart}
                 listRef={asideListRef}

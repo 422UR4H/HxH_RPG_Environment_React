@@ -3,7 +3,7 @@ import { useMatchWs } from "../../../hooks/useMatchWs";
 import { combatReducer, initialCombatState } from "./combatReducer";
 import type { CombatAction, DeclaredAction, DeclaredSource } from "./combatReducer";
 import { loadDeclared, saveDeclared } from "./declaredStorage";
-import type { AttachReactionPayload, EnqueueActionPayload, MasterActionPayload } from "./combatMessages";
+import type { AdjustStatusBarPayload, AttachReactionPayload, EnqueueActionPayload, MasterActionPayload } from "./combatMessages";
 
 type Options = {
   matchUuid: string | undefined;
@@ -109,13 +109,19 @@ export function useMatchCombat({
     sendEnqueueAction, sendMasterAction, sendAttachReaction, sendOpenNextAction, sendPullAction, sendCancelAction,
     sendCloseTurn, sendChangeRoundMode, sendAddNpc, sendChangeScene, sendEditAction, sendOpenReaction,
     sendWatchPieceView, sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock,
-    sendGetCombatSummary, sendEndMatch, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
+    sendGetCombatSummary, sendEndMatch, sendAdjustStatusBar, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
   } = ws;
 
   useEffect(() => {
     if (!matchUuid || !userUuid) return;
     saveDeclared(matchUuid, userUuid, state.declared);
   }, [matchUuid, userUuid, state.declared]);
+
+  const adjustStatusBar = useCallback((payload: AdjustStatusBarPayload) => {
+    const requestId = `ajuste-${Date.now()}-${++localSeq}`;
+    const sent = sendAdjustStatusBar({ ...payload, requestId });
+    dispatch({ type: "ADJUSTMENT_SENT", payload: { characterId: payload.characterId, requestId, sent } });
+  }, [sendAdjustStatusBar]);
 
   const enqueueAction = useCallback(
     (payload: EnqueueActionPayload, options?: SendOptions): boolean => {
@@ -196,6 +202,7 @@ export function useMatchCombat({
       pauseClock: sendPauseClock,
       requestCombatSummary: sendGetCombatSummary,
       endMatch: sendEndMatch,
+      adjustStatusBar,
       applyStatusEffect: sendApplyStatusEffect,
       editStatusEffect: sendEditStatusEffect,
       removeStatusEffect: sendRemoveStatusEffect,
@@ -204,7 +211,7 @@ export function useMatchCombat({
       enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, cancelAction, sendCloseTurn,
       sendChangeRoundMode, sendAddNpc, sendChangeScene, sendEditAction, sendOpenReaction, sendWatchPieceView,
       sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock, sendGetCombatSummary, sendEndMatch,
-      sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
+      adjustStatusBar, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
     ],
   );
 
