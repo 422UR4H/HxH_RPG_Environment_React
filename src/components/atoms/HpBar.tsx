@@ -14,7 +14,7 @@ export default function HpBar({ current = 0, max = 0, mirrored }: HpBarProps) {
       max={max}
       mirrored={mirrored}
       color={colors.vitalHp}
-      deepColor={colors.vitalHpDeep}
+      shadeOpacity={0.1}
     />
   );
 }

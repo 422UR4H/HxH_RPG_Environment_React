@@ -1,5 +1,5 @@
 import styled from "styled-components";
-import { colors, fonts } from "../../styles/tokens";
+import { colors, fonts, gradients } from "../../styles/tokens";
 
 interface ProgressBarProps {
   current: number;
@@ -7,8 +7,8 @@ interface ProgressBarProps {
   min?: number;
   // label?: string;
   color: string;
-  // Tom escuro que fica sob o número, à direita; sem ele o preenchimento é a cor lisa.
-  deepColor?: string;
+  // Opacidade da sombra sobre o preenchimento, no lado do número.
+  shadeOpacity?: number;
   backgroundColor?: string;
   // Espelhada: enche da direita para a esquerda e o número fica à esquerda.
   mirrored?: boolean;
@@ -20,7 +20,7 @@ export default function ProgressBar({
   min = 0,
   // label = "",
   color,
-  deepColor,
+  shadeOpacity = 0,
   backgroundColor = colors.surfaceControl,
   mirrored = false,
 }: ProgressBarProps) {
@@ -37,7 +37,7 @@ export default function ProgressBar({
         aria-valuemax={max}
         $backgroundColor={backgroundColor}
       >
-        <BarFill data-testid="progress-fill" $percentage={percentage} $color={color} $deepColor={deepColor} $mirrored={mirrored} />
+        <BarFill data-testid="progress-fill" $percentage={percentage} $color={color} $shadeOpacity={shadeOpacity} $mirrored={mirrored} />
         <Label $mirrored={mirrored}>
           {current}/{max}
         </Label>
@@ -66,12 +66,12 @@ const BarBackground = styled.div<{
 
 // Só a cor: o texto mora fora dela, senão some junto com o preenchimento em 0%.
 // O preenchimento ocupa a largura toda e é recortado no valor: assim o tom escuro do degradê
-// fica sempre sob o número (à direita) e só aparece onde há preenchimento.
+// fica sempre sob o número e só aparece onde há preenchimento.
 // font-size igual ao da etiqueta, para o `em` do degradê medir o número.
 const BarFill = styled.div<{
   $percentage: number;
   $color: string;
-  $deepColor?: string;
+  $shadeOpacity: number;
   $mirrored: boolean;
 }>`
   position: absolute;
@@ -79,16 +79,15 @@ const BarFill = styled.div<{
   width: 100%;
   height: 100%;
   font-size: ${FONT_SIZE};
-  background: ${({ $color, $deepColor, $mirrored }) =>
-    $deepColor
-      ? `linear-gradient(to ${$mirrored ? "left" : "right"}, ${$color} calc(100% - 8em), ${$deepColor} calc(100% - 4em))`
-      : $color};
+  background-color: ${({ $color }) => $color};
+  background-image: ${({ $shadeOpacity, $mirrored }) =>
+    $shadeOpacity ? gradients.vitalShade($shadeOpacity, $mirrored) : "none"};
   clip-path: ${({ $percentage, $mirrored }) =>
     $mirrored ? `inset(0 0 0 ${100 - $percentage}%)` : `inset(0 ${100 - $percentage}% 0 0)`};
   transition: clip-path 0.3s ease;
 `;
 
-// Número fixo à direita, branco com sombra suave (legível sobre preenchimento e trilha).
+// Número fixo, branco com sombra suave (legível sobre preenchimento e trilha).
 // A etiqueta segue em fluxo: a altura da barra continua vindo dela.
 const Label = styled.span<{ $mirrored: boolean }>`
   display: block;
