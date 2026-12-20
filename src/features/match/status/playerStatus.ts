@@ -258,11 +258,11 @@ export function canActAgainNotice(removed: readonly StatusEffect[], characterNam
   return [...namePrefix(characterName), t(`Você não está mais ${statusState(mainOf(removed))}. `), b("Já pode agir.")];
 }
 
-/** "Sua ação **{descrição}** saiu da fila porque você ficou {estados}." (R13). */
+/** "Sua ação **{descrição}** foi perdida porque você ficou {estados}." (R13). */
 export function cancelledNotice(description: string, blockedBy?: readonly StatusEffectKind[]): TextPart[] {
   const tail = blockedBy && blockedBy.length > 0
-    ? ` saiu da fila porque você ficou ${joinPt(blockedBy.map(kindState))}.`
-    : " saiu da fila.";
+    ? ` foi perdida porque você ficou ${joinPt(blockedBy.map(kindState))}.`
+    : " foi perdida.";
   return [t("Sua ação "), b(description), t(tail)];
 }
 

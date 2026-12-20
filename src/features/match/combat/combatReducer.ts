@@ -139,7 +139,7 @@ export type CombatState = {
   /**
    * `actionId` → a causa de um cancelamento por status vista ao vivo (`byStatus` e os `blockedBy` do
    * `action_cancelled`). É só uma ponte: o histórico gravado traz a causa, mas a linha REST do turno aberto
-   * ainda não existe (ou o refetch não voltou), e a linha "Cancelada por …" busca aqui pelo uuid do evento,
+   * ainda não existe (ou o refetch não voltou), e a linha "Perdida por …" busca aqui pelo uuid do evento,
    * que é o `actionId`. O REST manda quando traz causa. O último cancelamento vale: `action_restored` e um
    * `action_cancelled` sem `byStatus` apagam a entrada. NÃO limpa no `turn_closed` (a linha sobrevive ao turno).
    */

@@ -164,7 +164,7 @@ export function deadCharacterIds(
   return ids.length === 0 ? NO_DEAD : new Set(ids);
 }
 
-// A causa de uma ação cancelada, como substantivo ("Cancelada por atordoamento"). Chaves do fio.
+// A causa de uma ação cancelada, como substantivo ("Perdida por atordoamento"). Chaves do fio.
 const BLOCK_NOUNS: Readonly<Record<string, string>> = {
   paralyzed: "paralisia",
   stunned: "atordoamento",

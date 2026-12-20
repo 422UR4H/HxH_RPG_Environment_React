@@ -204,13 +204,13 @@ describe("canActAgainNotice", () => {
 describe("cancelledNotice", () => {
   it("with blockedBy", () => {
     expect(flat(cancelledNotice("Atacar o Capanga", ["stunned"])))
-      .toBe("Sua ação **Atacar o Capanga** saiu da fila porque você ficou atordoado.");
+      .toBe("Sua ação **Atacar o Capanga** foi perdida porque você ficou atordoado.");
     expect(flat(cancelledNotice("Mover", ["stunned", "restrained", "dead"])))
-      .toBe("Sua ação **Mover** saiu da fila porque você ficou atordoado, preso e morto.");
+      .toBe("Sua ação **Mover** foi perdida porque você ficou atordoado, preso e morto.");
   });
   it("without blockedBy", () => {
-    expect(flat(cancelledNotice("Atacar o Capanga"))).toBe("Sua ação **Atacar o Capanga** saiu da fila.");
-    expect(flat(cancelledNotice("Atacar o Capanga", []))).toBe("Sua ação **Atacar o Capanga** saiu da fila.");
+    expect(flat(cancelledNotice("Atacar o Capanga"))).toBe("Sua ação **Atacar o Capanga** foi perdida.");
+    expect(flat(cancelledNotice("Atacar o Capanga", []))).toBe("Sua ação **Atacar o Capanga** foi perdida.");
   });
 });
 
