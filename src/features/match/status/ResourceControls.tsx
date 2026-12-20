@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
-import ExpandButton from "../../../components/ions/ExpandButton";
+import { useEffect, useId, useState } from "react";
+import Collapse from "../../../components/atoms/Collapse";
 import { colors } from "../../../styles/tokens";
 import type { AdjustStatusBarPayload } from "../combat/combatMessages";
 import type { Vitals } from "../combat/useFocusVitals";
 import { ErrorBox } from "./form/ConfirmApplyStep";
 import { Segmented, type SegmentedItem } from "./form/formControls";
 import NumberStepper from "./form/NumberStepper";
-import { Apply, Arrow, Confirmation, Controls, Divider, Editor, Joint, Line, Reading, Summary, Track } from "./ResourceControls.styles";
+import { Apply, Confirmation, Controls, Divider, Editor, Line, Reading, Summary, Track } from "./ResourceControls.styles";
 
 type Adjustment = Omit<AdjustStatusBarPayload, "characterId">;
 type Resource = Adjustment["resource"];
@@ -49,10 +49,11 @@ function signed(delta: number) {
 
 const percent = (value: number, max: number) => max > 0 ? Math.max(0, Math.min(100, 100 * value / max)) : 0;
 
-function ResourceBar({ resource, bar, active, onSelect, target, applied }: {
+function ResourceBar({ resource, bar, active, editorId, onSelect, target, applied }: {
   resource: Resource;
   bar: Bar;
   active: boolean;
+  editorId?: string;
   onSelect?: () => void;
   target?: number;
   applied: boolean;
@@ -62,7 +63,7 @@ function ResourceBar({ resource, bar, active, onSelect, target, applied }: {
   const aim = percent(target ?? current, max);
   return (
     <Line as={onSelect ? "button" : "div"} type={onSelect ? "button" : undefined}
-      $active={active} aria-pressed={onSelect ? active : undefined} onClick={onSelect}>
+      $active={active} aria-expanded={onSelect ? active : undefined} aria-controls={editorId} onClick={onSelect}>
       <b>{labels[resource]}</b>
       <Track $color={paint[resource]} $applied={applied} role="progressbar" aria-label={labels[resource]}
         aria-valuenow={current} aria-valuemin={Math.min(current, min)} aria-valuemax={max}>
@@ -78,6 +79,7 @@ function ResourceBar({ resource, bar, active, onSelect, target, applied }: {
 export function ResourceControls({
   vitals, initiallyExpanded, onAdjust, pending, error, dead, showDivider = true,
 }: Props) {
+  const editorId = useId();
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const [selected, select] = useState<Resource>("hp");
   const [operation, setOperation] = useState<Operation>("subtract");
@@ -114,7 +116,7 @@ export function ResourceControls({
   };
 
   const apply = () => {
-    if (!onAdjust || pending || confirmed || target === undefined) return;
+    if (!open || !onAdjust || pending || confirmed || target === undefined) return;
     setSent({ resource, before: current, after: target });
     onAdjust({ resource, operation, value, expectedCurrent: current });
   };
@@ -126,30 +128,28 @@ export function ResourceControls({
         const live = vitals[key];
         return live && <ResourceBar key={key} bar={live} resource={key} active={active}
           applied={!!confirmed && key === resource} target={active && !confirmed ? target : undefined}
-          onSelect={onAdjust && (() => choose(key, operation))} />;
+          editorId={onAdjust ? editorId : undefined}
+          onSelect={onAdjust && (() => active ? setExpanded(false) : choose(key, operation))} />;
       })}
-      {open && (
-        <Editor>
-          <Segmented tone="neutral" items={operations} value={operation} ariaLabel="Operação"
-            onChange={(next) => choose(resource, next)} />
-          <NumberStepper key={`${resource}-${operation}-${min}-${max}`} tone="neutral" wheel ariaLabel={labels[resource]}
-            min={min} max={max} value={value} onChange={(next) => { setSent(undefined); setQuantity(next); }} />
-          <Confirmation>
-            <Summary role="status" $color={paint[resource]}>
-              {confirmed ? <>Aplicado · {signed(sent.after - sent.before)} de {labels[resource]}</>
-                : <>{labels[resource]}&emsp;{current}{target !== undefined && <> → <b>{target}</b> ({signed(target - current)})</>}</>}
-            </Summary>
-            <Apply disabled={pending || !!confirmed} blockedReason={reason} onClick={apply}>Aplicar</Apply>
-          </Confirmation>
-          {error && <ErrorBox role="alert">{error}</ErrorBox>}
-        </Editor>
+      {onAdjust && (
+        <Collapse id={editorId} open={open}>
+          <Editor>
+            <Segmented tone="neutral" items={operations} value={operation} ariaLabel="Operação"
+              onChange={(next) => choose(resource, next)} />
+            <NumberStepper key={`${resource}-${operation}-${min}-${max}`} tone="neutral" wheel ariaLabel={labels[resource]}
+              min={min} max={max} value={value} onChange={(next) => { setSent(undefined); setQuantity(next); }} />
+            <Confirmation>
+              <Summary role="status" $color={paint[resource]}>
+                {confirmed ? <>Aplicado · {signed(sent.after - sent.before)} de {labels[resource]}</>
+                  : <>{labels[resource]}&emsp;{current}{target !== undefined && <> → <b>{target}</b> ({signed(target - current)})</>}</>}
+              </Summary>
+              <Apply disabled={pending || !!confirmed} blockedReason={reason} onClick={apply}>Aplicar</Apply>
+            </Confirmation>
+            {error && <ErrorBox role="alert">{error}</ErrorBox>}
+          </Editor>
+        </Collapse>
       )}
-      {onAdjust ? (
-        <Joint $open={open}>
-          <Arrow aria-expanded={open} aria-label={open ? "Recolher ajustes" : "Expandir ajustes"}
-            onClick={() => setExpanded(!open)}><ExpandButton isExpanded={open} /></Arrow>
-        </Joint>
-      ) : showDivider && <Divider />}
+      {showDivider && <Divider />}
     </Controls>
   );
 }

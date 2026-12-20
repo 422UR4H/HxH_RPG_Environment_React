@@ -28,6 +28,32 @@ describe("PieceStatusBox", () => {
     await waitFor(() => expect(box.style.getPropertyValue("--shift")).toBe("71px"));
   });
 
+  it("keeps the bars still as the editor opens unless the map edge forces a shift", () => {
+    const popover = () => (
+      <div data-overlay-layer>
+        <div><PieceStatusBox isMaster playerName={names} groups={[]}><div>Vida</div></PieceStatusBox></div>
+      </div>
+    );
+    const view = render(popover());
+    const layer = view.container.querySelector<HTMLElement>("[data-overlay-layer]")!;
+    const box = screen.getByRole("group", { name: "Status" });
+    let height = 180;
+    Object.defineProperty(box, "offsetHeight", { get: () => height });
+    layer.getBoundingClientRect = () => new DOMRect(0, 0, 390, 600);
+    box.parentElement!.getBoundingClientRect = () => new DOMRect(82, 240, 20, 20);
+    const top = () => {
+      view.rerender(popover());
+      return 250 - height / 2 + parseFloat(box.style.getPropertyValue("--rise"));
+    };
+    expect(top()).toBe(160);
+    height = 322;
+    expect(top()).toBe(160);
+    layer.getBoundingClientRect = () => new DOMRect(0, 0, 390, 440);
+    expect(top()).toBe(114);
+    height = 180;
+    expect(top()).toBe(160);
+  });
+
   it("sizes to its content, never over the layer, and keeps the status name on one line", () => {
     render(<PieceStatusBox isMaster={false} playerName={names}
       groups={[{ characterId: "a", name: "Gon", effects: [fx("prone")], owner }]} />);

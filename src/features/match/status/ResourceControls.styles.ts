@@ -1,5 +1,4 @@
 import styled from "styled-components";
-import { iconButtonFx } from "../../../styles/iconButtonFx";
 import { alpha, colors } from "../../../styles/tokens";
 import { Primary } from "./form/ConfirmApplyStep";
 
@@ -9,31 +8,6 @@ export const Controls = styled.div`
   padding: 2px;
   color: ${colors.textPrimary};
   font-variant-numeric: tabular-nums;
-`;
-
-const dividerColor = alpha(colors.textPrimary, 0.14);
-
-export const Joint = styled.div<{ $open: boolean }>`
-  position: relative;
-  height: 1px;
-  background: ${dividerColor};
-  margin: ${({ $open }) => $open ? 24 : 18}px -8px 13px;
-`;
-
-export const Arrow = styled.button.attrs({ type: "button" })`
-  /* A imagem atravessa a divisória sem capturar cliques de Aplicar ou do primeiro lápis. */
-  position: absolute;
-  right: 11px;
-  top: -18px;
-  width: 44px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  img { width: 38px; pointer-events: none; position: relative; top: -2px; }
-  ${iconButtonFx(1.15)}
 `;
 
 export const Line = styled.button<{ $active: boolean }>`
@@ -52,7 +26,11 @@ export const Line = styled.button<{ $active: boolean }>`
   background: ${({ $active }) => $active ? alpha(colors.textPrimary, 0.055) : "transparent"};
   border: 1px solid ${({ $active }) => $active ? alpha(colors.textPrimary, 0.25) : "transparent"};
   b { font-weight: 700; }
-  &:is(button):hover { border-color: ${colors.borderStrong}; }
+  &:is(button) { cursor: pointer; }
+  &:is(button):focus-visible { outline: 2px solid ${colors.textPrimary}; outline-offset: -2px; }
+  @media (hover: hover) {
+    &:is(button):hover { border-color: ${colors.borderStrong}; }
+  }
 `;
 
 export const Reading = styled.span`
@@ -134,6 +112,6 @@ export const Divider = styled.hr`
   flex: none;
   border: 0;
   height: 1px;
-  background: ${dividerColor};
+  background: ${alpha(colors.textPrimary, 0.14)};
   margin: 9px -8px 4px;
 `;

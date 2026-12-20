@@ -19,7 +19,7 @@ let restorePointer = () => {};
 afterEach(() => restorePointer());
 
 describe("ResourceControls", () => {
-  it("shows the player the current and maximum values in one row, without the master's arrow", () => {
+  it("shows the player the current and maximum values in one row, without editing controls", () => {
     render(<ResourceControls vitals={vitals} initiallyExpanded />);
     expect(bar("Vida").parentElement).toHaveTextContent("68 / 100");
     expect(bar("Vida").parentElement).toHaveStyle({ display: "grid", minHeight: "26px" });
@@ -27,21 +27,44 @@ describe("ResourceControls", () => {
     expect(screen.getByRole("separator")).toHaveStyle({ background: alpha(colors.textPrimary, 0.14) });
   });
 
-  it("keeps the arrow on the divider below all bars and the projected value in the summary", () => {
-    render(<ResourceControls vitals={vitals} initiallyExpanded={false} onAdjust={vi.fn()} />);
-    const toggle = screen.getByRole("button", { name: "Expandir ajustes" });
-    expect(toggle.parentElement).toHaveStyle({ marginTop: "18px", background: alpha(colors.textPrimary, 0.14) });
-    expect(screen.queryByRole("separator")).toBeNull();
-    fireEvent.click(toggle);
-    expect(screen.queryByRole("separator")).toBeNull();
-    expect(toggle.parentElement).toHaveStyle({ marginTop: "24px", background: alpha(colors.textPrimary, 0.14) });
-    expect(apply().compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("uses just the three bars to open, switch and collapse the shared editor", () => {
+    const send = vi.fn();
+    render(<ResourceControls vitals={vitals} initiallyExpanded={false} onAdjust={send} />);
+    expect(screen.getAllByRole("button")).toHaveLength(3);
+    const life = screen.getByRole("button", { name: /Vida/ });
+    const stamina = screen.getByRole("button", { name: /Stamina/ });
+    const separator = screen.getByRole("separator");
+    expect(separator).toHaveStyle({ marginTop: "9px", background: alpha(colors.textPrimary, 0.14) });
+    expect(life).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(life);
+    expect(life).toHaveAttribute("aria-expanded", "true");
+    const editor = document.getElementById(life.getAttribute("aria-controls")!);
+    expect(editor).toContainElement(amount());
     expect(screen.getByRole("status")).toHaveStyle({ paddingLeft: "6px" });
     expect(bar("Vida").parentElement).toHaveTextContent("68 / 100");
     expect(bar("Vida").parentElement).not.toHaveTextContent("→");
     expect(screen.getByRole("status")).toHaveTextContent("68 → 58");
-    fireEvent.click(toggle);
-    expect(screen.queryByRole("separator")).toBeNull();
+    action("Somar");
+    fireEvent.click(stamina);
+    expect(life).toHaveAttribute("aria-expanded", "false");
+    expect(stamina).toHaveAttribute("aria-expanded", "true");
+    expect(editor).toContainElement(amount());
+    expect(screen.getByRole("status")).toHaveTextContent("Stamina 34 → 44");
+    fireEvent.click(stamina);
+    expect(stamina).toHaveAttribute("aria-expanded", "false");
+    expect(editor).toHaveAttribute("inert");
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(screen.getByRole("separator")).toBe(separator);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("collapses on the first tap of the active bar when opened from the map bars", () => {
+    render(<ResourceControls vitals={vitals} initiallyExpanded onAdjust={vi.fn()} />);
+    expect(amount()).toHaveAttribute("aria-label", "Vida");
+    selectBar("Vida");
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    selectBar("Vida");
+    expect(amount()).toHaveAttribute("aria-label", "Vida");
   });
 
   it("keeps player bars read-only and omits the divider if there are no effects", () => {
@@ -54,7 +77,7 @@ describe("ResourceControls", () => {
     expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 
-  it("expands from a bar or arrow and previews without modifying the live value", () => {
+  it("expands from a bar and previews without modifying the live value", () => {
     const send = vi.fn();
     render(<ResourceControls vitals={vitals} initiallyExpanded={false} onAdjust={send} />);
     expect(screen.queryByRole("spinbutton")).toBeNull();
@@ -65,9 +88,9 @@ describe("ResourceControls", () => {
     expect(send).toHaveBeenCalledWith({ resource: "aura", operation: "subtract", value: 10, expectedCurrent: 72 });
     expect(bar("Aura")).toHaveAttribute("aria-valuenow", "72");
     expect(screen.getByRole("status")).not.toHaveTextContent("Aplicado");
-    selectBar("Recolher ajustes");
+    selectBar("Aura");
     expect(screen.queryByRole("spinbutton")).toBeNull();
-    selectBar("Expandir ajustes");
+    selectBar("Aura");
     expect(amount()).toHaveAttribute("aria-label", "Aura");
   });
 

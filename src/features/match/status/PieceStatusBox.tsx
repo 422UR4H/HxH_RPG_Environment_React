@@ -31,6 +31,8 @@ type Props = {
 function PieceStatusBoxBase({ children, groups, isMaster, playerName, onEdit, onApply }: Props) {
   const visible = groups.filter((g) => g.effects.length > 0);
   const boxRef = useRef<HTMLDivElement>(null);
+  const initialHeight = useRef(0);
+  const hasEditor = isMaster && !!children;
 
   useLayoutEffect(() => {
     const el = boxRef.current;
@@ -55,9 +57,14 @@ function PieceStatusBoxBase({ children, groups, isMaster, playerName, onEdit, on
       el.style.maxWidth = `${bounds.width - 8}px`;
       el.style.maxHeight = `${bounds.height - 8}px`;
       const left = rect.left + (rect.width - el.offsetWidth) / 2;
-      const top = rect.top + (rect.height - el.offsetHeight) / 2;
+      // Se a caixa se recentralizasse a cada quadro, o segundo toque erraria a barra.
+      // Mantém o topo inicial e só desloca o editor quando falta espaço no mapa.
+      const height = el.offsetHeight;
+      if (!initialHeight.current) initialHeight.current = height;
+      const offset = hasEditor ? (height - initialHeight.current) / 2 : 0;
+      const top = rect.top + (rect.height - height) / 2 + offset;
       el.style.setProperty("--shift", `${boxShift(left, el.offsetWidth, bounds.left, bounds.width)}px`);
-      el.style.setProperty("--rise", `${boxShift(top, el.offsetHeight, bounds.top, bounds.height)}px`);
+      el.style.setProperty("--rise", `${offset + boxShift(top, height, bounds.top, bounds.height)}px`);
     };
     fit();
     if (typeof ResizeObserver === "undefined") return;
@@ -75,7 +82,7 @@ function PieceStatusBoxBase({ children, groups, isMaster, playerName, onEdit, on
       observer.disconnect();
       position.disconnect();
     };
-  }, [groups]);
+  }, [groups, hasEditor]);
 
   return (
     <Box ref={boxRef} data-status-box role="group" aria-label="Status">

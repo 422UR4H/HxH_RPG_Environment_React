@@ -94,8 +94,11 @@ A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida, Stamina 
 #### Ajustes pelo mestre
 
 O `ResourceControls` usa uma linha de 26 px com nome, barra arredondada de 10 px e valor atual/máximo.
-A seta cruza a única divisória, na coluna dos lápis. A margem superior passa de 18 px para 24 px
-após o botão Aplicar. Tocar numa linha escolhe o recurso. O seletor segmentado e o `NumberStepper`
+Para o mestre, a linha inteira funciona como botão. Tocar em outra barra troca o recurso no mesmo
+editor. Tocar na selecionada recolhe os ajustes e mantém a caixa e os efeitos visíveis.
+O `Collapse` anima a abertura e o fechamento em 280 ms e tira o editor recolhido da navegação por
+teclado. O topo fica estável para o segundo toque sempre que houver espaço no mapa.
+A divisória mantém as mesmas margens nos dois estados. O seletor segmentado e o `NumberStepper`
 usam o tema neutro neste popover. A prévia mostra o resultado e a diferença, clareia ganhos em 45%
 e escurece perdas em 35%. A transição acompanha a escolha em 190 ms e a aplicação em 320 ms,
 respeitando a preferência por movimento reduzido.
