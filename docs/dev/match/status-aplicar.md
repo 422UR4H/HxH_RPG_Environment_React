@@ -12,7 +12,8 @@ O mestre aplica, edita e tira efeitos de status na mesa. O jogador não muda em 
   **do personagem de cima** da casa (os outros da casa entram pelo "Aplicar em"). Passam por `usePieceStackItems`
   (`onEditStatus`/`onApplyStatus`), que fecha a caixa antes de abrir a tela. Mesmo sem efeitos,
   o mestre pode tocar nas barras da peça para abrir a caixa e aplicar o primeiro status.
-  Os ajustes de Vida, Stamina e Aura estão em [Status na mesa](status-na-mesa.md).
+  Os ajustes de Vida, Stamina e, após a liberação do Nen da Consciência, Aura estão em
+  [Status na mesa](status-na-mesa.md).
 - **Lista de Personagens:** as etiquetas viram botões (`StatusTag` com `onSelect`) e o fim da faixa ganha "＋ status"
   (`MasterStatusStrip`; o card do mestre sempre tem a faixa, mesmo sem status). `stopPropagation` evita abrir a ficha.
 - **Painel de ação:** as etiquetas continuam só leitura.

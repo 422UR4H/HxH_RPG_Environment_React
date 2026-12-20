@@ -59,7 +59,8 @@ Uma tabela por `kind`: família, nome, ícone (`react-icons/gi`). A ordem das ch
 
 Mora em `PieceAnchoredLayer`/`MapPieceOverlay`, não no Pixi. `usePieceStackItems` gera **um item por casa**; o
 `node` é uma função do raio da peça na tela (`node(radius)`), de onde saem o modo bolinha e as medidas das barras.
-A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida, Stamina e Aura → balão da ação**. Andar vazio não existe.
+A pilha (`PieceStack`) mostra, de baixo para cima, a faixa, as barras disponíveis e o balão da ação.
+Cada parte só ocupa espaço quando aparece.
 
 - **Casa com várias peças** (`cellGroups`): só a faixa e as barras da peça de **cima** (a mesma regra do
   `stackOffsets`, com a `topPieceId` por último). O "×N" que o mapa já desenha avisa que há outras. Os status das
@@ -86,6 +87,9 @@ A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida, Stamina 
   ou nas barras. A roda sobre a caixa não altera o zoom nem fecha a caixa. Se faltar altura, a caixa
   rola por dentro. No seletor a roda muda o valor.
 - **Barras** (`PieceVitalBars`). O mestre recebe todas e o jogador apenas as de seus personagens.
+  Vida e Stamina aparecem normalmente. Aura só aparece na peça e no popover quando a sala
+  a envia após a liberação do Nen da Consciência. `pieceVitals` descarta o 0/0 de sessões antigas.
+  Uma barra liberada com saldo zero e máximo positivo continua visível.
   A largura permanece em 80% da casa. A altura é 8% do diâmetro desenhado, com mínimo de 5 px.
   O vão entre as barras e até a faixa usa o mesmo cálculo, 40% da altura arredondados, mínimo de 2 px.
 - **Anéis** (`pieceRings`). De dentro para fora ficam seleção, inspeção, alvo e turno. Só os ativos
@@ -107,14 +111,18 @@ respeitam a preferência por movimento reduzido.
 
 `adjust_status_bar` envia o recurso, a operação, o valor, o atual visto pelo mestre e um `requestId`.
 Retirar e Somar usam quantidades positivas. Definir aceita o intervalo da ficha, inclusive Vida
-negativa quando permitida. Para mudar a Vida de um Morto, o mestre precisa tirar o efeito.
+negativa quando permitida. Na mesma barra, as três operações lembram a última quantidade
+escolhida pelo mestre. Cada operação limita o valor visível, a prévia e o envio. Se o mestre
+escolher 30 em Retirar e só puder somar 1, Somar mostra e aplica 1. Ao trocar para Definir,
+30 reaparece se estiver dentro dos limites. Editar a quantidade substitui a escolha anterior.
+Trocar de barra reinicia a escolha. Para mudar a Vida de um Morto, o mestre precisa tirar o efeito.
 O cliente espera a resposta antes de confirmar. Cada erro fica junto da respectiva ficha.
 O botão não repete o envio enquanto aguarda ou mostra a confirmação anterior.
 
 `match_full_state.vitals` substitui as barras da sessão e limpa pedidos antigos ao reconectar.
 `character_vitals_updated` substitui as barras de um personagem. `character_hp_changed` preserva
-Stamina, Aura e o mínimo de Vida. Na ausência de uma barra ao vivo, `pieceVitals` consulta o dado
-privado já recebido. A lista, a ficha e o painel usam a mesma atualização de Vida e Stamina.
+Stamina, Aura e o mínimo de Vida. Na ausência de Vida ou Stamina ao vivo, `pieceVitals` consulta
+o dado privado já recebido. A lista, a ficha e o painel usam a mesma atualização de Vida e Stamina.
 
 ### 2. O painel de ação
 

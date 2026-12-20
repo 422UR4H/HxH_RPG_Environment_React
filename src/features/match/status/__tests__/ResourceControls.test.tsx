@@ -93,11 +93,58 @@ describe("ResourceControls", () => {
     action("Retirar");
     expectTarget(58);
     action("Definir");
-    expectTarget(68);
+    expectTarget(10);
     for (const value of [80, 35, 71]) {
       fireEvent.change(amount(), { target: { value: String(value) } });
       expectTarget(value);
     }
+  });
+
+  it("restores the chosen quantity after a temporary limit and sends only the displayed value", () => {
+    restorePointer = mockPointer("mouse");
+    const send = vi.fn();
+    render(<ResourceControls vitals={{ hp: { current: 99, max: 100 } }} initiallyExpanded onAdjust={send} />);
+    fireEvent.change(amount(), { target: { value: "30" } });
+    action("Somar");
+    expect(amount()).toHaveValue("1");
+    expect(screen.getByRole("status")).toHaveTextContent("99 → 100 (+1)");
+    action("Definir");
+    expect(amount()).toHaveValue("30");
+    expect(screen.getByRole("status")).toHaveTextContent("99 → 30 (−69)");
+    action("Retirar");
+    expect(amount()).toHaveValue("30");
+    action("Somar");
+    fireEvent.click(apply());
+    expect(send).toHaveBeenCalledWith({ resource: "hp", operation: "add", value: 1, expectedCurrent: 99 });
+  });
+
+  it("remembers the latest explicit edit across operations but resets when switching bars", () => {
+    restorePointer = mockPointer("touch");
+    render(<ResourceControls vitals={vitals} initiallyExpanded onAdjust={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar" }));
+    action("Somar");
+    expect(amount()).toHaveAttribute("aria-valuenow", "11");
+    fireEvent.wheel(amount(), { deltaY: -100 });
+    action("Definir");
+    expect(amount()).toHaveAttribute("aria-valuenow", "12");
+    selectBar("Stamina");
+    expect(amount()).toHaveAttribute("aria-valuenow", "34");
+  });
+
+  it.each(["0", "-8"])("restores a set value of %s after an impossible addition", (value) => {
+    restorePointer = mockPointer("mouse");
+    const send = vi.fn();
+    render(<ResourceControls vitals={{ hp: { current: 50, max: 50, min: -20 } }} initiallyExpanded onAdjust={send} />);
+    action("Definir");
+    fireEvent.change(amount(), { target: { value } });
+    action("Somar");
+    expect(amount()).toHaveValue("1");
+    fireEvent.click(apply());
+    expect(send).not.toHaveBeenCalled();
+    action("Definir");
+    expect(amount()).toHaveValue(value);
+    fireEvent.click(apply());
+    expect(send).toHaveBeenCalledWith({ resource: "hp", operation: "set", value: Number(value), expectedCurrent: 50 });
   });
 
   it("expands from a bar and previews without modifying the live value", () => {
@@ -156,6 +203,7 @@ describe("ResourceControls", () => {
     const send = vi.fn();
     const { rerender } = render(<ResourceControls vitals={vitals} initiallyExpanded onAdjust={send} />);
     action("Definir");
+    fireEvent.change(amount(), { target: { value: "68" } });
     expect(apply()).toHaveAttribute("aria-disabled", "true");
     fireEvent.change(amount(), { target: { value: "-25" } });
     expect(amount()).toHaveValue("-20");
@@ -205,6 +253,6 @@ describe("ResourceControls", () => {
     selectBar("Stamina");
     action("Definir");
     fireEvent.keyDown(amount(), { key: "ArrowUp" });
-    expect(screen.getByRole("status")).toHaveTextContent("Stamina 34 → 35 (+1)");
+    expect(screen.getByRole("status")).toHaveTextContent("Stamina 34 → 11 (−23)");
   });
 });

@@ -112,7 +112,8 @@ export function ResourceControls({
     if (nextResource === resource && nextOperation === operation) return;
     select(nextResource);
     setOperation(nextOperation);
-    setQuantity(undefined);
+    // Um limite temporário da operação não substitui a escolha do mestre.
+    setQuantity(nextResource === resource ? quantity ?? value : undefined);
     setSent(undefined);
   };
 

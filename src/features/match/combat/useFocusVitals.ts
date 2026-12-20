@@ -89,5 +89,6 @@ export function pieceVitals(
   const hp = live?.hp ?? priv?.health;
   const sp = live?.sp ?? priv?.stamina;
   const aura = live?.aura;
-  return { ...(hp && { hp }), ...(sp && { sp }), ...(aura && { aura }) };
+  // A sala omite Aura sem Nen da Consciência. Sessões antigas enviavam 0/0.
+  return { ...(hp && { hp }), ...(sp && { sp }), ...(aura && aura.max > 0 && { aura }) };
 }

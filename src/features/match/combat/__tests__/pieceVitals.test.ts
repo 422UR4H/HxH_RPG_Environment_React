@@ -18,6 +18,14 @@ describe("pieceVitals", () => {
     expect(pieceVitals("c1", [participant({ stamina: { current: 4, max: 4 } })], { c1: live })).toEqual(live);
   });
 
+  it("omits the legacy 0/0 aura from the piece and its popover", () => {
+    const hp = { current: 18, max: 24 };
+    const sp = { current: 0, max: 8 };
+    const aura = { min: 0, current: 0, max: 0 };
+    expect(pieceVitals("c1", [], { c1: { hp, sp, aura } })).toEqual({ hp, sp });
+    expect(pieceVitals("c1", [], { c1: { aura } })).toEqual({});
+  });
+
   it("falls back to the private health", () => {
     expect(pieceVitals("c1", [participant({ health: { current: 9, max: 10 } })], {})).toEqual({
       hp: { current: 9, max: 10 },
