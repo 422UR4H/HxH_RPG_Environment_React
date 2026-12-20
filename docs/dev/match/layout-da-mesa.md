@@ -346,7 +346,23 @@ Fechar turno ficam no topo da Fila (no celular em pé, o título "Round" + selet
 cena" e "Encerrar partida" ficam na aba Partida. Código: `HeaderRound`, `TurnControls`,
 `QueueHeader`, `MatchTabPanel`.
 
-## O mapa não se mexe
+## Limites da câmera na mesa e na sala de espera
+
+O jogador pode arrastar e afastar até a borda da imagem de fundo. O mestre tem mais meia
+largura à esquerda e à direita e meia altura acima e abaixo. Sem imagem, a referência é o
+retângulo da grade. O editor mantém a câmera livre.
+
+Em `stage/cameraLimits.ts`, a projeção do canvas nos eixos do mapa considera a rotação e,
+para a grade, a compressão vertical. O maior quociente entre a projeção e o espaço permitido
+em cada eixo dá o zoom mínimo. Quando as proporções diferem, parte do mapa pode ficar fora
+da tela mesmo ao enquadrar. A aproximação máxima usa três passos de célula no eixo que
+comporta menos casas. Se isso deixar aparecer área externa, prevalece o zoom mínimo.
+
+`ViewportInner` aplica a escala antes de o Pixi compensar o ponto sob a roda ou a pinça e
+limita a posição depois. O arraste, o botão Enquadrar e a mudança de tamanho também respeitam
+os limites. A câmera só se desloca ao abrir ou fechar uma coluna se necessário para obedecê-los.
+
+## Posição ao mudar o layout
 
 Abrir ou fechar uma coluna lateral (o Histórico à direita, a ficha ou a coluna à esquerda) ou o
 cartão do painel do jogador não mexe no mapa: cada ponto do tabuleiro fica no mesmo lugar da tela (pedido do dono, 2026-11-27). Quando o
@@ -357,8 +373,8 @@ não reenquadra; mede a caixa do canvas na tela e soma a `vp.x`/`vp.y` o quanto 
 último enquadramento, quando muda a **altura** do canvas (o painel de baixo do celular, girar o
 aparelho) ou a **largura da janela** (encolher a janela, encaixá-la em meia tela, DevTools acoplado
 ao lado): aí não foi uma coluna, e o mapa parado podia ficar fora da tela. O botão Enquadrar e a abertura da mesa enquadram sempre. Vale onde há
-enquadramento automático (`fitRequest`: mesa, editor e posicionador de mapa). A camada Pixi não tem
-teste; só a função `resizeShift` tem.
+enquadramento automático (`fitRequest`: mesa, editor e posicionador de mapa). Os testes cobrem `resizeShift`, os limites e os gestos no
+`pixi-viewport`. A conferência visual continua no navegador.
 
 ## Movimento
 

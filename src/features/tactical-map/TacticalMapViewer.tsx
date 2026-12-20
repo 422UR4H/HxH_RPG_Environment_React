@@ -1,3 +1,4 @@
+import type { CameraRole } from "./stage/cameraLimits";
 import { memo } from "react";
 import TacticalMapStage from "./TacticalMapStage";
 import type { TacticalMap, WallSegment, FogState, SlotCoord, PieceIdentity } from "../../types/tacticalMap";
@@ -6,6 +7,7 @@ import type { IntentPreview } from "./utils/intentGeometry";
 import type { ViewportTransform } from "./utils/screenAnchor";
 
 type Props = {
+  cameraRole: CameraRole;
   map: TacticalMap;
   width: number;
   height: number;
@@ -55,7 +57,7 @@ type Props = {
 // Histórico, cada fase das animações). Quem usa passa props estáveis — `map` memorizado,
 // handlers de identidade fixa (`useLatestCallback`), `Set`s memorizados —, senão o memo não vale.
 export default memo(function TacticalMapViewer({
-  map, width, height, npcMap, onWallClick, onWallLongPress, isWallTappable, fog,
+  cameraRole, map, width, height, npcMap, onWallClick, onWallLongPress, isWallTappable, fog,
   piecesInteractive, draggablePieceIds, onPieceSelect, onPieceLongPress,
   selectedPieceId, inspectedPieceId, targetPieceIds, dimmedCharacterIds, activePieceId, onEmptySlotClick,
   suppressPanOnPiecePress, intentPreview, intentGhosts, highlightHoverSlot, fitRequest, fitFocusSlots, fitInsetBottom,
@@ -64,6 +66,7 @@ export default memo(function TacticalMapViewer({
 }: Props) {
   return (
     <TacticalMapStage
+      cameraRole={cameraRole}
       map={map}
       width={width}
       height={height}

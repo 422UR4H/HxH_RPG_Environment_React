@@ -19,7 +19,7 @@ extend({ Container, Graphics, Sprite, Text, Viewport });
 
 export default function TacticalMapStage({
   map, width, height,
-  clampToGrid = false,
+  cameraRole,
   bgInteractive = false,
   onBgPositionChange,
   piecesInteractive,
@@ -136,7 +136,7 @@ export default function TacticalMapStage({
           map={map}
           width={width}
           height={height}
-          clampToGrid={clampToGrid}
+          cameraRole={cameraRole}
           bgInteractive={bgInteractive}
           onBgPositionChange={onBgPositionChange}
           onBgLoadingChange={handleBgLoadingChange}

@@ -707,6 +707,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 <BoardWaitNotice boardUnavailable={game.boardUnavailable} status={combat.status} />
               ) : boardMap && width > 0 && height > 0 ? (
                 <TacticalMapViewer
+                  cameraRole="player"
                   map={boardMap}
                   fog={live.fog}
                   width={width}

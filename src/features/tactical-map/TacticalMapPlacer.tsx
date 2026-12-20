@@ -203,6 +203,7 @@ export default function TacticalMapPlacer({
       <CanvasArea ref={canvasRef}>
         {width > 0 && height > 0 && (
           <TacticalMapStage
+            cameraRole={isMaster ? "master" : "player"}
             map={{ ...map, pieces }}
             fitRequest={fitRequest}
             width={width}
