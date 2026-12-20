@@ -1,3 +1,4 @@
+import { cameraLimits, bindCamera, constrainPan } from "./cameraLimits";
 import "./pixiViewportTypes";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApplication } from "@pixi/react";
@@ -40,7 +41,7 @@ export default function ViewportInner({
   map,
   width,
   height,
-  clampToGrid,
+  cameraRole,
   bgInteractive,
   onBgPositionChange,
   onBgLoadingChange,
@@ -128,10 +129,6 @@ export default function ViewportInner({
     // the momentum plugin would keep the map gliding after release — a UX the
     // user explicitly does not want. The map moves only while held.
     vp.pinch().wheel();
-    vp.on("zoomed", () => {
-      userMovedRef.current = true;
-      setVpScale(vp.scale.x);
-    });
   }, []);
 
   // Report zoom changes up so the DOM drag ghost can match on-screen token size.
@@ -139,18 +136,10 @@ export default function ViewportInner({
     onViewportScaleChange?.(vpScale);
   }, [vpScale, onViewportScaleChange]);
 
-  useEffect(() => {
-    const vp = vpRef.current;
-    if (!vp || !clampToGrid) return;
-    const wb = gridWorldBounds(map.grid);
-    vp.clamp({
-      left: wb.minX,
-      right: wb.maxX,
-      top: wb.minY,
-      bottom: wb.maxY,
-      underflow: "center",
-    });
-  }, [clampToGrid, map.grid]);
+  const limits = useMemo(
+    () => cameraRole ? cameraLimits(cameraRole, map.grid, map.bg, width, height) : null,
+    [cameraRole, map.grid, map.bg, width, height],
+  );
 
   // Regra do dono: abrir ou fechar uma coluna lateral (Histórico, ficha) não mexe no mapa —
   // ele pular a cada coluna era "bem ruim e irritante". Com a janela do mesmo tamanho, mudança
@@ -191,6 +180,13 @@ export default function ViewportInner({
     // primeira coluna aberta — e "primeira medida" reenquadra, o que mexia no mapa.
   }, [app, width, height, vpReady]);
 
+  // Depois da compensação de coluna, inclusive quando o pan manual suspendeu o reenquadramento.
+  useLayoutEffect(() => {
+    const vp = vpRef.current;
+    if (!vpReady || !vp) return;
+    return bindCamera(vp, limits, setVpScale, () => { userMovedRef.current = true; });
+  }, [vpReady, limits]);
+
   // Game only: a camada HTML (botões de reação, balões) ancora coisas nas peças por este
   // enquadramento. Vai pelo ticker, e não pelo evento `moved`, porque o pan é feito pelos
   // nossos handlers de ponteiro na window (escrevem vp.x/vp.y direto e não disparam
@@ -227,7 +223,7 @@ export default function ViewportInner({
     };
   }, [app, vpReady, emitsTransform]);
 
-  // Só no jogo: enquadra a grade inteira, centrada, a cada `fitRequest` novo (montagem ou o
+  // Enquadra a grade ou o foco dentro dos limites da câmera, a cada `fitRequest` novo (montagem ou o
   // botão Enquadrar) e de novo quando o canvas muda de ALTURA (um painel abrindo no celular) ou
   // a janela muda de largura, desde que ninguém tenha arrastado nem dado zoom à mão desde o
   // último enquadramento. Sem isso o mapa abria em 1:1 a partir do canto de cima à esquerda, e
@@ -252,7 +248,7 @@ export default function ViewportInner({
   // Última rodada vista por este efeito: separa "só o canvas mudou de tamanho" das outras
   // causas (grade, primeira peça própria), que continuam reenquadrando como antes.
   const fitSeenRef = useRef<{ gridTrigger: unknown; hasFocus: boolean } | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const vp = vpRef.current;
     if (fitRequest === undefined || !vp || !vpReady || width <= 0 || height <= 0) return;
     const seen = fitSeenRef.current;
@@ -283,10 +279,12 @@ export default function ViewportInner({
         { scale: whole, center },
       ));
     }
-    vp.setZoom(scale, true);
+    if (limits) scale = limits.zoom(scale);
+    vp.setZoom(scale, false);
     vp.moveCenter(center.x, center.y + inset / 2 / scale);
+    constrainPan(vp, limits);
     setVpScale(scale);
-  }, [fitRequest, vpReady, width, height, gridTrigger, hasFocus]);
+  }, [fitRequest, vpReady, width, height, gridTrigger, hasFocus, limits]);
 
   // ─── Viewport pan via DOM events ─────────────────────────────────────────
   //
@@ -361,6 +359,9 @@ export default function ViewportInner({
       userMovedRef.current = true;
       vp.x = next.x;
       vp.y = next.y;
+      constrainPan(vp, limits);
+      // Ao inverter a direção na borda, responde sem ter de desfazer o excesso de arraste.
+      if (vp.x !== next.x || vp.y !== next.y) tracker.arm(e.pointerId, { x: vp.x, y: vp.y });
     };
 
     const onWindowUp = (e: PointerEvent) => {
@@ -382,7 +383,7 @@ export default function ViewportInner({
       window.removeEventListener("pointerup", onWindowUp);
       window.removeEventListener("pointercancel", onWindowUp);
     };
-  }, [app, placingNpcId, bgInteractive, onBgPositionChange, onDragGestureEnd, activeTool]);
+  }, [app, placingNpcId, bgInteractive, onBgPositionChange, onDragGestureEnd, activeTool, limits]);
 
   // Re-assinar os listeners não muda quais dedos estão no chão: só zera ao desmontar.
   useEffect(() => {

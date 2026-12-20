@@ -1,3 +1,4 @@
+import type { CameraRole } from "./cameraLimits";
 import type { TacticalMap, GridShape, SlotCoord, BgImage, FogState } from "../../../types/tacticalMap";
 import type { WallSegment, WallType, WallMaterial, PieceIdentity } from "../../../types/tacticalMap";
 import type { Selection, ToolKind } from "../store/editorStore";
@@ -9,7 +10,7 @@ export type TacticalMapStageProps = {
   map: TacticalMap;
   width: number;
   height: number;
-  clampToGrid?: boolean;
+  cameraRole?: CameraRole;
   bgInteractive?: boolean;
   onBgPositionChange?: (x: number, y: number) => void;
   piecesInteractive?: boolean;
@@ -49,10 +50,10 @@ export type TacticalMapStageProps = {
   activePieceId?: string | null;
   // Game only: outline the empty slot under the pointer — what a tap would choose.
   highlightHoverSlot?: boolean;
-  // Game only: fit the whole grid on screen on mount, and again whenever this changes.
+  // Reenquadra ao montar e quando o pedido muda, respeitando os limites do papel.
   fitRequest?: number;
   // Game (jogador): casas das peças próprias. Com alguma, o enquadramento centra nelas (cerca de
-  // 9 células no lado menor, sem afastar além do mapa inteiro); vazio/ausente = mapa inteiro.
+  // 9 células no lado menor, sem afastar além do mapa inteiro); vazio/ausente = foco na grade.
   fitFocusSlots?: SlotCoord[];
   // Px do canvas cobertos embaixo (o cartão do jogador): o enquadramento centra no que sobra.
   // Só vale quando algo enquadra; mudar o valor não reenquadra. Ausente = 0.
