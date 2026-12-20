@@ -15,6 +15,15 @@ describe("MapPieceOverlay", () => {
     vi.restoreAllMocks();
   });
 
+  it("raises only the open popover above the clock and map hints on small screens", () => {
+    const { container } = render(<MapPieceOverlay width={390} height={372} anchors={[
+      anchor({ key: "open", placement: "above", raised: true }),
+      anchor({ key: "closed", placement: "above" }),
+    ]} />);
+    expect(container.querySelector("[data-anchor=open]")).toHaveStyle({ zIndex: "51" });
+    expect(container.querySelector("[data-anchor=closed]")).not.toHaveStyle({ zIndex: "51" });
+  });
+
   it("apertar um item não chega ao window (o pan do mapa), e o handler do próprio botão roda", () => {
     const onButtonDown = vi.fn();
     const onWindowDown = vi.fn();

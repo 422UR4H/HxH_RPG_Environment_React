@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { StatusEffect } from "../../combat/combatMessages";
 import { PieceStatusBox } from "../PieceStatusBox";
@@ -10,6 +10,24 @@ const owner = { isNpc: true };
 const names = (id: string) => id;
 
 describe("PieceStatusBox", () => {
+  it("refits after the camera moves an anchor without resizing the popover", async () => {
+    const view = render(
+      <div data-overlay-layer>
+        <div data-anchor="piece"><div>
+          <PieceStatusBox isMaster playerName={names} groups={[]} />
+        </div></div>
+      </div>,
+    );
+    const layer = view.container.querySelector<HTMLElement>("[data-overlay-layer]")!;
+    const item = view.container.querySelector<HTMLElement>("[data-anchor]")!;
+    const box = screen.getByRole("group", { name: "Status" });
+    Object.defineProperty(box, "offsetWidth", { value: 318 });
+    layer.getBoundingClientRect = () => new DOMRect(0, 0, 390, 372);
+    box.parentElement!.getBoundingClientRect = () => new DOMRect(82, 175, 20, 20);
+    item.style.left = "92px";
+    await waitFor(() => expect(box.style.getPropertyValue("--shift")).toBe("71px"));
+  });
+
   it("sizes to its content, never over the layer, and keeps the status name on one line", () => {
     render(<PieceStatusBox isMaster={false} playerName={names}
       groups={[{ characterId: "a", name: "Gon", effects: [fx("prone")], owner }]} />);

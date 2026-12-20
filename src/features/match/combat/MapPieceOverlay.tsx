@@ -179,7 +179,9 @@ const Item = styled.div<{ $placement: "above" | "below"; $raised?: boolean }>`
   max-width: calc(100% - 8px); /* a margem do clampToLayer dos dois lados: na tela estreita os botões quebram */
   transform: ${({ $placement }) => ($placement === "above" ? "translate(-50%, -100%)" : "translate(-50%, 0)")};
   pointer-events: none;
-  ${({ $raised }) => ($raised ? "z-index: 1;" : "")}
+  /* Só a pilha aberta passa à frente da barra geral, relógio e avisos (50).
+     O painel do relógio (52) e diálogos continuam por cima. */
+  ${({ $raised }) => ($raised ? "z-index: 51;" : "")}
 `;
 
 // Só o miolo de baixo (os botões) recebe ponteiro; o balão deixa o toque passar ao mapa.

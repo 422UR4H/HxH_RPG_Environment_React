@@ -64,7 +64,17 @@ function PieceStatusBoxBase({ children, groups, isMaster, playerName, onEdit, on
     const observer = new ResizeObserver(fit);
     observer.observe(el);
     observer.observe(layer);
-    return () => observer.disconnect();
+    // Ao girar a tela o Pixi reenquadra as peças depois de a camada mudar
+    // de tamanho. Só a posição da âncora muda nessa segunda etapa.
+    const item = anchor.closest("[data-anchor]");
+    const position = new MutationObserver(fit);
+    const watch = { attributeFilter: ["style"] };
+    if (item) position.observe(item, watch);
+    if (item?.firstElementChild && item.firstElementChild !== el) position.observe(item.firstElementChild, watch);
+    return () => {
+      observer.disconnect();
+      position.disconnect();
+    };
   }, [groups]);
 
   return (

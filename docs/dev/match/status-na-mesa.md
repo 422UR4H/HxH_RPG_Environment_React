@@ -79,6 +79,8 @@ A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida, Stamina 
   efeitos. O jogador só consulta. A caixa mostra as barras da peça superior e agrupa efeitos por
   personagem. Mostra o nome quando há mais de um grupo ou quando as barras são de uma peça e
   os únicos efeitos são de outra. O lápis e “＋ Aplicar status” abrem os formulários existentes.
+  Só a pilha aberta fica acima do relógio e das dicas do mapa. A caixa acompanha a âncora
+  quando a câmera reenquadra o mapa depois de uma mudança de tamanho.
 - **Fechamento** (`useStatusBoxOpen`). Toque fora, Escape, zoom do mapa ou troca da peça superior.
   O contêiner `data-status-anchor` impede que o mapa selecione uma peça ao tocar na caixa, na faixa
   ou nas barras. A roda sobre a caixa não altera o zoom nem fecha a caixa. Se faltar altura, a caixa
