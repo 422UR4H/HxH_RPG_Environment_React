@@ -1,3 +1,4 @@
+import { currentToken, loginPath } from "../features/auth/tableSession";
 import axios from "axios";
 import { apiUrl } from "./serverUrls";
 import { expireSession } from "../features/auth/sessionNotice";
@@ -26,11 +27,15 @@ httpClient.interceptors.response.use(
   (response) => response,
   (error) => {
     // Só com token guardado: um login falho também é 401 e não pode apagar a própria mensagem.
-    if (error.response?.status === 401 && localStorage.getItem("token") && !redirectingToLogin) {
+    const status = error.response?.status;
+    const needsPassword = status === 428 && /^\/matches\/[^/]+\/session$/.test(error.config?.url);
+    if ((status === 401 || needsPassword) && localStorage.getItem("token") && !redirectingToLogin) {
+      const bearer = error.config?.headers?.Authorization;
+      if (bearer && bearer !== `Bearer ${currentToken()}`) return Promise.reject(error);
       redirectingToLogin = true;
       // Sessão expirada: limpa as chaves de auth, deixa o aviso para o login e volta para lá.
       expireSession();
-      window.location.href = "/";
+      window.location.href = loginPath(window.location.pathname);
     }
     return Promise.reject(error);
   }

@@ -1,4 +1,5 @@
-import { createContext, useState, type ReactNode } from "react";
+import { clearEntry } from "../features/auth/tableSession";
+import { createContext, useCallback, useState, type ReactNode } from "react";
 import type { Auth } from "../types/auth";
 import { isJwtExpired } from "../utils/jwt";
 import { expireSession } from "../features/auth/sessionNotice";
@@ -36,12 +37,14 @@ function readStoredToken(): string | null {
 export function TokenProvider({ children }: TokenProviderProps) {
   const [token, setToken] = useState<string | null>(readStoredToken);
 
-  function login(auth: Auth) {
+  const login = useCallback((auth: Auth) => {
+    clearEntry();
     setToken(auth.token);
     localStorage.setItem("token", JSON.stringify(auth));
-  }
+  }, []);
 
   function logout() {
+    clearEntry();
     setToken(null);
     localStorage.removeItem("token");
   }

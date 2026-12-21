@@ -42,6 +42,22 @@ describe("httpClient 401 interceptor", () => {
     });
   });
 
+  it("ignores a late 401 from a previous token", async () => {
+    localStorage.setItem("token", JSON.stringify({ token: "new" }));
+    server.use(http.get(`${baseUrl}/protected`, () => new HttpResponse(null, { status: 401 })));
+    await expect(httpClient.get("/protected", { headers: {Authorization: "Bearer old"} })).rejects.toBeTruthy();
+    expect(localStorage.getItem("token")).not.toBeNull();
+  });
+
+  it.each([401, 428])("returns to the game after login on %i", async (status) => {
+    localStorage.setItem("token", JSON.stringify({ token: "current" }));
+    Object.defineProperty(window.location, "pathname", { value: "/campaigns/c/matches/m/game" });
+    server.use(http.post(`${baseUrl}/matches/m/session`, () => new HttpResponse(null, { status })));
+    await expect(httpClient.post("/matches/m/session")).rejects.toBeTruthy();
+    expect(window.location.href).toBe("/?mesa=%2Fcampaigns%2Fc%2Fmatches%2Fm%2Fgame");
+    expect(localStorage.getItem("token")).toBeNull();
+  });
+
   it("clears token and user from localStorage and redirects to / when a 401 arrives and a session existed", async () => {
     localStorage.setItem("token", "expired-token");
     localStorage.setItem("user", JSON.stringify({ uuid: "user-1", nick: "Gon", email: "gon@test.com" }));

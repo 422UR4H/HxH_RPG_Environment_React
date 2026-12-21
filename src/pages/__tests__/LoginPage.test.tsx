@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { server } from "../../test/server";
 import { renderWithProviders } from "../../test/render";
 import LoginPage from "../LoginPage";
-import { useLocation } from "react-router-dom";
+import { Routes, Route, useLocation } from "react-router-dom";
 import { markSessionExpired } from "../../features/auth/sessionNotice";
 import { SERVER_WAKING_HINT } from "../../services/serverWake";
 
@@ -34,6 +34,17 @@ async function fillAndSubmit() {
 
 describe("LoginPage", () => {
   beforeEach(() => sessionStorage.clear());
+
+  it.each([["/campaigns/c/matches/m/game", "Mesa"], ["//example.org", "Início"]])("validates return path %s", async (path, label) => {
+    server.use(http.post(`${baseUrl}/auth/login`, () => HttpResponse.json({ token: "token", user: { uuid: "user-1" } })));
+    renderWithProviders(<Routes>
+      <Route path="/" element={<LoginPage />} />
+      <Route path="/campaigns/c/matches/m/game" element={<div>Mesa</div>} />
+      <Route path="/home" element={<div>Início</div>} />
+    </Routes>, { route: "/?mesa=" + encodeURIComponent(path), token: null, user: null });
+    await fillAndSubmit();
+    expect(await screen.findByText(label)).toBeInTheDocument();
+  });
 
   it("mostra o detail do 401", async () => {
     server.use(

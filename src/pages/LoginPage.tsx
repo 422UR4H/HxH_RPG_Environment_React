@@ -1,3 +1,4 @@
+import { tableDestination } from "../features/auth/tableSession";
 import { useState, useEffect, type ChangeEvent, type FormEvent } from "react";
 import SignPagesTemplate from "../components/templates/SignPagesTemplate";
 import Form from "../components/atoms/Form";
@@ -27,6 +28,7 @@ export default function LoginPage() {
   const { token, login } = useToken();
   const { putUser } = useUser();
   const location = useLocation();
+  const table = tableDestination(location.search);
   // Vem do cadastro concluído: lido uma vez só (useState guarda o valor inicial) e depois
   // apagado do histórico, para o aviso e o e-mail não voltarem ao recarregar.
   const [registeredEmail] = useState(
@@ -61,8 +63,8 @@ export default function LoginPage() {
   }, [carriesSignUpState, location.pathname, navigate]);
 
   useEffect(() => {
-    if (token) navigate("/home");
-  }, [token, navigate]);
+    if (token) navigate(table ?? "/home", { replace: !!table });
+  }, [token, navigate, table]);
 
   function handleSubmit(e: FormEvent<HTMLFormElement>): void {
     e.preventDefault();
@@ -79,7 +81,6 @@ export default function LoginPage() {
       onSuccess: (data) => {
         login(data);
         putUser(data);
-        navigate("/home");
       },
       onError: (err: unknown) => {
         setError(getLoginErrorMessage(err));
@@ -91,7 +92,8 @@ export default function LoginPage() {
     <SignPagesTemplate>
       <Form onSubmit={handleSubmit}>
         {showNotice && registeredEmail !== undefined && <SignNotice message={REGISTERED_NOTICE} />}
-        {showNotice && registeredEmail === undefined && sessionExpired && (
+        {showNotice && table && <SignNotice message="Entre para voltar à mesa com pelo menos 48 horas de sessão." />}
+        {showNotice && !table && registeredEmail === undefined && sessionExpired && (
           <SignNotice message={SESSION_EXPIRED_NOTICE} />
         )}
         <SignField
