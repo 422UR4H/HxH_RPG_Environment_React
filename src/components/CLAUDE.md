@@ -52,6 +52,8 @@ Estrutura macro: header + colunas + slots. Sem dados, sem lógica de negócio �
   nunca acaba em cinza, cresce com o conteúdo ao rolar (sem `max-height`); no celular deitado (`landscape` e
   altura ≤ 520) a logo vai ao lado da caixa e o login cabe sem rolar (o cadastro pode rolar); a caixa fica
   entre "só a caixa centralizada" e "logo + caixa centralizados". Paddings e margens, no `.styles`.
+  No login, cadastro e início, `RisingClouds` só exibe e anima as nuvens depois que todas carregam.
+  Se uma falhar, a camada inteira sai sem recarregar a página.
 
 > As páginas viram **thin orchestrators**: buscam dados (hooks) e compõem templates + organisms. Não têm styled-components de layout.
 
