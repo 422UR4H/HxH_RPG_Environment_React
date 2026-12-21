@@ -181,6 +181,9 @@ O livro fechado dourado identifica a campanha. O nome vem de
 as fichas de jogador. Há uma consulta por campanha distinta fora do cache.
 Cards e ficha compartilham a chave com o detalhe da campanha. Sem nome
 disponível, a ficha continua utilizável e a capa fica sem selo.
+Ao abrir a visualização avulsa, a página revalida a ficha mesmo com cache
+recente para refletir um aceite ocorrido desde a última leitura. A edição
+e a mesa mantêm sua política de cache.
 
 O selo fica sobre a capa. A ficha reserva espaço para Voltar e, na edição,
 para a câmera. Nomes longos quebram linha sem deslocar a classe e as barras.

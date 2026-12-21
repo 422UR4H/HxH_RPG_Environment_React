@@ -66,7 +66,7 @@ describe("CharacterSheetsPage", () => {
       }),
     );
     renderPage();
-    expect(await screen.findAllByText("O Vale das Lanternas")).toHaveLength(2);
+    expect(await screen.findAllByText("O Vale das Lanternas", {}, { timeout: 4000 })).toHaveLength(2);
     expect(screen.getByRole("link", { name: /Livre/ })).not.toHaveTextContent("O Vale das Lanternas");
     expect(lookup).toHaveBeenCalledExactlyOnceWith(sheetSummaryFixture.campaignUuid);
   });

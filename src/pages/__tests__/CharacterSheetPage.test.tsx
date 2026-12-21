@@ -7,6 +7,7 @@ import { server } from "../../test/server";
 import { renderWithProviders } from "../../test/render";
 import { sheetApiFixture } from "../../test/fixtures/sheet";
 import { userFixture } from "../../test/fixtures/user";
+import { fakeJwt } from "../../test/fakeJwt";
 import CharacterSheetPage from "../CharacterSheetPage";
 
 const mockNavigate = vi.fn();
@@ -46,14 +47,24 @@ describe("CharacterSheetPage", () => {
     expect(await screen.findByText(/TestNick/i)).toBeInTheDocument();
   });
 
-  it("shows the linked campaign on the standalone sheet", async () => {
+  it("shows a newly accepted campaign even when a pending sheet is cached", async () => {
+    const token = fakeJwt();
+    const { queryClient, rerender } = renderWithProviders(<></>, {
+      token,
+      route: "/charactersheet/sheet-1",
+      path: "/charactersheet/:id",
+    });
+    queryClient.setDefaultOptions({ queries: { staleTime: 60_000 } });
+    queryClient.setQueryData(["characterSheet", token, "sheet-1"], {
+      ...sheetApiFixture, submission: { campaignUuid: "campaign-1" },
+    });
     server.use(
       http.get(`${baseUrl}/charactersheets/:id`, () =>
         HttpResponse.json({ characterSheet: { ...sheetApiFixture, campaignUuid: "campaign-1" } }),
       ),
     );
-    renderPage();
-    expect(await screen.findByText("Campanha de Teste")).toBeInTheDocument();
+    rerender(<CharacterSheetPage />);
+    expect(await screen.findByText("Campanha de Teste", {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
   it("renderiza estado vazio se não há token (Navigate dispara redirect)", () => {
