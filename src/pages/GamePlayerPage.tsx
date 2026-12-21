@@ -223,7 +223,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // Empilhado, o painel de ação é um cartão por cima do mapa; com colunas, o painel lateral de sempre.
   const card = layout.stacked && !!actorId;
   const cardOpen = card && panelOpen;
-  // O cartão ainda aparece descendo: o rodapé levantado e o botão redondo ficam até ele sumir (inertes).
+  // O cartão ainda aparece descendo: o recorte e o botão redondo ficam até ele sumir.
   const [cardShown, setCardShown] = useState(false);
   const [mapCover, setMapCover] = useState(0);
   const { sendHeld, markClosed, reopenHeld } = useSendGuard(cardOpen);
@@ -609,6 +609,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
         // O cartão não tem véu: peça e parede continuam tocáveis com ele aberto.
         panelDismissible={!card && playerPanelDismissible({ railActive, hasActor: !!actorId, picking })}
         onDismissPanel={closePanel}
+        playerRail
         panelCard={card}
         cardCompact={picking}
         onCollapseCard={collapseCard}

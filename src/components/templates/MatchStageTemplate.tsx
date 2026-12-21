@@ -74,6 +74,8 @@ type Props = {
   onDismissExpandedAside?: () => void;
   /** No empilhado o painel é um cartão que se arrasta por cima do mapa, com a navegação recortada à frente dele. */
   panelCard?: boolean;
+  /** Reserva a altura do envio no rodapé do jogador mesmo sem personagem. */
+  playerRail?: boolean;
   /** Algo se escolhe no mapa: o cartão encolhe enquanto durar. */
   cardCompact?: boolean;
   /** O cartão foi arrastado até o rodapé. */
@@ -81,8 +83,7 @@ type Props = {
   /** O cartão fechou com o foco dentro dele. */
   onCardFocusLost?: () => void;
   /**
-   * O cartão está à vista: aberto, ou ainda descendo. O rodapé levantado, o recorte e o botão redondo duram
-   * até a descida acabar (voltar à barra plana no meio dela faria aparecer 10 px a mais do cartão de uma vez).
+   * O cartão está à vista: aberto, ou ainda descendo. O recorte e o botão redondo duram até a descida acabar.
    */
   onCardShownChange?: (shown: boolean) => void;
   /** Sem `panelCard`, no empilhado: o conteúdo do painel rola por dentro (`ActionPanelFrame`), não a zona. */
@@ -159,6 +160,7 @@ export default function MatchStageTemplate({
   onDismissExpandedAside,
   asideDropTab,
   panelCard = false,
+  playerRail = panelCard,
   cardCompact = false,
   onCollapseCard,
   onCardFocusLost,
@@ -286,7 +288,7 @@ export default function MatchStageTemplate({
     <Shell>
       <MatchOverscrollGuard />
       <TopBarZone>{topbar}</TopBarZone>
-      <Middle ref={middleRef} $queue={!!queue} $half={panelHalf}>
+      <Middle ref={middleRef} $queue={!!queue} $half={panelHalf} $playerRail={playerRail}>
         <StageZone ref={stageRef} $covered={cardShown || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
           {stage}
           {asideDropTab}
@@ -338,6 +340,7 @@ export default function MatchStageTemplate({
         {sheet && (
           <SheetZone
             ref={sheetZoneRef}
+            $playerRail={playerRail}
             data-testid="match-sheet-zone"
             data-open={sheetOpen || sheetMotion.shown}
             data-closing={(!sheetOpen && sheetMotion.shown) || undefined}
@@ -353,7 +356,7 @@ export default function MatchStageTemplate({
                 </SheetCloseX>
               )}
               {/* O corpo, não a folha: com colunas laterais a folha é `display: contents` e não tem caixa. */}
-              <SheetBody ref={sheetBodyRef} data-table-surface="">{sheet}</SheetBody>
+              <SheetBody $playerRail={playerRail} ref={sheetBodyRef} data-table-surface="">{sheet}</SheetBody>
             </SheetSurface>
           </SheetZone>
         )}
@@ -361,6 +364,7 @@ export default function MatchStageTemplate({
         {aside && (
           <AsideZone
             ref={asideZoneRef}
+            $playerRail={playerRail}
             data-testid="match-aside"
             data-open={asideOpen}
             data-closing={asidePresence.closing || undefined}
@@ -380,7 +384,6 @@ export default function MatchStageTemplate({
               $expanded={drawnExpanded}
               $widthPhase={widthMotion.phase}
               onAnimationEnd={(e) => e.target === e.currentTarget && widthMotion.settle()}
-              $cardOpen={cardShown}
               $headOut={headOut}
               style={headOut ? panelCoverVar(cover) : undefined}
             >

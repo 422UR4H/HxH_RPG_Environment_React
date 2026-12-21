@@ -66,20 +66,19 @@ arraste (ver "Histórico em coluna" em `layout-da-mesa.md`).
 ## O cartão que se arrasta (jogador, empilhado)
 
 Nada rola por dentro do cartão: arrastá-lo (dedo, roda, trackpad, teclado) **é a rolagem nativa da
-`PanelZone`**, com a inércia do sistema. A zona cobre o palco e mais os 56 do rodapé, com a barra
-escondida e `pointer-events: none`; dentro dela vêm um espaçador transparente da altura do palco
-(`CardSpacer`) e o cartão (`CardSurface`, `pointer-events: auto`; o conteúdo, a folga e a faixa atrás da
-navegação, e é só isso que limita até onde ele sobe). Por isso a
-**altura visível do cartão é o `scrollTop`**. Rolar leva a cabeça junto; passando do palco, ela some por
-trás do header (a zona é recortada ali) e o resto do conteúdo continua subindo. `CardSpacer`,
+`PanelZone`**, com a inércia do sistema. A zona cobre o `Middle` inteiro, como a ficha, com a barra
+de rolagem escondida e `pointer-events: none`. O espaçador transparente (`CardSpacer`) vai do cabeçalho até
+a linha do centro do envio, 56 px acima do fim da tela. Depois vem o cartão (`CardSurface`, com
+`pointer-events: auto`). O **`scrollTop` mede a altura do cartão acima dessa linha**. Rolar leva a cabeça
+junto. Ao passar do palco, ela some por trás do header e o resto do conteúdo continua subindo. `CardSpacer`,
 `CardSurface` e `CardContent` existem sempre (fora do cartão, `display: none`/`contents`), para girar a
 tela não remontar o painel.
 
-- **Alturas** (`cardSheet.ts`, px acima do rodapé): inicial = `min(conteúdo até a dobra, 46% da janela)`;
+- **Alturas** (`cardSheet.ts`, px acima da linha do envio): inicial = `min(conteúdo até a dobra, 46% da janela)`;
   abaixo de **96** o arraste recolhe o cartão; máxima = **conteúdo + 24** (`SHEET_TAIL`), nunca mais e nunca
   menos que a inicial (dono, 2026-12-01: "um pouquinho depois do último elemento"). Conteúdo menor que o
   palco: o cartão para quando mostra tudo + a folga. Maior: sobe por trás do header até o fim do conteúdo + a
-  folga ficar acima do rodapé (os 30 px que o botão redondo e a barra levantada cobrem já estão no conteúdo).
+  folga ficar acima do rodapé (os 30 px reservados para o envio já estão no conteúdo).
   O conteúdo mudou (um `ResizeObserver` nele): se o cartão passou do limite novo, desce até ele (o navegador
   prende a rolagem, e isso não conta como a pessoa ter mexido); se não, não se mexe.
 - **A dobra:** o slot `below` do `ActionPanelFrame` (`data-panel-below`) vem depois do miolo e não conta na
@@ -111,10 +110,9 @@ tela não remontar o painel.
   subida onde está e marcam a altura como "mexida" (a rolagem nativa segue dali). **Descida:** `useCardSheet`
   devolve `{ shown }` (`open` ou descendo); a zona fica visível com `data-closing` (superfície com
   `pointer-events: none` e zona sem rolagem: o toque é do mapa e um dedo que seguia no cartão não briga com a
-  animação), e o que fecha de verdade (zerar, `onCover(0, true)`, `onFocusLost`) vem ao fim. O rodapé levantado, o recorte e o botão
-  redondo **ficam até o fim da descida** (`RailZone $notched` segue `card.shown`; o template avisa a página por
-  `onCardShownChange`, e o botão, inerte e `aria-disabled` na descida, não envia): baixar a barra 10 px no meio
-  dela faria aparecer 10 px a mais do cartão de uma vez. A altura visível acima do rodapé só diminui ao fechar.
+  animação), e o que fecha de verdade (zerar, `onCover(0, true)`, `onFocusLost`) vem ao fim. O recorte e o botão
+  redondo **ficam até o fim da descida**. O template usa `card.shown` em `RailZone $notched` e avisa a página
+  por `onCardShownChange`. Durante a descida o botão ignora o envio.
   Recolhido pelo gesto (arraste, roda, inércia), a descida **continua o gesto sem pausa** (dono, 2026-12-04:
   "continuar deslizando sem atrito até fechar, de fato"): começa **no mesmo quadro** em que o cartão passa abaixo de
   96 px (`collapseByGesture(velocity, now)`), parte da velocidade dos últimos quadros (`coastVelocity`) e some ainda
@@ -153,7 +151,8 @@ tela não remontar o painel.
   dedo) e o que começou no mapa não vale no cartão (o que cresceu na volta da escolha da fuga, ou acabou
   de abrir). Os botões de reação (no mapa ou no painel, jogador ou mestre) agem no `pointerup` e engolem o
   `mousedown`/`click` do próprio toque (`swallowGhostPress`): sem isso ele fecharia a caixa do Repelir ou
-  cancelaria a fuga. Ao lado do cartão (20 px) e em volta das barras, o toque é do mapa.
+  cancelaria a fuga. Nas margens do cartão (12 px abaixo de 600 px de largura, 16 px no tablet em pé)
+  e em volta das barras, o toque chega ao mapa ou à coluna descoberta do Histórico.
 - **A ficha (folha)** usa o mesmo hook, com a altura inicial dela (`sheetInitial`) e sem `onCover` nem
   `compact`: ver "Ficha" em `layout-da-mesa.md`. Ela fica aberta ao virar coluna ou caixa; sem espaçador
   medido o hook não toca em clique nem em roda, e de volta ao empilhado a altura recomeça da inicial.
@@ -181,22 +180,20 @@ cima do mapa e:
 Rodapé empilhado do jogador: **Ficha · Ação · Inventário** (Inventário desabilitado, "em breve").
 Com o cartão aberto, "Ação" vira o botão redondo "Enviar ação" (verde; cinza se não dá para enviar)
 e o `RailNav` pinta a barra por um SVG (`notchPath`) com um recorte em "U" por onde o cartão aparece.
-Números em `railNotch.ts`: botão de 48 (`ORB_SIZE`), raio do U 31 (24 + 7 de folga igual em toda a
-volta), concordância de 12, e a barra aberta **sobe 10 px** (`NAV_RAISE`) acima dos 56. Sobe porque
-o centro do botão fica na linha de cima da barra e o U precisa de parede dos dois lados; sem essa
-altura extra o botão sairia do cartão pela barra plana. Por isso o `ActionPanelFrame` (`notched`) guarda 30 px
-de `padding-bottom` no miolo: 24 que o botão sobe acima da barra de 56 (já contam os 10 da barra
-levantada) + 6 de folga. O recorte é centrado na **tela** (o rodapé tem a largura toda) e o cartão, na
-**coluna do mapa**: no tablet em pé com o Histórico encaixado os dois centros não coincidem. Com o
-cartão aberto, a coluna do Histórico ganha 10 px de `padding-bottom` ali (`RAIL_RAISE`), para a barra
-levantada não cobrir o fim dela. Sem largura medida (1º
-quadro) a barra fica plana em vez de piscar. Com colunas, o "Enviar ação" é um botão grande no pé da
-coluna (`FootSendButton`), sem recorte.
+A grade reserva **66 px** com a Ação aberta, com a ficha ou com tudo fechado. O centro do envio
+fica 10 px abaixo do topo da barra (`ORB_CENTER_Y` em `railNotch.ts`). O botão de 48 px
+(`ORB_SIZE`) sobe 14 px acima dela. O recorte tem raio de 31 px, com 7 px de folga em torno do
+botão e concordância de 12 px. O `ActionPanelFrame` (`notched`) reserva 30 px no miolo, os 24 px
+do centro ao topo do botão mais 6 px de folga. No primeiro quadro, antes da medida, a barra fica plana.
+
+O cartão, o recorte e o botão ficam centrados na tela mesmo com o Histórico encaixado. A coluna do
+Histórico termina acima da navegação. Nas colunas laterais, o "Enviar ação" fica no pé da coluna
+(`FootSendButton`), sem recorte.
 
 ## O mapa não se mexe
 
-O cartão mora na área do palco, por cima do mapa (z-index 45, atrás da navegação; o recorte da barra
-deixa ver o cartão). O mapa não muda de tamanho nem se mexe ao abrir e fechar.
+O cartão passa por cima do mapa e do Histórico encaixado (z-index 45), por trás da navegação.
+O recorte da barra deixa ver o cartão. O mapa não muda de tamanho nem se mexe ao abrir e fechar.
 O que muda é o que fica **visível**: `fitInsetBottom` (`ViewportInner`) diz quanto do pé do canvas
 está coberto (o `onPanelCover` do template: no jogador, a altura **atual** do cartão, contada até 60% do palco, + `headOverhang(largura do cartão)`, o círculo que vaza e a folga), e o enquadramento
 (abertura, "Enquadrar", novo foco, girar a tela) usa só a parte de cima, nunca menos de 40% do canvas:

@@ -58,7 +58,7 @@ fica com 200 (por cima do mapa); 1024×768, o Tab S9 em pé, o monitor em pé e 
 
 | Zona | Celular em pé | Tablet em pé | Celular deitado | Deitado < 1280 (tablet, janela) | Computador | Widescreen |
 |---|---|---|---|---|---|---|
-| Navegação | rodapé 56 | rodapé 56 | coluna 72 | coluna 72 | coluna 72 | coluna 72 |
+| Navegação | rodapé 66 (jogador), 56 (mestre) | idem | coluna 72 | coluna 72 | coluna 72 | coluna 72 |
 | Painel do mestre | metade da altura, fixo | idem | coluna 320 (280 nas compactas) | coluna 320, metade de cima | coluna 320, metade de cima | coluna 320 |
 | Fila do mestre | aba do painel | aba do painel; a partir de 900, coluna 320 à esquerda do painel de baixo | metade de baixo (320) se dividir (≥ 500 de altura); senão coluna 240 em duas colunas (≥ 1152); senão coluna 200 nas compactas (872–1151); senão aba | metade de baixo (320) | metade de baixo (320) | coluna 240, à esquerda do painel |
 | Painel do jogador | cartão por cima do mapa | cartão por cima do mapa | coluna 340 | coluna 340 | coluna 340 | coluna 340 |
@@ -92,7 +92,8 @@ tem X e rola por dentro.
 
 - **`MatchStageTemplate` (+ `.styles.ts`)** decide ONDE cada zona fica, só com CSS (grid por
   media query). Rodapé e coluna são o mesmo `rail`: quem o deita é o CSS, não um ramo de JS.
-  `RAIL_BAR_HEIGHT` (56) vem de `MatchStageTemplate.styles.ts`.
+  A grade reserva 66 px no jogador (`playerRail`, mesmo sem personagem) e 56 px no mestre.
+  As medidas vêm de `cardSheet.ts` (`PLAYER_RAIL_HEIGHT` e `RAIL_BAR_HEIGHT`).
 - **`useMatchLayout({ columnWidth, queue })`** decide O QUE vai em cada zona: `stacked` (empilhado:
   `!side`), `landscape` (celular deitado), `landscapeSplit`, `twoColumns`, `twoColumnsCompact`, `stackedWide`, `wide`,
   `asideNarrow` (o Histórico de 200), `asideIsDrawer` (`stacked && !tabletPortrait`),
@@ -153,8 +154,9 @@ da mesa depende de passar o gesto adiante.
 Barra geral e botão de enquadrar do mapa 30 · pílula do relógio 40 · cartão do painel do
 jogador 45 (por trás da navegação) · avisos do palco 50 · painel
 do relógio 52 · folha de status atrás da ficha (e o véu dela) 52 · véu da ficha 53 · ficha (folha ou caixa) 54 · navegação e véus do painel/gaveta 55 ·
-gaveta do Histórico 60. A folha desce por TRÁS da navegação (o rodapé fica por cima; a
-folha tem `padding-bottom` de 56 + 24 de folga). Detalhe do comentário em `MatchStageTemplate.styles.ts`.
+gaveta do Histórico 60. A folha desce por trás da navegação e deixa 24 px de folga acima dela no fim da
+rolagem. A superfície reserva 56 + 24 px. Na ficha do jogador, o corpo reserva mais 10 px para completar a
+altura do rodapé. A folha de status do mestre continua de ponta a ponta, acima dos 56 px de navegação.
 
 **Ficha × folha de status do mestre: quem abriu por último fica na frente.** As folhas de status
 (`sheetFrame`, empilhado e celular deitado) moram na camada da ficha (54, véu em 53) e vencem pela ordem do
@@ -167,9 +169,9 @@ janela central do computador (100) é modal e não muda.
 
 ## Ficha
 
-- **Folha (empilhado: celular e tablet em pé, mestre e jogador):** 16 px das laterais, cantos de 22 px em
-  cima, por trás do rodapé. A folha **inteira se arrasta**, como o cartão do jogador (dono, 2026-12-01): nada
-  rola por dentro e não há barra. Abre com o topo a 20% da altura abaixo do header (carregando ou não,
+- **Folha (empilhado, mestre e jogador)** — A margem de cada lado mede 12 px abaixo de 600 px de largura e
+  16 px no tablet em pé. A folha tem cantos de 22 px em cima e passa por trás do rodapé.
+  Ela **se arrasta inteira**, como o cartão do jogador (dono, 2026-12-01), sem rolagem interna nem barra. Abre com o topo a 20% da altura abaixo do header (carregando ou não,
   `sheetInitial`), sobe por trás do header até o fim do conteúdo + 24 px, desce e, abaixo de 96 px, **fecha**
   (`onDismissSheet`). **A inércia do dedo é do navegador, com dois ímãs** (`holdsCoast`, só a ficha; dono,
   2026-12-04, 2.ª rodada: "quero algo que deslize naturalmente"; "não deve ser obrigatório ela fechar se passar do
@@ -249,8 +251,9 @@ janela central do computador (100) é modal e não muda.
 
 ## Painel do jogador (cartão)
 
-Empilhado, o painel de ação do jogador é um **cartão por cima do mapa**, que mora na área do palco
-(o mapa não muda de tamanho) e se arrasta inteiro, do rodapé até por trás do header. O rodapé tem três itens, **Ficha · Ação · Inventário** (o último
+Empilhado, o painel de ação do jogador é um **cartão por cima do mapa**. Ocupa a mesma largura da ficha,
+inclusive com o Histórico encaixado, e se arrasta inteiro do rodapé até por trás do header.
+Abrir e fechar o cartão mantém o tamanho do mapa. O rodapé tem três itens, **Ficha · Ação · Inventário** (o último
 desabilitado, "em breve"); com o cartão aberto, "Ação" vira o botão redondo "Enviar ação" num
 recorte em "U" da barra. Com colunas é o painel lateral de 340, com o "Enviar ação" no pé. Tudo
 sobre o cartão (círculo, o que o recolhe, recorte, limites) está em `painel-de-acao.md`.
@@ -299,9 +302,8 @@ abrindo o Histórico por cima do mapa durante os arrastes (verificado em 907×30
 **Tablet em pé (empilhado, ≥ 600 px):** coluna encaixada de 280 px à direita (era 200; com a regra do
 mapa sobra 473 no Tab S9), **só na faixa do
 mapa**: o painel de baixo e a navegação passam por baixo dela, na largura toda. Sem sombra, sem
-véu; fica aberta até tocar de novo no botão e não fecha a ficha nem é fechada por ela. A folha da
-ficha, que abre por cima, passa na frente da coluna (a coluna sai da pilha da gaveta: `z-index:
-auto`).
+véu; fica aberta até tocar de novo no botão e não fecha a ficha nem é fechada por ela. Tanto a ficha quanto
+o cartão de Ação passam na frente da coluna encaixada (`z-index: auto`).
 
 **Coluna encaixada × por cima:** a coluna encaixada (o Histórico em coluna, a ficha no lugar da
 coluna) não tem sombra. Sombra é só de quem abre por cima: a gaveta do celular em pé, a folha e a
@@ -399,10 +401,10 @@ vem; abrir 320 ms em desaceleração cúbica (`MOTION_OPEN_*`), fechar 240 ms em
 **Histórico (`MatchStageTemplate`):** a própria célula (`AsideZone`) desliza da borda direita em todo modo
 (gaveta, ampliado, coluna encaixada); a distância vem de `--slide-from` (a largura + 40 da sombra; nos modos
 ampliados, 320, porque a célula tem largura 0 e a superfície vaza). **Em coluna, entrar e sair são diferentes.**
-**Entrando**, a célula é tomada no clique (o palco encolhe e tudo o que flutua nele, como pílula do relógio, dicas,
-Arrumar/Enquadrar e o cartão do jogador, já vai para o lugar final) e o Histórico desliza dentro da própria célula,
-na camada normal (z auto: a ficha e a cabeça do painel ficam na frente). Só o canvas do mapa mantém a largura
-antiga: o template mede a célula num `useLayoutEffect` e escreve `--aside-cover` + `data-aside-cover` no palco; o
+**Entrando**, a célula é tomada no clique. O palco encolhe e a pílula do relógio, as dicas e os botões
+Arrumar/Enquadrar já vão para o lugar final. O Histórico desliza dentro da própria célula, na camada
+normal (z auto). A ficha, o cartão de Ação e a cabeça do painel ficam na frente. Só o canvas do mapa
+mantém a largura antiga enquanto o template mede a célula num `useLayoutEffect` e escreve `--aside-cover` + `data-aside-cover` no palco; o
 `CanvasWrapper` usa `right: calc(-1 * var(--aside-cover))` e o palco, com `overflow: visible` e
 `clip-path: inset(0 calc(-1 * var(--aside-cover)) 0 0)` (não `overflow-x: visible`, que viraria rolável), deixa o
 mapa vazar só para a direita. O `clip-path` também cria o contexto de empilhamento que mantém o mapa por baixo do

@@ -2,10 +2,10 @@ import { useRef, type ReactNode, type Ref } from "react";
 import { GiPadlock } from "react-icons/gi";
 import { IoSend } from "react-icons/io5";
 import styled, { css } from "styled-components";
-import { RAIL_BAR_HEIGHT } from "../../../components/templates/MatchStageTemplate.styles";
+import { PLAYER_RAIL_HEIGHT } from "../../../components/templates/cardSheet";
 import { useResizeObserver } from "../../../hooks/useResizeObserver";
 import { colors } from "../../../styles/tokens";
-import { NAV_RAISE, notchPath, ORB_SIZE } from "./railNotch";
+import { ORB_CENTER_Y, notchPath, ORB_SIZE } from "./railNotch";
 
 export type RailNavItem = {
   id: string;
@@ -49,13 +49,12 @@ export default function RailNav({
 }) {
   const navRef = useRef<HTMLDivElement>(null);
   const { width } = useResizeObserver(navRef);
-  const barHeight = RAIL_BAR_HEIGHT + NAV_RAISE;
   return (
     // Sem largura medida (1º quadro) não há traço: a barra fica pintada, plana, em vez de piscar.
     <Nav ref={navRef} $sending={!!send} $measured={width > 0}>
       {send && width > 0 && (
         <NotchedBar data-rail-bar aria-hidden>
-          <path d={notchPath(width, barHeight)} fill={colors.surfaceNav} />
+          <path d={notchPath(width, PLAYER_RAIL_HEIGHT)} fill={colors.surfaceNav} />
         </NotchedBar>
       )}
       {items.map((item) => {
@@ -126,8 +125,7 @@ const Nav = styled.div<{ $sending: boolean; $measured: boolean }>`
 `;
 
 /*
- * A barra aberta, num traço só. Ancorada no RailZone (o positioned mais próximo): sobe `NAV_RAISE`
- * acima dele. Vem antes dos itens no DOM, e eles são positioned: ficam por cima dela.
+ * A barra aberta, num traço só. Ancorada no RailZone, antes dos itens que ficam por cima dela.
  */
 const NotchedBar = styled.svg`
   position: absolute;
@@ -135,7 +133,7 @@ const NotchedBar = styled.svg`
   right: 0;
   bottom: 0;
   width: 100%;
-  height: ${RAIL_BAR_HEIGHT + NAV_RAISE}px;
+  height: ${PLAYER_RAIL_HEIGHT}px;
   pointer-events: none;
   filter: drop-shadow(0 -3px 6px ${colors.shadowStrong});
 `;
@@ -199,10 +197,10 @@ const SendButton = styled(NavButton)`
   }
 `;
 
-/* O botão redondo: centro na linha de cima da barra, 10 px abaixo do topo levantado. */
+/* O centro do botão coincide com o centro do recorte. */
 const Orb = styled.span`
   position: absolute;
-  top: -${ORB_SIZE / 2}px;
+  top: ${ORB_CENTER_Y - ORB_SIZE / 2}px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
