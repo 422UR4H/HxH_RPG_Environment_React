@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import RisingClouds from "../RisingClouds";
 import {
@@ -46,6 +46,25 @@ function isOnScreen(box: Box, viewport: Viewport): boolean {
 }
 
 describe("RisingClouds", () => {
+  it("keeps the backdrop hidden until every cloud loads", () => {
+    const { container } = render(<RisingClouds />);
+    const backdrop = container.firstElementChild;
+    const images = Array.from(container.querySelectorAll("img"));
+    expect(backdrop).not.toBeVisible();
+    images.slice(1).forEach((image) => fireEvent.load(image));
+    expect(backdrop).not.toBeVisible();
+    fireEvent.load(images[0]);
+    expect(backdrop).toBeVisible();
+  });
+
+  it("removes the entire backdrop if any cloud fails", () => {
+    const { container } = render(<RisingClouds />);
+    const images = container.querySelectorAll("img");
+    fireEvent.load(images[0]);
+    fireEvent.error(images[1]);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("renders a decorative layer hidden from assistive tech", () => {
     const { container } = render(<RisingClouds />);
     const layer = container.firstElementChild as HTMLElement;

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import styled, { keyframes } from "styled-components";
 import cloudImage from "../../assets/images/cloud.webp";
 import cloud2Image from "../../assets/images/cloud2.webp";
@@ -37,8 +38,13 @@ const IMAGE_SOURCES: Record<CloudImageKey, string> = {
  * da página não precisa de `z-index` nenhum.
  */
 export default function RisingClouds() {
+  const [loadedCount, setLoadedCount] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  if (failed) return null;
+
   return (
-    <Backdrop aria-hidden="true">
+    <Backdrop aria-hidden="true" hidden={loadedCount < CLOUDS.length}>
       <Layer>
         {CLOUDS.map((cloud, index) => {
           const { widthVmax, startLeft, opacity } = cloudGeometry(cloud);
@@ -54,6 +60,8 @@ export default function RisingClouds() {
             >
               <CloudImage
                 src={IMAGE_SOURCES[cloud.image]}
+                onLoad={() => setLoadedCount((count) => count + 1)}
+                onError={() => setFailed(true)}
                 width={size.width}
                 height={size.height}
                 alt=""
