@@ -35,6 +35,25 @@ hooks/ (React Query)  →  services/ (Axios, fronteira HTTP)  →  backend Go
 - **`src/hooks/`** — React Query por cima de `src/services/`. Ver seção seguinte.
 - **`src/services/`** — a fronteira HTTP. Chamadas Axios cruas, sem lógica de UI.
 
+## Sessão na entrada da mesa
+
+Ao chegar a `GamePage` pelo lobby ou pelo botão de entrar, `useTableEntry` espera os
+detalhes da partida e prepara a sessão com `POST /matches/{uuid}/session`. O servidor
+verifica o acesso e a janela de 48 horas. Se houver troca de token, o contexto e o
+armazenamento recebem o novo valor antes de montar a mesa, abrir o WebSocket e
+consultar o histórico. O lobby não solicita renovação. Uma falha temporária oferece
+nova tentativa.
+
+`sessionStorage["tableEntry"]` associa partida, usuário, a data do login original e o fim da janela. Só uma recarga na mesma aba dentro da janela pula o POST.
+Uma renovação em outra aba preserva o prazo da primeira mesa se o novo token cobrir a janela.
+Os servidores ainda validam o acesso. Sair da mesa pelo aplicativo, trocar de conta
+ou perder a sessão limpa a referência. A reconexão de rede usa o token da mesa.
+
+Na mesa, o interceptor de 401 ou 428 da preparação direciona ao login com `?mesa=`.
+O mesmo ocorre ao abrir a rota com uma credencial já vencida. O login aceita apenas
+caminhos internos de mesa e retorna à partida para verificar o acesso outra vez.
+Uma resposta atrasada de uma credencial anterior não substitui nem apaga o novo login.
+
 ## Como os dados entram: hooks + services
 
 Todo hook de leitura em `src/hooks/` segue o mesmo padrão. Exemplo real,

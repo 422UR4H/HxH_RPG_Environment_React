@@ -1,3 +1,5 @@
+import { clearEntry } from "./tableSession";
+
 export const SESSION_EXPIRED_KEY = "sessionExpired";
 
 // sessionStorage (e não localStorage): o aviso vale para esta aba, uma vez, e some ao fechá-la.
@@ -33,5 +35,6 @@ export function consumeSessionExpired(): boolean {
 export function expireSession(): void {
   localStorage.removeItem("token");
   localStorage.removeItem("user");
+  clearEntry();
   markSessionExpired();
 }

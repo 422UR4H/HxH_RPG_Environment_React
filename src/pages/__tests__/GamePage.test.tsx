@@ -3,13 +3,14 @@
 // GamePage é a ROTA (Tarefa 12): loading guard + escolha da página pelo papel. Os
 // comportamentos de tela (mapa, ação, histórico...) são cobertos por
 // GamePlayerPage.test.tsx — aqui só o que é responsabilidade da rota.
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { http, HttpResponse, delay } from "msw";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { server } from "../../test/server";
 import { renderWithProviders } from "../../test/render";
 import { matchApiFixture, matchAsMasterApi, matchEndedApi } from "../../test/fixtures/match";
+import { fakeJwt } from "../../test/fakeJwt";
 import GamePage from "../GamePage";
 
 const baseUrl = "http://localhost:5000";
@@ -23,6 +24,43 @@ function renderPage(opts: Parameters<typeof renderWithProviders>[1] = {}) {
 }
 
 describe("GamePage (rota)", () => {
+  const renewed = fakeJwt(Math.floor(Date.now() / 1000) + 172800);
+  const windowEndsAt = new Date(Math.floor(Date.now() / 1000) * 1000 + 172800000).toISOString();
+  beforeEach(() => {
+    sessionStorage.clear();
+    server.use(http.post(`${baseUrl}/matches/:id/session`, () =>
+      HttpResponse.json({ token: renewed, windowEndsAt }),
+    ));
+  });
+
+  it("allows retry without opening the table on a transient failure", async () => {
+    server.use(
+      http.get(`${baseUrl}/matches/:id`, () => HttpResponse.json({ match: matchApiFixture })),
+      http.post(`${baseUrl}/matches/:id/session`, () => new HttpResponse(null, { status: 500 }), { once: true }),
+      http.get(`${baseUrl}/matches/:id/map`, () => new HttpResponse(null, { status: 204 })),
+      http.get(`${baseUrl}/matches/:id/participants`, () => HttpResponse.json({ participants: [] })),
+    );
+    renderPage();
+    const retry = await screen.findByRole("button", { name: "Tentar de novo" });
+    expect(screen.queryByRole("button", { name: /^ação$/i })).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    expect(await screen.findByRole("button", { name: /^ação$/i })).toBeInTheDocument();
+  });
+
+  it("ignores a renewal after another tab changes accounts", async () => {
+    const latest = JSON.stringify({ token: "another-account" });
+    server.use(
+      http.get(`${baseUrl}/matches/:id`, () => HttpResponse.json({ match: matchApiFixture })),
+      http.post(`${baseUrl}/matches/:id/session`, () => {
+        localStorage.setItem("token", latest);
+        return HttpResponse.json({ token: renewed, windowEndsAt: new Date(Date.now()+10000).toISOString() });
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText(/sessão mudou/i)).toBeInTheDocument();
+    expect(localStorage.getItem("token")).toBe(latest);
+  });
+
   it("mostra o loading guard enquanto a partida ainda não chegou", async () => {
     server.use(
       http.get(`${baseUrl}/matches/:id`, async () => {
@@ -56,6 +94,51 @@ describe("GamePage (rota)", () => {
 
     expect(await screen.findByRole("button", { name: /^ação$/i })).toBeInTheDocument();
   });
+
+  it("sends expired logins back to the requested table", async () => {
+    function Location() { return <span>{useLocation().search}</span>; }
+    renderWithProviders(<Routes>
+      <Route path="/campaigns/:campaignId/matches/:matchId/game" element={<GamePage />} />
+      <Route path="/" element={<Location />} />
+    </Routes>, { token: fakeJwt(1), route: "/campaigns/c/matches/m/game" });
+    expect(await screen.findByText("?mesa=%2Fcampaigns%2Fc%2Fmatches%2Fm%2Fgame")).toBeInTheDocument();
+  });
+
+  it("resumes on reload, but a copied tab or departure must prepare again", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${baseUrl}/matches/:id`, () => HttpResponse.json({ match: matchApiFixture })),
+      http.get(`${baseUrl}/matches/:id/map`, () => new HttpResponse(null, { status: 204 })),
+      http.get(`${baseUrl}/matches/:id/participants`, () => HttpResponse.json({ participants: [] })),
+      http.post(`${baseUrl}/matches/:id/session`, () => {
+        requests++;
+        return HttpResponse.json({ token: renewed, windowEndsAt });
+      }),
+    );
+    const first = renderPage();
+    await screen.findByRole("button", { name: /^ação$/i });
+    const saved = sessionStorage.getItem("tableEntry")!;
+    expect(saved).toBeTruthy();
+    first.unmount();
+    expect(sessionStorage.getItem("tableEntry")).toBeNull();
+    const nav = vi.fn(() => [{ type: "reload" }]);
+    const original = performance.getEntriesByType;
+    performance.getEntriesByType = nav as unknown as typeof original;
+    try {
+      sessionStorage.setItem("tableEntry", saved);
+      const reload = renderPage({ token: renewed });
+      await screen.findByRole("button", { name: /^ação$/i });
+      expect(requests).toBe(1);
+      reload.unmount();
+      nav.mockReturnValue([{ type: "navigate" }]);
+      sessionStorage.setItem("tableEntry", saved);
+      renderPage({ token: renewed });
+      await screen.findByRole("button", { name: /^ação$/i });
+      expect(requests).toBe(2);
+    } finally {
+      performance.getEntriesByType = original;
+    }
+  }, 10000);
 
   it("leaves fullscreen when the route unmounts", async () => {
     server.use(
@@ -96,6 +179,7 @@ describe("GamePage (rota)", () => {
     renderPage();
 
     expect(await screen.findByRole("button", { name: /^fila/i })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("token")!).token).toBe(renewed);
     expect(screen.getByRole("button", { name: /^agir$/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^ação$/i })).not.toBeInTheDocument();
   });

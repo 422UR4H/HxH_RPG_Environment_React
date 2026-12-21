@@ -5,6 +5,13 @@ import type { MatchHistory } from "../types/matchHistory";
 import { normalizeMatchHistory } from "./normalizeMatchHistory";
 
 export const matchService = {
+  prepareSession: (token: string, matchId: string, signal: AbortSignal) =>
+    httpClient
+      .post<{ token: string; windowEndsAt: string }>(
+        `/matches/${matchId}/session`, undefined, { ...config(token), signal },
+      )
+      .then(({ data }) => data),
+
   createMatch: (token: string, matchData: object): Promise<Match> =>
     httpClient
       .post<{ match: Match }>("/matches", matchData, config(token))
