@@ -25,10 +25,11 @@ function renderPage(opts: Parameters<typeof renderWithProviders>[1] = {}) {
 
 describe("GamePage (rota)", () => {
   const renewed = fakeJwt(Math.floor(Date.now() / 1000) + 172800);
+  const windowEndsAt = new Date(Math.floor(Date.now() / 1000) * 1000 + 172800000).toISOString();
   beforeEach(() => {
     sessionStorage.clear();
     server.use(http.post(`${baseUrl}/matches/:id/session`, () =>
-      HttpResponse.json({ token: renewed, windowEndsAt: new Date(Date.now() + 172800000).toISOString() }),
+      HttpResponse.json({ token: renewed, windowEndsAt }),
     ));
   });
 
@@ -111,7 +112,7 @@ describe("GamePage (rota)", () => {
       http.get(`${baseUrl}/matches/:id/participants`, () => HttpResponse.json({ participants: [] })),
       http.post(`${baseUrl}/matches/:id/session`, () => {
         requests++;
-        return HttpResponse.json({ token: renewed, windowEndsAt: new Date(Date.now() + 172800000).toISOString() });
+        return HttpResponse.json({ token: renewed, windowEndsAt });
       }),
     );
     const first = renderPage();

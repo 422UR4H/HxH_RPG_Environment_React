@@ -44,8 +44,8 @@ armazenamento recebem o novo valor antes de montar a mesa, abrir o WebSocket e
 consultar o histórico. O lobby não solicita renovação. Uma falha temporária oferece
 nova tentativa.
 
-`sessionStorage["tableEntry"]` associa partida, usuário, um trecho da assinatura do
-JWT e o fim da janela. Só uma recarga na mesma aba dentro da janela pula o POST.
+`sessionStorage["tableEntry"]` associa partida, usuário, a data do login original e o fim da janela. Só uma recarga na mesma aba dentro da janela pula o POST.
+Uma renovação em outra aba preserva o prazo da primeira mesa se o novo token cobrir a janela.
 Os servidores ainda validam o acesso. Sair da mesa pelo aplicativo, trocar de conta
 ou perder a sessão limpa a referência. A reconexão de rede usa o token da mesa.
 

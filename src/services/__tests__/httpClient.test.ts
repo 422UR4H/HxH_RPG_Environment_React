@@ -42,6 +42,14 @@ describe("httpClient 401 interceptor", () => {
     });
   });
 
+  it("preserves a login from another tab on incorrect password", async () => {
+    const other = JSON.stringify({ token: "other" });
+    localStorage.setItem("token", other);
+    server.use(http.post(`${baseUrl}/auth/login`, () => new HttpResponse(null, { status: 401 })));
+    await expect(httpClient.post("/auth/login")).rejects.toBeTruthy();
+    expect(localStorage.getItem("token")).toBe(other);
+  });
+
   it("ignores a late 401 from a previous token", async () => {
     localStorage.setItem("token", JSON.stringify({ token: "new" }));
     server.use(http.get(`${baseUrl}/protected`, () => new HttpResponse(null, { status: 401 })));
