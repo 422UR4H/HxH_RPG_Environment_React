@@ -168,6 +168,7 @@ export const colors = {
   statusLeft: palette.neutral600,
   statusPending: palette.blue700,
   statusRating: palette.gold400, // estrela de avaliação
+  statusCampaign: palette.gold400, // vínculo da ficha com uma campanha
   statusComingSoon: palette.gold400, // selo "Em breve": função anunciada que ainda não existe
   statusEffectBody: palette.gold300, // efeito de status do corpo inteiro (paralisado, atônito, atordoado, inconsciente, preso)
   statusEffectBodyPart: palette.ochre700, // efeito de status de uma parte do corpo (lesionado, lento)

@@ -46,6 +46,16 @@ describe("CharacterSheetPage", () => {
     expect(await screen.findByText(/TestNick/i)).toBeInTheDocument();
   });
 
+  it("shows the linked campaign on the standalone sheet", async () => {
+    server.use(
+      http.get(`${baseUrl}/charactersheets/:id`, () =>
+        HttpResponse.json({ characterSheet: { ...sheetApiFixture, campaignUuid: "campaign-1" } }),
+      ),
+    );
+    renderPage();
+    expect(await screen.findByText("Campanha de Teste")).toBeInTheDocument();
+  });
+
   it("renderiza estado vazio se não há token (Navigate dispara redirect)", () => {
     const { container } = renderPage({ token: null });
     expect(container.textContent ?? "").not.toContain("TestNick");
@@ -171,6 +181,7 @@ describe("CharacterSheetPage", () => {
       serveSheet({ submission: { campaignUuid: "campaign-1", createdAt: "2025-01-01T00:00:00Z" } });
       renderPage({ user: userFixture });
       const { deleteButton } = await openManageMenu();
+      expect(screen.queryByRole("img", { name: "Campanha" })).not.toBeInTheDocument();
       expect(deleteButton).toHaveAttribute("aria-disabled", "true");
       expect(deleteButton).toHaveAccessibleDescription(blockedReason);
     });
