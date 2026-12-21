@@ -45,8 +45,7 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
   da camada pelo mesmo SVG, já desfocada, vezes a máscara do pedaço) e o pedaço passa a mostrar só a
   imagem no fundo (BMP em blob URL: o PNG levava segundos por pedaço). Reabrir passa a copiar imagens. Regras: até os
   bitmaps ficarem prontos, e sempre que o desenho muda (pintura, cor), vale o vetorial, nunca bitmap
-  de desenho antigo; o tamanho guardado é o último visível, então mudança com a ficha fechada já
-  prepara os bitmaps do tamanho em que ela vai abrir. **O vetorial é a luz de antes do corte** (um
+  de desenho antigo. O tamanho guardado é o último visível. **O vetorial é a luz de antes do corte** (um
   grupo desfocado por camada, bolinhas respirando dentro, sem máscara): o primeiro abrir da ficha monta
   quase o mesmo que antes (montar os pedaços mascarados ali, 4× o DOM e um desfoque por pedaço, deixou o
   primeiro abrir ~700 ms pior que o main). "Quase": cada camada ganha um `<div>` e um `<svg>` próprios
@@ -75,8 +74,10 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
   da primeira entrada com traçado substituem uma camada de cada vez. Cada camada instalada passa a
   pertencer ao componente, que libera suas URLs ao trocar a geração ou desmontar. No redimensionamento
   a troca espera todas as imagens novas, para nunca perder uma camada pronta. Os bitmaps
-  são feitos com o desenho parado por `GLOW_BITMAP_DELAY_MS` (nem durante o abrir da ficha, nem a cada
-  clique da edição), um pedaço por vez, com espera por tempo ocioso limitada a 24 ms e decodificação individual. Param com o diagrama fora da tela (a ficha fechada não
+  são feitos após `GLOW_BITMAP_DELAY_MS`, um pedaço por vez, com espera por tempo ocioso limitada a
+  24 ms e decodificação individual. A montagem dos pedaços, a leitura do SVG e a geração das imagens
+  esperam o diagrama ficar visível e terminar o traçado. Isso vale mesmo se a espera já venceu com o
+  capítulo das regras fora da tela. A geração pausa com o diagrama fora da tela (a ficha fechada não
   custa nada; um diagrama abaixo da dobra fica no vetorial até aparecer). Medido com as animações
   congeladas: diferença ≤ 12/255 contra a versão de antes do corte (a mesma que a própria versão antiga
   tem entre dois caminhos de desenho). Exceção conhecida: no pico do inchaço (×1,13) chega a 16–17/255
@@ -86,8 +87,12 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
 - **Entrada com pintura inteira** (V4). Os dois lados dos losangos descem em 850 ms. No Nen, Ten
   dispara os percursos e o círculo dá uma volta desde Shu em sentido horário até fechar o desenho
   de 1.900 ms. Os nós acendem no centro e o brilho decai em 885 ms após o pico. Só o fechamento se
-  antecipa até a borda do último nó. Nesse quadro o canvas se soma ao desenho definitivo com
-  `screen` e perde opacidade em 1.470 ms no compositor, sem novos desenhos. Nunca intercepta cliques.
+  antecipa até a borda do último nó. O Nen tem um único pico ao voltar a Shu, sem o reforço de
+  32 ms que precede o fechamento dos losangos. No contato o canvas se sobrepõe ao desenho definitivo
+  e perde opacidade em 1.470 ms no compositor, sem novos desenhos. Mental e Nen usam `screen` nessa
+  transição. O físico usa composição normal e `diagramPhysicalWarm` no clarão dos nós para preservar
+  o vermelho. Os degradês do traçado usam de 13 a 19 paradas por perfil, com erro de alfa de até
+  1/255 nas 61 amostras de cada perfil. O canvas nunca intercepta cliques.
   A resolução do canvas é limitada a DPR 2,5 e 1.480 px no lado maior. Só os perfis numéricos
   sobrevivem ao descarte. A pintura parcial ou a falta de suporte a animações do navegador
   usa a entrada vetorial. Se o canvas falhar na hora de desenhar, a ficha mostra o estado final.

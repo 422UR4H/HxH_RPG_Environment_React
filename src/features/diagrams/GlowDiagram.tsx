@@ -131,7 +131,20 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
   const rootRef = useRef<HTMLDivElement>(null);
   const [reduced, setReduced] = useState(prefersReducedMotion);
   const trace = !reduced && paint === "all";
-  const ignition = useIgnition(rootRef, geometry, color, trace);
+  const [visible, setVisible] = useState(true);
+  const shown = useRef(true);
+  const resumers = useRef<(() => void)[]>([]);
+  // Um capítulo das regras pode passar a espera inteira abaixo da dobra.
+  // Só liberar os recortes quando o traço sair de cena, mesmo numa retomada.
+  const ready = useCallback(() => shown.current && !rootRef.current?.hasAttribute("data-igniting"), []);
+  const resumeBitmaps = useCallback(() => {
+    if (ready()) resumers.current.splice(0).forEach((resume) => resume());
+  }, [ready]);
+  const onContact = useCallback(() => {
+    // O quadro de contato já mostra o SVG e inicia a dissipação.
+    if (resumers.current.length) requestAnimationFrame(resumeBitmaps);
+  }, [resumeBitmaps]);
+  const ignition = useIgnition(rootRef, geometry, color, trace, onContact);
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (!media) return;
@@ -139,10 +152,6 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
     media.addEventListener?.("change", update);
     return () => media.removeEventListener?.("change", update);
   }, []);
-  const [visible, setVisible] = useState(true);
-  // À vista (o mesmo que `visible`, sem esperar o React): os bitmaps só são feitos assim.
-  const shown = useRef(true);
-  const resumers = useRef<(() => void)[]>([]);
   // Quando começou o inchaço em curso de cada bolinha e quando a respiração dela recomeçou depois do
   // último inchaço: quem entra depois (alignBeads) segue do mesmo ponto. O inchaço guarda o tempo da
   // página (nunca atravessa uma pausa: sair da tela o encerra); o recomeço guarda o passo da
@@ -158,12 +167,15 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
   // animações descontados do tempo entre os dois (--late), para acender e respirar no mesmo tempo.
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || typeof IntersectionObserver === "undefined") return;
+    if (!root || typeof IntersectionObserver === "undefined") {
+      resumeBitmaps();
+      return;
+    }
     let frame = 0;
     const observer = new IntersectionObserver(([entry]) => {
       shown.current = entry.isIntersecting;
       ignition.current?.visibility(entry.isIntersecting);
-      if (entry.isIntersecting) resumers.current.splice(0).forEach((resume) => resume());
+      if (entry.isIntersecting) resumeBitmaps();
       const { width, height } = entry.boundingClientRect;
       if (width === 0 && height === 0) {
         cancelAnimationFrame(frame);
@@ -186,7 +198,7 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [ignition, trace, geometry, color]);
+  }, [ignition, trace, geometry, color, resumeBitmaps]);
 
   // A cada pouco, uma bolinha (em todas as camadas) abre o halo um pouco mais.
   useEffect(() => {
@@ -261,8 +273,8 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
     [vector, images, partsMounted, alignVector, geometry, color, paint, id, seed],
   );
 
-  // Tamanho na tela, em pixels do aparelho (os bitmaps são desenhados nele). Escondido (0), guarda o
-  // último: o desenho que muda com a ficha fechada já ganha bitmaps no tamanho em que ela vai abrir.
+  // Guardar a última medida visível em pixels do aparelho. Fechar a ficha
+  // (tamanho zero) e reabrir sem mudar o tamanho preserva os bitmaps.
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   useEffect(() => {
     const root = rootRef.current;
@@ -293,8 +305,10 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
     let cancelled = false;
     // Só com o desenho parado um pouco: nem no meio do abrir da ficha, nem a cada clique da edição.
     const waiting = resumers.current;
-    const whenShown = () => (shown.current ? Promise.resolve() : new Promise<void>((resume) => waiting.push(resume)));
-    const timer = setTimeout(() => {
+    const whenReady = () => (ready() ? Promise.resolve() : new Promise<void>((resume) => waiting.push(resume)));
+    const timer = setTimeout(async () => {
+      await whenReady();
+      if (cancelled) return;
       setPartsMounted(true);
       // Lido só agora (ler o SVG custa, e não no quadro em que a ficha abre). Sem bitmaps deste
       // desenho, o vetorial dele é o que está no DOM: guarda o SVG de cada camada.
@@ -307,31 +321,28 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
       // Só a primeira entrada troca uma camada por vez. Numa nova medida,
       // conservar todas as imagens anteriores até a substituição completa.
       const progressive = root.hasAttribute("data-traced") && !urls.current.length;
-      const prepare = async () => {
-        const { plan } = vector;
-        const batch = progressive ? 1 : plan.length;
-        let images: GlowImages = [];
-        for (let i = 0; i < plan.length; i += batch) {
-          const made = await makeGlowImages(
-            plan.slice(i, i + batch), markup.slice(i, i + batch), defs, unitPx, () => cancelled, whenShown,
-          );
-          if (!made) return;
-          const fresh = made.flat().map((image) => image.url);
-          if (cancelled) {
-            fresh.forEach((url) => URL.revokeObjectURL(url));
-            return;
-          }
-          const old = urls.current;
-          urls.current = progressive ? [...old, ...fresh] : fresh;
-          images = [...images, ...made];
-          setBitmaps({ for: vector, images });
-          // As camadas já instaladas pertencem ao componente até a próxima troca ou desmontagem.
-          if (!progressive && old.length) {
-            requestAnimationFrame(() => requestAnimationFrame(() => old.forEach((url) => URL.revokeObjectURL(url))));
-          }
+      const { plan } = vector;
+      const batch = progressive ? 1 : plan.length;
+      let images: GlowImages = [];
+      for (let i = 0; i < plan.length; i += batch) {
+        const made = await makeGlowImages(
+          plan.slice(i, i + batch), markup.slice(i, i + batch), defs, unitPx, () => cancelled, whenReady,
+        );
+        if (!made) return;
+        const fresh = made.flat().map((image) => image.url);
+        if (cancelled) {
+          fresh.forEach((url) => URL.revokeObjectURL(url));
+          return;
         }
-      };
-      void prepare();
+        const old = urls.current;
+        urls.current = progressive ? [...old, ...fresh] : fresh;
+        images = [...images, ...made];
+        setBitmaps({ for: vector, images });
+        // As camadas já instaladas pertencem ao componente até a próxima troca ou desmontagem.
+        if (!progressive && old.length) {
+          requestAnimationFrame(() => requestAnimationFrame(() => old.forEach((url) => URL.revokeObjectURL(url))));
+        }
+      }
     }, GLOW_BITMAP_DELAY_MS);
     return () => {
       cancelled = true;
@@ -339,7 +350,7 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
       // quem esperava a ficha abrir segue, vê o cancelamento e para
       waiting.splice(0).forEach((resume) => resume());
     };
-  }, [vector, size, geometry]);
+  }, [vector, size, geometry, ready]);
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
   return (
@@ -841,7 +852,6 @@ const Root = styled.div`
       width: 100%;
       height: 100%;
       pointer-events: none;
-      mix-blend-mode: screen;
     }
     &[data-igniting] .glow, &[data-igniting] .core { display: none; }
   }

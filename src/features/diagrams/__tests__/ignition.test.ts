@@ -59,9 +59,9 @@ it("reaches each outer bead by angle and closes at the rim without reigniting Sh
 it("keeps the soft line tip and the stroke on the same continuous glow profile", () => {
   const line = haloProfile(0);
   expect(line[0].opacity).toBeCloseTo(186 / 255, 3);
-  expect(line[10].opacity).toBeCloseTo(148 / 255, 3);
+  expect(line.length).toBeLessThanOrEqual(16);
   expect(line[line.length - 1].opacity).toBe(0);
-  expect(haloProfile(34.1)[10].opacity).toBeGreaterThan(line[10].opacity);
+  expect(haloProfile(34.1)[0].opacity).toBeGreaterThan(line[0].opacity);
 });
 
 it("leaves the resting diagram in charge without a drawing context", () => {
@@ -94,12 +94,26 @@ function calculateProfile(radius: number) {
   return profile;
 }
 
-it("uses the exact precomputed halo without integrating on the first frame", () => {
+it("keeps all 244 halo samples within one alpha step without integrating on the first frame", () => {
   const radii = new Set([0, ...[physical, mental, nen].flatMap(g => g.nodes.map(n => n.r))]);
   const integrate = vi.spyOn(feather, "blurredDisc");
   const profiles = Array.from(radii, radius => haloProfile(radius));
   const calls = integrate.mock.calls.length;
   integrate.mockRestore();
   expect(calls).toBe(0);
-  expect(profiles).toEqual(Array.from(radii, calculateProfile));
+  // O canvas interpola em distância, e não pelo índice da amostra.
+  Array.from(radii, calculateProfile).forEach((reference, i) => {
+    const stops = profiles[i];
+    expect(stops.length).toBeLessThanOrEqual(20);
+    expect(stops[0]).toEqual(reference[0]);
+    expect(stops[stops.length - 1]).toEqual(reference[reference.length - 1]);
+    let j = 1;
+    for (const { distance, opacity } of reference) {
+      while (stops[j].distance < distance) j++;
+      const left = stops[j - 1], right = stops[j];
+      const ratio = (distance - left.distance) / (right.distance - left.distance);
+      const interpolated = left.opacity + (right.opacity - left.opacity) * ratio;
+      expect(Math.abs(interpolated - opacity)).toBeLessThanOrEqual(1 / 255 + 1e-10);
+    }
+  });
 });

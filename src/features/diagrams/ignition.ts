@@ -1,5 +1,4 @@
 import { alpha, colors } from "../../styles/tokens";
-import { HUE } from "./diagramColor";
 import type { DiagramColor } from "./diagramColor";
 import type { DiagramGeometry } from "./geometry";
 import { CORE_LINE_WIDTH, CORE_SOFT_LINE_WIDTH } from "./glowLayers";
@@ -28,7 +27,7 @@ export function createIgnition(canvas: HTMLCanvasElement, geometry: DiagramGeome
   glow.width = glow.height = HALO_SIZE;
   const low = glow.getContext("2d");
   if (!low) return;
-  const images = createTextures(HUE[color]);
+  const images = createTextures(color);
   if (!images) return;
   const { lines, arcs, arrows, beads, duration, total } = createTimeline(geometry);
   const pointers = arrows.map(({ d, start }) => ({ path: new Path2D(d), start }));
@@ -110,7 +109,7 @@ export function createIgnition(canvas: HTMLCanvasElement, geometry: DiagramGeome
       lamp(x, y, r, halo);
       if (power > 0) {
         low.save();
-        low.globalCompositeOperation = "lighter";
+        if (color !== "physical") low.globalCompositeOperation = "lighter";
         low.globalAlpha = 0.83 * power;
         low.drawImage(images.flare, x - size, y - size, size * 2, size * 2);
         low.restore();
@@ -122,10 +121,12 @@ export function createIgnition(canvas: HTMLCanvasElement, geometry: DiagramGeome
     clear(screen, Math.min(canvas.width / 1280, canvas.height / 1024));
     screen.drawImage(glow, -80, -208, HALO_EXTENT, HALO_EXTENT);
     const remaining = duration - time;
-    // No fechamento o próprio canvas passa a usar screen sobre o desenho definitivo.
-    if (!closed && remaining < 32) {
+    // No contato a sobreposição ao desenho definitivo substitui o reforço do halo.
+    // No Nen, o anel inteiro já está aceso ao voltar para Shu. Reforçá-lo
+    // antes do contato pode mostrar um primeiro clarão antes do pico.
+    if (color !== "nen" && !closed && remaining < 32) {
       screen.save();
-      screen.globalCompositeOperation = "screen";
+      if (color !== "physical") screen.globalCompositeOperation = "screen";
       screen.globalAlpha = 1 - remaining / 32;
       screen.drawImage(glow, -80, -208, HALO_EXTENT, HALO_EXTENT);
       screen.restore();

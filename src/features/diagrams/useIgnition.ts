@@ -15,6 +15,7 @@ export function useIgnition(
   geometry: DiagramGeometry,
   color: DiagramColor,
   enabled: boolean,
+  onContact: () => void,
 ) {
   const ignition = useRef<Ignition | null>(null);
   useLayoutEffect(() => {
@@ -55,10 +56,13 @@ export function useIgnition(
     const finish = () => {
       complete = true;
       root.removeAttribute("data-igniting");
+      onContact();
       drawing = undefined;
       if (!canvas) return;
       // O quadro de contato já é o pico. O compositor dissipa a luz sobre
       // o desenho definitivo, sem redesenhar o traço durante a transição.
+      // A soma de duas luzes vermelhas em screen clareia também o azul.
+      canvas.style.mixBlendMode = color === "physical" ? "normal" : "screen";
       fade = canvas.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: 1470, easing: "cubic-bezier(.35,0,.26,1)", fill: "both",
       });
@@ -129,6 +133,6 @@ export function useIgnition(
       root.removeAttribute("data-igniting");
       root.removeAttribute("data-traced");
     };
-  }, [rootRef, geometry, color, enabled]);
+  }, [rootRef, geometry, color, enabled, onContact]);
   return ignition;
 }

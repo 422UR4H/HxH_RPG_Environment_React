@@ -1,33 +1,32 @@
 import { alpha, colors } from "../../styles/tokens";
+import { HUE, type DiagramColor } from "./diagramColor";
 
-// Alfa em 8 bits, da origem até a borda do halo. A fórmula e a conferência
-// de todas as amostras ficam em ignition.test.ts para poupar o primeiro quadro.
-// A chave é o raio do nó em unidades do desenho. Zero representa a linha.
-const opacityByRadius: Record<number, readonly number[]> = {
+// [índice da amostra, alfa em 8 bits]. Zero é a linha, as outras chaves
+// são os raios dos nós. Para cada perfil, o menor conjunto de paradas
+// cuja interpolação difere no máximo 1/255 das 61 amostras originais.
+// A fórmula e a conferência de todas as amostras ficam em ignition.test.ts.
+const stopsByRadius: Record<number, readonly [number, number][]> = {
   0: [
-    186, 186, 185, 184, 183, 180, 175, 170, 163, 156, 148, 139, 131, 123, 116, 108, 101, 94, 88, 81, 75,
-    68, 62, 57, 52, 47, 42, 38, 34, 31, 27, 24, 22, 19, 17, 15, 14, 12, 11, 9, 8, 7,
-    6, 6, 5, 4, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0,
+    [0, 186], [4, 183], [7, 170], [12, 131], [16, 101], [21, 68], [25, 47], [26, 42], [30, 27],
+    [33, 19], [39, 9], [47, 3], [60, 0],
   ],
   14.93: [
-    241, 241, 241, 240, 239, 236, 232, 226, 217, 204, 188, 168, 148, 127, 110, 95, 82, 71, 62, 53, 45,
-    39, 33, 28, 24, 20, 17, 14, 12, 10, 8, 7, 6, 5, 4, 3, 3, 2, 2, 1, 1, 1,
-    1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    [0, 241], [4, 239], [6, 232], [7, 226], [8, 217], [9, 204], [10, 188], [13, 127], [14, 110],
+    [15, 95], [16, 82], [17, 71], [20, 45], [23, 28], [26, 17], [29, 10], [32, 6], [39, 1],
+    [60, 0],
   ],
   28.05: [
-    252, 252, 252, 252, 252, 252, 252, 252, 252, 251, 251, 250, 248, 245, 238, 229, 215, 198, 180, 162, 146,
-    132, 119, 106, 94, 83, 73, 64, 56, 48, 42, 36, 31, 26, 22, 19, 16, 14, 11, 10, 8, 7,
-    5, 4, 4, 3, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    [0, 252], [10, 251], [13, 245], [15, 229], [16, 215], [19, 162], [20, 146], [23, 106], [25, 83],
+    [26, 73], [29, 48], [31, 36], [34, 22], [38, 11], [42, 5], [48, 1], [60, 0],
   ],
   34.1: [
-    253, 253, 253, 253, 253, 253, 253, 253, 253, 253, 252, 252, 252, 251, 250, 248, 244, 236, 225, 210, 194,
-    178, 163, 149, 136, 123, 111, 99, 89, 79, 69, 61, 53, 46, 40, 34, 29, 25, 21, 18, 15, 13,
-    11, 9, 8, 6, 5, 4, 3, 3, 2, 2, 1, 1, 1, 0, 0, 0, 0, 0, 0,
+    [0, 253], [11, 252], [15, 248], [16, 244], [17, 236], [18, 225], [21, 178], [23, 149], [26, 111],
+    [27, 99], [30, 69], [33, 46], [36, 29], [39, 18], [40, 15], [45, 6], [52, 1], [60, 0],
   ],
 };
 
 export function haloProfile(radius: number) {
-  return opacityByRadius[radius].map((opacity, i) => ({
+  return stopsByRadius[radius].map(([i, opacity]) => ({
     distance: (radius ? 280 : 180) * (i / 60) ** 1.5,
     opacity: opacity / 255,
   }));
@@ -45,7 +44,8 @@ function texture(size: number, paint: (ctx: CanvasRenderingContext2D) => CanvasG
   return canvas;
 }
 
-export function createTextures(hue: string) {
+export function createTextures(color: DiagramColor) {
+  const hue = HUE[color];
   function paint(gradient: CanvasGradient, radius = 0, mirrored = false) {
     for (const { distance, opacity } of haloProfile(radius)) {
       const color = alpha(hue, opacity);
@@ -63,9 +63,12 @@ export function createTextures(hue: string) {
   const cap = texture(360, ctx => paint(ctx.createRadialGradient(0, 0, 0, 0, 0, 180)));
   const flare = texture(420, ctx => {
     const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 210);
-    gradient.addColorStop(0, colors.diagramLight);
-    gradient.addColorStop(0.10, alpha(colors.diagramLight, 245 / 255));
-    gradient.addColorStop(0.18, alpha(colors.diagramLight, 174 / 255));
+    // No físico, a mesma parada quente do núcleo em repouso. A luz branca
+    // fica restrita ao filamento e ao centro para o halo não ficar rosa.
+    const core = color === "physical" ? colors.diagramPhysicalWarm : colors.diagramLight;
+    gradient.addColorStop(0, core);
+    gradient.addColorStop(0.10, alpha(core, 245 / 255));
+    gradient.addColorStop(0.18, alpha(core, 174 / 255));
     gradient.addColorStop(0.30, alpha(hue, 223 / 255));
     gradient.addColorStop(0.53, alpha(hue, 112 / 255));
     gradient.addColorStop(0.77, alpha(hue, 36 / 255));

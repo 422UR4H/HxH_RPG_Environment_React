@@ -1,12 +1,14 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { makeGlowImages } from "../glowBitmaps";
 import GlowDiagram from "../GlowDiagram";
-import { PHYSICAL_GEOMETRY } from "../geometry";
+import { NEN_PRINCIPLES_GEOMETRY, PHYSICAL_GEOMETRY } from "../geometry";
 
 const { draw, create } = vi.hoisted(() => {
   const draw = vi.fn((ms: number) => ms >= 830);
   return { draw, create: vi.fn(() => ({ duration: 850, draw })) };
 });
+vi.mock("../glowBitmaps", () => ({ makeGlowImages: vi.fn(async () => undefined) }));
 vi.mock("../ignition", () => ({ createIgnition: create }));
 
 const frames = new Map<number, FrameRequestCallback>();
@@ -54,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   Reflect.deleteProperty(HTMLCanvasElement.prototype, "animate");
   frames.clear();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -121,4 +124,37 @@ it("leaves partial paint to the SVG and cancels the full colour drawing", () => 
   rerender(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" paint={{ nodes: ["RES"], segments: [] }} />);
   expect(container.querySelector("canvas")).toBeNull();
   expect(container.firstElementChild).not.toHaveAttribute("data-igniting");
+});
+
+it.each([
+  ["physical", PHYSICAL_GEOMETRY, "normal"],
+  ["nen", NEN_PRINCIPLES_GEOMETRY, "screen"],
+] as const)("uses the %s closing blend only at contact", (color, geometry, blend) => {
+  const { container } = render(<GlowDiagram geometry={geometry} color={color} />);
+  measure(300);
+  report(true);
+  frame(0);
+  const canvas = container.querySelector("canvas")!;
+  expect(getComputedStyle(canvas).mixBlendMode).not.toBe("screen");
+  frame(830);
+  expect(canvas.style.mixBlendMode).toBe(blend);
+});
+
+it("waits for the visible Nen trace before preparing the layers, even below the fold", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { container } = render(<GlowDiagram geometry={NEN_PRINCIPLES_GEOMETRY} color="nen" />);
+  measure(300);
+  report(false);
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(container.querySelector(".part")).toBeNull();
+  report(true);
+  frame(100);
+  frame(800);
+  await act(async () => {});
+  expect(makeGlowImages).not.toHaveBeenCalled();
+  frame(940);
+  frame(960);
+  await act(async () => {});
+  expect(makeGlowImages).toHaveBeenCalledTimes(1);
+  expect(animate).toHaveBeenCalledTimes(1);
 });
