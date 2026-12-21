@@ -1,6 +1,6 @@
 /** Uma recusa do servidor. Mora aqui, e não no banner, porque o reducer (T4) também a guarda. */
 export type WsError = {
-  code: string; message: string; sentType?: string; at: number;
+  code: string; message: string; sentType?: string; requestId?: string; at: number;
   /** Só em `status_effect_exists`: os personagens do lote que já têm o efeito. */
   characterIds?: string[];
 };

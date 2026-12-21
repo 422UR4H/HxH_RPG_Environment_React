@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import styled from "styled-components";
 import useFinePointer from "../../../../hooks/useFinePointer";
+import { useLatestCallback } from "../../../../hooks/useLatestCallback";
 import { colors } from "../../../../styles/tokens";
 import { prefersReducedMotion } from "../../../../utils/prefersReducedMotion";
 import {
@@ -17,6 +18,8 @@ type Props = {
   max?: number;
   /** Abaixo do mínimo (arrasto, − ou campo vazio) o valor vira `undefined`. */
   allowUndefined?: boolean;
+  tone?: "earth" | "neutral";
+  wheel?: boolean;
   ariaLabel: string;
 };
 
@@ -39,7 +42,9 @@ type Drag = {
  * (`wheelLayout`): a régua anda com o dedo, então puxar para a esquerda aumenta e para a direita diminui; no teclado, direita/cima aumentam (padrão de `spinbutton`). Os
  * botões − e ＋ ficam nos dois casos, para o ajuste fino.
  */
-export default function NumberStepper({ value, onChange, min, max, allowUndefined, ariaLabel }: Props) {
+export default function NumberStepper({ value, onChange, min, max, allowUndefined, ariaLabel, tone, wheel }: Props) {
+  const Box = tone === "neutral" ? NeutralStepperBox : StepperBox;
+  const ref = useRef<HTMLDivElement>(null);
   const fine = useFinePointer();
   const bounds: Bounds = { min, max, allowUndefined };
   const pos = toPosition(value, bounds);
@@ -48,14 +53,35 @@ export default function NumberStepper({ value, onChange, min, max, allowUndefine
   // Texto em edição no computador: guarda o que foi digitado (ex.: "1" a caminho de "15") até sair do campo.
   const [draft, setDraft] = useState<string | null>(null);
 
-  const step = (delta: number) => {
+  const step = useLatestCallback((delta: number) => {
     setDraft(null);
     const next = stepValue(value, delta, bounds);
     if (next !== value) onChange(next);
-  };
+  });
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!wheel || !node) return;
+    // Roda física: um passo por evento. No trackpad, acumula os deltas curtos do mesmo gesto.
+    let sum = 0;
+    let last = 0;
+    const onWheel = (e: WheelEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (e.ctrlKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (e.timeStamp - last > 170 || Math.sign(sum) !== Math.sign(e.deltaY)) sum = 0;
+      last = e.timeStamp;
+      sum += e.deltaY;
+      if (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL && Math.abs(sum) < 32) return;
+      sum = 0;
+      step(e.deltaY < 0 ? 1 : -1);
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => node.removeEventListener("wheel", onWheel);
+  }, [wheel, step, Box]);
 
   return (
-    <StepperBox role="group" aria-label={ariaLabel}>
+    <Box ref={ref} role="group" aria-label={ariaLabel}>
       <StepButton aria-label="Diminuir" disabled={atFloor} onClick={() => step(-1)}>−</StepButton>
       {fine ? (
         <TypedValue
@@ -66,7 +92,7 @@ export default function NumberStepper({ value, onChange, min, max, allowUndefine
         <DragValue value={value} onChange={onChange} bounds={bounds} ariaLabel={ariaLabel} />
       )}
       <StepButton aria-label="Aumentar" disabled={atCeiling} onClick={() => step(1)}>＋</StepButton>
-    </StepperBox>
+    </Box>
   );
 }
 
@@ -442,4 +468,23 @@ const Needle = styled.i`
   margin-left: -1px;
   border-radius: 1px;
   background: ${colors.actionCurrent};
+`;
+
+/** Variante dos painéis neutros. As folhas de status mantêm o tema marrom original. */
+const NeutralStepperBox = styled(StepperBox)`
+  background: ${colors.surfaceControl};
+  border-color: ${colors.borderMuted};
+  &:has(> [data-dragging]) { border-color: ${colors.borderLight}; }
+  ${StepButton}:not(:disabled) {
+    background: ${colors.surfaceMuted};
+    &:hover { background: ${colors.surfaceControl}; }
+    &:active { background: ${colors.surfaceDeep}; }
+  }
+  ${Strip}, ${NumberInput} {
+    background: ${colors.surfaceDeep};
+    &:focus-visible { outline-color: ${colors.borderLight}; }
+  }
+  ${NumberInput}, ${WheelLabel}[data-center] { color: ${colors.textPrimary}; }
+  ${Caret} { border-top-color: ${colors.textPrimary}; }
+  ${Needle} { background: ${colors.textPrimary}; }
 `;

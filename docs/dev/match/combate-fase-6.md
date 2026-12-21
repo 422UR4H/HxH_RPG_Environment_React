@@ -554,8 +554,8 @@ composer, declaradas, fantasmas, enquadramento). As páginas ficaram orquestrado
 styled-components próprios:
 
 - **Jogador:** rail com **Ação**; painel com vida/saldos, composer (seletor de personagem
-  se tiver mais de um na partida) e as declaradas. Vida própria vem da ficha
-  (`useCharacterSheet`) até chegar `character_hp_changed`.
+  se tiver mais de um na partida) e as declaradas. Vida e Stamina vêm de `state.vitals`,
+  com a ficha como fonte complementar. Ver [Status na mesa](status-na-mesa.md).
 - **Mestre:** topbar com regime (Livre/Disputado), **Abrir próxima** e **Fechar turno**
   (no celular o regime vai para o painel da fila); rail **Fila** (com contador) e **Agir**
   (escolher o NPC em `NpcPicker` e compor por ele). Na fila, **Abrir agora** antecipa uma

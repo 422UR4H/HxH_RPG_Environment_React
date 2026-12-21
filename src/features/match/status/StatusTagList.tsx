@@ -4,7 +4,7 @@ import styled from "styled-components";
 import type { StatusEffect } from "../combat/combatMessages";
 import StatusTag from "./StatusTag";
 import { sortStatuses } from "./statusCatalog";
-import { isDimmedForMaster } from "./statusVisibility";
+import { isStatusDimmed } from "./statusVisibility";
 
 const List = styled.div`
   display: flex;
@@ -34,7 +34,7 @@ const StatusTagList = memo(function StatusTagList({
   return (
     <List role="list" aria-label="Status" className={className}>
       {sorted.map((e) => (
-        <StatusTag key={e.id} effect={e} dimmed={isMaster && isDimmedForMaster(e)} onSelect={onSelect} />
+        <StatusTag key={e.id} effect={e} dimmed={isStatusDimmed(e, isMaster)} onSelect={onSelect} />
       ))}
       {after}
     </List>

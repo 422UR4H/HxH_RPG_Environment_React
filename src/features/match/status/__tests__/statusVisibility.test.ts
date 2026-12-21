@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StatusEffect } from "../../combat/combatMessages";
 import type { Participant } from "../../../../types/match";
-import { UNKNOWN_PLAYER_NAME, isDimmedForMaster, playerNameFromParticipants, whoSeesLabel } from "../statusVisibility";
+import { UNKNOWN_PLAYER_NAME, isStatusDimmed, playerNameFromParticipants, whoSeesLabel } from "../statusVisibility";
 
 const mk = (e: Partial<StatusEffect>): StatusEffect => ({ id: "1", kind: "prone", params: {}, appliedAt: "", ...e });
 const names = (id: string) => (id === "k" ? "Killua" : "um jogador");
@@ -29,11 +29,11 @@ describe("whoSeesLabel", () => {
   });
 });
 
-describe("isDimmedForMaster", () => {
+describe("isStatusDimmed", () => {
   it("only when public is false", () => {
-    expect(isDimmedForMaster(mk({ public: false }))).toBe(true);
-    expect(isDimmedForMaster(mk({ public: true }))).toBe(false);
-    expect(isDimmedForMaster(mk({}))).toBe(false);
+    expect(isStatusDimmed(mk({ public: false }), true)).toBe(true);
+    expect(isStatusDimmed(mk({ public: true }), true)).toBe(false);
+    expect(isStatusDimmed(mk({}), true)).toBe(false);
   });
 });
 

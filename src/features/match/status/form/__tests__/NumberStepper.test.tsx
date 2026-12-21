@@ -46,6 +46,30 @@ function clock() {
 
 const touch = { pointerId: 1, pointerType: "touch", button: 0 };
 
+describe("NumberStepper wheel", () => {
+  it("leaves form scrolling and the original theme alone by default", () => {
+    usePointer("mouse");
+    const change = setup();
+    const input = screen.getByRole("spinbutton");
+    expect(input).toHaveStyle({ color: colors.actionCurrent });
+    expect(fireEvent.wheel(input, { deltaY: -100 })).toBe(true);
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("keeps wheel adjustment after switching tone and ignores pinch-to-zoom", () => {
+    usePointer("mouse");
+    const onChange = vi.fn();
+    const props = { ariaLabel: "Campo", value: 5, wheel: true, onChange };
+    const { rerender } = render(<NumberStepper {...props} />);
+    rerender(<NumberStepper {...props} tone="neutral" />);
+    const input = screen.getByRole("spinbutton");
+    fireEvent.wheel(input, { deltaY: -100, ctrlKey: true });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.wheel(input, { deltaY: -100 });
+    expect(onChange).toHaveBeenCalledWith(6);
+  });
+});
+
 /** Rótulos da roda, da esquerda para a direita na régua (ordem do DOM). */
 const wheelLabels = (strip: HTMLElement) => Array.from(strip.querySelectorAll<HTMLElement>("[data-wheel-label]"));
 const centerLabel = (strip: HTMLElement) => strip.querySelector<HTMLElement>("[data-center]");

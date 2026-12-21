@@ -8,17 +8,20 @@ import type { GridShape, Piece, PieceIdentity } from "../../../types/tacticalMap
 import { slotToWorld, slotScreenInradius, stackOffsetToPx } from "../utils/coords";
 import { getAvatarBlobUrl, getAvatarInsetShadowTexture } from "../utils/avatarTexture";
 import PieceShadow from "./PieceShadow";
+import { pieceRings } from "./pieceRings";
 import { colors } from "../../../styles/tokens";
 import { toPixi } from "../../../styles/pixi";
 
 // Pixi Graphics wants numeric colors, not CSS hex strings — same conversion
 // GridLayer already does for grid.color.
 const toPixiColor = (hex: string) => parseInt(hex.replace("#", ""), 16);
-const SELECTION_RING_COLOR = toPixiColor(colors.mapSelectionRing);
-const TARGET_RING_COLOR = toPixiColor(colors.mapTargetRing);
-const INSPECT_RING_COLOR = toPixiColor(colors.mapInspectRing);
+const RING_COLORS = {
+  selected: toPixiColor(colors.mapSelectionRing),
+  target: toPixiColor(colors.mapTargetRing),
+  inspected: toPixiColor(colors.mapInspectRing),
+  activeTurn: toPixiColor(colors.mapActiveTurn),
+};
 const STACK_BADGE_BG = toPixiColor(colors.mapStackBadge);
-const ACTIVE_TURN_COLOR = toPixiColor(colors.mapActiveTurn);
 
 // The frame SVG is rasterized once; 4× keeps it sharp at board zoom-in on a 3× screen.
 const FRAME_RASTER_SCALE = 4;
@@ -29,6 +32,7 @@ const DEAD_VEIL_ALPHA = 0.4;
 type PieceSpriteProps = {
   piece: Piece;
   grid: GridShape;
+  vpScale: number;
   npc?: PieceIdentity;
   isSelected: boolean;
   isTarget?: boolean;
@@ -55,13 +59,14 @@ type PieceSpriteProps = {
 
 export default function PieceSprite({
   piece, grid, npc, isSelected, isTarget, dimmed, isActiveTurn, isInspected, piecesInteractive, onPointerDown,
-  offset, stackCount, isTopOfStack,
+  vpScale, offset, stackCount, isTopOfStack,
 }: PieceSpriteProps) {
   const center = useMemo(() => slotToWorld(piece.coord.slot, grid), [piece.coord.slot, grid]);
   // 90% of the slot's inscribed-circle radius. Square keeps the original
   // 0.45·cellSize; hex tokens grow to fill their (much larger) cell by the same
   // proportion. See slotScreenInradius.
-  const tokenRadius = slotScreenInradius(grid) * 0.9;
+  const slotRadius = slotScreenInradius(grid);
+  const tokenRadius = slotRadius * 0.9;
   const avatarRadius = tokenRadius * 0.7;
   const z = piece.coord.z;
   const zOffsetPx = z * 10;
@@ -169,55 +174,25 @@ export default function PieceSprite({
 
   const insetShadowTexture = useMemo(() => getAvatarInsetShadowTexture(avatarRadius), [avatarRadius]);
 
-  // F1: without an explicit hitArea, Pixi hit-tests the union of this container's
-  // children geometry — which includes the selection ring (tokenRadius+8) and the
-  // target ring (tokenRadius+12), both drawn well outside the visible token. On a
-  // crowded board those rings reach over an adjacent wall line and steal its click.
-  // Clamping the hit area to the token's own circle means only the token itself
-  // (never a ring around it) is ever clickable.
+  // O clique fica restrito à peça, mesmo com os anéis externos.
   const hitArea = useMemo(() => new Circle(0, -zOffsetPx, tokenRadius), [zOffsetPx, tokenRadius]);
 
-  const drawSelection = useCallback(
+  // Sem anéis, mudar o zoom não precisa invalidar o desenho da peça.
+  const ringScale = isSelected || isInspected || isTarget || isActiveTurn ? vpScale : 0;
+  const drawRings = useCallback(
     (g: PixiGraphics) => {
       g.clear();
-      if (!isSelected) return;
-      g.setStrokeStyle({ color: SELECTION_RING_COLOR, width: 3.5, alpha: 1.0 });
-      g.circle(0, -zOffsetPx, tokenRadius + 4);
-      g.stroke();
-      g.setStrokeStyle({ color: SELECTION_RING_COLOR, width: 2, alpha: 0.5 });
-      g.circle(0, -zOffsetPx, tokenRadius + 8);
-      g.stroke();
+      if (!ringScale) return;
+      const rings = pieceRings(slotRadius, ringScale, {
+        selected: isSelected, inspected: isInspected, target: isTarget, activeTurn: isActiveTurn,
+      });
+      for (const { kind, width, radius } of rings) {
+        g.setStrokeStyle({ color: RING_COLORS[kind], width, alpha: kind === "inspected" ? 0.85 : 1 });
+        g.circle(0, -zOffsetPx, radius);
+        g.stroke();
+      }
     },
-    [isSelected, tokenRadius, zOffsetPx],
-  );
-
-  // F7 (M1): a single dim gray ring — visually nothing like the two-ring gold of
-  // drawSelection or the blue of drawTarget — so inspecting a piece never reads as
-  // "this is now my actor". Sits between the two in radius; harmless if a piece is ever
-  // both selected and inspected (shouldn't happen — pages never set both for one piece).
-  const drawInspect = useCallback(
-    (g: PixiGraphics) => {
-      g.clear();
-      if (!isInspected) return;
-      g.setStrokeStyle({ color: INSPECT_RING_COLOR, width: 3, alpha: 0.85 });
-      g.circle(0, -zOffsetPx, tokenRadius + 6);
-      g.stroke();
-    },
-    [isInspected, tokenRadius, zOffsetPx],
-  );
-
-  // Target ring sits further out than the selection ring so a piece that is both
-  // the acting actor (selected) and its own target (self-target is legitimate,
-  // spec §6) shows both rings distinctly instead of one occluding the other.
-  const drawTarget = useCallback(
-    (g: PixiGraphics) => {
-      g.clear();
-      if (!isTarget) return;
-      g.setStrokeStyle({ color: TARGET_RING_COLOR, width: 3.5, alpha: 1.0 });
-      g.circle(0, -zOffsetPx, tokenRadius + 12);
-      g.stroke();
-    },
-    [isTarget, tokenRadius, zOffsetPx],
+    [isSelected, isInspected, isTarget, isActiveTurn, ringScale, slotRadius, zOffsetPx],
   );
 
   const drawDeadVeil = useCallback(
@@ -228,20 +203,6 @@ export default function PieceSprite({
       g.fill();
     },
     [avatarRadius, zOffsetPx],
-  );
-
-  const drawActiveTurn = useCallback(
-    (g: PixiGraphics) => {
-      g.clear();
-      if (!isActiveTurn) return;
-      g.setStrokeStyle({ color: ACTIVE_TURN_COLOR, width: 3, alpha: 0.95 });
-      g.circle(0, -zOffsetPx, tokenRadius + 16);
-      g.stroke();
-      g.setStrokeStyle({ color: ACTIVE_TURN_COLOR, width: 6, alpha: 0.25 });
-      g.circle(0, -zOffsetPx, tokenRadius + 16);
-      g.stroke();
-    },
-    [isActiveTurn, tokenRadius, zOffsetPx],
   );
 
   return (
@@ -300,10 +261,7 @@ export default function PieceSprite({
         </>
       )}
 
-      <pixiGraphics draw={drawSelection} />
-      <pixiGraphics draw={drawInspect} />
-      <pixiGraphics draw={drawTarget} />
-      <pixiGraphics draw={drawActiveTurn} />
+      <pixiGraphics draw={drawRings} />
 
       {showStackBadge && (
         <>

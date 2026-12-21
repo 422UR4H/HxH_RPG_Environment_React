@@ -221,7 +221,7 @@ describe("combatReducer — histórico", () => {
 
   it("guarda o HP aplicado", () => {
     const s = run([{ type: "character_hp_changed", payload: { characterId: "c2", hp: 84, maxHp: 100, hpChange: -16 } }]);
-    expect(s.hp["c2"]).toEqual({ hp: 84, maxHp: 100 });
+    expect(s.vitals["c2"]).toEqual({ hp: { current: 84, max: 100 } });
     expect(s.events[0]).toMatchObject({ kind: "hp_changed", hp: 84, maxHp: 100, hpChange: -16 });
   });
 });
@@ -304,7 +304,7 @@ describe("combatReducer — HP na reconexão", () => {
       { type: "character_hp_changed", payload: { characterId: "c1", hp: 80, maxHp: 100, hpChange: -20 } },
       { type: "match_full_state", payload: { roundMode: "Race" } },
     ]);
-    expect(s.hp).toEqual({});
+    expect(s.vitals).toEqual({});
   });
 });
 

@@ -36,6 +36,25 @@ describe("PieceStatusStrip", () => {
     expect(screen.getByText("+3")).toBeInTheDocument();
   });
 
+  it("shares the available slots with effects on other pieces in this cell", () => {
+    const { container, rerender } = render(strip({ effects: SIX, extraCount: 2, limit: 3 }));
+    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(screen.getByText("+6")).toBeInTheDocument();
+    rerender(strip({ effects: SIX, extraCount: 2, limit: 1 }));
+    expect(container.querySelectorAll("svg")).toHaveLength(0);
+    expect(screen.getByText("8")).toBeInTheDocument();
+    rerender(strip({ effects: [fx("dead")], extraCount: 2, limit: 1 }));
+    expect(container.querySelectorAll("svg")).toHaveLength(1);
+    expect(screen.getByText("+2")).toBeInTheDocument();
+  });
+
+  it("dims an exclusive effect for its player, leaving the public icon intact", () => {
+    const { container } = render(strip({ effects: [fx("stunned", { onlyYou: true }), fx("prone")] }));
+    const [exclusive, shared] = container.querySelectorAll("svg");
+    expect(exclusive.parentElement).toHaveStyle({ opacity: "0.45" });
+    expect(shared.parentElement).toHaveStyle({ opacity: "1" });
+  });
+
   it("folds the extra count into the +N", () => {
     const { container } = render(strip({ effects: SIX.slice(0, 4), extraCount: 2 }));
     expect(container.querySelectorAll("svg")).toHaveLength(3);

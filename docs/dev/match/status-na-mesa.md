@@ -1,4 +1,4 @@
-# Status na mesa (F3, só leitura)
+# Efeitos e barras de status na mesa
 
 Os efeitos de status aparecem para ler em três lugares: a peça no mapa, o painel de ação e a lista de
 Personagens. Aplicar, editar e tirar é a F4 e já existe (`status-aplicar.md`);
@@ -47,6 +47,9 @@ Uma tabela por `kind`: família, nome, ícone (`react-icons/gi`). A ordem das ch
   conjunto é o `seenIds` da `GamePlayerPage`; o `visibleRoster` monta a lista de Personagens com ele. Quem sai da
   vista **sai da lista e não ganha faixa**, mesmo que o reducer ainda guarde a última lista recebida; ao voltar,
   volta com os status atuais. Sem tabuleiro vale igual (há o Escondido).
+- `onlyYou: true` indica que só aquele jogador e o mestre veem o efeito, inclusive em outro personagem visível.
+  O jogador vê a etiqueta e o ícone esmaecidos e a linha com o olho e “só você e o mestre”.
+  A indicação vem do servidor e não depende da névoa momentânea. O jogador não recebe listas de leitores.
 - **Morto:** o card (escurecido, selo "Morto") e a peça escurecida dependem do status **recebido por aquele
   leitor**, nunca do `deadAt` da ficha. Quem não recebeu o Morto não o vê em lugar nenhum.
 
@@ -56,32 +59,70 @@ Uma tabela por `kind`: família, nome, ícone (`react-icons/gi`). A ordem das ch
 
 Mora em `PieceAnchoredLayer`/`MapPieceOverlay`, não no Pixi. `usePieceStackItems` gera **um item por casa**; o
 `node` é uma função do raio da peça na tela (`node(radius)`), de onde saem o modo bolinha e as medidas das barras.
-A pilha (`PieceStack`), de baixo para cima: **faixa → barras de Vida/Stamina → balão da ação**. Andar vazio não existe.
+A pilha (`PieceStack`) mostra, de baixo para cima, a faixa, as barras disponíveis e o balão da ação.
+Cada parte só ocupa espaço quando aparece.
 
 - **Casa com várias peças** (`cellGroups`): só a faixa e as barras da peça de **cima** (a mesma regra do
   `stackOffsets`, com a `topPieceId` por último). O "×N" que o mapa já desenha avisa que há outras. Os status das
   outras somam no "+N"; se a de cima não tem status, a faixa mostra só o "+N". Peça de baixo com balão ganha um item
   próprio, só com o balão.
-- **Faixa** (`PieceStatusStrip`): até **4 ícones** (`STRIP_MAX_ICONS`), cada um na cor da família, com o número em
-  selo. Passou disso, o 4º lugar vira **"+N"**. Tamanho: mínimo de 20 px (`STRIP_ICON_SIZE`) e, de perto, 20% da peça (`statusStripLayout(radius)`: `chip = max(20, round(0,2 × 1,8 × radius))`); com 4 itens a faixa fica da largura das barras. A escala (`chip / 20`) vai por variável CSS inline `--s` no botão, e toda medida em px da faixa é `calc(<n>px * var(--s))` (bordas de 1px e sombra ficam fixas).
-- **Modo bolinha:** com `2 * radius < chip` (o `chip` de `statusStripLayout`, na prática 20 px) (mapa muito afastado) a faixa vira uma bolinha com o total.
+- **Faixa** (`PieceStatusStrip`). O raio da casa determina quantos ícones cabem, até quatro.
+  Todas as faixas usam o mesmo limite no mesmo zoom. Quando sobrarem efeitos, o último espaço
+  mostra “+N”. Se só couber um espaço com vários efeitos ou se a casa for menor que o ícone,
+  aparece uma bolinha com o total. O ícone acompanha 20% do diâmetro da peça, com base de 20 px
+  e redução adicional quando até um ícone com a moldura ultrapassaria a casa.
+  Cada faixa fica acima da própria peça. Os balões desviam delas. Só os botões de reação que
+  viram para cima na borda inferior do mapa podem deslocar uma faixa verticalmente.
 - **Morto:** a faixa mostra a **caveira** (também no modo bolinha) e, se houver outras peças na casa, o "+N" ao lado
   (N = status das outras peças; os do morto ficam de fora). Os status do morto ficam guardados e aparecem na caixa.
-- **Caixa** (`PieceStatusBox`): cresce do centro da faixa, por cima das barras e da peça. Um grupo por personagem da
-  casa, o de cima primeiro (o nome do personagem só aparece com mais de um grupo). Cada linha: ícone, nome, apelido,
-  número e, no mestre, "quem vê". A casa em `raised` sobe um nível de `z-index` na camada para a caixa passar por cima
-  das peças vizinhas.
-- **Como fecha** (`useStatusBoxOpen`): um toque fora (ouvido em captura na `window`), Escape, girar a roda/trackpad (o zoom do mapa move as peças e não dispara `pointerdown`), ou tocar em outra faixa
-  (fecha esta e abre aquela). Tocar **dentro** não fecha. A chave é a peça de cima da casa; se ela muda ou sai da
-  casa, `usePieceStackItems` fecha a caixa.
-- **O toque na faixa nunca chega ao mapa:** o embrulho (`StripWrap`, marcado com `data-status-anchor`) dá
-  `stopPropagation` no `pointerdown`. Sem isso o toque selecionaria a peça de baixo, marcaria alvo, começaria pan e
-  recolheria o cartão do jogador (`useCardDismiss` ouve na `window`). O resto da pilha (barras, balão) deixa o toque passar.
-- **Barras** (`PieceVitalBars` + `pieceVitals` em `useFocusVitals`): a mesma regra do painel da F2. O jogador vê as
-  dos próprios personagens (os outros esperam o "revelar barras" do back); o mestre, as de todos. Vida ao vivo do WS,
-  Stamina da ficha. Sem dado, sem barra (nunca vazia, nunca "?"). Usa o que a mesa já recebe, sem uma busca por peça.
-  Medidas, em `vitalBarsLayout(radius)` (`vitalBarsLayout.ts`): largura 0,8 da casa (`1.6 * radius`); espessura 10 % do diâmetro da peça
-  desenhada (`1.8 * radius`), mínimo 5 px; vão entre as barras proporcional (mínimo 2 px).
+- **Caixa** (`PieceStatusBox`). Tocar na faixa abre a caixa com os ajustes recolhidos. Tocar no
+  conjunto de barras abre a mesma caixa com os ajustes já visíveis para o mestre, mesmo sem
+  efeitos. O jogador só consulta. A caixa mostra as barras da peça superior e agrupa efeitos por
+  personagem. Mostra o nome quando há mais de um grupo ou quando as barras são de uma peça e
+  os únicos efeitos são de outra. O lápis e “＋ Aplicar status” abrem os formulários existentes.
+  Só a pilha aberta fica acima do relógio e das dicas do mapa. A caixa acompanha a âncora
+  quando a câmera reenquadra o mapa depois de uma mudança de tamanho.
+- **Fechamento** (`useStatusBoxOpen`). Toque fora, Escape, zoom do mapa ou troca da peça superior.
+  O contêiner `data-status-anchor` impede que o mapa selecione uma peça ao tocar na caixa, na faixa
+  ou nas barras. A roda sobre a caixa não altera o zoom nem fecha a caixa. Se faltar altura, a caixa
+  rola por dentro. No seletor a roda muda o valor.
+- **Barras** (`PieceVitalBars`). O mestre recebe todas e o jogador apenas as de seus personagens.
+  Vida e Stamina aparecem normalmente. Aura só aparece na peça e no popover quando a sala
+  a envia após a liberação do Nen da Consciência. `pieceVitals` descarta o 0/0 de sessões antigas.
+  Uma barra liberada com saldo zero e máximo positivo continua visível.
+  A largura permanece em 80% da casa. A altura é 8% do diâmetro desenhado, com mínimo de 5 px.
+  O vão entre as barras e até a faixa usa o mesmo cálculo, 40% da altura arredondados, mínimo de 2 px.
+- **Anéis** (`pieceRings`). De dentro para fora ficam seleção, inspeção, alvo e turno. Só os ativos
+  ocupam espaço. São concêntricos, encostados ao gungi e contidos na casa, inclusive no alvo próprio.
+
+#### Ajustes pelo mestre
+
+O `ResourceControls` usa uma linha de 26 px com nome, barra arredondada de 10 px e valor atual/máximo.
+Para o mestre, a linha inteira funciona como botão. Tocar em outra barra troca o recurso no mesmo
+editor. Tocar na selecionada recolhe os ajustes e mantém a caixa e os efeitos visíveis.
+O `Collapse` anima a abertura e o fechamento em 280 ms e tira o editor recolhido da navegação por
+teclado. O topo fica estável para o segundo toque sempre que houver espaço no mapa.
+A divisória mantém as mesmas margens nos dois estados. O seletor segmentado e o `NumberStepper`
+usam o tema neutro neste popover. A prévia mostra o resultado e a diferença, clareia ganhos em 45%
+e escurece perdas em 35%. Um único recorte anima a prévia em 190 ms. Ao inverter o sentido,
+inclusive ao digitar em Definir, a faixa anterior encolhe até o valor atual e a outra cresce
+logo em seguida, sem pausa nem sobreposição. A aplicação leva 320 ms. Ambas as transições
+respeitam a preferência por movimento reduzido.
+
+`adjust_status_bar` envia o recurso, a operação, o valor, o atual visto pelo mestre e um `requestId`.
+Retirar e Somar usam quantidades positivas. Definir aceita o intervalo da ficha, inclusive Vida
+negativa quando permitida. Na mesma barra, as três operações lembram a última quantidade
+escolhida pelo mestre. Cada operação limita o valor visível, a prévia e o envio. Se o mestre
+escolher 30 em Retirar e só puder somar 1, Somar mostra e aplica 1. Ao trocar para Definir,
+30 reaparece se estiver dentro dos limites. Editar a quantidade substitui a escolha anterior.
+Trocar de barra reinicia a escolha. Para mudar a Vida de um Morto, o mestre precisa tirar o efeito.
+O cliente espera a resposta antes de confirmar. Cada erro fica junto da respectiva ficha.
+O botão não repete o envio enquanto aguarda ou mostra a confirmação anterior.
+
+`match_full_state.vitals` substitui as barras da sessão e limpa pedidos antigos ao reconectar.
+`character_vitals_updated` substitui as barras de um personagem. `character_hp_changed` preserva
+Stamina, Aura e o mínimo de Vida. Na ausência de Vida ou Stamina ao vivo, `pieceVitals` consulta
+o dado privado já recebido. A lista, a ficha e o painel usam a mesma atualização de Vida e Stamina.
 
 ### 2. O painel de ação
 
@@ -117,7 +158,7 @@ pelos olhos da peça), não o tabuleiro inteiro: faixas e barras nunca flutuam s
 
 - **Sem teste de Pixi:** o escurecer da peça e a camada ancorada sobre o mapa só têm o navegador como evidência.
 - **O Morto só nasce pela regra de fechar turno do servidor** (não há aplicar à mão), então ver o caso na mesa
-  depende de levar o personagem a 0 de vida e fechar o turno.
+  depende de levar o personagem abaixo do mínimo de Vida e fechar o turno.
 - **F4 entregue** (`status-aplicar.md`): o mestre aplica, edita e tira. Para o jogador nada mudou: tocar numa etiqueta
   não faz nada e a faixa só abre a caixa.
 - **F5 entregue** (`status-destaque.md`): avisos, luz na borda, cadeado, bloqueio parcial, status no histórico e

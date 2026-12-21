@@ -27,6 +27,59 @@ function mount(extra: Partial<Parameters<typeof useMatchCombat>[0]> = {}) {
 }
 
 describe("useMatchCombat", () => {
+  const hp = { current: 7, max: 10, min: -4 };
+  const sp = { current: 2, max: 4, min: 0 };
+  const aura = { current: 3, max: 9, min: 0 };
+  const adjustment = { characterId: "a", operation: "add", resource: "sp", value: 1, expectedCurrent: 2 } as const;
+
+  it("replaces private vitals on reconnect and keeps the other bars on combat damage", () => {
+    const { result, ws } = mount();
+    act(() => ws.emit("match_full_state", { roundMode: "Free", bars: { seq: 1 }, vitals: { a: { hp, sp, aura } } }));
+    expect(result.current.state.vitals).toEqual({ a: { hp, sp, aura } });
+    act(() => ws.emit("character_hp_changed", { characterId: "a", hp: -1, maxHp: 10, hpChange: -8 }));
+    expect(result.current.state.vitals.a).toEqual({ hp: { ...hp, current: -1 }, sp, aura });
+    act(() => ws.emit("match_full_state", { roundMode: "Free", bars: { seq: 2 } }));
+    expect(result.current.state.vitals).toEqual({});
+  });
+
+  it("waits for the matching server update without optimistic edits", () => {
+    const { result, ws } = mount();
+    act(() => result.current.send.adjustStatusBar(adjustment));
+    const requestId = result.current.state.adjustments.a.requestId;
+    expect(ws.sent("adjust_status_bar")).toEqual([{ ...adjustment, requestId }]);
+    expect(result.current.state.vitals.a).toBeUndefined();
+    act(() => ws.emit("character_vitals_updated", { characterId: "a", vitals: { hp, sp } }));
+    expect(result.current.state.adjustments.a.pending).toBe(true);
+    const vitals = { hp, sp: { ...sp, current: 3 }, aura };
+    act(() => ws.emit("character_vitals_updated", { characterId: "a", vitals, requestId }));
+    expect(result.current.state.adjustments.a).toBeUndefined();
+    expect(result.current.state.vitals.a).toEqual(vitals);
+  });
+
+  it("keeps untagged action errors attributed to the action while adjusting a bar", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.enqueueAction({ actorId: "c1", move });
+      result.current.send.adjustStatusBar(adjustment);
+      ws.emit("error", { code: "invalid_action", message: "Ação recusada." });
+    });
+    expect(result.current.state.declared).toEqual([]);
+    expect(result.current.state.adjustments.a.pending).toBe(true);
+  });
+
+  it("correlates adjustment errors even if another command was sent afterwards", () => {
+    const { result, ws } = mount();
+    act(() => result.current.send.adjustStatusBar(adjustment));
+    const { requestId } = result.current.state.adjustments.a;
+    act(() => result.current.send.pauseClock());
+    act(() => ws.emit("error", { requestId, sentType: "adjust_status_bar", code: "invalid_action", message: "Valor alterado." }));
+    expect(result.current.state.adjustments.a).toMatchObject({ pending: false, error: "Valor alterado." });
+    act(() => result.current.send.adjustStatusBar(adjustment));
+    expect(result.current.state.adjustments.a.pending).toBe(true);
+    act(() => ws.emit("match_full_state", { roundMode: "Free", bars: { seq: 2 } }));
+    expect(result.current.state.adjustments).toEqual({});
+  });
+
   it("registra o que foi declarado, confirma no ack e avisa a página para limpar o rascunho", () => {
     const onComposerSendAccepted = vi.fn();
     const { result, ws } = mount({ onComposerSendAccepted });

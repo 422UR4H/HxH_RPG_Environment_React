@@ -187,6 +187,7 @@ export const colors = {
   // vital — esquemáticas da ficha
   vitalHp: palette.red600,
   vitalSp: palette.green500,
+  vitalAura: palette.blue400, // barra de Aura da peça e do popover
   vitalExp: palette.gold400, // barra de EXP do personagem
   vitalSkillExp: palette.red600, // barra de EXP de habilidade e atributo
   vitalPoints: palette.green500, // pontos a distribuir

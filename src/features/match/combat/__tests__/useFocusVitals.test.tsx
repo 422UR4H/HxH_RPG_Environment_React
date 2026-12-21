@@ -25,12 +25,12 @@ function withClient() {
 
 const gon: FocusSubject = { kind: "character", id: "c1", name: "Gon" };
 const wall = (maxHp: number): FocusSubject => ({ kind: "wall", id: "w", name: "Porta", wallType: "door", hp: 4, maxHp });
-const base = { token: "t", participants: [] as Participant[], liveHp: {} };
+const base = { token: "t", participants: [] as Participant[], liveVitals: {} };
 
 describe("useFocusVitals", () => {
   it("gives nothing for a character the viewer cannot see", () => {
     const { result } = renderHook(
-      () => useFocusVitals({ ...base, subject: gon, allowed: false, liveHp: { c1: { hp: 3, maxHp: 9 } } }),
+      () => useFocusVitals({ ...base, subject: gon, allowed: false, liveVitals: { c1: { hp: { current: 3, max: 9 } } } }),
       { wrapper },
     );
     expect(result.current).toEqual({});
@@ -38,7 +38,7 @@ describe("useFocusVitals", () => {
 
   it("prefers the live hp for an allowed character", () => {
     const { result } = renderHook(
-      () => useFocusVitals({ ...base, subject: gon, allowed: true, liveHp: { c1: { hp: 3, maxHp: 9 } } }),
+      () => useFocusVitals({ ...base, subject: gon, allowed: true, liveVitals: { c1: { hp: { current: 3, max: 9 } } } }),
       { wrapper },
     );
     expect(result.current.hp).toEqual({ current: 3, max: 9 });

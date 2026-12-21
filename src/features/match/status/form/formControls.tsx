@@ -169,14 +169,40 @@ export const SegmentedNote = styled.small`
 
 export type SegmentedItem<T extends string> = { value: T; label: string; note?: string };
 
-export function Segmented<T extends string>({ items, value, onChange, ariaLabel }: {
+const NeutralSegmentedBox = styled(SegmentedBox)`
+  padding: 3px;
+  gap: 3px;
+  background: ${alpha(colors.shade, 0.28)};
+  border-color: ${alpha(colors.textPrimary, 0.16)};
+  border-radius: 9px;
+  overflow: visible;
+
+  ${SegmentedOption} {
+    position: relative;
+    min-height: 28px;
+    border: 0;
+    border-radius: 6px;
+    font-size: 13px;
+    &:hover { background: ${colors.surfaceBar}; color: ${colors.textPrimary}; }
+    &[aria-checked="true"] {
+      background: ${colors.surfaceMuted};
+      box-shadow: 0 1px 3px ${colors.shadowStrong}, inset 0 0 0 1px ${alpha(colors.textPrimary, 0.32)};
+    }
+    &:focus-visible { outline-offset: -2px; }
+    &::after { content: ""; position: absolute; inset: -8px 0; }
+  }
+`;
+
+export function Segmented<T extends string>({ items, value, onChange, ariaLabel, tone }: {
   items: readonly SegmentedItem<T>[];
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
+  tone?: "earth" | "neutral";
 }) {
+  const Box = tone === "neutral" ? NeutralSegmentedBox : SegmentedBox;
   return (
-    <SegmentedBox role="radiogroup" aria-label={ariaLabel} $columns={items.length}>
+    <Box role="radiogroup" aria-label={ariaLabel} $columns={items.length}>
       {items.map((it) => (
         <SegmentedOption
           key={it.value}
@@ -189,6 +215,6 @@ export function Segmented<T extends string>({ items, value, onChange, ariaLabel 
           {it.note && <SegmentedNote>{it.note}</SegmentedNote>}
         </SegmentedOption>
       ))}
-    </SegmentedBox>
+    </Box>
   );
 }

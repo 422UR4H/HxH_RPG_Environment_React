@@ -4,11 +4,8 @@ import { GiDeathSkull } from "react-icons/gi";
 import { alpha, colors, fonts } from "../../../styles/tokens";
 import type { StatusEffect } from "../combat/combatMessages";
 import { isDead, sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
-import { isDimmedForMaster } from "./statusVisibility";
-
-/** Tamanho mínimo do chip na tela, em px; de perto ele cresce (ver `statusStripLayout`). */
-export const STRIP_ICON_SIZE = 20;
-export const STRIP_MAX_ICONS = 4;
+import { isStatusDimmed } from "./statusVisibility";
+import { STRIP_ICON_SIZE, STRIP_MAX_ICONS, STRIP_SPACING } from "./statusStripLayout";
 
 type Props = {
   effects: readonly StatusEffect[];
@@ -16,27 +13,28 @@ type Props = {
   extraCount: number;
   /** Mapa afastado: a faixa vira uma bolinha com o total. */
   compact: boolean;
+  limit?: number;
   isMaster: boolean;
   /** Nome do personagem, para o rótulo de acessibilidade. */
   label: string;
-  /** Escala da faixa (`chip / 20`), vem de `statusStripLayout`; muda só quando o quadradinho muda de px, então o `memo` vale. */
+  /** Escala de `statusStripLayout`, muda só em passos de 1 px para preservar o `memo`. */
   scale: number;
   expanded: boolean;
   onToggle: () => void;
 };
 
 /** Quantos ícones aparecem e quanto vai no "+N" (`more` = 0 → sem chip). */
-function layout(n: number, x: number): { shown: number; more: number } {
-  if (x === 0) return n <= STRIP_MAX_ICONS ? { shown: n, more: 0 } : { shown: STRIP_MAX_ICONS - 1, more: n - (STRIP_MAX_ICONS - 1) };
-  if (n <= STRIP_MAX_ICONS - 1) return { shown: n, more: x };
-  return { shown: STRIP_MAX_ICONS - 1, more: n - (STRIP_MAX_ICONS - 1) + x };
+function layout(n: number, x: number, limit: number): { shown: number; more: number } {
+  const shown = x > 0 || n > limit ? Math.min(n, limit - 1) : n;
+  return { shown, more: n - shown + x };
 }
 
 /** A faixa fechada: ícones pequenos sobre a peça. Só leitura; tocar abre a caixa. */
-function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, scale, expanded, onToggle }: Props) {
+function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, scale, expanded, onToggle, limit = STRIP_MAX_ICONS }: Props) {
   const dead = isDead(effects);
   const sorted = dead ? [] : sortStatuses([...effects]);
-  const { shown, more } = layout(sorted.length, extraCount);
+  const { shown, more } = layout(sorted.length, extraCount, limit);
+  const dot = !dead && (compact || (limit === 1 && effects.length + extraCount > 1));
   const moreName = extraCount > 0 ? `mais ${extraCount}` : null;
   const names = dead ? ["Morto", ...(moreName ? [moreName] : [])].join(", ") : [...sorted.map(statusLabel), ...(moreName ? [moreName] : [])].join(", ");
 
@@ -44,11 +42,14 @@ function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, s
   if (dead) {
     content = (
       <>
-        <Chip $color={colors.statusEffectDead}><GiDeathSkull aria-hidden="true" /></Chip>
-        {extraCount > 0 && <More>{`+${extraCount}`}</More>}
+        <Chip $color={colors.statusEffectDead}>
+          <GiDeathSkull aria-hidden="true" />
+          {extraCount > 0 && limit === 1 && <Seal $color={colors.statusEffectDead}>{`+${extraCount}`}</Seal>}
+        </Chip>
+        {extraCount > 0 && limit > 1 && <More>{`+${extraCount}`}</More>}
       </>
     );
-  } else if (compact) {
+  } else if (dot) {
     content = <Dot>{effects.length + extraCount}</Dot>;
   } else {
     content = (
@@ -58,7 +59,7 @@ function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, s
           const color = statusColor(e);
           const number = statusNumber(e);
           return (
-            <Chip key={e.id} $color={color} $dimmed={isMaster && isDimmedForMaster(e)}>
+            <Chip key={e.id} $color={color} $dimmed={isStatusDimmed(e, isMaster)}>
               <Icon aria-hidden="true" />
               {number !== undefined && <Seal $color={color}>{number}</Seal>}
             </Chip>
@@ -72,7 +73,7 @@ function PieceStatusStripBase({ effects, extraCount, compact, isMaster, label, s
   return (
     <Strip type="button" aria-expanded={expanded} aria-label={`Status de ${label}: ${names}`}
       style={{ "--s": scale } as React.CSSProperties}
-      $compact={compact && !dead} $hidden={expanded} onClick={onToggle}>
+      $compact={dot} $hidden={expanded} onClick={onToggle}>
       {content}
     </Strip>
   );
@@ -82,9 +83,9 @@ export const PieceStatusStrip = memo(PieceStatusStripBase);
 
 const Strip = styled.button<{ $compact: boolean; $hidden: boolean }>`
   display: flex;
-  gap: calc(3px * var(--s));
+  gap: calc(${STRIP_SPACING}px * var(--s));
   box-sizing: border-box;
-  padding: ${({ $compact }) => ($compact ? 0 : "calc(3px * var(--s))")};
+  padding: ${({ $compact }) => ($compact ? 0 : `calc(${STRIP_SPACING}px * var(--s))`)};
   border-radius: ${({ $compact }) => ($compact ? "50%" : "calc(9px * var(--s))")};
   background: ${colors.surfacePanel};
   border: 1px solid ${alpha(colors.textPrimary, 0.14)};

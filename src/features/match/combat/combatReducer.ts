@@ -1,11 +1,11 @@
 import type {
   ActionCancelledPayload, ActionEnqueuedPayload, ActionRestoredPayload, PendingReaction, ReactionRestoredPayload, BarsPayload, CloseTurnRefusedPayload, HpChangedPayload,
-  MatchFullStatePayload, MoveCategory, StatusEffect, StatusEffectKind, StatusEffectsUpdatedPayload, QueuedAction, ReactionAttachedPayload, ReactionKind,
+  CharacterVitals, VitalsUpdatedPayload, MatchFullStatePayload, MoveCategory, StatusEffect, StatusEffectKind, StatusEffectsUpdatedPayload, QueuedAction, ReactionAttachedPayload, ReactionKind,
   ReactionOpenedPayload, ResolutionPayload, RoundClosedPayload,
   RoundModeChangedPayload, RoundMode, ScenePayload, TurnClosedPayload, TurnOpenedPayload,
 } from "./combatMessages";
 import type { ClockChangedPayload, ClockChange, ClockState, CombatSummary, MatchEnded } from "../clock/clockMessages";
-import type { WsError } from "./combatErrorMessages";
+import { combatErrorText, type WsError } from "./combatErrorMessages";
 import type { HistoryAction, MatchHistory } from "../../../types/matchHistory";
 import type { SlotTriple } from "../../tactical-map/utils/coords";
 
@@ -88,7 +88,8 @@ export type CombatState = {
   openTurn: { turnId: string; actorId: string; actionId?: string; action?: HistoryAction } | null;
   /** A fila secreta — só chega ao mestre. */
   queue: QueuedAction[];
-  hp: Record<string, { hp: number; maxHp: number }>;
+  vitals: Record<string, CharacterVitals>;
+  adjustments: Record<string, { requestId: string; pending: boolean; error?: string }>;
   declared: DeclaredAction[];
   /** Saíram de `declared` na reconexão e esperam o histórico para virar perda (ou não). */
   lostCandidates: LostCandidate[];
@@ -164,7 +165,8 @@ export const initialCombatState: CombatState = {
   bars: null,
   openTurn: null,
   queue: [],
-  hp: {},
+  vitals: {},
+  adjustments: {},
   declared: [],
   lostCandidates: [],
   lostDeclared: [],
@@ -201,6 +203,8 @@ export type CombatAction =
   | ({ type: "turn_opened"; payload: TurnOpenedPayload } & Stamp)
   | ({ type: "turn_closed"; payload: TurnClosedPayload } & Stamp)
   | ({ type: "resolution_updated"; payload: ResolutionPayload } & Stamp)
+  | { type: "ADJUSTMENT_SENT"; payload: { characterId: string; requestId: string; sent: boolean } }
+  | ({ type: "character_vitals_updated"; payload: VitalsUpdatedPayload } & Stamp)
   | ({ type: "character_hp_changed"; payload: HpChangedPayload } & Stamp)
   | ({ type: "round_closed"; payload: RoundClosedPayload } & Stamp)
   | ({ type: "round_mode_changed"; payload: RoundModeChangedPayload } & Stamp)
@@ -338,8 +342,8 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         })),
         lastSettled: null,
         closedTurn: null,
-        // Um character_hp_changed perdido na queda não volta: o REST rebuscado é a base.
-        hp: {},
+        vitals: p.vitals ?? {},
+        adjustments: {},
         // Reconexão troca o mapa inteiro: personagem ausente = sem status visível.
         statusEffects: p.statusEffects ?? {},
         fullStateSeq: state.fullStateSeq + 1,
@@ -619,11 +623,33 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
       };
     }
 
+    case "ADJUSTMENT_SENT": {
+      const { characterId, requestId, sent } = action.payload;
+      const adjustment = { requestId, pending: sent, error: sent ? undefined : "Sem conexão. Tente novamente." };
+      return { ...state, adjustments: { ...state.adjustments, [characterId]: adjustment } };
+    }
+
+    case "character_vitals_updated": {
+      const { characterId, vitals, requestId } = action.payload;
+      let adjustments = state.adjustments;
+      if (requestId && adjustments[characterId]?.requestId === requestId) {
+        adjustments = { ...adjustments };
+        delete adjustments[characterId];
+      }
+      return { ...state, vitals: { ...state.vitals, [characterId]: vitals }, adjustments };
+    }
+
     case "character_hp_changed": {
       const p = action.payload;
       return {
         ...state,
-        hp: { ...state.hp, [p.characterId]: { hp: p.hp, maxHp: p.maxHp } },
+        vitals: {
+          ...state.vitals,
+          [p.characterId]: {
+            ...state.vitals[p.characterId],
+            hp: { ...state.vitals[p.characterId]?.hp, current: p.hp, max: p.maxHp },
+          },
+        },
         events: push(state.events, {
           kind: "hp_changed", ...stampOf(action), characterId: p.characterId,
           hp: p.hp, maxHp: p.maxHp, hpChange: p.hpChange,
@@ -725,7 +751,14 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
     }
 
     case "WS_ERROR": {
-      // `error` é sempre sobre o último envio deste socket; se foi um enqueue, o envio mais
+      const { requestId, sentType, code, message } = action.payload;
+      if (sentType === "adjust_status_bar" && requestId) {
+        const id = Object.keys(state.adjustments).find((key) => state.adjustments[key].requestId === requestId);
+        if (!id) return state;
+        const error = combatErrorText(code, message, sentType);
+        return { ...state, adjustments: { ...state.adjustments, [id]: { requestId, pending: false, error } } };
+      }
+      // Nos comandos sem requestId usamos o último envio do socket. Se foi um enqueue, o envio mais
       // antigo ainda sem ack é o recusado.
       if (action.payload.sentType === "cancel_action") {
         // O `cancel_action` recusado nunca vai virar `action_cancelled`: sai o registro mais antigo.
