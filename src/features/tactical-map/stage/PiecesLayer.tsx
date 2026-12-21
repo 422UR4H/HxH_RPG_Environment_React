@@ -40,7 +40,7 @@ type PieceLocalDragState = {
 } | null;
 
 export default function PiecesLayer({
-  map, vpRef, piecesInteractive, draggablePieceIds, suppressPanOnPiecePress, selection,
+  map, vpRef, vpScale, piecesInteractive, draggablePieceIds, suppressPanOnPiecePress, selection,
   npcMap, pieceDragActiveRef,
   onPieceSelect, onPieceLongPress, selectedPieceId, inspectedPieceId, targetPieceIds, dimmedCharacterIds,
   activePieceId, highlightHoverSlot,
@@ -48,6 +48,7 @@ export default function PiecesLayer({
   onEmptySlotClick,
 }: {
   map: TacticalMap;
+  vpScale: number;
   vpRef: React.MutableRefObject<Viewport | null>;
   piecesInteractive?: boolean;
   draggablePieceIds?: Set<string>;
@@ -539,6 +540,7 @@ export default function PiecesLayer({
           key={p.id}
           piece={p}
           grid={map.grid}
+          vpScale={vpScale}
           npc={npcMap?.get(p.characterId)}
           isSelected={(selection?.kind === "piece" && selection.id === p.id) || selectedPieceId === p.id}
           isInspected={inspectedPieceId === p.id}

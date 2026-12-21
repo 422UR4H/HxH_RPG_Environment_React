@@ -186,6 +186,7 @@ export const colors = {
   // vital — esquemáticas da ficha
   vitalHp: palette.red600,
   vitalSp: palette.green500,
+  vitalAura: palette.blue400, // barra de Aura da peça e do popover
   // Tom escuro sob o número da barra (mesma família de cor; contraste do branco ≥ 6).
   vitalHpDeep: palette.red800,
   vitalSpDeep: palette.green700,

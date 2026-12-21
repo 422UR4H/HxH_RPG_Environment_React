@@ -36,6 +36,44 @@ const nodeOf = (item: PieceAnchoredItem, radius: number) =>
   typeof item.node === "function" ? item.node(radius) : item.node;
 
 describe("usePieceStackItems", () => {
+  const barsOf = () => ({ hp: { current: 20, min: -10, max: 30 } });
+
+  it("opens adjustments and can apply the first status from the bars", () => {
+    const onApplyStatus = vi.fn();
+    const args = base({ barsOf, statusEffects: {}, onApplyStatus, onAdjust: vi.fn() });
+    const { result } = renderHook(() => usePieceStackItems(args));
+    const view = render(<>{nodeOf(result.current[0], 52)}</>);
+    fireEvent.click(screen.getByRole("button", { name: /Barras de C1/ }));
+    view.rerender(<>{nodeOf(result.current[0], 52)}</>);
+    expect(screen.getByRole("spinbutton")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("＋ Aplicar status"));
+    expect(onApplyStatus).toHaveBeenCalledWith("c1");
+  });
+
+  it("opens the effects with adjustments collapsed and ignores wheel inside the box", () => {
+    const args = base({ barsOf, onAdjust: vi.fn() });
+    const { result } = renderHook(() => usePieceStackItems(args));
+    const view = render(<>{nodeOf(result.current[0], 52)}</>);
+    fireEvent.click(screen.getByRole("button", { name: /Status de C1/ }));
+    view.rerender(<>{nodeOf(result.current[0], 52)}</>);
+    expect(screen.getByText("Vida")).toBeVisible();
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    fireEvent.wheel(screen.getByText("Vida"), { deltaY: 100 });
+    expect(result.current[0].raised).toBe(true);
+  });
+
+  it("shows the exclusive hint to a player without giving them adjustment controls", () => {
+    const args = base({ barsOf, isMaster: false, onAdjust: vi.fn(),
+      statusEffects: { c1: [{ ...effect("e"), onlyYou: true }] } });
+    const { result } = renderHook(() => usePieceStackItems(args));
+    const view = render(<>{nodeOf(result.current[0], 52)}</>);
+    fireEvent.click(screen.getByRole("button", { name: /Barras de C1/ }));
+    view.rerender(<>{nodeOf(result.current[0], 52)}</>);
+    expect(screen.getByText("só você e o mestre")).toBeVisible();
+    expect(screen.getByText("Vida")).toBeVisible();
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+  });
+
   it("one stack item for a character with status and no balloon", () => {
     const list = items();
     expect(list.map((i) => i.key)).toEqual(["stack-c1"]);

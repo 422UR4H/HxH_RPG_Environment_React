@@ -61,7 +61,7 @@ function StatusTag({ effect, dimmed = false, onSelect }: {
     </>
   );
   if (!onSelect) {
-    return <Tag role="listitem" $color={statusColor(effect)} $dimmed={dimmed}>{content}</Tag>;
+    return <Tag role="listitem" title={effect.onlyYou ? "Só você e o mestre" : undefined} $color={statusColor(effect)} $dimmed={dimmed}>{content}</Tag>;
   }
   return (
     <span role="listitem">

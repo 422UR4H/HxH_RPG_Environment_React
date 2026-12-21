@@ -4,41 +4,37 @@ import CharacterSheetTemplate from "../../sheet/CharacterSheetTemplate";
 import { MATCH_SHEET_MODE } from "../../sheet/types/sheetMode";
 import { useCharacterSheet } from "../../../hooks/useCharacterSheet";
 import usePointerVerb from "../../../hooks/usePointerVerb";
+import type { CharacterVitals } from "./combatMessages";
 import { PanelHint } from "./panelStyles";
 
-/**
- * A ficha dentro da partida (F3), na zona `panel`. Só leitura. O HP é o ao vivo
- * (`character_hp_changed`) sobre o REST; o REST é rebuscado a cada reconexão
- * (`match_full_state` invalida a query `["characterSheet", token]`).
- *
- * `memo`: a ficha é cara (container queries, diagramas animados) e fica montada escondida; abrir,
- * fechar ou qualquer outra mudança da página não a re-renderiza. As props são estáveis: `liveHp` é
- * `state.hp[id]`, que o reducer só troca quando o HP daquele personagem muda. A rebusca do REST
- * chega pela query, por dentro do memo.
- */
+/** A ficha acompanha as barras da sessão. A referência por personagem preserva o memo. */
 export default memo(MatchSheetPanel);
 
 function MatchSheetPanel({
   token,
   sheetUuid,
-  liveHp,
+  liveVitals,
   emptyHint,
 }: {
   token: string;
   sheetUuid: string | undefined;
-  liveHp?: { hp: number; maxHp: number };
+  liveVitals?: CharacterVitals;
   /** Texto sem ficha escolhida; o padrão é o do jogador (com o verbo do ponteiro). */
   emptyHint?: string;
 }) {
   const verb = usePointerVerb();
   const { data, isLoading, error } = useCharacterSheet(token, sheetUuid);
   const charSheet = useMemo(() => {
-    if (!data || !liveHp) return data;
+    if (!data || !liveVitals) return data;
     return {
       ...data,
-      status: { ...data.status, health: { ...data.status.health, current: liveHp.hp, max: liveHp.maxHp } },
+      status: {
+        ...data.status,
+        health: { ...data.status.health, ...liveVitals.hp },
+        stamina: { ...data.status.stamina, ...liveVitals.sp },
+      },
     };
-  }, [data, liveHp]);
+  }, [data, liveVitals]);
 
   if (!sheetUuid) {
     return (

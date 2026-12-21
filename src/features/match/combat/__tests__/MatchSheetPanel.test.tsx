@@ -8,7 +8,7 @@ import { sheetApiFixture } from "../../../../test/fixtures/sheet";
 
 // A ficha de verdade, embrulhada: conta as próprias renderizações e guarda a última ficha recebida.
 const { sheetRenders } = vi.hoisted(() => ({
-  sheetRenders: { count: 0, last: undefined as { uuid?: string; status?: { health?: { current: number; max: number } } } | undefined },
+  sheetRenders: { count: 0, last: undefined as { uuid?: string; status?: Partial<Record<"health" | "stamina", { current: number; max: number }>> } | undefined },
 }));
 vi.mock("../../../sheet/CharacterSheetTemplate", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../../sheet/CharacterSheetTemplate")>();
@@ -84,11 +84,11 @@ describe("MatchSheetPanel", () => {
 
     it("does not re-render the sheet when the page re-renders with the same props", async () => {
       serveSheets();
-      const hp = { hp: 5, maxHp: 10 };
-      const { rerender } = renderWithProviders(<MatchSheetPanel token="t" sheetUuid="c1" liveHp={hp} emptyHint={hint} />);
+      const hp = { hp: { current: 5, max: 10 } };
+      const { rerender } = renderWithProviders(<MatchSheetPanel token="t" sheetUuid="c1" liveVitals={hp} emptyHint={hint} />);
       await loaded("c1");
       const before = sheetRenders.count;
-      rerender(<MatchSheetPanel token="t" sheetUuid="c1" liveHp={hp} emptyHint={hint} />);
+      rerender(<MatchSheetPanel token="t" sheetUuid="c1" liveVitals={hp} emptyHint={hint} />);
       expect(sheetRenders.count).toBe(before);
     });
 
@@ -102,11 +102,12 @@ describe("MatchSheetPanel", () => {
 
     it("live HP still reaches the open sheet", async () => {
       serveSheets();
-      const { rerender } = renderWithProviders(<MatchSheetPanel token="t" sheetUuid="c1" liveHp={{ hp: 5, maxHp: 10 }} />);
+      const { rerender } = renderWithProviders(<MatchSheetPanel token="t" sheetUuid="c1" liveVitals={{ hp: { current: 5, max: 10 } }} />);
       await loaded("c1");
       expect(sheetRenders.last?.status?.health).toMatchObject({ current: 5, max: 10 });
-      rerender(<MatchSheetPanel token="t" sheetUuid="c1" liveHp={{ hp: 2, maxHp: 10 }} />);
+      rerender(<MatchSheetPanel token="t" sheetUuid="c1" liveVitals={{ hp: { current: 2, max: 10 }, sp: { current: 3, max: 90 } }} />);
       expect(sheetRenders.last?.status?.health).toMatchObject({ current: 2, max: 10 });
+      expect(sheetRenders.last?.status?.stamina).toMatchObject({ current: 3, max: 90 });
     });
   });
 });

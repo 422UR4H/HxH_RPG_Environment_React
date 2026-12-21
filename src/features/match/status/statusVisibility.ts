@@ -23,9 +23,9 @@ export function whoSeesLabel(
   return owner.isNpc ? "só o mestre" : "mestre e dono";
 }
 
-/** Mestre: o que a mesa não vê fica apagado. Jogador: nunca. */
-export function isDimmedForMaster(e: StatusEffect): boolean {
-  return e.public === false;
+/** O mestre distingue os efeitos privados. O jogador reconhece os que só ele e o mestre veem. */
+export function isStatusDimmed(e: StatusEffect, isMaster: boolean): boolean {
+  return isMaster ? e.public === false : e.onlyYou === true;
 }
 
 /** Quando o jogador não tem personagem na partida (ou não é conhecido). */

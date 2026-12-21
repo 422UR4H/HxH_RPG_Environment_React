@@ -8,6 +8,11 @@ function fx(over: Partial<StatusEffect> & Pick<StatusEffect, "kind">): StatusEff
 }
 
 describe("StatusTagList", () => {
+  it("dims an exclusive status for the chosen player", () => {
+    render(<StatusTagList isMaster={false} effects={[fx({ kind: "prone", onlyYou: true })]} />);
+    expect(screen.getByRole("listitem")).toHaveStyle({ opacity: "0.5" });
+  });
+
   it("shows the name and the alias after a dot", () => {
     render(<StatusTagList isMaster={false} effects={[fx({ kind: "restrained", alias: "Amarrado" })]} />);
     expect(screen.getByText("Preso")).toBeInTheDocument();

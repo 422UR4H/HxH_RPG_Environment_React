@@ -495,6 +495,7 @@ export default function ViewportInner({
       <pixiGraphics draw={drawPlacementHover} />
       <PiecesLayer
         map={map}
+        vpScale={vpScale}
         vpRef={vpRef}
         piecesInteractive={piecesInteractive}
         draggablePieceIds={draggablePieceIds}
