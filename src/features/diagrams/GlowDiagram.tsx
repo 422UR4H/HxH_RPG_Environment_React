@@ -304,18 +304,34 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
         source.current = { for: vector, markup, defs: root.querySelector(".core defs")?.innerHTML ?? "" };
       }
       const { markup, defs } = source.current;
-      void makeGlowImages(vector.plan, markup, defs, unitPx, () => cancelled, whenShown).then((made) => {
-      if (!made) return;
-      if (cancelled) {
-        made.flat().forEach((image) => URL.revokeObjectURL(image.url));
-        return;
-      }
-      const old = urls.current;
-      urls.current = made.flat().map((image) => image.url);
-      setBitmaps({ for: vector, images: made });
-      // os antigos saem depois que os novos estão na tela
-      requestAnimationFrame(() => requestAnimationFrame(() => old.forEach((u) => URL.revokeObjectURL(u))));
-      });
+      // Só a primeira entrada troca uma camada por vez. Numa nova medida,
+      // conservar todas as imagens anteriores até a substituição completa.
+      const progressive = root.hasAttribute("data-traced") && !urls.current.length;
+      const prepare = async () => {
+        const { plan } = vector;
+        const batch = progressive ? 1 : plan.length;
+        let images: GlowImages = [];
+        for (let i = 0; i < plan.length; i += batch) {
+          const made = await makeGlowImages(
+            plan.slice(i, i + batch), markup.slice(i, i + batch), defs, unitPx, () => cancelled, whenShown,
+          );
+          if (!made) return;
+          const fresh = made.flat().map((image) => image.url);
+          if (cancelled) {
+            fresh.forEach((url) => URL.revokeObjectURL(url));
+            return;
+          }
+          const old = urls.current;
+          urls.current = progressive ? [...old, ...fresh] : fresh;
+          images = [...images, ...made];
+          setBitmaps({ for: vector, images });
+          // As camadas já instaladas pertencem ao componente até a próxima troca ou desmontagem.
+          if (!progressive && old.length) {
+            requestAnimationFrame(() => requestAnimationFrame(() => old.forEach((url) => URL.revokeObjectURL(url))));
+          }
+        }
+      };
+      void prepare();
     }, GLOW_BITMAP_DELAY_MS);
     return () => {
       cancelled = true;

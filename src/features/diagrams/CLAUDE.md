@@ -72,6 +72,9 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
   estica; a ficha do jogador na mesa em DPR 2 caiu de 21 MB de bitmaps (+175 MB no Chrome) para 4 MB
   (+87, contra +34 da versão antiga). Tudo o que uma geração cria é revogado se ela não chega ao fim
   (cancelada por pintura nova, tamanho novo ou desmontagem). Os bitmaps só
+  da primeira entrada com traçado substituem uma camada de cada vez. Cada camada instalada passa a
+  pertencer ao componente, que libera suas URLs ao trocar a geração ou desmontar. No redimensionamento
+  a troca espera todas as imagens novas, para nunca perder uma camada pronta. Os bitmaps
   são feitos com o desenho parado por `GLOW_BITMAP_DELAY_MS` (nem durante o abrir da ficha, nem a cada
   clique da edição), um pedaço por vez, com espera por tempo ocioso limitada a 24 ms e decodificação individual. Param com o diagrama fora da tela (a ficha fechada não
   custa nada; um diagrama abaixo da dobra fica no vetorial até aparecer). Medido com as animações
