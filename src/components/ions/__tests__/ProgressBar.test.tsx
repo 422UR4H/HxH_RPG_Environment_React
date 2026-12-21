@@ -55,8 +55,8 @@ describe("ProgressBar", () => {
   });
 
   it.each([
-    [<HpBar current={10} max={20} />, colors.vitalHp, 0.15, "right"],
-    [<HpBar current={10} max={20} mirrored />, colors.vitalHp, 0.15, "left"],
+    [<HpBar current={10} max={20} />, colors.vitalHp, 0.25, "right"],
+    [<HpBar current={10} max={20} mirrored />, colors.vitalHp, 0.25, "left"],
     [<SpBar current={10} max={20} />, colors.vitalSp, 0.42, "right"],
   ] as const)("shades only the label end of the resource fill (case %#)", (bar, color, opacity, side) => {
     render(bar);

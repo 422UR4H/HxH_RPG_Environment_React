@@ -32,7 +32,7 @@ Quem precisa dessa fronteira usa o tracker, nunca compara pontas por conta próp
 `components/ions/ProgressBar.tsx`. O número (`current/max`) é **uma etiqueta só**, fixa à direita,
 branca com sombra suave (`text-shadow`). No HP espelhado, o número fica à esquerda.
 O preenchimento mantém a cor esquemática do recurso. O degradê `gradients.vitalShade`
-aplica preto gradual entre `8em` e `4em` da extremidade do número, até 15% no HP
+aplica preto gradual entre `8em` e `4em` da extremidade do número, até 25% no HP
 e 42% no SP. O `clip-path` recorta o preenchimento junto com o degradê.
 Assim o número permanece legível e imóvel enquanto a barra anima o dano.
 A etiqueta fica em fluxo e dá altura à barra, por isso não tem piso de tamanho.
