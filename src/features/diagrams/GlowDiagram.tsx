@@ -30,8 +30,10 @@ import {
 } from "./glowLayers";
 import { resolvePaint, type PaintSpec } from "./paint";
 import { makeGlowImages, type Box, type Drawing, type GlowImages, type LayerPlan, type Spot } from "./glowBitmaps";
+import { HUE, type DiagramColor } from "./diagramColor";
+import { useIgnition } from "./useIgnition";
 
-export type DiagramColor = "physical" | "mental" | "nen";
+export type { DiagramColor } from "./diagramColor";
 
 export interface GlowDiagramProps {
   geometry: DiagramGeometry;
@@ -39,12 +41,6 @@ export interface GlowDiagramProps {
   paint?: PaintSpec; // padrão "all"
   label?: string; // com rótulo vira role="img"; sem, é decorativo (aria-hidden)
 }
-
-const HUE: Record<DiagramColor, string> = {
-  physical: colors.diagramPhysical,
-  mental: colors.diagramMental,
-  nen: colors.diagramNen,
-};
 
 const LIGHT = colors.diagramLight;
 const HALO = colors.diagramLightHalo;
@@ -133,7 +129,16 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
   const id = rawId.replace(/[^a-zA-Z0-9]/g, "");
   const seed = hashSeed(rawId);
   const rootRef = useRef<HTMLDivElement>(null);
-  const [reduced] = useState(prefersReducedMotion);
+  const [reduced, setReduced] = useState(prefersReducedMotion);
+  const trace = !reduced && paint === "all";
+  const ignition = useIgnition(rootRef, geometry, color, trace);
+  useEffect(() => {
+    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!media) return;
+    const update = () => setReduced(media.matches);
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
   const [visible, setVisible] = useState(true);
   // À vista (o mesmo que `visible`, sem esperar o React): os bitmaps só são feitos assim.
   const shown = useRef(true);
@@ -157,6 +162,7 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
     let frame = 0;
     const observer = new IntersectionObserver(([entry]) => {
       shown.current = entry.isIntersecting;
+      ignition.current?.visibility(entry.isIntersecting);
       if (entry.isIntersecting) resumers.current.splice(0).forEach((resume) => resume());
       const { width, height } = entry.boundingClientRect;
       if (width === 0 && height === 0) {
@@ -180,7 +186,7 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [ignition, trace, geometry, color]);
 
   // A cada pouco, uma bolinha (em todas as camadas) abre o halo um pouco mais.
   useEffect(() => {
@@ -263,6 +269,7 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
     if (!root || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
+      ignition.current?.resize(width, height);
       const dpr = window.devicePixelRatio;
       if (width > 0 && height > 0)
         setSize((old) =>
@@ -271,7 +278,7 @@ function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps
     });
     observer.observe(root);
     return () => observer.disconnect();
-  }, []);
+  }, [ignition, trace, geometry, color]);
 
   // Cada pedaço vira um bitmap, desenhado uma vez a partir do mesmo SVG (glowBitmaps). Sem isso, abrir
   // a ficha (display: none apaga o que estava desenhado) refazia um desfoque por pedaço. Até os
@@ -803,6 +810,27 @@ const Root = styled.div`
     .bead.swell {
       animation: ${beadSwell} ${SWELL_DURATION_MS / 1000}s ease-in-out 1;
     }
+  }
+
+  &[data-traced] {
+    isolation: isolate;
+    /* Mantém o mesmo arredondamento das bordas que a animação SVG
+       de escala deixava no compositor depois de terminar. */
+    .core-dot {
+      will-change: transform;
+    }
+    > canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      mix-blend-mode: screen;
+    }
+    &[data-igniting] .glow, &[data-igniting] .core { display: none; }
+  }
+
+  &[data-motion="on"]:not([data-traced]) {
     .core-line {
       stroke-dasharray: var(--len);
       stroke-dashoffset: var(--len);
