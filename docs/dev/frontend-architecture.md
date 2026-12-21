@@ -169,6 +169,25 @@ segundos a um minuto (dono, 2026-10-26). Três peças cuidam disso, e os textos 
   com "Reconectar". Os fechamentos com significado (lobby não aberto, outra aba, expulso, lobby
   encerrado, sala do mestre fechada) não entram na política.
 
+## Campanha na capa da ficha
+
+`CharacterSheetHeader` monta o `SheetCampaignLabel` quando recebe `campaignUuid`.
+Só passam esse identificador o card da lista pessoal e a ficha fora da partida,
+inclusive na edição. Uma submissão pendente não cria vínculo. As listas da
+campanha, da partida e do lobby e a ficha embutida na mesa omitem o selo.
+
+O livro fechado dourado identifica a campanha. O nome vem de
+`useCampaignDetails` porque a listagem de campanhas do mestre não cobre
+as fichas de jogador. Há uma consulta por campanha distinta fora do cache.
+Cards e ficha compartilham a chave com o detalhe da campanha. Sem nome
+disponível, a ficha continua utilizável e a capa fica sem selo.
+Ao abrir a visualização avulsa, a página revalida a ficha mesmo com cache
+recente para refletir um aceite ocorrido desde a última leitura. A edição
+e a mesa mantêm sua política de cache.
+
+O selo fica sobre a capa. A ficha reserva espaço para Voltar e, na edição,
+para a câmera. Nomes longos quebram linha sem deslocar a classe e as barras.
+
 ## Zona pixel-tuned — não mexer sem motivo
 
 Um punhado de arquivos tem valores de CSS ajustados **na mão, pixel a pixel**,

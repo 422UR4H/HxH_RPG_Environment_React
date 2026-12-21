@@ -28,7 +28,10 @@ function CharacterSheetPage() {
     skillsMode: "view",
   };
 
-  const { data: charSheet, isLoading, error, refetch } = useCharacterSheet(token, id);
+  // O mestre pode ter aceitado a ficha enquanto o detalhe pendente ainda estava em cache.
+  const { data: charSheet, isLoading, error, refetch } = useCharacterSheet(token, id, {
+    refetchOnMount: "always",
+  });
   const { mutate: acceptSubmission, isPending: accepting } = useAcceptSheetSubmission(token, campaignId);
   const { mutate: rejectSubmission, isPending: rejecting } = useRejectSheetSubmission(token, campaignId);
   const { mutate: deleteSheet } = useDeleteCharacterSheet(token);

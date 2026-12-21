@@ -1,6 +1,21 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import ProgressBar from "../ProgressBar";
+import HpBar from "../../atoms/HpBar";
+import SpBar from "../../atoms/SpBar";
+import { alpha, colors } from "../../../styles/tokens";
+
+// O jsdom descarta gradientes com calc(); confere a regra gerada pelo styled-components.
+function fillRule() {
+  const el = screen.getByTestId("progress-fill");
+  return (
+    Array.from(document.querySelectorAll("style"))
+      .map((st) => st.textContent ?? "")
+      .join("")
+      .split("}")
+      .find((rule) => el.className.split(" ").some((c) => c && rule.includes(`.${c}{`) && rule.includes("clip-path"))) ?? ""
+  );
+}
 
 describe("ProgressBar", () => {
   it("renders a single label with current/max", () => {
@@ -39,20 +54,23 @@ describe("ProgressBar", () => {
     expect(screen.getByTestId("progress-fill")).toHaveStyle({ clipPath: "inset(0 50% 0 0)" });
   });
 
-  it("uses a gradient with deepColor and a flat color without it", () => {
-    // O jsdom descarta gradientes com calc(); confere a regra gerada pelo styled-components.
-    const cssOf = (el: HTMLElement) =>
-      Array.from(document.querySelectorAll("style"))
-        .map((st) => st.textContent ?? "")
-        .join("")
-        .split("}")
-        .find((rule) => el.className.split(" ").some((c) => c && rule.includes(`.${c}{`) && rule.includes("clip-path"))) ?? "";
-    const { rerender } = render(<ProgressBar current={10} max={20} color="red" deepColor="darkred" />);
-    expect(cssOf(screen.getByTestId("progress-fill"))).toContain("linear-gradient(to right, red");
-    rerender(<ProgressBar current={10} max={20} color="red" />);
-    const flat = cssOf(screen.getByTestId("progress-fill"));
-    expect(flat).not.toContain("linear-gradient");
-    expect(flat).toContain("background:red");
+  it.each([
+    [<HpBar current={10} max={20} />, colors.vitalHp, 0.25, "right"],
+    [<HpBar current={10} max={20} mirrored />, colors.vitalHp, 0.25, "left"],
+    [<SpBar current={10} max={20} />, colors.vitalSp, 0.42, "right"],
+  ] as const)("shades only the label end of the resource fill (case %#)", (bar, color, opacity, side) => {
+    render(bar);
+    const fill = fillRule();
+    expect(fill).toContain(`background-color:${color}`);
+    expect(fill).toContain(
+      `linear-gradient(to ${side}, transparent calc(100% - 8em), ${alpha(colors.shade, opacity)} calc(100% - 4em))`,
+    );
+  });
+
+  it("keeps a flat fill when no shading is requested", () => {
+    render(<ProgressBar current={10} max={20} color="red" />);
+    expect(fillRule()).toContain("background-color:red");
+    expect(fillRule()).not.toContain("linear-gradient");
   });
 
   it("centers the label in whole pixels with Roboto inside small containers", () => {

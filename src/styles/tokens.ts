@@ -168,6 +168,7 @@ export const colors = {
   statusLeft: palette.neutral600,
   statusPending: palette.blue700,
   statusRating: palette.gold400, // estrela de avaliação
+  statusCampaign: palette.gold400, // vínculo da ficha com uma campanha
   statusComingSoon: palette.gold400, // selo "Em breve": função anunciada que ainda não existe
   statusEffectBody: palette.gold300, // efeito de status do corpo inteiro (paralisado, atônito, atordoado, inconsciente, preso)
   statusEffectBodyPart: palette.ochre700, // efeito de status de uma parte do corpo (lesionado, lento)
@@ -187,9 +188,6 @@ export const colors = {
   vitalHp: palette.red600,
   vitalSp: palette.green500,
   vitalAura: palette.blue400, // barra de Aura da peça e do popover
-  // Tom escuro sob o número da barra (mesma família de cor; contraste do branco ≥ 6).
-  vitalHpDeep: palette.red800,
-  vitalSpDeep: palette.green700,
   vitalExp: palette.gold400, // barra de EXP do personagem
   vitalSkillExp: palette.red600, // barra de EXP de habilidade e atributo
   vitalPoints: palette.green500, // pontos a distribuir
@@ -262,6 +260,9 @@ export const fonts = {
 
 // Gradientes são uma decisão de design só — um token por gradiente, não um por cor-stop.
 export const gradients = {
+  // Escurece a própria cor do recurso sob o número, sem misturar outra família de tons.
+  vitalShade: (opacity: number, mirrored: boolean) =>
+    `linear-gradient(to ${mirrored ? "left" : "right"}, transparent calc(100% - 8em), ${alpha(colors.shade, opacity)} calc(100% - 4em))`,
   // botões laranja (CreateButton / submit)
   orange: `linear-gradient(to bottom, ${palette.gold300} 0%, ${palette.gold300} 20%, ${palette.red600} 100%)`,
   // fundo das telas de login, cadastro e início (home)

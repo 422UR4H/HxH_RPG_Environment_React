@@ -2,7 +2,7 @@ export interface CharacterSheetSummary {
   uuid: string;
   playerUuid: string;
   masterUuid: string;
-  campaignUuid: string;
+  campaignUuid?: string;
   nickName: string;
   fullName: string;
   alignment: string;

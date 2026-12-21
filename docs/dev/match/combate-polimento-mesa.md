@@ -30,11 +30,12 @@ Quem precisa dessa fronteira usa o tracker, nunca compara pontas por conta próp
 ## Número da barra
 
 `components/ions/ProgressBar.tsx`. O número (`current/max`) é **uma etiqueta só**, fixa à direita,
-branca com sombra suave (`text-shadow`) sobre um preenchimento de tom mais escuro do mesmo matiz,
-recortado por `clip-path` (o tom escuro fica sempre sob o número): lê sobre o preenchimento
-e sobre a trilha, centralizada na vertical com `text-box` (onde há suporte), e não anda enquanto a barra anima o dano (fase 2, PR 5, MESA-03; antes eram duas
-camadas recortadas que trocavam de cor na borda do fill). A etiqueta fica em fluxo: é ela que dá a
-altura da barra, por isso não tem piso de tamanho (um piso deixaria a barra mais alta que o card).
+branca com sombra suave (`text-shadow`). No HP espelhado, o número fica à esquerda.
+O preenchimento mantém a cor esquemática do recurso. O degradê `gradients.vitalShade`
+aplica preto gradual entre `8em` e `4em` da extremidade do número, até 25% no HP
+e 42% no SP. O `clip-path` recorta o preenchimento junto com o degradê.
+Assim o número permanece legível e imóvel enquanto a barra anima o dano.
+A etiqueta fica em fluxo e dá altura à barra, por isso não tem piso de tamanho.
 
 - O texto fica **fora** do elemento `progress-fill` (que só tem a cor) e aparece com valor 0
   (antes sumia). `ExpBar` também: a dica de XP agora aparece com `currExp` 0.

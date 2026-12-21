@@ -9,6 +9,7 @@ import type { CharacterSheet } from "../../types/characterSheet";
 import HpBar from "../atoms/HpBar";
 import SpBar from "../atoms/SpBar";
 import CharacterExpBar from "../atoms/CharacterExpBar";
+import SheetCampaignLabel from "../atoms/SheetCampaignLabel";
 import avatarPlaceholder from "../../assets/placeholder/avatar.png";
 import coverPlaceholder from "../../assets/placeholder/cover.png";
 import cameraIcon from "../../assets/icons/camera.svg";
@@ -34,6 +35,7 @@ interface CharacterSheetHeaderProps {
   data: Data;
   mode: HeaderMode;
   showStatus?: boolean;
+  campaignUuid?: string;
 }
 
 export default function CharacterSheetHeader({
@@ -46,6 +48,7 @@ export default function CharacterSheetHeader({
     onCoverSelected,
   },
   showStatus = true,
+  campaignUuid,
 }: CharacterSheetHeaderProps) {
   const { buildFromClass } = useCharSheetBuilder();
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
@@ -108,6 +111,7 @@ export default function CharacterSheetHeader({
     <HeaderContainer>
       <CoverContainer $cardView={mode === "card"}>
         <Cover src={profile?.coverUrl || coverPlaceholder} alt={`cover`} />
+        {campaignUuid && <SheetCampaignLabel campaignUuid={campaignUuid} />}
         {(mode === "create" || mode === "edit" || mode === "edit-profile") &&
           onCoverSelected && (
             <AddCover onClick={() => setCoverModalOpen(true)}>
@@ -226,6 +230,11 @@ const HeaderContainer = styled.div`
 `;
 
 const CoverContainer = styled.div<{ $cardView: boolean }>`
+  /* Reserva a câmera e a margem da edição somente quando o botão existe. */
+  &:has(button) {
+    --campaign-end: calc(max(10cqi, 48px) + 18px);
+  }
+
   width: 100%;
   aspect-ratio: ${({ $cardView }) => ($cardView ? "3 / 1" : "2.5 / 1")};
   overflow: hidden;

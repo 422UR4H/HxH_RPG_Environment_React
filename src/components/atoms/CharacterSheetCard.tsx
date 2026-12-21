@@ -42,7 +42,7 @@ export default function CharacterSheetCard({
 
   return (
     <CardContainer to={to}>
-      <CharacterSheetHeader mode={"card"} data={{ charSheet }} />
+      <CharacterSheetHeader mode="card" campaignUuid={character.campaignUuid} data={{ charSheet }} />
     </CardContainer>
   );
 }

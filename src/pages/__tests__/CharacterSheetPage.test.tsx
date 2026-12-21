@@ -7,6 +7,7 @@ import { server } from "../../test/server";
 import { renderWithProviders } from "../../test/render";
 import { sheetApiFixture } from "../../test/fixtures/sheet";
 import { userFixture } from "../../test/fixtures/user";
+import { fakeJwt } from "../../test/fakeJwt";
 import CharacterSheetPage from "../CharacterSheetPage";
 
 const mockNavigate = vi.fn();
@@ -44,6 +45,26 @@ describe("CharacterSheetPage", () => {
   it("renderiza o nickname quando os dados chegam", async () => {
     renderPage({ user: userFixture });
     expect(await screen.findByText(/TestNick/i)).toBeInTheDocument();
+  });
+
+  it("shows a newly accepted campaign even when a pending sheet is cached", async () => {
+    const token = fakeJwt();
+    const { queryClient, rerender } = renderWithProviders(<></>, {
+      token,
+      route: "/charactersheet/sheet-1",
+      path: "/charactersheet/:id",
+    });
+    queryClient.setDefaultOptions({ queries: { staleTime: 60_000 } });
+    queryClient.setQueryData(["characterSheet", token, "sheet-1"], {
+      ...sheetApiFixture, submission: { campaignUuid: "campaign-1" },
+    });
+    server.use(
+      http.get(`${baseUrl}/charactersheets/:id`, () =>
+        HttpResponse.json({ characterSheet: { ...sheetApiFixture, campaignUuid: "campaign-1" } }),
+      ),
+    );
+    rerender(<CharacterSheetPage />);
+    expect(await screen.findByText("Campanha de Teste", {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
   it("renderiza estado vazio se não há token (Navigate dispara redirect)", () => {
@@ -171,6 +192,7 @@ describe("CharacterSheetPage", () => {
       serveSheet({ submission: { campaignUuid: "campaign-1", createdAt: "2025-01-01T00:00:00Z" } });
       renderPage({ user: userFixture });
       const { deleteButton } = await openManageMenu();
+      expect(screen.queryByRole("img", { name: "Campanha" })).not.toBeInTheDocument();
       expect(deleteButton).toHaveAttribute("aria-disabled", "true");
       expect(deleteButton).toHaveAccessibleDescription(blockedReason);
     });

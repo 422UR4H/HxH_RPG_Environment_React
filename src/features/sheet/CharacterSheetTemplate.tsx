@@ -237,6 +237,7 @@ function CharacterSheetTemplate({
 
         <CharacterSheetHeader
           mode={sheetMode.headerMode}
+          campaignUuid={embedded ? undefined : charSheet.campaignUuid}
           data={{
             charSheet: shown,
             setCharSheet,
@@ -455,6 +456,12 @@ const HelpAnchor = styled.div<{ $distribute: boolean }>`
 
 /* Com o painel encaixado a ficha encosta nele (margem esquerda auto); o cinza que sobra fica à esquerda. */
 const SheetContainer = styled.div<{ $rulesDocked: boolean }>`
+  /* A seta fixa de Voltar ocupa até 136px + margem. Em telas largas ela fica fora da ficha. */
+  --campaign-inset: min(25vw, 160px);
+  @media (min-width: 1280px) {
+    --campaign-inset: ${({ $rulesDocked }) => ($rulesDocked ? "160px" : "0px")};
+  }
+
   container-type: inline-size;
   max-width: 940px;
   margin: ${({ $rulesDocked }) => ($rulesDocked ? "0 0 0 auto" : "0 auto")};

@@ -4,7 +4,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { renderWithProviders } from "../../../test/render";
 import CharacterSheetTemplate from "../CharacterSheetTemplate";
 import { createEmptyCharacterSheet } from "../factories/characterSheet.factory";
-import type { SheetMode } from "../types/sheetMode";
+import { MATCH_SHEET_MODE, type SheetMode } from "../types/sheetMode";
 import type { CharacterSheet } from "../../../types/characterSheet";
 
 const CREATE_MODE: SheetMode = {
@@ -35,6 +35,20 @@ function Page() {
 function renderPage() {
   renderWithProviders(<Page />, { route: "/charactersheet/new" });
 }
+
+it("does not request the campaign for a sheet embedded in a match", () => {
+  const charSheet = createEmptyCharacterSheet();
+  charSheet.campaignUuid = "campaign-1";
+  charSheet.profile.nickname = "Akira";
+  const { queryClient } = renderWithProviders(
+    <CharacterSheetTemplate
+      sheetMode={MATCH_SHEET_MODE}
+      data={{ charSheet, isLoading: false, error: null }}
+    />,
+  );
+  expect(screen.getByText("Akira")).toBeInTheDocument();
+  expect(queryClient.getQueryCache().findAll({ queryKey: ["campaignDetails"] })).toHaveLength(0);
+});
 
 describe("CharacterSheetTemplate — profile edits after distributing", () => {
   it("keeps the distributed points when the profile changes afterwards", () => {

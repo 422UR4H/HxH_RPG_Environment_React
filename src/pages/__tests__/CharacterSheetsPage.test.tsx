@@ -50,9 +50,34 @@ describe("CharacterSheetsPage", () => {
     expect(await screen.findByText(/Não foi possível carregar os personagens/i, {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
-  it("renderiza card pra cada ficha", async () => {
+  it("shares the campaign lookup and labels only linked cards", async () => {
+    const lookup = vi.fn();
+    server.use(
+      http.get(`${baseUrl}/charactersheets`, () =>
+        HttpResponse.json({ characterSheets: [
+          sheetSummaryApiFixture,
+          { ...sheetSummaryApiFixture, uuid: "sheet-2", nickName: "Outra" },
+          { ...sheetSummaryApiFixture, uuid: "sheet-3", nickName: "Livre", campaignUuid: undefined },
+        ] }),
+      ),
+      http.get(`${baseUrl}/campaigns/:id`, ({ params }) => {
+        lookup(params.id);
+        return HttpResponse.json({ campaign: { name: "O Vale das Lanternas" } });
+      }),
+    );
     renderPage();
-    expect(await screen.findByText(sheetSummaryFixture.nickName)).toBeInTheDocument();
+    expect(await screen.findAllByText("O Vale das Lanternas", {}, { timeout: 4000 })).toHaveLength(2);
+    expect(screen.getByRole("link", { name: /Livre/ })).not.toHaveTextContent("O Vale das Lanternas");
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(sheetSummaryFixture.campaignUuid);
+  });
+
+  it("keeps the card usable when the campaign is unavailable", async () => {
+    server.use(http.get(`${baseUrl}/campaigns/:id`, () => new HttpResponse(null, { status: 403 })));
+    const { queryClient } = renderPage();
+    expect(await screen.findByRole("link", { name: /TestNick/ })).toHaveAttribute("href", "/charactersheet/sheet-1");
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 3000 });
+    expect(screen.queryByRole("img", { name: "Campanha" })).not.toBeInTheDocument();
+    expect(screen.getByText(sheetSummaryFixture.nickName)).toBeInTheDocument();
   });
 
   it("redireciona pra /charactersheet/new se lista vem vazia", async () => {
