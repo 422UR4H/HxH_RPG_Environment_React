@@ -92,6 +92,26 @@ describe("makeGlowImages", () => {
     expect([...env.revoked].sort()).toEqual([...env.created].sort());
   });
 
+  it("does not draw another part if cancelled during a yield", async () => {
+    let cancelled = false;
+    const made = await makeGlowImages(plan, ["", ""], "", 1, () => cancelled, async () => {
+      if (env.created.length === 1) cancelled = true;
+    });
+    expect(made).toBeUndefined();
+    expect(env.created).toHaveLength(1);
+    expect([...env.revoked]).toEqual(env.created);
+  });
+
+  it("decodes the parts as they are created and yields with a deadline", async () => {
+    const idle = vi.fn((resume: () => void) => setTimeout(resume, 0));
+    vi.stubGlobal("requestIdleCallback", idle);
+    const decodedAt: number[] = [];
+    vi.spyOn(Image.prototype, "decode").mockImplementation(async () => { decodedAt.push(env.created.length); });
+    await makeGlowImages(plan, ["", ""], "", 1, () => false);
+    expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: expect.any(Number) });
+    expect(decodedAt).toEqual([0, 1, 2, 2, 3, 4]);
+  });
+
   it("draws the wide layers with fewer pixels than the screen", async () => {
     const wide: LayerPlan[] = [{ box, blur: 40, parts: [{ box, hide: [] }] }];
     const sharp: LayerPlan[] = [{ box, blur: 1, parts: [{ box, hide: [] }] }];
