@@ -262,7 +262,7 @@ export const fonts = {
 export const gradients = {
   // Escurece a própria cor do recurso sob o número, sem misturar outra família de tons.
   vitalShade: (opacity: number, mirrored: boolean) =>
-    `linear-gradient(to ${mirrored ? "left" : "right"}, transparent calc(100% - 10em), ${alpha(colors.shade, opacity)} calc(100% - 4.6em))`,
+    `linear-gradient(to ${mirrored ? "left" : "right"}, transparent calc(100% - 8em), ${alpha(colors.shade, opacity)} calc(100% - 4em))`,
   // botões laranja (CreateButton / submit)
   orange: `linear-gradient(to bottom, ${palette.gold300} 0%, ${palette.gold300} 20%, ${palette.red600} 100%)`,
   // fundo das telas de login, cadastro e início (home)

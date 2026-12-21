@@ -55,15 +55,15 @@ describe("ProgressBar", () => {
   });
 
   it.each([
-    [<HpBar current={10} max={20} />, colors.vitalHp, 0.1, "right"],
-    [<HpBar current={10} max={20} mirrored />, colors.vitalHp, 0.1, "left"],
-    [<SpBar current={10} max={20} />, colors.vitalSp, 0.3, "right"],
+    [<HpBar current={10} max={20} />, colors.vitalHp, 0.15, "right"],
+    [<HpBar current={10} max={20} mirrored />, colors.vitalHp, 0.15, "left"],
+    [<SpBar current={10} max={20} />, colors.vitalSp, 0.42, "right"],
   ] as const)("shades only the label end of the resource fill (case %#)", (bar, color, opacity, side) => {
     render(bar);
     const fill = fillRule();
     expect(fill).toContain(`background-color:${color}`);
     expect(fill).toContain(
-      `linear-gradient(to ${side}, transparent calc(100% - 10em), ${alpha(colors.shade, opacity)} calc(100% - 4.6em))`,
+      `linear-gradient(to ${side}, transparent calc(100% - 8em), ${alpha(colors.shade, opacity)} calc(100% - 4em))`,
     );
   });
 
