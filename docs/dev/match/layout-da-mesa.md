@@ -134,7 +134,10 @@ Histórico ou o cartão re-renderiza a página, mas não o mapa, a ficha, o Hist
 - **Por quê:** cada render da página re-renderizava o mapa e a ficha inteiros. Medido em 2026-12-04 no
   Chrome headless com CPU 4× (1280×800, `perf.mjs`), no mestre: reabrir ou fechar a ficha custava
   0,14–0,33 s de React, a 8–14 quadros por segundo; agora 0,02–0,05 s, a 22–50 quadros por segundo.
-- **Luz dos diagramas:** desenhada uma vez por pedaço, respiração no compositor — `src/features/diagrams/CLAUDE.md`.
+- **Luz dos diagramas.** Um canvas temporário traça a entrada da ficha. Sai depois de dissipar o
+  brilho sobre a luz definitiva. Em repouso, a luz é desenhada uma vez por pedaço e a respiração fica
+  no compositor. A rolagem pausa a entrada fora da tela, fechar a ficha a descarta e reabrir refaz
+  só o traçado se as imagens já estiverem prontas. Ver `src/features/diagrams/CLAUDE.md`.
 - **Como medir:** os testes de contagem nas páginas (`src/pages/__tests__/GameMasterPage.test.tsx` e
   `GamePlayerPage.test.tsx`, blocos "sheet isolation", "panel and aside isolation", "map isolation" e "does not
   re-render the … page while the story clock runs") contam renders do filho memorizado antes e depois da ação.
@@ -303,7 +306,9 @@ abrindo o Histórico por cima do mapa durante os arrastes (verificado em 907×30
 mapa sobra 473 no Tab S9), **só na faixa do
 mapa**: o painel de baixo e a navegação passam por baixo dela, na largura toda. Sem sombra, sem
 véu; fica aberta até tocar de novo no botão e não fecha a ficha nem é fechada por ela. Tanto a ficha quanto
-o cartão de Ação passam na frente da coluna encaixada (`z-index: auto`).
+o cartão de Ação passam na frente da coluna encaixada (`z-index: auto`). Quando o cartão de Ação
+para, a janela do Histórico se ajusta ao espaço visível acima dele. Se o jogador já estava no fim,
+continua vendo o evento mais recente.
 
 **Coluna encaixada × por cima:** a coluna encaixada (o Histórico em coluna, a ficha no lugar da
 coluna) não tem sombra. Sombra é só de quem abre por cima: a gaveta do celular em pé, a folha e a

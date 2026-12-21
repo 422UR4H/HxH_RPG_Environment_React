@@ -86,7 +86,8 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
   antecipa até a borda do último nó. Nesse quadro o canvas se soma ao desenho definitivo com
   `screen` e perde opacidade em 1.470 ms no compositor, sem novos desenhos. Nunca intercepta cliques.
   A resolução do canvas é limitada a DPR 2,5 e 1.480 px no lado maior. Só os perfis numéricos
-  sobrevivem ao descarte. Pintura parcial ou navegador sem suporte usa a entrada vetorial.
+  sobrevivem ao descarte. A pintura parcial ou a falta de suporte a animações do navegador
+  usa a entrada vetorial. Se o canvas falhar na hora de desenhar, a ficha mostra o estado final.
 - **Reaparecer** depois de `display: none` reinicia o traçado. Rolar para fora da tela apenas pausa
   o traçado ou a dissipação. Na entrada vetorial, `data-held` adia a luz um quadro e `--late`
   desconta esse intervalo das animações. Com movimento reduzido, inclusive se ativado durante a
