@@ -68,11 +68,13 @@ export async function makeGlowImages(
   // O perfil depende só dos dois raios. Reutilizá-lo no recorte e na
   // máscara inversa evita repetir a integração para cada bolinha.
   const profiles = new Map<string, ReturnType<typeof featherStops>>();
+  // Ao cancelar, a desmontagem já liberou quem esperava. Ninguém acordaria uma espera nova.
+  const waitIfActive = () => cancelled() ? undefined : whenShown();
   let finished = false;
   try {
     for (const [li, layer] of plan.entries()) {
       await nextTask();
-      await whenShown();
+      await waitIfActive();
       if (cancelled()) return undefined;
       // A luz desfocada não tem detalhe menor que uma fração do σ: as camadas largas são desenhadas
       // com menos pixels e o navegador as estica (a memória cai com o quadrado).
@@ -91,7 +93,7 @@ export async function makeGlowImages(
       const parts: { url: string; box: Box }[] = [];
       for (const part of layer.parts) {
         await nextTask();
-        await whenShown();
+        await waitIfActive();
         if (cancelled()) return undefined;
         // a caixa do pedaço na grade de pixels do bitmap da camada: copiar não reamostra
         const px0 = Math.floor((part.box.x - lb.x) * px);
@@ -125,7 +127,7 @@ export async function makeGlowImages(
       }
       made.push(parts);
     }
-    await whenShown();
+    await waitIfActive();
     if (cancelled()) return undefined;
     finished = true;
     return made;

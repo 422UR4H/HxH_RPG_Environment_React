@@ -81,6 +81,19 @@ it("pauses outside the viewport, closes in the contact frame and releases the ov
   expect(container.querySelector("canvas")).toBeNull();
 });
 
+it("keeps the painted frame until the next draw when resized", () => {
+  const { container } = render(diagram);
+  measure(320);
+  report(true);
+  frame(100);
+  const canvas = container.querySelector("canvas")!;
+  measure(480);
+  expect([canvas.width, canvas.height]).toEqual([320, 320]);
+  frame(120);
+  expect([canvas.width, canvas.height]).toEqual([480, 480]);
+  expect(draw).toHaveBeenLastCalledWith(20);
+});
+
 it("starts again after display none and stops immediately on reduced motion", () => {
   const { container } = render(diagram);
   measure(300);

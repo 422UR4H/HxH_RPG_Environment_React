@@ -102,6 +102,29 @@ describe("makeGlowImages", () => {
     expect([...env.revoked]).toEqual(env.created);
   });
 
+  it.each([
+    ["idle before a part", 1],
+    ["idle before a layer", 2],
+    ["final decode", 4],
+  ] as const)("never waits for visibility after cancellation during %s", async (phase, count) => {
+    let cancelled = false;
+    vi.stubGlobal("requestIdleCallback", (resume: () => void) => {
+      if (env.created.length === count && phase !== "final decode") cancelled = true;
+      resume();
+    });
+    vi.spyOn(Image.prototype, "decode").mockImplementation(async () => {
+      if (env.created.length === count && phase === "final decode") cancelled = true;
+    });
+    let waitedAfterCancel = false;
+    const made = await makeGlowImages(plan, ["", ""], "", 1, () => cancelled, async () => {
+      if (cancelled) waitedAfterCancel = true;
+    });
+    expect(waitedAfterCancel).toBe(false);
+    expect(made).toBeUndefined();
+    expect(env.created).toHaveLength(count);
+    expect([...env.revoked]).toEqual(env.created);
+  });
+
   it("decodes the parts as they are created and yields with a deadline", async () => {
     const idle = vi.fn((resume: () => void) => setTimeout(resume, 0));
     vi.stubGlobal("requestIdleCallback", idle);

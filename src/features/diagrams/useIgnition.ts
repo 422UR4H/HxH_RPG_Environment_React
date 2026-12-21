@@ -70,8 +70,6 @@ export function useIgnition(
       try {
         if (!canvas) {
           canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
           drawing = createIgnition(canvas, geometry, color);
           if (!drawing) {
             release();
@@ -80,6 +78,9 @@ export function useIgnition(
           }
           root.append(canvas);
         }
+        // Mudar a resolução apaga o quadro. Só o faça quando já vamos repintá-lo.
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
         // Todos os diagramas recebem o mesmo relógio do navegador. Ao
         // retomar a rolagem, o primeiro quadro não soma o tempo oculto.
         elapsed += now - (previous ?? now);
@@ -106,13 +107,7 @@ export function useIgnition(
         width = Math.round(w * scale);
         height = Math.round(h * scale);
         if (!width || !height) reset();
-        else {
-          if (canvas && !complete && (canvas.width !== width || canvas.height !== height)) {
-            canvas.width = width;
-            canvas.height = height;
-          }
-          schedule();
-        }
+        else schedule();
       },
       visibility(inView) {
         visible = inView;
