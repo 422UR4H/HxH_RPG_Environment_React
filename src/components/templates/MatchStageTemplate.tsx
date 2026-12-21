@@ -13,7 +13,7 @@ import { usePresence } from "../../hooks/usePresence";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
 import { swallowGhostPress } from "../../utils/ghostPress";
 import { headOverhang } from "./matchHeadGeometry";
-import { sheetInitial } from "./cardSheet";
+import { PLAYER_RAIL_HEIGHT, RAIL_BAR_HEIGHT, sheetInitial } from "./cardSheet";
 import { useCardSheet } from "./useCardSheet";
 import { useShownAsideMode } from "./useShownAsideMode";
 import { useAsideWidthMotion } from "./useAsideWidthMotion";
@@ -211,9 +211,13 @@ export default function MatchStageTemplate({
   const headOut = !panelCard && panelHead && panelOpen && !!panel;
   // O cartão muda de altura a cada quadro da rolagem: direto no CSS, sem passar pelo React.
   const coverByCard = useCallback(
-    (px: number, settled: boolean) => {
+    (px: number, settled: boolean, fullHeight: number) => {
       stageRef.current?.style.setProperty("--panel-cover", `${px}px`);
-      if (!settled || px === reportedCover.current) return;
+      if (!settled) return;
+      // O Histórico já termina acima da linha do envio. O mapa pode ter atingido o teto antes do cartão parar.
+      const overlap = Math.max(0, fullHeight - (PLAYER_RAIL_HEIGHT - RAIL_BAR_HEIGHT));
+      asideZoneRef.current?.style.setProperty("--card-cover", `${overlap}px`);
+      if (px === reportedCover.current) return;
       reportedCover.current = px;
       onPanelCover?.(px);
     },
@@ -385,6 +389,7 @@ export default function MatchStageTemplate({
               $widthPhase={widthMotion.phase}
               onAnimationEnd={(e) => e.target === e.currentTarget && widthMotion.settle()}
               $headOut={headOut}
+              $card={cardShown && !drawnExpanded}
               style={headOut ? panelCoverVar(cover) : undefined}
             >
               {aside}

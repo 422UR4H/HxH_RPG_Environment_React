@@ -1574,6 +1574,36 @@ describe("MatchStageTemplate", () => {
       expect(stageZone().style.getPropertyValue("--panel-cover")).toBe(`${360 + headOverhang(350)}px`);
     });
 
+    it("keeps docked tablet history above the settled card even beyond the map inset limit", () => {
+      fakeTimers();
+      width = 720;
+      const props = { ...base, panelCard: true, aside: <div data-testid="history" /> };
+      const { rerender } = render(<MatchStageTemplate {...props} />);
+      const history = screen.getByTestId("history").parentElement!;
+      const bottom = (at?: string) => lastValue(declarationsOf(history, at), "bottom");
+      const covered = () => screen.getByTestId("match-aside").style.getPropertyValue("--card-cover");
+      expect(bottom(media.tabletPortrait)).toBe("var(--card-cover, 0px)");
+      expect(bottom()).toBe("0");
+      expect(bottom(media.side)).toBeUndefined();
+      // O rodapé já separa os 10 px acima da linha do envio.
+      expect(covered()).toBe(`${300 + headOverhang(width) - 10}px`);
+      content = 900;
+      scrollTo(385);
+      expect(covered()).toBe(`${300 + headOverhang(width) - 10}px`);
+      settle();
+      expect(covered()).toBe(`${385 + headOverhang(width) - 10}px`);
+      scrollTo(410);
+      settle();
+      expect(covered()).toBe(`${410 + headOverhang(width) - 10}px`);
+      scrollTo(770);
+      settle();
+      expect(covered()).toBe("590px"); // O cartão passou do topo, a coluna está toda coberta.
+      rerender(<MatchStageTemplate {...props} asideMode="expandedOverDocked" />);
+      expect(bottom(media.tabletPortrait)).toBeUndefined();
+      rerender(<MatchStageTemplate {...props} panelOpen={false} />);
+      expect(bottom(media.tabletPortrait)).toBeUndefined();
+    });
+
     it("collapses when dragged under 96 px", () => {
       fakeTimers();
       const onCollapseCard = vi.fn();

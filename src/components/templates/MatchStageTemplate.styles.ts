@@ -836,6 +836,7 @@ export const AsideZone = styled.aside<{
 export const AsideSurface = styled.div<{
   $expanded: boolean;
   $headOut: boolean;
+  $card: boolean;
   $widthPhase: AsideWidthPhase;
 }>`
   position: absolute;
@@ -851,6 +852,15 @@ export const AsideSurface = styled.div<{
   border-left: 1px solid ${colors.surfaceInput};
   box-shadow: ${({ $expanded }) => ($expanded ? `-8px 0 24px ${colors.shadowStrong}` : "none")};
   ${({ $widthPhase }) => widthMotion($widthPhase)}
+
+  /* Com o cartão por cima, a janela da lista acaba na parte ainda descoberta da coluna. */
+  ${({ $card }) =>
+    $card &&
+    css`
+      ${media.tabletPortrait} {
+        bottom: var(--card-cover, 0px);
+      }
+    `}
 
   /* A cabeça do painel fixo (largura toda) passa sobre o pé da coluna. O espaço não é padding daqui
      (viraria uma faixa parada no pé): quem rola por dentro (Histórico, Personagens) o põe no fim da
