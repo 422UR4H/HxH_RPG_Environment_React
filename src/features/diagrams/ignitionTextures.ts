@@ -1,34 +1,36 @@
 import { alpha, colors } from "../../styles/tokens";
-import { blurredDisc } from "./featherProfile";
-import { GLOW_LAYERS } from "./glowLayers";
 
-// Aproximação de Abramowitz e Stegun 7.1.26 para a integral da gaussiana na faixa da linha.
-function erf(x: number) {
-  const t = 1 / (1 + 0.3275911 * Math.abs(x));
-  const poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
-  return Math.sign(x) * (1 - poly * Math.exp(-x * x));
-}
+// Alfa em 8 bits, da origem até a borda do halo. A fórmula e a conferência
+// de todas as amostras ficam em ignition.test.ts para poupar o primeiro quadro.
+// A chave é o raio do nó em unidades do desenho. Zero representa a linha.
+const opacityByRadius: Record<number, readonly number[]> = {
+  0: [
+    186, 186, 185, 184, 183, 180, 175, 170, 163, 156, 148, 139, 131, 123, 116, 108, 101, 94, 88, 81, 75,
+    68, 62, 57, 52, 47, 42, 38, 34, 31, 27, 24, 22, 19, 17, 15, 14, 12, 11, 9, 8, 7,
+    6, 6, 5, 4, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0,
+  ],
+  14.93: [
+    241, 241, 241, 240, 239, 236, 232, 226, 217, 204, 188, 168, 148, 127, 110, 95, 82, 71, 62, 53, 45,
+    39, 33, 28, 24, 20, 17, 14, 12, 10, 8, 7, 6, 5, 4, 3, 3, 2, 2, 1, 1, 1,
+    1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  ],
+  28.05: [
+    252, 252, 252, 252, 252, 252, 252, 252, 252, 251, 251, 250, 248, 245, 238, 229, 215, 198, 180, 162, 146,
+    132, 119, 106, 94, 83, 73, 64, 56, 48, 42, 36, 31, 26, 22, 19, 16, 14, 11, 10, 8, 7,
+    5, 4, 4, 3, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  ],
+  34.1: [
+    253, 253, 253, 253, 253, 253, 253, 253, 253, 253, 252, 252, 252, 251, 250, 248, 244, 236, 225, 210, 194,
+    178, 163, 149, 136, 123, 111, 99, 89, 79, 69, 61, 53, 46, 40, 34, 29, 25, 21, 18, 15, 13,
+    11, 9, 8, 6, 5, 4, 3, 3, 2, 2, 1, 1, 1, 0, 0, 0, 0, 0, 0,
+  ],
+};
 
-const profiles = new Map<number, { distance: number; opacity: number }[]>();
-
-// Raio zero é a linha. Compor a cobertura das quatro camadas na opacidade média
-// permite usar a mesma luz durante todo o traçado sem desfocar nada por quadro.
 export function haloProfile(radius: number) {
-  const cached = profiles.get(radius);
-  if (cached) return cached;
-  const profile = Array.from({ length: 61 }, (_, i) => {
-    const distance = (radius ? 280 : 180) * (i / 60) ** 1.5;
-    let transmission = 1;
-    for (const { blur, line, ring, hi, lo } of GLOW_LAYERS) {
-      const sigma = Math.SQRT2 * blur;
-      const coverage = radius ? blurredDisc(distance, radius * ring, blur)
-        : (erf((line / 2 + distance) / sigma) + erf((line / 2 - distance) / sigma)) / 2;
-      transmission *= 1 - coverage * (hi + lo) / 2;
-    }
-    return { distance, opacity: Math.round((1 - transmission) * 255) / 255 };
-  });
-  profiles.set(radius, profile);
-  return profile;
+  return opacityByRadius[radius].map((opacity, i) => ({
+    distance: (radius ? 280 : 180) * (i / 60) ** 1.5,
+    opacity: opacity / 255,
+  }));
 }
 
 function texture(size: number, paint: (ctx: CanvasRenderingContext2D) => CanvasGradient) {

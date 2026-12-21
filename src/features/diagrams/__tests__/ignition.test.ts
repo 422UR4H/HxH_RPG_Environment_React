@@ -1,7 +1,9 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { MENTAL_GEOMETRY as mental, PHYSICAL_GEOMETRY as physical, NEN_PRINCIPLES_GEOMETRY as nen } from "../geometry";
 import { createTimeline, beadLight } from "../ignitionTimeline";
 import { haloProfile } from "../ignitionTextures";
+import * as feather from "../featherProfile";
+import { GLOW_LAYERS } from "../glowLayers";
 import { createIgnition } from "../ignition";
 
 it("puts all six outer beads on the circle shared with the resting diagram", () => {
@@ -66,4 +68,38 @@ it("leaves the resting diagram in charge without a drawing context", () => {
   const canvas = document.createElement("canvas");
   canvas.getContext = () => null;
   expect(createIgnition(canvas, physical, "physical")).toBeUndefined();
+});
+
+// Aproximação de Abramowitz e Stegun 7.1.26 para a integral da gaussiana na faixa da linha.
+function erf(x: number) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
+  return Math.sign(x) * (1 - poly * Math.exp(-x * x));
+}
+
+// Raio zero é a linha. Compor a cobertura das quatro camadas na opacidade média
+// permite usar a mesma luz durante todo o traçado sem desfocar nada por quadro.
+function calculateProfile(radius: number) {
+  const profile = Array.from({ length: 61 }, (_, i) => {
+    const distance = (radius ? 280 : 180) * (i / 60) ** 1.5;
+    let transmission = 1;
+    for (const { blur, line, ring, hi, lo } of GLOW_LAYERS) {
+      const sigma = Math.SQRT2 * blur;
+      const coverage = radius ? feather.blurredDisc(distance, radius * ring, blur)
+        : (erf((line / 2 + distance) / sigma) + erf((line / 2 - distance) / sigma)) / 2;
+      transmission *= 1 - coverage * (hi + lo) / 2;
+    }
+    return { distance, opacity: Math.round((1 - transmission) * 255) / 255 };
+  });
+  return profile;
+}
+
+it("uses the exact precomputed halo without integrating on the first frame", () => {
+  const radii = new Set([0, ...[physical, mental, nen].flatMap(g => g.nodes.map(n => n.r))]);
+  const integrate = vi.spyOn(feather, "blurredDisc");
+  const profiles = Array.from(radii, radius => haloProfile(radius));
+  const calls = integrate.mock.calls.length;
+  integrate.mockRestore();
+  expect(calls).toBe(0);
+  expect(profiles).toEqual(Array.from(radii, calculateProfile));
 });
