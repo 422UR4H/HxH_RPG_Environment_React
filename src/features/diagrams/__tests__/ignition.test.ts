@@ -1,0 +1,69 @@
+import { expect, it } from "vitest";
+import { MENTAL_GEOMETRY as mental, PHYSICAL_GEOMETRY as physical, NEN_PRINCIPLES_GEOMETRY as nen } from "../geometry";
+import { createTimeline, beadLight } from "../ignitionTimeline";
+import { haloProfile } from "../ignitionTextures";
+import { createIgnition } from "../ignition";
+
+it("puts all six outer beads on the circle shared with the resting diagram", () => {
+  const ring = nen.shapes[0];
+  if (ring.kind !== "ellipse") throw new Error("Missing Nen ring");
+  const { cx, cy, rx, ry } = ring;
+  expect(rx).toBe(ry);
+  expect([cx, cy, rx]).toEqual([630.2, 511.87, 495]);
+  for (const id of ["Ken", "Ryu", "En", "Kou", "Shu", "In"]) {
+    const { x, y } = nen.nodes.find(node => node.id === id)!;
+    expect(Math.abs(Math.hypot(x - cx, y - cy) - rx)).toBeLessThan(0.001);
+  }
+});
+
+it("closes both diamonds at the first rim contact with both bottom beads at peak", () => {
+  const left = createTimeline(physical);
+  const right = createTimeline(mental);
+  expect(left.duration).toBe(right.duration);
+  expect(left.duration).toBeCloseTo(829.19049, 4);
+  for (const timeline of [left, right]) {
+    const bottom = timeline.beads[2];
+    expect(beadLight(bottom, timeline.duration - 30)).toBeUndefined();
+    expect(beadLight(bottom, timeline.duration - 1)?.power).toBeLessThan(1);
+    expect(beadLight(bottom, timeline.duration)).toMatchObject({ scale: 1, power: 1 });
+  }
+});
+
+it("travels at constant speed through the intermediate physical beads", () => {
+  const { lines } = createTimeline(physical);
+  expect(lines).toHaveLength(8);
+  for (const { from, to, start, end } of lines) {
+    const speed = Math.hypot(to.x - from.x, to.y - from.y) / (end - start);
+    expect(speed).toBeCloseTo(1.348, 3);
+  }
+});
+
+it("reaches each outer bead by angle and closes at the rim without reigniting Shu", () => {
+  const { duration, beads } = createTimeline(nen);
+  expect(duration).toBeCloseTo(1882.9147, 4);
+  const times = { Ten: 0, Shu: 342, Ren: 393.3, En: 589.8143, Ken: 837.6287,
+    Gyo: 955.7, Zts: 1113.4, Ryu: 1121, Kou: 1368.8143, In: 1616.6287 };
+  for (const [id, expected] of Object.entries(times)) {
+    const bead = beads.find(({ node }) => node.id === id)!;
+    expect(bead.start).toBeCloseTo(expected, 3);
+    expect(beadLight(bead, expected - 1)).toBeUndefined();
+  }
+  const shu = beads.find(({ node }) => node.id === "Shu")!;
+  expect(beadLight(shu, 402)?.power).toBe(1);
+  expect(beadLight(shu, 844.5)?.power).toBeCloseTo(0.25);
+  expect(beadLight(shu, duration)?.power).toBe(0);
+});
+
+it("keeps the soft line tip and the stroke on the same continuous glow profile", () => {
+  const line = haloProfile(0);
+  expect(line[0].opacity).toBeCloseTo(186 / 255, 3);
+  expect(line[10].opacity).toBeCloseTo(148 / 255, 3);
+  expect(line[line.length - 1].opacity).toBe(0);
+  expect(haloProfile(34.1)[10].opacity).toBeGreaterThan(line[10].opacity);
+});
+
+it("leaves the resting diagram in charge without a drawing context", () => {
+  const canvas = document.createElement("canvas");
+  canvas.getContext = () => null;
+  expect(createIgnition(canvas, physical, "physical")).toBeUndefined();
+});
