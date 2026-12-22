@@ -1,3 +1,4 @@
+import { UNKNOWN_NAME } from "../status/visibleRoster";
 import type { GridKind } from "../../../types/tacticalMap";
 import type { TableEvent } from "./combatReducer";
 import type { ResolutionTarget, SceneCategory, WallTurnResult } from "./combatMessages";
@@ -135,7 +136,8 @@ function masterActionText(ma: HistoryMasterAction, nameOf: (id: string) => strin
       return `Mestre tirou ${nameOf(ma.content.characterId)} do mapa`;
     case "wallInteract":
     case "revealWall": {
-      const walls = ma.content.wallIds.map(nameOf).join(", ");
+      // A parede pode pertencer a um mapa anterior e já não estar na visão atual.
+      const walls = ma.content.wallIds.map(nameOf).filter(name => name !== UNKNOWN_NAME).join(", ");
       return `Mestre: ${interactLabel(ma.content.interact)} ${walls || "a passagem"}`;
     }
     default:
