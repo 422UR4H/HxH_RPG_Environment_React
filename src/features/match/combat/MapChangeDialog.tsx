@@ -12,7 +12,7 @@ import LongSkipConfirm from "../clock/LongSkipConfirm";
 import type { CombatSummary } from "../clock/clockMessages";
 import { useStoryClockView, type StoryClockStore } from "../clock/storyClockStore";
 import { addSeconds, compareStory, diffSeconds, formatDelta, formatTime } from "../clock/storyTime";
-import { Toggle } from "./choiceStyles";
+import { Segmented } from "../status/form/formControls";
 import { combatErrorText, type WsError } from "./combatErrorMessages";
 import type { ChangeMapPayload, RoundMode, SceneCategory, ScenePayload } from "./combatMessages";
 import { AccentConfirmButton, Buttons, CancelButton, DialogTitle, ErrorText, Overlay } from "./dialogStyles";
@@ -28,6 +28,7 @@ import {
   Expander,
   Foot,
   Hint,
+  Options,
   SceneFields,
   Scroll,
   SectionTitle,
@@ -50,7 +51,12 @@ type Props = {
   onCancel: () => void;
 };
 
-const categories = ["keep", "battle", "roleplay"] as const;
+const sceneLabel = "Cena após a troca";
+const categories = [
+  { value: "keep", label: "Manter atual" },
+  { value: "battle", label: SCENE_LABEL.battle },
+  { value: "roleplay", label: SCENE_LABEL.roleplay },
+] as const;
 
 // A confirmação de salto longo é uma segunda janela. Só a janela de cima
 // recebe Tab. Ao fechar, devolva o foco ao controle que a abriu.
@@ -257,8 +263,9 @@ export default function MapChangeDialog({
             {running && " O relógio será pausado."}
           </Hint>
           {canEdit && now && minimum && at ? (
-            <div ref={options}>
+            <Options ref={options}>
               <Expander
+                id="change-map-toggle"
                 type="button"
                 aria-expanded={expanded}
                 aria-controls="change-map-options"
@@ -266,23 +273,12 @@ export default function MapChangeDialog({
               >
                 Cena e Relógio <ExpandButton isExpanded={expanded} />
               </Expander>
-              <div id="change-map-options" hidden={!expanded}>
+              <section id="change-map-options" aria-labelledby="change-map-toggle" hidden={!expanded}>
                 <Columns>
                   <SceneFields>
-                    <SectionTitle id="arrival-scene">Cena após a troca</SectionTitle>
-                    <Categories role="radiogroup" aria-labelledby="arrival-scene">
-                      {categories.map((c) => (
-                        <Toggle
-                          key={c}
-                          type="button"
-                          role="radio"
-                          $tone="move"
-                          aria-checked={category === c}
-                          onClick={() => choose(c)}
-                        >
-                          {c === "keep" ? "Manter atual" : SCENE_LABEL[c]}
-                        </Toggle>
-                      ))}
+                    <SectionTitle>{sceneLabel}</SectionTitle>
+                    <Categories>
+                      <Segmented ariaLabel={sceneLabel} items={categories} value={category} onChange={choose} />
                     </Categories>
                     {loading && <Hint role="status">Calculando o combate…</Hint>}
                     {summary && <CombatSummaryBlock summary={summary} nameOf={nameOf} />}
@@ -313,8 +309,8 @@ export default function MapChangeDialog({
                     </MapTimeEditor>
                   </ClockFields>
                 </Columns>
-              </div>
-            </div>
+              </section>
+            </Options>
           ) : (
             <Hint>
               {roundMode === "Race" ? "Round disputado · A cena e o horário serão mantidos." : "Hora a definir"}

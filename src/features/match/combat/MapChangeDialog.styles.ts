@@ -3,9 +3,10 @@ import { colors } from "../../../styles/tokens";
 import { iconButtonFx } from "../../../styles/iconButtonFx";
 import { scopedScrollbar, scrollbarPalettes } from "../../../styles/scrollbar";
 import { Dialog, Buttons } from "./dialogStyles";
-import { Toggles } from "./choiceStyles";
 
 export const Box = styled(Dialog)`
+  --options-padding: 12px;
+  @media (max-width: 650px) { --options-padding: 8px; }
   position: relative;
   width: min(704px, 92vw);
   max-width: none;
@@ -41,22 +42,29 @@ export const Hint = styled.p`
   @media (max-height: 510px) { margin: 7px 0; }
 `;
 
+// A mesma caixa de “Aplicar em” dos status. A divisória separa o cabeçalho do conteúdo.
+export const Options = styled.div`
+  background: ${colors.surfaceInputHover};
+  border: 1px solid ${colors.borderInput};
+  border-radius: 10px;
+`;
+
 export const Expander = styled.button`
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 8px;
   width: 100%;
   min-height: 44px;
-  border: 1px solid ${colors.borderInput};
-  border-radius: 8px;
+  padding: 5px 11px 5px 12px;
+  border: 0;
+  background: none;
   color: ${colors.textPrimary};
-  background: ${colors.surfaceInput};
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
-  img { width: 34px; height: 34px; margin: -6px 0; }
-  ${iconButtonFx(1.12)}
+  img { width: 42px; height: 32px; }
+  ${iconButtonFx(1.05)}
 `;
 
 const split = css`
@@ -68,7 +76,8 @@ const split = css`
 
 export const Columns = styled.div`
   ${split}
-  padding-top: 16px;
+  border-top: 1px solid ${colors.borderInput};
+  padding: 14px var(--options-padding);
   @media (max-width: 650px) { gap: 18px; }
   button { min-height: 44px; }
 `;
@@ -85,11 +94,11 @@ export const SectionTitle = styled.h3`
   height: 18px;
 `;
 
-export const Categories = styled(Toggles)`
-  grid-template-columns: 1.2fr 1fr 1fr;
-  gap: 6px;
+export const Categories = styled.div`
+  [role="radiogroup"] { grid-template-columns: 1.2fr 1fr 1fr; }
   button {
-    padding: 0 4px;
+    font-size: 14px;
+    &:focus-visible { outline-offset: -3px; }
     @media (max-width: 650px) { font-size: 13px; }
   }
 `;
@@ -137,7 +146,9 @@ export const ClockTitle = styled.div`
 export const Foot = styled.footer`
   ${split}
   flex-shrink: 0;
-  padding-right: var(--gutter, 0px);
+  /* Alinha as ações ao relógio, incluindo a borda e o recuo da caixa. */
+  --inset: calc(var(--options-padding) + 1px);
+  padding-inline: var(--inset) calc(var(--inset) + var(--gutter, 0px));
   align-items: center;
   border-top: 1px solid ${colors.borderInput};
   padding-top: 14px;

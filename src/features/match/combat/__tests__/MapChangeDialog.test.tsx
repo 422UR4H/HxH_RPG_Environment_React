@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
+import { colors } from "../../../../styles/tokens";
 import { mapFixture } from "../../../../test/fixtures/map";
 import { createStoryClockStore } from "../../clock/storyClockStore";
 import { noticeText } from "../../clock/clockNotice";
@@ -118,6 +119,33 @@ it.each([{ roundMode: "Race" as const }, { store: store(null) }])(
     expect(onConfirm).toHaveBeenCalledWith({ mapUuid: "c", expectedRevision: 2 });
   },
 );
+
+it("groups the scene and clock controls in one collapsible region", () => {
+  setup();
+  const header = button(/Cena e Relógio/);
+  expect(header).toHaveAttribute("aria-expanded", "false");
+  expand();
+  const region = screen.getByRole("region", { name: "Cena e Relógio" });
+  expect(header).toHaveAttribute("aria-controls", region.id);
+  expect(within(region).getByRole("radiogroup", { name: "Cena após a troca" })).toBeVisible();
+  expect(within(region).getByLabelText("Horas")).toBeVisible();
+  expand();
+  expect(region).not.toBeVisible();
+});
+
+it("moves the green highlight to the selected scene only", () => {
+  setup();
+  expand();
+  const options = screen.getAllByRole("radio");
+  for (const selected of options) {
+    fireEvent.click(selected);
+    expect(selected).toBeChecked();
+    expect(selected).toHaveStyle({ backgroundColor: colors.brandAccent });
+    for (const other of options.filter((o) => o !== selected)) {
+      expect(other).not.toHaveStyle({ backgroundColor: colors.brandAccent });
+    }
+  }
+});
 
 it("mantém o resumo e campos de cena e horário ao recolher", () => {
   const { onConfirm } = setup();
