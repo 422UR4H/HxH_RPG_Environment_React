@@ -36,8 +36,8 @@ que a migração de case da Fase 8 não corrigiu porque não são bugs de case.
 | GET | `/maps/:mapId` | `map` | `GetMapResponseBody` (`internal/app/api/map/get_map.go`) | passthrough |
 | PUT | `/maps/:mapId` | — (204, sem corpo) | `UpdateMapResponse` (`internal/app/api/map/update_map.go`) | resolve `undefined` |
 | DELETE | `/maps/:mapId` | — (204) | `DeleteMapResponse` (`internal/app/api/map/delete_map.go`) | resolve `undefined` |
-| POST | `/matches/:matchUuid/map` | `matchMap` | `AttachMatchMapResponseBody` (`internal/app/api/matchmap/attach.go`) | passthrough; body `{ mapUuid }`, ou `{ mapUuid, inheritBoardFromMatchUuid }` quando a partida continua o tabuleiro de outra (F15) |
-| GET | `/matches/:matchUuid/map` | `matchMap` (200) / sem corpo (204) | `GetMatchMapResponseBody` (`internal/app/api/matchmap/get.go`) | passthrough; 204 → `null`; **erro de rede sem `response.status` também vira `null`** [1] |
+| POST | `/matches/:matchUuid/map` | `matchMap` | `AttachMatchMapResponseBody` (`internal/app/api/matchmap/attach.go`) | passthrough; body `{ mapUuid }`, ou `{ mapUuid, inheritBoardFromMatchUuid }` quando a partida continua os mapas de outra (F15) |
+| GET | `/matches/:matchUuid/map` | `matchMap` (200) / sem corpo (204) | `GetMatchMapResponseBody` (`internal/app/api/matchmap/get.go`) | `activeMapUuid` durante a partida, `mapUuid` e `attachedAt` quando há anexo inicial. 204 → `null`. **Erro de rede sem `response.status` também vira `null`** [1] |
 | DELETE | `/matches/:matchUuid/map` | — (sem Body no struct) | `DetachMatchMapResponse` (`internal/app/api/matchmap/detach.go`) | resolve `undefined` |
 
 `fogMode` do domínio (`TacticalMap.FogMode`) continua nunca sendo serializado por

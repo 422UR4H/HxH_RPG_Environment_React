@@ -429,3 +429,15 @@ const Unset = styled.p`
   font-style: italic;
   color: ${colors.textPlaceholderStrong};
 `;
+
+
+/** No seletor de mapa os atalhos só alteram a proposta local. */
+export function ClockAdvanceButtons({ onAdvance }: { onAdvance: (delta: number) => void }) {
+  return (
+    <ChipRow>
+      {QUICK.map(({ label, delta }) => (
+        <Chip type="button" key={label} onClick={() => onAdvance(delta)}>{label}</Chip>
+      ))}
+    </ChipRow>
+  );
+}

@@ -59,7 +59,6 @@ export function useGameTable({
 }) {
   const { user } = useUser();
   const { data: matchMap, isPending: matchMapPending } = useMatchMap(token, matchId);
-  const { data: restMap } = useMap(token, matchMap?.mapUuid);
   const { data: participants = [], isSuccess: participantsLoaded } = useMatchParticipants(token, matchId, true);
   const { data: campaign } = useCampaignDetails(token, campaignId);
 
@@ -77,7 +76,10 @@ export function useGameTable({
   // o mapa da campanha. `boardPending` separa isso de "nenhum mapa anexado" (sem `mapUuid` no `useMatchMap`).
   // O tabuleiro que chegou sempre desenha, mesmo que o REST do mapa tenha falhado: "há mapa
   // anexado" vem do `useMatchMap` (`mapUuid`), não do `useMap`.
-  const attachedMapId = matchMap?.mapUuid;
+  const attachedMapId = live.mapUuid ?? matchMap?.activeMapUuid ?? matchMap?.mapUuid;
+  const { data: restMap } = useMap(token, attachedMapId);
+  const mapRevision = live.mapRevision ?? 0;
+  const [seenRevision, setSeenRevision] = useState(mapRevision);
   const map = useMemo(
     () => tableMap(restMap, boardGrid, boardBg, attachedMapId),
     [restMap, boardGrid, boardBg, attachedMapId],
@@ -113,6 +115,13 @@ export function useGameTable({
   const [fullStateSeq, setFullStateSeq] = useState(0);
   // Mestre: o último `piece_view` recebido; some a cada `match_full_state` (reconexão).
   const [pieceView, setPieceView] = useState<PieceView | undefined>(undefined);
+  if (seenRevision !== mapRevision) {
+    setSeenRevision(mapRevision);
+    setPieceView(undefined);
+  }
+  useEffect(() => {
+    if (mapRevision) void queryClient.invalidateQueries({ queryKey: ["match-map", matchId, token] });
+  }, [mapRevision, queryClient, matchId, token]);
   // Nome e rosto dos NPCs que o jogador percebe (`npc_cards`). Chegam por conexão, antes da primeira
   // mensagem que cita o NPC, e valem até o fim da partida: reconectar não os apaga (o servidor os
   // manda de novo, e um card novo do mesmo id substitui o antigo). Só substitui o `Map` quando algo mudou.
@@ -160,7 +169,7 @@ export function useGameTable({
   // A mesma query das páginas (React Query reaproveita): daqui sai a arma padrão do ataque.
   const { data: catalogue } = useCombatCatalogue(token, actorId);
   const composer = useActionComposerState({
-    matchId,
+    matchId: matchId && mapRevision ? `${matchId}:map:${mapRevision}` : matchId,
     actorId,
     boardPieces,
     walls: live.liveWalls,
@@ -203,9 +212,8 @@ export function useGameTable({
   }, [state.lostCandidates, historyData, restoreDraftFor, resolveLost]);
 
   // ─── Movimentos declarados ainda por acontecer (o fantasma) ───────────────
-  // A cabeça da cadeia sai de onde a peça ESTÁ, não de onde estava ao declarar: se outra ação do
-  // mesmo ator a moveu antes, o pedido continua valendo e o servidor aplica o destino pedido. Um
-  // movimento empilhado sai do destino do anterior enquanto ele está pendente (D3).
+  // O servidor reprojeta os trechos da posição real. Até o novo destino chegar o
+  // movimento continua na fila e só o fantasma sai do mapa.
   // A cabeça cuja peça já chegou ao destino cumpriu o pedido — inclusive quando o `turn_opened`
   // daquela ação se perdeu numa queda de conexão. Um empilhado nunca "chega" assim: a peça no
   // destino dele, com o anterior pendente, é só onde ela está agora (`arrivedMoves`).
@@ -216,8 +224,8 @@ export function useGameTable({
   const arrivedKey = arrivedIds.join(",");
   const { dismissDeclared } = combat;
   useEffect(() => {
-    if (arrivedKey) dismissDeclared(arrivedKey.split(","));
-  }, [arrivedKey, dismissDeclared]);
+    if (live.mapRevision == null && arrivedKey) dismissDeclared(arrivedKey.split(","));
+  }, [arrivedKey, dismissDeclared, live.mapRevision]);
 
   // T13/F1: o fantasma do MESTRE — toda ação na fila com `move` vira um fantasma, contada uma vez
   // só mesmo quando o NPC que o mestre declara está em `state.queue` E em `state.declared` com o
@@ -229,9 +237,9 @@ export function useGameTable({
       const piece = pieceByCharacter.get(actor);
       return piece ? slotToTriple(piece.coord.slot, piece.coord.z) : undefined;
     };
-    const intentGhosts = chainMoves
-      .filter((m) => !arrived.has(m.id))
-      .map((m) => ({ from: ghostOrigin(m, chainMoves, pieceAt(m.actorId)), to: m.to }));
+    const intentGhosts = chainMoves.flatMap((m) =>
+      m.to && !arrived.has(m.id) ? [{ from: ghostOrigin(m, chainMoves, pieceAt(m.actorId)), to: m.to }] : [],
+    );
     // §10.2: a fuga aberta tem o mesmo desenho do fantasma de intenção, só a vida é outra —
     // vive entre a abertura da reação e o fechamento do turno (o reducer zera `openReactions`).
     // Sem `position` (fog) não há para onde apontar.
@@ -351,7 +359,9 @@ export function useGameTable({
   // (`PieceAnchoredLayer`) põe botões e balões ao lado das peças com ele. Fica num store
   // fora do estado do React, criado uma vez: só a camada assina, a página não re-renderiza
   // a cada quadro. `setViewport` é estável — vai direto como `onViewportTransform`.
-  const [viewport] = useState(createViewportStore);
+  const [view, setView] = useState(() => ({ mapRevision, viewport: createViewportStore() }));
+  if (view.mapRevision !== mapRevision) setView({ mapRevision, viewport: createViewportStore() });
+  const { viewport } = view;
 
   return {
     user,
@@ -381,7 +391,8 @@ export function useGameTable({
     fitRequest,
     refit,
     openTurnPieceId,
-    fullStateSeq,
+    mapRevision,
+    fullStateSeq: fullStateSeq + mapRevision,
     pieceView,
     viewport,
     setViewport: viewport.set,

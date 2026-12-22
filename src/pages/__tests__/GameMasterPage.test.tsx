@@ -3871,3 +3871,24 @@ describe("GameMasterPage", () => {
     });
   });
 });
+
+it("switches once from Partida and keeps a failed request inside the picker", async () => {
+  server.use(http.get(`${baseUrl}/campaigns/c/maps`, () => HttpResponse.json({
+    maps: [{ ...mapApiFixture, id: "b", name: "Ponte" }],
+  })));
+  renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="c" />);
+  const ws = await waitForSocket();
+  openWithServerBoard(ws);
+  fireEvent.click(railButton("Partida"));
+  fireEvent.click(screen.getByRole("button", {name: "Trocar mapa"}));
+  const dialog = screen.getByRole("dialog", {name: "Trocar mapa"});
+  fireEvent.click(await within(dialog).findByRole("button", {name: /Ponte/}));
+  fireEvent.click(within(dialog).getByRole("button", {name: "Trocar mapa"}));
+  expect(ws.sent("change_map")).toEqual([{mapUuid:"b",expectedRevision:0}]);
+  act(() => ws.emit("error",{sentType:"change_map",code:"invalid_map",message:"Mapa indisponível."}));
+  expect(screen.getAllByText("Mapa indisponível.")).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole("button", {name: "Trocar mapa"}));
+  act(() => ws.emit("map_full_state",{mapUuid:"b",mapRevision:1,grid:mapApiFixture.grid,pieces:[],bg:null}));
+  expect(dialog).not.toBeInTheDocument();
+  expect(ws.sent("change_map")).toHaveLength(2);
+});

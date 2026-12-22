@@ -65,6 +65,7 @@ import { stackedAfter } from "../features/match/combat/moveChain";
 import { useQueueStatuses } from "../features/match/status/useQueueStatuses";
 import MasterQueuePanel from "../features/match/combat/MasterQueuePanel";
 import CloseTurnRefusedDialog from "../features/match/combat/CloseTurnRefusedDialog";
+import MapChangeDialog from "../features/match/combat/MapChangeDialog";
 import SceneChangeDialog from "../features/match/combat/SceneChangeDialog";
 import { useSceneChangeFlow } from "../features/match/combat/useSceneChangeFlow";
 import ArrangeConfirmDialog from "../features/match/combat/ArrangeConfirmDialog";
@@ -171,6 +172,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // Relógio da história: só o mestre escala a atenção; a pílula abre e fecha o painel. O tique
   // vive no store: só os widgets que o assinam re-renderizam, não a página.
   const clockStore = useStoryClockStore(state.clock, { escalate: true });
+  const [changingMap, setChangingMap] = useState(false);
+  if (changingMap && (combat.status !== "connected" || state.openTurn != null)) setChangingMap(false);
   const [clockOpen, setClockOpen] = useState(false);
   const clockPresence = usePresence(clockOpen);
   const clockAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -247,7 +250,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // "na fila" com o diálogo aberto (abriu no meio-tempo), o diálogo fecha sozinho.
   const [cancelling, setCancelling] = useState<DeclaredAction | null>(null);
   const cancelPending =
-    cancelling && state.declared.some((d) => d.id === cancelling.id && d.status === "queued") ? cancelling : null;
+    state.declared.find((d) => d.id === cancelling?.id && d.status === "queued") ?? null;
   const {
     asideOpen, asideCloseInstant, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen, closeAsideIfDrawer, peekAside,
   } = useStageOverlays({
@@ -391,7 +394,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // O Esc é do modo só quando não é de outra coisa: outro diálogo aberto ou um campo de texto
   // com foco ficam com ele. Os diálogos de confirmação do próprio modo não contam.
   const otherDialogOpen =
-    sceneDialog || state.pendingCloseTurn != null || controls.dialog != null;
+    changingMap || sceneDialog || state.pendingCloseTurn != null || controls.dialog != null;
   useEffect(() => {
     if (boardMode === "play" || otherDialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -498,6 +501,18 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     setArrangePending(null);
     setPlacingId(undefined);
     setFallPending(null);
+    setChangingMap(false);
+  }
+  const [seenMap, setSeenMap] = useState(game.mapRevision);
+  if (seenMap !== game.mapRevision) {
+    setSeenMap(game.mapRevision);
+    setMasterWallIds([]);
+    setChoosingFall(null);
+    setArrangePieceId(undefined);
+    setCardDrag(null);
+    setPieceDrag(null);
+    setDraggingPieceId(null);
+    setBoardMode("play");
   }
 
   const toggleSheet = useCallback(() => {
@@ -1166,6 +1181,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     />
   ) : shownSection === "partida" ? (
     <MatchTabPanel
+      mapLabel={map ? map.name || "Mapa atual" : "Sem mapa"}
+      onChangeMap={() => setChangingMap(true)}
       sceneLabel={sceneTitle(state.scene)}
       onNewScene={sceneFlow.openDialog}
       canChangeScene={state.openTurn == null}
@@ -1247,6 +1264,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 <BoardWaitNotice boardUnavailable={game.boardUnavailable} status={combat.status} />
               ) : boardMap && width > 0 && height > 0 ? (
                 <TacticalMapViewer
+                  key={game.mapRevision}
                   cameraRole="master"
                   map={boardMap}
                   fog={board.fog}
@@ -1342,6 +1360,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                   state.lastError?.sentType === "get_combat_summary" ||
                   // A recusa do encerrar aparece no próprio diálogo.
                   state.lastError?.sentType === "end_match" ||
+                  (changingMap && state.lastError?.sentType === "change_map") ||
                   // A recusa do trocar de cena também, enquanto o diálogo está aberto.
                   (sceneFlow.error !== null && state.lastError === sceneFlow.error) ||
                   // A recusa de aplicar/editar/tirar status aparece na própria tela enquanto ela está aberta (ou já
@@ -1364,8 +1383,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 onDismiss={combat.dismissLostDeclared}
               />
             </StageNotices>
-            {startTimePending && (
+            {startTimePending && !changingMap && (
               <StartTimeDialog
+                onChangeMap={() => setChangingMap(true)}
                 storyStartAt={matchDetails?.storyStartAt}
                 error={startTimeError}
                 onStart={(time) => combat.send.setClockStart(time)}
@@ -1480,6 +1500,16 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         onConfirm={confirmArrange}
         onCancel={() => setArrangePending(null)}
       />
+      {changingMap && (
+        <MapChangeDialog
+          token={token} campaignId={campaignId} mapUuid={map?.id}
+          mapRevision={game.mapRevision} visitedMapUuids={live.visitedMapUuids ?? []}
+          store={clockStore} roundMode={state.roundMode} scene={state.scene}
+          combatSummary={state.combatSummary} lastError={state.lastError}
+          requestCombatSummary={combat.send.requestCombatSummary} nameOf={nameOf}
+          onConfirm={combat.send.changeMap} onCancel={() => { setChangingMap(false); if (state.lastError?.sentType === "change_map") combat.dismissError(); }}
+        />
+      )}
       <SceneChangeDialog
         open={sceneDialog}
         currentCategory={sceneFlow.currentCategory}

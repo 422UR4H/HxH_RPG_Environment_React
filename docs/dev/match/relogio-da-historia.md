@@ -203,6 +203,24 @@ fechado cai no layout de roleplay (com mensagem, no segundo caso).
   a seguinte não ser outra batalha), senão `battle`. Reabrir reseta campos e categoria.
 - **Efeito no regime:** o `scene_changed` volta `roundMode` para `Free`.
 
+## Trocar mapa durante a partida
+
+`MapChangeDialog` lê o mesmo relógio vivo. O mestre pode mudar o mapa com a hora ainda
+indefinida ou em round disputado. Nesses casos a troca é simples. Em round livre com hora,
+**Cena e Relógio** começa recolhido. Abrir e recolher só controla a visibilidade dos campos.
+
+- A troca simples preserva a cena e não envia horário. Quando o tempo real está correndo,
+  a confirmação da troca pausa o relógio com motivo `map`. Até lá, a hora continua avançando.
+- O seletor compartilha `ClockDateTime` com `ClockEditor`. Só no seletor a edição impede
+  recuar em relação ao horário corrente. O editor geral continua validando o limite no envio.
+  O botão de dia anterior permanece focável no limite e explica o bloqueio com `Tooltip`.
+- Escolher nova cena habilita as duas descrições. Ao fechar combate, o seletor pede um novo
+  resumo e considera o segundo do round contado no mínimo. O relógio só envia `storyAt` se
+  o mestre avançou além do mínimo. Mais de 48 horas exige confirmação em `LongSkipConfirm`.
+- Os ajustes fazem parte de um único `change_map`, com a revisão da abertura. A recusa
+  reaparece no próprio diálogo e permite corrigir a escolha. A janela só altera o estado local
+  até a confirmação do servidor.
+
 ## Encerrar a partida
 
 Passo a passo, só mestre:

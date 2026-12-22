@@ -67,6 +67,30 @@ describe("useInheritableBoards", () => {
     expect([...fetched].sort()).toEqual(["a", "b", "d"]);
   });
 
+  it("oferece a origem apenas no último mapa ativo, inclusive se começou sem anexo", async () => {
+    server.use(
+      http.get(`${baseUrl}/campaigns/:id`, () => HttpResponse.json({
+        campaign: {
+          ...campaignApiFixture,
+          matches: [
+            match("a", "Anterior", "2025-12-01T19:00:00Z"),
+            match("b", "Sem anexo", "2025-12-05T19:00:00Z"),
+          ],
+        },
+      })),
+      http.get(`${baseUrl}/matches/:id/map`, ({ params }) => HttpResponse.json({
+        matchMap: {
+          matchUuid: params.id,
+          ...(params.id === "a" ? { mapUuid: "antigo" } : {}),
+          activeMapUuid: "ativo",
+        },
+      })),
+    );
+    const { result } = renderHook(() => useInheritableBoards("tok", "camp", "self", true), { wrapper });
+    await waitFor(() => expect(result.current.ativo?.map((s) => s.matchUuid)).toEqual(["b", "a"]));
+    expect(Object.keys(result.current)).toEqual(["ativo"]);
+  });
+
   it("ignora a partida sem mapa anexado (204)", async () => {
     server.use(
       http.get(`${baseUrl}/campaigns/:id`, () =>

@@ -14,6 +14,7 @@ type Options = {
 };
 
 export function useLiveMapSync({ campaign }: Options) {
+  const [identity, setIdentity] = useState<{ mapUuid?: string; mapRevision?: number; visitedMapUuids?: string[] }>({});
   const [liveWalls, setLiveWalls] = useState<WallSegment[]>([]);
   const [livePieces, setLivePieces] = useState<Piece[] | null>(null);
   // Grade e fundo do tabuleiro da PARTIDA, do último `map_full_state` — a mesa desenha com
@@ -38,6 +39,9 @@ export function useLiveMapSync({ campaign }: Options) {
 
   const handleMapFullState = useCallback(
     (s: {
+      mapUuid?: string;
+      mapRevision?: number;
+      visitedMapUuids?: string[];
       pieces: Piece[];
       walls: WallSegment[];
       visiblePolygons: Array<Array<[number, number]>>;
@@ -45,6 +49,7 @@ export function useLiveMapSync({ campaign }: Options) {
       grid?: GridShape;
       bg?: BgImage;
     }) => {
+      setIdentity({ mapUuid: s.mapUuid, mapRevision: s.mapRevision, visitedMapUuids: s.visitedMapUuids });
       setBoardGrid(s.grid);
       setBoardBg(s.bg);
       setLiveWalls(s.walls);
@@ -110,6 +115,7 @@ export function useLiveMapSync({ campaign }: Options) {
   }, [campaign]);
 
   return {
+    ...identity,
     liveWalls,
     livePieces,
     boardGrid,

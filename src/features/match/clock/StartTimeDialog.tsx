@@ -16,11 +16,12 @@ type Props = {
   /** Data fixa da história (a do início da partida); só o dia importa. */
   storyStartAt?: string;
   /** `false`: o envio nem saiu (socket fechado) — o botão não fica em "Começando…". */
+  onChangeMap?: () => void;
   onStart: (time: string) => boolean | void;
   error: WsError | null;
 };
 
-export default function StartTimeDialog({ storyStartAt, onStart, error }: Props) {
+export default function StartTimeDialog({ storyStartAt, onStart, onChangeMap, error }: Props) {
   const [time, setTime] = useState<TimeValue>({ h: 0, mi: 0, s: 0 });
   const [showSeconds, setShowSeconds] = useState(false);
   // Duplo clique: o 2º envio chegaria depois de a hora já estar definida. Fica "começando" até
@@ -77,6 +78,7 @@ export default function StartTimeDialog({ storyStartAt, onStart, error }: Props)
         )}
         {error && <ErrorText role="alert">{combatErrorText(error.code, error.message, error.sentType)}</ErrorText>}
         <Buttons>
+          {onChangeMap && <SecondsToggle type="button" disabled={pending} onClick={onChangeMap}>Trocar mapa</SecondsToggle>}
           <AccentConfirmButton type="button" aria-disabled={pending} onClick={submit}>
             {pending ? "Começando…" : "Começar"}
           </AccentConfirmButton>

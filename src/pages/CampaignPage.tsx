@@ -27,7 +27,7 @@ import UpcomingRulesSidebar from "../components/organisms/UpcomingRulesSidebar";
 import { isApiError } from "../services/httpClient";
 import { useMaps } from "../hooks/useMaps";
 import TabbedPanel, { TabPanelEmpty, TabPanelHeading } from "../components/organisms/TabbedPanel";
-import MapCard from "../components/molecules/MapCard";
+import MapCard, { MapsGrid } from "../components/molecules/MapCard";
 import { formatDateBR } from "../utils/date";
 
 const CAMPAIGNS_BACK = { label: "Ver campanhas", to: "/campaigns" };
@@ -85,7 +85,7 @@ export default function CampaignPage() {
     ? rawTab!
     : "matches";
 
-  const { data: maps, isPending: mapsPending } = useMaps(
+  const { data: maps, isPending: mapsPending, isError: mapsError } = useMaps(
     token,
     isMaster ? id : undefined,
   );
@@ -262,7 +262,9 @@ export default function CampaignPage() {
 
           {activeTab === "maps" && (
             <MapsGrid>
-              {mapsPending ? (
+              {mapsError ? (
+                <TabPanelEmpty>Não foi possível carregar os mapas.</TabPanelEmpty>
+              ) : mapsPending ? (
                 <TabPanelEmpty>Carregando mapas…</TabPanelEmpty>
               ) : (maps ?? []).length === 0 ? (
                 <TabPanelEmpty>Nenhum mapa criado ainda.</TabPanelEmpty>
@@ -428,10 +430,4 @@ const NickConflictMessage = styled(InlineErrorMessage)`
 
 const DeleteErrorMessage = styled(InlineErrorMessage)`
   margin-top: 8px;
-`;
-
-const MapsGrid = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: ${MAPS_GAP};
 `;

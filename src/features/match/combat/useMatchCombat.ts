@@ -77,10 +77,21 @@ export function useMatchCombat({
   // render: dois acks no mesmo tick leriam a mesma cabeça. O ref anda junto com o socket.
   const unackedRef = useRef<Array<{ actorId: string; fromComposer: boolean }>>([]);
 
+  const mapRevision = useRef(0);
   const ws = useMatchWs({
     matchUuid,
     token,
     ...mapHandlers,
+    onMapFullState: (board) => {
+      const revision = board.mapRevision ?? 0;
+      // A sala também envia retratos na mesma revisão ao mudar a visão.
+      if (revision !== mapRevision.current) {
+        mapRevision.current = revision;
+        dispatch({ type: "MAP_CHANGED" });
+        onHistoryChangedRef.current?.();
+      }
+      mapHandlers.onMapFullState?.(board);
+    },
     onCombatMessage: (msg, serverAt) => {
       if (msg.type === "match_full_state") unackedRef.current = [];
       const acked = msg.type === "action_enqueued" ? unackedRef.current.shift() : undefined;
@@ -107,7 +118,7 @@ export function useMatchCombat({
   });
   const {
     sendEnqueueAction, sendMasterAction, sendAttachReaction, sendOpenNextAction, sendPullAction, sendCancelAction,
-    sendCloseTurn, sendChangeRoundMode, sendAddNpc, sendChangeScene, sendEditAction, sendOpenReaction,
+    sendCloseTurn, sendChangeRoundMode, sendAddNpc, sendChangeScene, sendChangeMap, sendEditAction, sendOpenReaction,
     sendWatchPieceView, sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock,
     sendGetCombatSummary, sendEndMatch, sendAdjustStatusBar, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
   } = ws;
@@ -191,6 +202,7 @@ export function useMatchCombat({
       masterAction,
       addNpc: sendAddNpc,
       changeScene: sendChangeScene,
+      changeMap: sendChangeMap,
       editAction: sendEditAction,
       attachReaction,
       openReaction: sendOpenReaction,
@@ -209,7 +221,7 @@ export function useMatchCombat({
     }),
     [
       enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, cancelAction, sendCloseTurn,
-      sendChangeRoundMode, sendAddNpc, sendChangeScene, sendEditAction, sendOpenReaction, sendWatchPieceView,
+      sendChangeRoundMode, sendAddNpc, sendChangeScene, sendChangeMap, sendEditAction, sendOpenReaction, sendWatchPieceView,
       sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock, sendGetCombatSummary, sendEndMatch,
       adjustStatusBar, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
     ],

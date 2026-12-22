@@ -227,6 +227,8 @@ export function rowLine(row: HistoryRow, nameOf: (id: string) => string, gridKin
       return { kind: "system", text: "Fim da rodada" };
     case "round_mode_changed":
       return { kind: "system", text: `Regime: ${ROUND_MODE_LABELS[row.mode]}` };
+    case "map":
+      return { kind: "system", text: row.storyAt ? `${row.storyAt.slice(11)} · ${row.name}` : row.name };
     case "clock":
       // Mudança silenciosa (null) não vira linha com texto vazio.
       return { kind: "system", text: noticeText(row.change) ?? "Relógio da história alterado" };

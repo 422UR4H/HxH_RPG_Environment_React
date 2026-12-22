@@ -227,3 +227,10 @@ describe("historyRows", () => {
     });
   });
 });
+
+it("keeps an arrival in an empty round under its scene", () => {
+  const h = history();
+  h.scenes[0].rounds[0].events.push({ uuid: "arrival", kind: "mapEntered", createdAt: SCENE_AT,
+    payload: { mapUuid: "m", name: "Ponte", storyAt: "2000-01-01T08:00:00" } });
+  expect(historyRows(h, [], 0, undefined)[1]).toMatchObject({ kind: "map", name: "Ponte", storyAt: "2000-01-01T08:00:00" });
+});

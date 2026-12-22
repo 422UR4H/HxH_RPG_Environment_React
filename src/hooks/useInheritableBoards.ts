@@ -14,7 +14,7 @@ export type BoardSource = {
  * a mais recente primeiro.
  *
  * O back não tem endpoint que liste as elegíveis: a lista sai das outras partidas da campanha
- * e do mapa anexado a cada uma. Só entram as que já começaram — uma partida que nunca começou
+ * e do último mapa ativo de cada uma. Só entram as que já começaram — uma partida que nunca começou
  * não gravou tabuleiro. Ter de fato um tabuleiro não dá para saber daqui; quando falta, o 422
  * do anexar diz.
  */
@@ -41,7 +41,8 @@ export function useInheritableBoards(
 
   const byMap: Record<string, BoardSource[]> = {};
   candidates.forEach((m, i) => {
-    const mapUuid = attached[i]?.data?.mapUuid;
+    const link = attached[i]?.data;
+    const mapUuid = link?.activeMapUuid ?? link?.mapUuid;
     if (!mapUuid) return;
     (byMap[mapUuid] ??= []).push({ matchUuid: m.uuid, title: m.title, startedAt: m.gameStartAt! });
   });

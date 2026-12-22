@@ -15,6 +15,7 @@ export type HistoryRow =
   | (RestBase & { kind: "scene"; scene: HistoryScene })
   | (RestBase & { kind: "round_closed" })
   | (RestBase & { kind: "round_mode_changed"; mode: RoundMode })
+  | (RestBase & { kind: "map"; name: string; storyAt?: string })
   | (RestBase & { kind: "clock"; change: ClockChange })
   | (RestBase & { kind: "master_action"; masterAction: HistoryMasterAction })
   | (RestBase & { kind: "action_cancelled"; actorId: string; action?: HistoryAction; byStatus?: boolean; blockedBy?: string[] })
@@ -54,7 +55,8 @@ export function historyRows(
       for (const ev of round.events) {
         const at = Date.parse(ev.createdAt);
         const key = `rest:event:${ev.uuid}`;
-        if (ev.kind === "roundModeChanged") rest.push({ source: "rest", kind: "round_mode_changed", key, at, mode: ev.payload.to });
+        if (ev.kind === "mapEntered") rest.push({ source: "rest", kind: "map", key, at, name: ev.payload.name, storyAt: ev.payload.storyAt });
+        else if (ev.kind === "roundModeChanged") rest.push({ source: "rest", kind: "round_mode_changed", key, at, mode: ev.payload.to });
         else if (ev.kind === "clockStarted") rest.push({ source: "rest", kind: "clock", key, at, change: { kind: "start", to: ev.payload.at } });
         else if (ev.kind === "clockAdjusted") rest.push({ source: "rest", kind: "clock", key, at, change: { kind: "adjust", ...ev.payload } });
         else if (ev.kind === "clockRealTime") {

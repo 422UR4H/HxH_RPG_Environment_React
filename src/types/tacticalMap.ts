@@ -143,8 +143,9 @@ export type MapItem = {
 // ─── Match ↔ Map attachment ────────────────────────────────────────────────
 export type MatchMapResponse = {
   matchUuid: string;
-  mapUuid: string;
-  attachedAt: string;
+  mapUuid?: string;
+  attachedAt?: string;
+  activeMapUuid?: string;
 };
 
 // ─── Raiz ──────────────────────────────────────────────────────────────────

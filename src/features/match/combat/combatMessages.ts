@@ -23,6 +23,22 @@ export type ChangeScenePayload = {
   confirmLongSkip?: boolean;
 };
 
+export type ChangeMapPayload = Partial<ChangeScenePayload> & {
+  mapUuid: string;
+  expectedRevision: number;
+};
+
+export type PendingMovesPayload = {
+  mapRevision: number;
+  moves: Array<{
+    actionId: string;
+    actorId: string;
+    category: MoveCategory;
+    from?: [number, number, number];
+    position?: [number, number, number];
+  }>;
+};
+
 export type BarsPayload = {
   seq: number;
   /** Uma barra que ainda não precificou está AUSENTE do mapa. */
@@ -339,10 +355,9 @@ export type CloseTurnRefusedPayload = {
  * `match_full_state.ownQueue` (contrato, B12). O espelho de `queue` para quem NÃO é o
  * mestre: a mesma ação ainda pendente, cortada em `actionwire.Declaration` — só o que o
  * dono declarou (arma, alvos, `move.category`/`from`/`position`, nomes de perícia), sem
- * dado, total ou velocidade. O reducer usa só `actionId` para reconciliar `declared`
- * (regra B12); `action` não é consumido ainda — tipado largo de propósito.
+ * dado, total ou velocidade. O movimento já está projetado no tabuleiro vigente.
  */
-export type OwnQueuedAction = { actionId: string; action: unknown };
+export type OwnQueuedAction = { actionId: string; action: Partial<HistoryAction> };
 
 /** Os tipos de efeito de status (contrato §3). */
 export type StatusEffectKind = "paralyzed" | "stupefied" | "stunned" | "unconscious" | "restrained" | "injured"
@@ -442,6 +457,7 @@ export type NpcCard = { characterId: string; nickName: string; avatarUrl?: strin
 export type WsErrorPayload = { code: string; message: string };
 
 export type CombatServerMessage =
+  | { type: "pending_moves"; payload: PendingMovesPayload }
   | { type: "match_full_state"; payload: MatchFullStatePayload }
   | { type: "bars_updated"; payload: BarsPayload }
   | { type: "action_enqueued"; payload: ActionEnqueuedPayload }

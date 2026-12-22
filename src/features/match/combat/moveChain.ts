@@ -15,7 +15,8 @@ import type { DeclaredAction } from "./combatReducer";
 export type ChainMove = {
   id: string;
   actorId: string;
-  to: SlotTriple;
+  /** Sem peça ou destino válido o trecho permanece na cadeia, sem fantasma. */
+  to?: SlotTriple;
   /** A origem que o servidor (ou o envio) registrou; só serve sem peça no tabuleiro. */
   from?: SlotTriple;
   /** `move.stackedOn` do wire (fila do mestre). Ausente = derivar pela ordem. */
@@ -56,8 +57,8 @@ export function pendingChainMoves(declared: DeclaredAction[], queue: QueuedActio
   const out: ChainMove[] = [];
   const seen = new Set<string>();
   for (const q of queue) {
-    const position = q.action?.move?.position;
-    if (!position) continue;
+    if (!q.action?.move) continue;
+    const position = q.action.move.position;
     seen.add(q.actionId);
     const stackedOn = q.action?.move?.stackedOn;
     const mine = ownById.get(q.actionId);
@@ -133,7 +134,7 @@ export function arrivedMoves(
   moves: ChainMove[],
   isAt: (actorId: string, to: SlotTriple) => boolean,
 ): ChainMove[] {
-  return moves.filter((m) => m.ownStatus === "queued" && !predecessorOf(m, moves) && isAt(m.actorId, m.to));
+  return moves.filter((m) => m.ownStatus === "queued" && m.to && !predecessorOf(m, moves) && isAt(m.actorId, m.to));
 }
 
 const sameColRow = (a: SlotTriple, b: SlotTriple) => a[0] === b[0] && a[1] === b[1];
@@ -149,7 +150,7 @@ export function stackedLostByEscape(
   destination?: SlotTriple,
 ): ChainMove[] {
   const head = chainHeadOf(actorId, moves);
-  if (!head || (destination && sameColRow(destination, head.to))) return [];
+  if (!head || (destination && head.to && sameColRow(destination, head.to))) return [];
   return stackedAfter(head.id, moves);
 }
 
