@@ -268,13 +268,13 @@ export default function MapChangeDialog({
                 id="change-map-toggle"
                 type="button"
                 aria-expanded={expanded}
-                aria-controls="change-map-options"
-                onClick={() => setExpanded(!expanded)}
+                aria-controls={expanded ? "change-map-options" : undefined}
+                onClick={() => setExpanded((open) => !open)}
               >
                 Cena e Relógio <ExpandButton isExpanded={expanded} />
               </Expander>
-              <section id="change-map-options" aria-labelledby="change-map-toggle" hidden={!expanded}>
-                <Columns>
+              {expanded && (
+                <Columns id="change-map-options" aria-labelledby="change-map-toggle">
                   <SceneFields>
                     <SectionTitle>{sceneLabel}</SectionTitle>
                     <Categories>
@@ -309,7 +309,7 @@ export default function MapChangeDialog({
                     </MapTimeEditor>
                   </ClockFields>
                 </Columns>
-              </section>
+              )}
             </Options>
           ) : (
             <Hint>

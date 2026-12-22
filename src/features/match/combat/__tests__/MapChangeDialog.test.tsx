@@ -124,13 +124,15 @@ it("groups the scene and clock controls in one collapsible region", () => {
   setup();
   const header = button(/Cena e Relógio/);
   expect(header).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByLabelText("Horas")).not.toBeInTheDocument();
   expand();
   const region = screen.getByRole("region", { name: "Cena e Relógio" });
   expect(header).toHaveAttribute("aria-controls", region.id);
   expect(within(region).getByRole("radiogroup", { name: "Cena após a troca" })).toBeVisible();
   expect(within(region).getByLabelText("Horas")).toBeVisible();
   expand();
-  expect(region).not.toBeVisible();
+  expect(header).toHaveAttribute("aria-expanded", "false");
+  expect(region).not.toBeInTheDocument();
 });
 
 it("moves the green highlight to the selected scene only", () => {
@@ -159,6 +161,11 @@ it("mantém o resumo e campos de cena e horário ao recolher", () => {
   click("+1 min");
   expand();
   expect(screen.getByText("Caverna · Nova cena · +1 h 1 min")).toBeInTheDocument();
+  expand();
+  expect(screen.getByRole("radio", { name: "Batalha" })).toBeChecked();
+  expect(screen.getByLabelText("Descrição inicial")).toHaveValue(" Luta ");
+  expect(screen.getByLabelText("Horas")).toHaveValue("15");
+  expand();
   click("Trocar mapa");
   expect(onConfirm).toHaveBeenCalledWith({
     mapUuid: "b",

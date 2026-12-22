@@ -74,7 +74,7 @@ const split = css`
   @media (max-width: 650px) { grid-template-columns: minmax(0, 1fr); }
 `;
 
-export const Columns = styled.div`
+export const Columns = styled.section`
   ${split}
   border-top: 1px solid ${colors.borderInput};
   padding: 14px var(--options-padding);
