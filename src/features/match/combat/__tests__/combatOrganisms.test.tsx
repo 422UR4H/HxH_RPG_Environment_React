@@ -885,6 +885,41 @@ describe("EventStream", () => {
     expect(screen.getByTestId("event-row")).toHaveTextContent("Fim da rodada");
   });
 
+  it("keeps the footer pinned on resize unless the reader has scrolled up", () => {
+    let resize = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resize = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      const footer = <button>Cancelar</button>;
+      const { rerender } = render(<EventStream rows={[]} nameOf={nameOf} gridKind="square" footer={footer} />);
+      const events = [{ kind: "round_closed", at: 1, receivedAt: 1, roundMode: "Race" }] as unknown as TableEvent[];
+      const rows = historyRows(undefined, events, undefined, undefined);
+      rerender(<EventStream rows={rows} nameOf={nameOf} gridKind="square" footer={footer} />);
+      const list = screen.getByRole("button", { name: "Cancelar" }).parentElement!;
+      let height = 600;
+      Object.defineProperties(list, {
+        scrollHeight: { value: 1400 },
+        clientHeight: { get: () => height },
+        scrollTo: { value: ({ top }: ScrollToOptions) => { list.scrollTop = Math.min(top!, 1400 - height); } },
+      });
+      list.scrollTop = 800;
+      resize();
+      height = 350;
+      resize();
+      expect(list.scrollTop).toBe(1050);
+      list.scrollTop = 480;
+      fireEvent.scroll(list);
+      height = 240;
+      resize();
+      expect(list.scrollTop).toBe(480);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("mudar só o rodapé (pinKey) prende a rolagem ao fim de novo", () => {
     const scrollTo = vi.fn();
     Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: scrollTo });

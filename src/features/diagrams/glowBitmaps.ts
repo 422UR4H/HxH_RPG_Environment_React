@@ -4,7 +4,7 @@ import { featherStops } from "./featherProfile";
 
 // Os pedaços da luz do GlowDiagram como bitmaps. Cada pedaço é a luz da camada (o desfoque de todas as
 // peças, o mesmo SVG) multiplicada pela máscara da região dele. Desenhado uma vez, em canvas, e guardado
-// como PNG: o navegador só copia a imagem quando a ficha volta a aparecer, em vez de desfocar de novo
+// como BMP: o navegador só copia a imagem quando a ficha volta a aparecer, em vez de desfocar de novo
 // cada pedaço (display: none apaga o que estava desenhado).
 
 export interface Box {
@@ -65,10 +65,16 @@ export async function makeGlowImages(
   const made: { url: string; box: Box }[][] = [];
   // tudo o que foi criado: sem chegar ao fim (cancelado, erro), nada fica preso na memória
   const created: string[] = [];
+  // O perfil depende só dos dois raios. Reutilizá-lo no recorte e na
+  // máscara inversa evita repetir a integração para cada bolinha.
+  const profiles = new Map<string, ReturnType<typeof featherStops>>();
+  // Ao cancelar, a desmontagem já liberou quem esperava. Ninguém acordaria uma espera nova.
+  const waitIfActive = () => cancelled() ? undefined : whenShown();
   let finished = false;
   try {
     for (const [li, layer] of plan.entries()) {
-      await whenShown();
+      await nextTask();
+      await waitIfActive();
       if (cancelled()) return undefined;
       // A luz desfocada não tem detalhe menor que uma fração do σ: as camadas largas são desenhadas
       // com menos pixels e o navegador as estica (a memória cai com o quadrado).
@@ -86,6 +92,9 @@ export async function makeGlowImages(
       if (!light || cancelled()) return undefined;
       const parts: { url: string; box: Box }[] = [];
       for (const part of layer.parts) {
+        await nextTask();
+        await waitIfActive();
+        if (cancelled()) return undefined;
         // a caixa do pedaço na grade de pixels do bitmap da camada: copiar não reamostra
         const px0 = Math.floor((part.box.x - lb.x) * px);
         const py0 = Math.floor((part.box.y - lb.y) * px);
@@ -100,26 +109,25 @@ export async function makeGlowImages(
         context.drawImage(light, -px0, -py0);
         // a máscara em alfa: mostra o disco (ou tudo, no resto) e tira os escondidos; as mesmas contas da
         // máscara SVG, então os pedaços continuam somando a luz inteira
-        if (part.show) paintSpot(maskContext, part.show, box, px, "source-over");
+        if (part.show) paintSpot(profiles, maskContext, part.show, box, px, "source-over");
         else {
           maskContext.fillStyle = colors.maskShow;
           maskContext.fillRect(0, 0, pw, ph);
         }
-        part.hide.forEach((spot) => paintSpot(maskContext, spot, box, px, "destination-out"));
+        part.hide.forEach((spot) => paintSpot(profiles, maskContext, spot, box, px, "destination-out"));
         context.globalCompositeOperation = "destination-in";
         context.drawImage(mask, 0, 0);
         const url = toBmpUrl(context.getImageData(0, 0, pw, ph));
         created.push(url);
         parts.push({ url, box });
         if (cancelled()) return undefined;
-        // um respiro entre os pedaços: o trabalho não vira uma tarefa longa só
-        await nextTask();
-        await whenShown();
+        // Decodificar aos poucos em vez de acordar todos os decodificadores
+        // de uma vez no último quadro da geração.
+        await decoded(url);
       }
       made.push(parts);
     }
-    // decodificadas antes de entrar: a troca não pisca
-    await Promise.all(created.map(decoded));
+    await waitIfActive();
     if (cancelled()) return undefined;
     finished = true;
     return made;
@@ -130,10 +138,26 @@ export async function makeGlowImages(
   }
 }
 
-const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+// Uma fatia por vez. Mesmo em uma mesa ocupada há prazo para continuar.
+const nextTask = () => new Promise<void>((resolve) => {
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(() => resolve(), { timeout: 24 });
+  } else {
+    setTimeout(resolve, 0);
+  }
+});
 
-function paintSpot(context: CanvasRenderingContext2D, spot: Spot, box: Box, unitPx: number, mode: GlobalCompositeOperation) {
-  const { stops } = featherStops(spot.radius, spot.sigma);
+function paintSpot(
+  profiles: Map<string, ReturnType<typeof featherStops>>,
+  context: CanvasRenderingContext2D, spot: Spot, box: Box, unitPx: number, mode: GlobalCompositeOperation,
+) {
+  const key = `${spot.radius}/${spot.sigma}`;
+  let profile = profiles.get(key);
+  if (!profile) {
+    profile = featherStops(spot.radius, spot.sigma);
+    profiles.set(key, profile);
+  }
+  const { stops } = profile;
   const cx = (spot.cx - box.x) * unitPx;
   const cy = (spot.cy - box.y) * unitPx;
   const outer = (spot.radius + FEATHER_REACH_SIGMAS * spot.sigma) * unitPx;

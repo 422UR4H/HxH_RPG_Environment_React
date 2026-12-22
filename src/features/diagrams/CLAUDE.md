@@ -7,7 +7,10 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
 
 ## Peças
 
-- `geometry.ts`: coordenadas transcritas dos assets (nós, trechos, arcos/setas do Nen).
+- `geometry.ts`: coordenadas do desenho. O anel Nen e os seis nós externos usam o mesmo raio e centro na entrada e no repouso.
+- `ignitionTimeline.ts` calcula o percurso, os encontros e o brilho pelo tempo absoluto. `ignitionTextures.ts`
+  prepara os degradês e `ignition.ts` desenha filamento e halo. `useIgnition.ts` administra o canvas
+  temporário e usa os observadores do `GlowDiagram`. Ver [referência V4](../../../docs/superpowers/specs/2026-12-21-sheet-ignition-design.md).
 - `paint.ts`: `parsePaintSpec` (texto do fence do Markdown) e `resolvePaint` (puro, testado).
 - `glowLayers.ts`: as quatro camadas e os tempos da animação. Os números vieram da referência
   aprovada; mexer neles é mudar o visual aprovado.
@@ -42,8 +45,7 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
   da camada pelo mesmo SVG, já desfocada, vezes a máscara do pedaço) e o pedaço passa a mostrar só a
   imagem no fundo (BMP em blob URL: o PNG levava segundos por pedaço). Reabrir passa a copiar imagens. Regras: até os
   bitmaps ficarem prontos, e sempre que o desenho muda (pintura, cor), vale o vetorial, nunca bitmap
-  de desenho antigo; o tamanho guardado é o último visível, então mudança com a ficha fechada já
-  prepara os bitmaps do tamanho em que ela vai abrir. **O vetorial é a luz de antes do corte** (um
+  de desenho antigo. O tamanho guardado é o último visível. **O vetorial é a luz de antes do corte** (um
   grupo desfocado por camada, bolinhas respirando dentro, sem máscara): o primeiro abrir da ficha monta
   quase o mesmo que antes (montar os pedaços mascarados ali, 4× o DOM e um desfoque por pedaço, deixou o
   primeiro abrir ~700 ms pior que o main). "Quase": cada camada ganha um `<div>` e um `<svg>` próprios
@@ -69,22 +71,35 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
   estica; a ficha do jogador na mesa em DPR 2 caiu de 21 MB de bitmaps (+175 MB no Chrome) para 4 MB
   (+87, contra +34 da versão antiga). Tudo o que uma geração cria é revogado se ela não chega ao fim
   (cancelada por pintura nova, tamanho novo ou desmontagem). Os bitmaps só
-  são feitos com o desenho parado por `GLOW_BITMAP_DELAY_MS` (nem durante o abrir da ficha, nem a cada
-  clique da edição), um pedaço por tarefa, e param com o diagrama fora da tela (a ficha fechada não
+  da primeira entrada com traçado substituem uma camada de cada vez. Cada camada instalada passa a
+  pertencer ao componente, que libera suas URLs ao trocar a geração ou desmontar. No redimensionamento
+  a troca espera todas as imagens novas, para nunca perder uma camada pronta. Os bitmaps
+  são feitos após `GLOW_BITMAP_DELAY_MS`, um pedaço por vez, com espera por tempo ocioso limitada a
+  24 ms e decodificação individual. A montagem dos pedaços, a leitura do SVG e a geração das imagens
+  esperam o diagrama ficar visível e terminar o traçado. Isso vale mesmo se a espera já venceu com o
+  capítulo das regras fora da tela. A geração pausa com o diagrama fora da tela (a ficha fechada não
   custa nada; um diagrama abaixo da dobra fica no vetorial até aparecer). Medido com as animações
   congeladas: diferença ≤ 12/255 contra a versão de antes do corte (a mesma que a própria versão antiga
   tem entre dois caminhos de desenho). Exceção conhecida: no pico do inchaço (×1,13) chega a 16–17/255
   na borda do halo da bolinha que incha, porque escalar o pedaço já desfocado alarga o desfoque junto
   (a versão antiga desfocava a bolinha maior com o mesmo σ); é do corte depois do desfoque, não dos
   bitmaps (sem o limite de resolução: 16).
-- **Reaparecer** (ficha que sai de `display: none`): o primeiro quadro já leva estilo e layout da ficha
-  inteira, então a luz fica fora dele (`data-held` → `.glow { display: none }`) e entra no quadro
-  seguinte. Só com movimento: ela está apagada nesse começo (a ignição só a acende depois de
-  `IGNITION_GLOW_DELAY_SECONDS`), e `--late` (o tempo entre os dois quadros) é descontado dos atrasos
-  da ignição e das respirações, que acendem e respiram no mesmo tempo de antes. Sem movimento
-  (`data-motion="off"` ou a mídia `prefers-reduced-motion`) a luz já está acesa e entra no mesmo
-  quadro da ficha, como antes. Na mesa (Chrome headless, CPU 4×, `perf.mjs`, 2026-12-04), maior
-  quadro ao reabrir: mestre 117–317 ms, jogador 133–233 ms (main: 300–400 e 217–350).
+- **Entrada com pintura inteira** (V4). Os dois lados dos losangos descem em 850 ms. No Nen, Ten
+  dispara os percursos e o círculo dá uma volta desde Shu em sentido horário até fechar o desenho
+  de 1.900 ms. Os nós acendem no centro e o brilho decai em 885 ms após o pico. Só o fechamento se
+  antecipa até a borda do último nó. O Nen tem um único pico ao voltar a Shu, sem o reforço de
+  32 ms que precede o fechamento dos losangos. No contato o canvas se sobrepõe ao desenho definitivo
+  e perde opacidade em 1.470 ms no compositor, sem novos desenhos. Mental e Nen usam `screen` nessa
+  transição. O físico usa composição normal e `diagramPhysicalWarm` no clarão dos nós para preservar
+  o vermelho. Os degradês do traçado usam de 13 a 19 paradas por perfil, com erro de alfa de até
+  1/255 nas 61 amostras de cada perfil. O canvas nunca intercepta cliques.
+  A resolução do canvas é limitada a DPR 2,5 e 1.480 px no lado maior. Só os perfis numéricos
+  sobrevivem ao descarte. A pintura parcial ou a falta de suporte a animações do navegador
+  usa a entrada vetorial. Se o canvas falhar na hora de desenhar, a ficha mostra o estado final.
+- **Reaparecer** depois de `display: none` reinicia o traçado. Rolar para fora da tela apenas pausa
+  o traçado ou a dissipação. Na entrada vetorial, `data-held` adia a luz um quadro e `--late`
+  desconta esse intervalo das animações. Com movimento reduzido, inclusive se ativado durante a
+  entrada, o desenho aceso aparece de imediato.
 - **Pintado = cor, o resto = branco** (aceso, não apagado). A cor vai por cima, um pouco mais larga.
 - **Filamento branco contínuo:** o núcleo branco das linhas atravessa a bolinha até o centro e emenda
   com o disco branco dela, sem quebra. Bolinha de aresta (médio) brilha menos que a de vértice, na
@@ -100,7 +115,7 @@ aprovada (spike v7): spec §8, `System_X_System/docs/superpowers/specs/2026-11-1
   fica sob as mesmas siglas, mas números e centro da habilidade ficam escondidos.
 - **Movimento:** ignição ao aparecer (linhas se desenham, bolinhas surgem em sequência), depois cada
   camada respira devagar, cada bolinha pulsa ≤ ±5% no próprio ritmo e, a cada ~2 s, uma bolinha
-  abre o halo (≤ +13%) e volta. **Sem clarões.** Tempos e amplitudes em `glowLayers.ts`. Com
+  abre o halo (≤ +13%) e volta. Tempos e amplitudes do repouso em `glowLayers.ts`. Com
   `prefers-reduced-motion`, o estado final já aceso, sem ignição nem respiração (`GlowDiagram`).
 - **Vazamento de 32% é o padrão do módulo** (`BLEED_FRACTION`): quando o progresso chega numa bolinha,
   a cor avança 32% pelas linhas vizinhas não pintadas. Não é um ajuste de um diagrama só.

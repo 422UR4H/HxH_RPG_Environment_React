@@ -17,16 +17,11 @@ import { iconButtonFx } from "../../styles/iconButtonFx";
 import { closeAnchor, CLOSE_SIZE } from "../../styles/overhangClose";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../styles/scrollbar";
 import CloseButton from "../ions/CloseButton";
-import { CARD_MIN_VISIBLE, RAIL_BAR_HEIGHT, SHEET_INITIAL_RATIO, SHEET_TAIL } from "./cardSheet";
+import { CARD_MIN_VISIBLE, PLAYER_RAIL_HEIGHT, RAIL_BAR_HEIGHT, SHEET_INITIAL_RATIO, SHEET_TAIL } from "./cardSheet";
 import type { AsideMode, AsideWidthPhase } from "./MatchStageTemplate.types";
 
 export { RAIL_BAR_HEIGHT };
-/** Quanto o rodapé sobe acima dos 56 com o cartão aberto (o recorte do envio, `railNotch.ts`). */
-export const RAIL_RAISE = 10;
-/** A folga do cartão do painel até cada lado do palco. */
-export const PANEL_CARD_MARGIN = 20;
-/** A folga da ficha (folha) até cada lado da tela. */
-const SHEET_MARGIN = 16;
+const railHeight = ({ $playerRail }: { $playerRail: boolean }) => $playerRail ? PLAYER_RAIL_HEIGHT : RAIL_BAR_HEIGHT;
 
 // BF4: a gaveta (aside) é posicionada sobre o palco no celular em pé e precisa ficar
 // acima de QUALQUER coisa que flutue sobre o mapa. Pilha de baixo para cima:
@@ -224,12 +219,12 @@ export const TopBarZone = styled.header`
   border-bottom: 1px solid ${colors.surfaceInput};
 `;
 
-export const Middle = styled.div<{ $queue: boolean; $half: boolean }>`
+export const Middle = styled.div<{ $queue: boolean; $half: boolean; $playerRail: boolean }>`
   position: relative;
   display: grid;
   min-height: 0;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) ${({ $half }) => ($half ? "minmax(0, 1fr)" : "auto")} ${RAIL_BAR_HEIGHT}px;
+  grid-template-rows: minmax(0, 1fr) ${({ $half }) => ($half ? "minmax(0, 1fr)" : "auto")} ${railHeight}px;
   grid-template-areas:
     "stage"
     "panel"
@@ -409,28 +404,29 @@ const dragSurface = css`
   box-sizing: border-box;
   flex: 0 0 auto;
   padding-bottom: ${RAIL_BAR_HEIGHT + SHEET_TAIL}px;
+  margin: 0 12px;
+  ${media.tabletPortrait} {
+    margin: 0 16px;
+  }
   pointer-events: auto;
   background: ${colors.surfaceSidebar};
   border-radius: 22px 22px 0 0;
 `;
 
 /*
- * O painel como cartão por cima do mapa (empilhado). A zona cobre o palco (não a linha do painel, que fica
- * vazia: o mapa não muda de altura e, no tablet em pé, o cartão não passa sobre o Histórico) mais a faixa
- * atrás da navegação, onde o recorte mostra o cartão.
+ * A mesma área da ficha, sobre o Middle inteiro: o Histórico encaixado não desloca o cartão.
+ * O espaçador termina no centro do envio para preservar a altura de abertura e os gestos.
  */
 const panelCard = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
   $card &&
   css`
-    grid-area: stage;
-    align-self: start;
-    position: relative;
+    grid-area: auto;
+    position: absolute;
+    inset: 0;
     z-index: ${PANEL_CARD_Z_INDEX};
     display: ${$open ? "flex" : "none"};
-    height: calc(100% + ${RAIL_BAR_HEIGHT}px);
     max-height: none;
-    margin-bottom: -${RAIL_BAR_HEIGHT}px;
-    /* O foco do teclado não para atrás do rodapé levantado nem do botão redondo. */
+    /* O foco do teclado não para atrás do botão redondo. */
     scroll-padding-bottom: ${RAIL_BAR_HEIGHT + 30}px;
     border-top: none;
     ${dragWindow}
@@ -441,18 +437,16 @@ const panelCardOff = ({ $card, $open }: { $card: boolean; $open: boolean }) =>
   $card &&
   css`
     grid-area: panel;
-    align-self: auto;
+    inset: auto;
     position: static;
     z-index: auto;
     display: ${$open ? "block" : "none"};
-    height: auto;
-    margin-bottom: 0;
     ${dragWindowOff}
   `;
 
 /*
- * Do tamanho do palco (na ficha, do que há entre o header e o rodapé), transparente: rolado até o fim dele, o
- * cartão cobre o palco. Assim a altura visível do cartão é o próprio scrollTop da zona (`useCardSheet`).
+ * Do header até a linha de referência do arraste. Assim o scrollTop mede a altura acima dela
+ * tanto na ficha quanto no cartão, com o mesmo ponto de partida em todos os estados do rodapé.
  */
 export const CardSpacer = styled.div<{ $card: boolean }>`
   display: ${({ $card }) => ($card ? "block" : "none")};
@@ -467,7 +461,6 @@ export const CardSurface = styled.div<{ $card: boolean }>`
   ${dragSurface}
   display: ${({ $card }) => ($card ? "block" : "contents")};
   min-height: ${CARD_MIN_VISIBLE + RAIL_BAR_HEIGHT}px;
-  margin: 0 ${PANEL_CARD_MARGIN}px;
   box-shadow: 0 -6px 24px ${colors.shadowStrong};
   /* O círculo e as barras fazem parte do cartão: o gesto que começa neles não é do mapa. */
   --head-events: ${({ $card }) => ($card ? "auto" : "none")};
@@ -631,7 +624,7 @@ export const QueueZone = styled.section<{ $columnWidth: number; $sheetInColumn: 
  * navegação. Com colunas laterais abaixo de `asideUp` e no celular deitado: no lugar da coluna da esquerda. A partir de
  * `asideUp`: caixa sobre o mapa.
  */
-export const SheetZone = styled.aside<{ $open: boolean; $queue: boolean }>`
+export const SheetZone = styled.aside<{ $open: boolean; $queue: boolean; $playerRail: boolean }>`
   position: absolute;
   inset: 0;
   z-index: ${SHEET_Z_INDEX};
@@ -639,7 +632,7 @@ export const SheetZone = styled.aside<{ $open: boolean; $queue: boolean }>`
   box-sizing: border-box;
   overflow: hidden auto;
   /* O foco do teclado não para atrás do rodapé. */
-  scroll-padding-bottom: ${RAIL_BAR_HEIGHT + 6}px;
+  scroll-padding-bottom: ${(props) => railHeight(props) + 6}px;
   ${dragWindow}
 
   ${media.side} {
@@ -680,7 +673,6 @@ export const SheetZone = styled.aside<{ $open: boolean; $queue: boolean }>`
 export const SheetSurface = styled.div`
   ${dragSurface}
   position: relative;
-  margin: 0 ${SHEET_MARGIN}px;
   min-height: ${SHEET_INITIAL_RATIO * 100}%;
   box-shadow: 0 -8px 30px ${colors.shadowStrong};
   [data-closing] > & {
@@ -693,13 +685,16 @@ export const SheetSurface = styled.div`
 `;
 
 /* O conteúdo: recorta os cantos da folha, de onde o X vaza. Com colunas laterais é quem rola. */
-export const SheetBody = styled.div`
+export const SheetBody = styled.div<{ $playerRail: boolean }>`
+  /* A faixa extra entra na medida do conteúdo para manter os 24 px livres no fim da ficha. */
+  padding-bottom: ${(props) => railHeight(props) - RAIL_BAR_HEIGHT}px;
   overflow: hidden;
   border-radius: inherit;
   ${scrollbarTrackInset(22)}
 
   ${media.side} {
     height: 100%;
+    padding-bottom: 0;
     overflow: hidden auto;
     overscroll-behavior: contain;
     border-radius: 0;
@@ -708,7 +703,7 @@ export const SheetBody = styled.div`
 
 /*
  * O X da ficha: o desenho vaza 10 px acima e 10 px à direita da folha (a medida única de `closeAnchor`). A folha
- * tem 16 px de margem até a borda da tela, então os 10 px cabem sem cortar na zona.
+ * tem pelo menos 12 px de margem até a borda da tela, então os 10 px cabem sem cortar na zona.
  */
 export const SheetCloseX = styled.button`
   ${closeAnchor()}
@@ -764,6 +759,7 @@ const widthMotion = (phase: AsideWidthPhase) =>
  * cima do mapa, sem mexer na grade.
  */
 export const AsideZone = styled.aside<{
+  $playerRail: boolean;
   $open: boolean;
   $mode: AsideMode;
   $queue: boolean;
@@ -773,7 +769,7 @@ export const AsideZone = styled.aside<{
   position: absolute;
   top: 0;
   right: 0;
-  bottom: ${RAIL_BAR_HEIGHT}px;
+  bottom: ${railHeight}px;
   width: ${ASIDE_DRAWER_WIDTH};
   z-index: ${ASIDE_DRAWER_Z_INDEX};
   display: ${({ $open }) => ($open ? "block" : "none")};
@@ -839,8 +835,8 @@ export const AsideZone = styled.aside<{
 /* A superfície do Histórico: o que rola. Ampliada, tem 280, sombra da gaveta e vaza para a esquerda da célula. */
 export const AsideSurface = styled.div<{
   $expanded: boolean;
-  $cardOpen: boolean;
   $headOut: boolean;
+  $card: boolean;
   $widthPhase: AsideWidthPhase;
 }>`
   position: absolute;
@@ -857,14 +853,15 @@ export const AsideSurface = styled.div<{
   box-shadow: ${({ $expanded }) => ($expanded ? `-8px 0 24px ${colors.shadowStrong}` : "none")};
   ${({ $widthPhase }) => widthMotion($widthPhase)}
 
-  /* Em coluna acima do rodapé: a barra levantada cobriria o fim do conteúdo. */
-  ${({ $cardOpen }) =>
-    $cardOpen &&
+  /* Com o cartão por cima, a janela da lista acaba na parte ainda descoberta da coluna. */
+  ${({ $card }) =>
+    $card &&
     css`
       ${media.tabletPortrait} {
-        padding-bottom: ${RAIL_RAISE}px;
+        bottom: var(--card-cover, 0px);
       }
     `}
+
   /* A cabeça do painel fixo (largura toda) passa sobre o pé da coluna. O espaço não é padding daqui
      (viraria uma faixa parada no pé): quem rola por dentro (Histórico, Personagens) o põe no fim da
      própria lista com --aside-end-room, para o último item subir acima da cabeça. */

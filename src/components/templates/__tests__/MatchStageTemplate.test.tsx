@@ -5,7 +5,7 @@ import MatchStageTemplate from "../MatchStageTemplate";
 import { headOverhang } from "../matchHeadGeometry";
 import { CARD_FLING_CLOSE_SPEED, flingDistance } from "../cardSheet";
 import { scrollbarPalettes } from "../../../styles/scrollbar";
-import { PANEL_CARD_MARGIN, RAIL_RAISE, MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
+import { MASTER_COLUMN_WIDTH, PLAYER_COLUMN_WIDTH } from "../MatchStageTemplate.styles";
 import { colors } from "../../../styles/tokens";
 import { mockReducedMotion } from "../../../test/reducedMotion";
 import {
@@ -987,12 +987,9 @@ describe("MatchStageTemplate", () => {
     it("scrolls the player's panel as a card over the map when stacked", () => {
       render(<MatchStageTemplate {...base} panelCard />);
       const rules = declarationsOf(zone());
-      expect(lastValue(rules, "grid-area")).toBe("stage");
-      expect(lastValue(rules, "align-self")).toBe("start");
-      expect(lastValue(rules, "position")).toBe("relative");
+      expect(lastValue(rules, "position")).toBe("absolute");
+      expect(lastValue(rules, "inset")).toBe("0");
       expect(lastValue(rules, "z-index")).toBe("45");
-      expect(lastValue(rules, "height")).toBe("calc(100% + 56px)");
-      expect(lastValue(rules, "margin-bottom")).toBe("-56px");
       expect(lastValue(rules, "max-height")).toBe("none");
       expect(lastValue(rules, "overflow-y")).toBe("auto");
       expect(lastValue(rules, "overflow-x")).toBe("hidden");
@@ -1010,15 +1007,25 @@ describe("MatchStageTemplate", () => {
       // Nunca abaixo da mínima (96) e nunca além do fim do conteúdo + 24.
       expect(lastValue(card, "min-height")).toBe("152px");
       expect(lastValue(card, "pointer-events")).toBe("auto");
-      expect(lastValue(card, "margin")).toBe(`0 ${PANEL_CARD_MARGIN}px`);
+      expect(lastValue(card, "margin")).toBe("0 12px");
       expect(lastValue(card, "padding-bottom")).toBe("80px");
       expect(lastValue(card, "background")).toBe(colors.surfaceSidebar);
       expect(lastValue(card, "border-radius")).toBe("22px 22px 0 0");
       expect(lastValue(card, "box-shadow")).toBe(`0 -6px 24px ${colors.shadowStrong}`);
     });
 
-    it("keeps the card 20 px away from each side", () => {
-      expect(PANEL_CARD_MARGIN).toBe(20);
+    it("spans the sheet area even beside the docked history on a portrait tablet", () => {
+      render(<MatchStageTemplate {...base} panelCard aside={<div />} sheet={<div />} />);
+      const sheet = screen.getByTestId("match-sheet-zone");
+      for (const window of [zone(), sheet]) {
+        expect(lastValue(declarationsOf(window), "position")).toBe("absolute");
+        expect(lastValue(declarationsOf(window), "inset")).toBe("0");
+        expect(lastValue(declarationsOf(window), "grid-area")).not.toBe("stage");
+        expect(lastValue(declarationsOf(window, media.tabletPortrait), "grid-area")).toBeUndefined();
+        const paper = window.children[1];
+        expect(lastValue(declarationsOf(paper), "margin")).toBe("0 12px");
+        expect(lastValue(declarationsOf(paper, media.tabletPortrait), "margin")).toBe("0 16px");
+      }
     });
 
     it("counts a bigger circle on a wide card", () => {
@@ -1056,11 +1063,9 @@ describe("MatchStageTemplate", () => {
       for (const at of [media.side, media.landscapePhone]) {
         const rules = declarationsOf(panel, at);
         expect(lastValue(rules, "grid-area")).toBe("panel");
-        expect(lastValue(rules, "align-self")).toBe("auto");
         expect(lastValue(rules, "position")).toBe("static");
         expect(lastValue(rules, "z-index")).toBe("auto");
-        expect(lastValue(rules, "height")).toBe("auto");
-        expect(lastValue(rules, "margin-bottom")).toBe("0");
+        expect(lastValue(rules, "inset")).toBe("auto");
         expect(lastValue(rules, "max-height")).toBe("none");
         expect(lastValue(rules, "pointer-events")).toBe("auto");
         expect(lastValue(rules, "background")).toBe(colors.surfaceSidebar);
@@ -1172,18 +1177,17 @@ describe("MatchStageTemplate", () => {
       expect(onPanelCover).toHaveBeenLastCalledWith(220 + headOverhang(350));
     });
 
-    it("lifts the docked Histórico above the raised nav only while the card is open", () => {
-      const history = () => screen.getByTestId("aside-content").parentElement!;
-      const padding = (at?: string) => lastValue(declarationsOf(history(), at), "padding-bottom");
-      const aside = <div data-testid="aside-content" />;
-      const { rerender } = render(<MatchStageTemplate {...base} panelCard aside={aside} />);
-      expect(padding(media.tabletPortrait)).toBe(`${RAIL_RAISE}px`);
-      expect(padding()).toBeUndefined();
-      expect(padding(media.side)).toBeUndefined();
-      rerender(<MatchStageTemplate {...base} panelCard panelOpen={false} aside={aside} />);
-      expect(padding(media.tabletPortrait)).toBeUndefined();
-      rerender(<MatchStageTemplate {...base} aside={aside} />);
-      expect(padding(media.tabletPortrait)).toBeUndefined();
+    it.each([
+      { panelCard: true, panelOpen: true },
+      { panelCard: true, panelOpen: false },
+      { panelCard: false, panelOpen: false },
+    ])("reserves the same player footer with $panelCard card mode and panelOpen=$panelOpen", (state) => {
+      render(<MatchStageTemplate {...base} {...state} playerRail aside={<div data-testid="history" />} />);
+      const middle = zone().parentElement!;
+      expect(lastValue(declarationsOf(middle), "grid-template-rows")).toBe("minmax(0, 1fr) auto 66px");
+      expect(lastValue(declarationsOf(screen.getByTestId("match-aside")), "bottom")).toBe("66px");
+      const history = screen.getByTestId("history").parentElement!;
+      expect(lastValue(declarationsOf(history, media.tabletPortrait), "padding-bottom")).toBeUndefined();
     });
 
     it("reports zero card height while closed", () => {
@@ -1568,6 +1572,36 @@ describe("MatchStageTemplate", () => {
       // Acima de 60% do palco as dicas ficam atrás do cartão.
       scrollTo(600);
       expect(stageZone().style.getPropertyValue("--panel-cover")).toBe(`${360 + headOverhang(350)}px`);
+    });
+
+    it("keeps docked tablet history above the settled card even beyond the map inset limit", () => {
+      fakeTimers();
+      width = 720;
+      const props = { ...base, panelCard: true, aside: <div data-testid="history" /> };
+      const { rerender } = render(<MatchStageTemplate {...props} />);
+      const history = screen.getByTestId("history").parentElement!;
+      const bottom = (at?: string) => lastValue(declarationsOf(history, at), "bottom");
+      const covered = () => screen.getByTestId("match-aside").style.getPropertyValue("--card-cover");
+      expect(bottom(media.tabletPortrait)).toBe("var(--card-cover, 0px)");
+      expect(bottom()).toBe("0");
+      expect(bottom(media.side)).toBeUndefined();
+      // O rodapé já separa os 10 px acima da linha do envio.
+      expect(covered()).toBe(`${300 + headOverhang(width) - 10}px`);
+      content = 900;
+      scrollTo(385);
+      expect(covered()).toBe(`${300 + headOverhang(width) - 10}px`);
+      settle();
+      expect(covered()).toBe(`${385 + headOverhang(width) - 10}px`);
+      scrollTo(410);
+      settle();
+      expect(covered()).toBe(`${410 + headOverhang(width) - 10}px`);
+      scrollTo(770);
+      settle();
+      expect(covered()).toBe("590px"); // O cartão passou do topo, a coluna está toda coberta.
+      rerender(<MatchStageTemplate {...props} asideMode="expandedOverDocked" />);
+      expect(bottom(media.tabletPortrait)).toBeUndefined();
+      rerender(<MatchStageTemplate {...props} panelOpen={false} />);
+      expect(bottom(media.tabletPortrait)).toBeUndefined();
     });
 
     it("collapses when dragged under 96 px", () => {
@@ -2036,7 +2070,7 @@ describe("MatchStageTemplate", () => {
 
       const card = declarationsOf(surface());
       expect(lastValue(card, "position")).toBe("relative");
-      expect(lastValue(card, "margin")).toBe("0 16px");
+      expect(lastValue(card, "margin")).toBe("0 12px");
       expect(lastValue(card, "min-height")).toBe("80%");
       expect(lastValue(card, "padding-bottom")).toBe("80px");
       expect(lastValue(card, "pointer-events")).toBe("auto");

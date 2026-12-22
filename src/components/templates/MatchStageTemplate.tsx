@@ -13,7 +13,7 @@ import { usePresence } from "../../hooks/usePresence";
 import { useResizeObserver } from "../../hooks/useResizeObserver";
 import { swallowGhostPress } from "../../utils/ghostPress";
 import { headOverhang } from "./matchHeadGeometry";
-import { sheetInitial } from "./cardSheet";
+import { PLAYER_RAIL_HEIGHT, RAIL_BAR_HEIGHT, sheetInitial } from "./cardSheet";
 import { useCardSheet } from "./useCardSheet";
 import { useShownAsideMode } from "./useShownAsideMode";
 import { useAsideWidthMotion } from "./useAsideWidthMotion";
@@ -74,6 +74,8 @@ type Props = {
   onDismissExpandedAside?: () => void;
   /** No empilhado o painel é um cartão que se arrasta por cima do mapa, com a navegação recortada à frente dele. */
   panelCard?: boolean;
+  /** Reserva a altura do envio no rodapé do jogador mesmo sem personagem. */
+  playerRail?: boolean;
   /** Algo se escolhe no mapa: o cartão encolhe enquanto durar. */
   cardCompact?: boolean;
   /** O cartão foi arrastado até o rodapé. */
@@ -81,8 +83,7 @@ type Props = {
   /** O cartão fechou com o foco dentro dele. */
   onCardFocusLost?: () => void;
   /**
-   * O cartão está à vista: aberto, ou ainda descendo. O rodapé levantado, o recorte e o botão redondo duram
-   * até a descida acabar (voltar à barra plana no meio dela faria aparecer 10 px a mais do cartão de uma vez).
+   * O cartão está à vista: aberto, ou ainda descendo. O recorte e o botão redondo duram até a descida acabar.
    */
   onCardShownChange?: (shown: boolean) => void;
   /** Sem `panelCard`, no empilhado: o conteúdo do painel rola por dentro (`ActionPanelFrame`), não a zona. */
@@ -159,6 +160,7 @@ export default function MatchStageTemplate({
   onDismissExpandedAside,
   asideDropTab,
   panelCard = false,
+  playerRail = panelCard,
   cardCompact = false,
   onCollapseCard,
   onCardFocusLost,
@@ -209,9 +211,13 @@ export default function MatchStageTemplate({
   const headOut = !panelCard && panelHead && panelOpen && !!panel;
   // O cartão muda de altura a cada quadro da rolagem: direto no CSS, sem passar pelo React.
   const coverByCard = useCallback(
-    (px: number, settled: boolean) => {
+    (px: number, settled: boolean, fullHeight: number) => {
       stageRef.current?.style.setProperty("--panel-cover", `${px}px`);
-      if (!settled || px === reportedCover.current) return;
+      if (!settled) return;
+      // O Histórico já termina acima da linha do envio. O mapa pode ter atingido o teto antes do cartão parar.
+      const overlap = Math.max(0, fullHeight - (PLAYER_RAIL_HEIGHT - RAIL_BAR_HEIGHT));
+      asideZoneRef.current?.style.setProperty("--card-cover", `${overlap}px`);
+      if (px === reportedCover.current) return;
       reportedCover.current = px;
       onPanelCover?.(px);
     },
@@ -286,7 +292,7 @@ export default function MatchStageTemplate({
     <Shell>
       <MatchOverscrollGuard />
       <TopBarZone>{topbar}</TopBarZone>
-      <Middle ref={middleRef} $queue={!!queue} $half={panelHalf}>
+      <Middle ref={middleRef} $queue={!!queue} $half={panelHalf} $playerRail={playerRail}>
         <StageZone ref={stageRef} $covered={cardShown || headOut} style={headOut ? panelCoverVar(cover) : undefined}>
           {stage}
           {asideDropTab}
@@ -338,6 +344,7 @@ export default function MatchStageTemplate({
         {sheet && (
           <SheetZone
             ref={sheetZoneRef}
+            $playerRail={playerRail}
             data-testid="match-sheet-zone"
             data-open={sheetOpen || sheetMotion.shown}
             data-closing={(!sheetOpen && sheetMotion.shown) || undefined}
@@ -353,7 +360,7 @@ export default function MatchStageTemplate({
                 </SheetCloseX>
               )}
               {/* O corpo, não a folha: com colunas laterais a folha é `display: contents` e não tem caixa. */}
-              <SheetBody ref={sheetBodyRef} data-table-surface="">{sheet}</SheetBody>
+              <SheetBody $playerRail={playerRail} ref={sheetBodyRef} data-table-surface="">{sheet}</SheetBody>
             </SheetSurface>
           </SheetZone>
         )}
@@ -361,6 +368,7 @@ export default function MatchStageTemplate({
         {aside && (
           <AsideZone
             ref={asideZoneRef}
+            $playerRail={playerRail}
             data-testid="match-aside"
             data-open={asideOpen}
             data-closing={asidePresence.closing || undefined}
@@ -380,8 +388,8 @@ export default function MatchStageTemplate({
               $expanded={drawnExpanded}
               $widthPhase={widthMotion.phase}
               onAnimationEnd={(e) => e.target === e.currentTarget && widthMotion.settle()}
-              $cardOpen={cardShown}
               $headOut={headOut}
+              $card={cardShown && !drawnExpanded}
               style={headOut ? panelCoverVar(cover) : undefined}
             >
               {aside}

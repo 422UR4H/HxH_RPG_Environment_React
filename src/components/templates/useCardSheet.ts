@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { claimEvent, listenPress } from "../../utils/ghostPress";
 import { prefersReducedMotion } from "../../utils/prefersReducedMotion";
+import { headOverhang } from "./matchHeadGeometry";
 import {
   afterPick,
   cardCover,
@@ -94,7 +95,8 @@ export function useCardSheet({
   onCollapse?: () => void;
   /** Fechou com o foco dentro. */
   onFocusLost?: () => void;
-  onCover?: (px: number, settled: boolean) => void;
+  /** A cobertura do mapa tem teto. A do Histórico acompanha a altura inteira do cartão. */
+  onCover?: (px: number, settled: boolean, fullHeight: number) => void;
 }): { shown: boolean } {
   const height = useRef<CardHeight | null>(null);
   /** A subida ou a descida em curso: quem escreve o `scrollTop` enquanto ela dura. */
@@ -163,7 +165,11 @@ export function useCardSheet({
   const paint = useCallback(
     (h: CardHeight, m: CardLimits & { width: number }, settled: boolean) => {
       setHeadTuck(contentRef.current, headTuck(h.visible, m, m.width));
-      latest.current.onCover?.(cardCover(h.visible, m.stage, m.width), settled);
+      latest.current.onCover?.(
+        cardCover(h.visible, m.stage, m.width),
+        settled,
+        Math.min(m.stage, h.visible + headOverhang(m.width)),
+      );
     },
     [contentRef],
   );
@@ -183,7 +189,7 @@ export function useCardSheet({
     settleTimer.current = undefined;
     if (zoneRef.current) zoneRef.current.scrollTop = 0;
     setHeadTuck(contentRef.current, 0);
-    latest.current.onCover?.(0, true);
+    latest.current.onCover?.(0, true, 0);
     setClosing(false);
     if (hadFocus.current) latest.current.onFocusLost?.();
     hadFocus.current = false;
@@ -324,7 +330,7 @@ export function useCardSheet({
       // A ficha vira coluna sem fechar: de volta, é como se abrisse de novo.
       Object.assign(h, unplaced());
       setHeadTuck(contentRef.current, 0);
-      latest.current.onCover?.(0, true);
+      latest.current.onCover?.(0, true, 0);
       return;
     }
     // A primeira posição de uma abertura sobe do rodapé em vez de aparecer.

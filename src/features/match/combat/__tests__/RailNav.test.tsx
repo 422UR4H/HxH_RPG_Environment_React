@@ -1,8 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import RailNav from "../RailNav";
-import { NAV_RAISE, notchPath } from "../railNotch";
-import { RAIL_BAR_HEIGHT } from "../../../../components/templates/MatchStageTemplate.styles";
+import { notchPath } from "../railNotch";
 import { colors } from "../../../../styles/tokens";
 
 // O jsdom mede tudo 0: a largura do rodapé é dada por aqui.
@@ -141,6 +140,7 @@ describe("RailNav", () => {
       expect(screen.queryByRole("button", { name: "Ação" })).toBeNull();
       const button = screen.getByRole("button", { name: "Enviar ação" });
       expect(button).toHaveTextContent("Enviar ação");
+      expect(button.firstElementChild).toHaveStyle({ width: "48px", height: "48px", top: "-14px" });
       expect(button).toHaveAttribute("aria-disabled", "false");
       expect(button).not.toHaveAttribute("aria-pressed");
       fireEvent.click(button);
@@ -161,7 +161,7 @@ describe("RailNav", () => {
       measured.width = 328;
       const { container } = setup(false);
       expect(container.querySelectorAll("svg[data-rail-bar] path")).toHaveLength(1);
-      expect(barPath(container)).toHaveAttribute("d", notchPath(328, RAIL_BAR_HEIGHT + NAV_RAISE));
+      expect(barPath(container)).toHaveAttribute("d", notchPath(328, 66));
       expect(barPath(container)).toHaveAttribute("fill", colors.surfaceNav);
     });
 

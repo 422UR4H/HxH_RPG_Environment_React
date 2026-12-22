@@ -6,8 +6,10 @@
 import { MOTION_CLOSE_MS, MOTION_OPEN_MS } from "../../styles/motion";
 import { CIRCLE_RISE, CIRCLE_SHADOW, headCircleSize, headOverhang } from "./matchHeadGeometry";
 
-/** Altura do rodapé: o rail deita no empilhado (em pé até 1279 px); com colunas laterais (`media.side`) ele é coluna. */
+/** Altura do rodapé do mestre e referência do arraste das duas folhas (no jogador, a linha do centro do envio). */
 export const RAIL_BAR_HEIGHT = 56;
+/** A barra do jogador inclui os 10 px acima da linha do envio, mesmo sem o recorte. */
+export const PLAYER_RAIL_HEIGHT = RAIL_BAR_HEIGHT + 10;
 /** Abaixo disto o cartão arrastado recolhe. */
 export const CARD_MIN_VISIBLE = 96;
 /**

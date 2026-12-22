@@ -44,6 +44,23 @@ function EventStream({
     containerRef.current?.scrollTo?.({ top: containerRef.current?.scrollHeight ?? 0 });
   }, [rows, pinKey]);
 
+  useEffect(() => {
+    const list = containerRef.current;
+    if (!list) return;
+    // Se a Ação encurta a janela, mantenha o fim à vista só para quem já estava nele.
+    let height = list.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const next = list.clientHeight;
+      if (!next) return;
+      if (!height || (next < height && list.scrollHeight - list.scrollTop <= height + 1)) {
+        list.scrollTo?.({ top: list.scrollHeight });
+      }
+      height = next;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
+
   const loadError = loadFailed && <LoadError role="alert">Não foi possível carregar o histórico.</LoadError>;
 
   if (rows.length === 0) {

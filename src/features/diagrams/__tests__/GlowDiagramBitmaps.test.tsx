@@ -289,6 +289,26 @@ describe("GlowDiagram bitmaps", () => {
     expect(resumed).toBe(true);
   });
 
+  it("shows the first traced layer before the next is ready and releases both after unmount", async () => {
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", { revokeObjectURL: revoke });
+    let finish: () => void = () => {};
+    make.mockImplementationOnce(async (plan) => fakeImages(plan, "first"));
+    make.mockImplementationOnce((plan) => new Promise((resolve) => {
+      finish = () => resolve(fakeImages(plan, "second"));
+    }));
+    const { container, unmount } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
+    container.firstElementChild!.setAttribute("data-traced", "");
+    await settle();
+    expect(make).toHaveBeenCalledTimes(2);
+    expect(container.querySelectorAll(".glow .vector")).toHaveLength(3);
+    expect(container.querySelectorAll(".glow [data-image]")).toHaveLength(9);
+    unmount();
+    await act(async () => finish());
+    expect(revoke).toHaveBeenCalledTimes(18);
+    expect(make).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps the vector drawing when the bitmaps cannot be made", async () => {
     make.mockResolvedValue(undefined);
     const { container } = render(<GlowDiagram geometry={PHYSICAL_GEOMETRY} color="physical" />);
