@@ -23,7 +23,7 @@ seções que ficaram velhas lá apontam para cá.
 | F8 | "Nova cena" (categoria + descrição), bloqueada com turno aberto. |
 | F10 | A lista de declaradas segue o servidor: o que ele não tem sai **com aviso** e o rascunho volta. |
 | F11 | Selecionar uma peça não troca a aba da direita. |
-| F12 | O mestre arrasta, põe e tira peças no modo Arrumar, sempre com confirmação. |
+| F12 | O mestre arrasta, põe e tira peças diretamente no modo Arrumar. |
 | F13 | O tabuleiro (peças, paredes, fog) é do servidor, para os dois papéis. |
 | F14 | O mestre escolhe onde cai a peça cujo escape falhou. |
 | F15 | Uma partida pode começar do tabuleiro final de outra. |
@@ -123,8 +123,8 @@ estiver vazio (Ruling 12, I7).
 - **Saídas.** Esc sai do modo, menos quando é de outra coisa (outro diálogo aberto, ou um
   campo de texto com foco). Escolher uma aba do rail sai do Arrumar. Tocar num card de
   Personagens sai de qualquer modo, porque abre a ficha.
-- **Reconexão.** Todo `match_full_state` derruba o pedido ainda não confirmado (a confirmação
-  do Arrumar, o chip armado, o slot de queda): o tabuleiro que ele mirava pode já não ser o
+- **Reconexão.** Todo `match_full_state` derruba o pedido ainda não confirmado (a colocação pendente
+  fora do Arrumar, o chip armado, o slot de queda): o tabuleiro que ele mirava pode já não ser o
   do servidor. O **modo** continua. O `fallPick` sobrevive enquanto a reação de escape ainda
   está no cálculo do snapshot; se ela sumir (o turno fechou), o modo cai sozinho.
 - **Soltura sobre os controles.** O placer do Pixi trata como "pôr" qualquer `pointerup`
@@ -134,14 +134,13 @@ estiver vazio (Ruling 12, I7).
 
 ### F12 — Arrumar
 
-Arrastar, pôr e tirar abrem um diálogo de confirmação ("Mover X para…?", "Pôr X em…?",
-"Tirar X do mapa?"). Só o Confirmar envia o `enqueue_master_action`. Até lá a peça volta ao
-lugar. Pôr o personagem de um jogador que não participa é recusado pelo servidor
-(`not_participant`, "Esse personagem não está na partida.").
+O mestre ativa o modo pelo botão **Arrumar** ou ao concluir uma [troca de mapa](troca-de-mapa.md).
+Com a lateral aberta ou o tabuleiro vazio, a mesa mostra a aba **Personagens**.
+Arrastar, pôr e tirar enviam `enqueue_master_action` sem confirmação. O tabuleiro muda
+quando recebe a resposta do servidor. Pôr o personagem de um jogador que não participa
+é recusado pelo servidor (`not_participant`, "Esse personagem não está na partida.").
 
 ### Arrastar para pôr e para tirar (card ↔ mapa)
-
-Dois gestos alimentam o mesmo `arrangePending` e o mesmo diálogo de confirmação do Arrumar.
 
 - **Card → mapa (em qualquer modo, só o mestre).** Na aba Personagens, quem participa, não saiu
   e não tem peça ganha o selo "Fora do mapa" e o card vira arrastável. Com mouse/caneta, andar
@@ -157,12 +156,12 @@ Dois gestos alimentam o mesmo `arrangePending` e o mesmo diálogo de confirmaç�
   `cardDragGesture.ts` (puro) + `useCardDragGesture.ts`. Ao começar, a gaveta fecha em tela
   estreita e o ghost (`usePointerGhost`) segue o ponteiro a partir de onde o arraste começou.
   Soltar sobre um controle por cima do mapa, fora do canvas ou numa casa ocupada descarta o
-  pedido; senão abre "Pôr X em…?", com o destino pré-visualizado mesmo fora do Arrumar.
+  pedido. O Arrumar envia direto. Fora dele, a página guarda o destino em `arrangePending` e abre "Pôr X em…?".
   Enquanto o card está na mão, nenhuma peça arrasta.
 - **Peça → lista de Personagens (só no Arrumar).** Em jogo, mover peça é declarado ao servidor,
   então o arraste de peças continua exclusivo do Arrumar. Soltar uma peça fora do canvas,
-  sobre a lista de Personagens, abre "Tirar X do mapa?"; a lista acende (`dropTarget.ts`, o mesmo
-  realce do roster do lobby) enquanto a peça é arrastada. Não há troca automática de aba.
+  sobre a lista de Personagens, envia a remoção. A lista acende (`dropTarget.ts`, o mesmo
+  realce do roster do lobby) enquanto a peça é arrastada. A [aba de soltura](layout-da-mesa.md) também aceita a peça.
 - **Onde a soltura caiu = o elemento debaixo do ponto** (`releasedInside` em `GameMasterPage`,
   via `document.elementFromPoint`), nunca o `e.target`. No toque o navegador prende o ponteiro ao
   elemento do `pointerdown` (captura implícita): o `pointerup` de um card arrastado chega com

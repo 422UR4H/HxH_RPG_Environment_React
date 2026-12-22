@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import styled from "styled-components";
+import type { MatchWsStatus } from "../../../hooks/useMatchWs";
 import { colors } from "../../../styles/tokens";
 import { combatErrorText } from "../combat/combatErrorMessages";
 import type { WsError } from "../combat/combatErrorMessages";
@@ -15,18 +16,22 @@ import { formatDateBR, pad2 } from "./storyTime";
 type Props = {
   /** Data fixa da história (a do início da partida); só o dia importa. */
   storyStartAt?: string;
+  status?: MatchWsStatus;
+  onReconnect?: () => void;
   /** `false`: o envio nem saiu (socket fechado) — o botão não fica em "Começando…". */
-  onChangeMap?: () => void;
   onStart: (time: string) => boolean | void;
   error: WsError | null;
 };
 
-export default function StartTimeDialog({ storyStartAt, onStart, onChangeMap, error }: Props) {
+export default function StartTimeDialog({ storyStartAt, onStart, status = "connected", onReconnect, error }: Props) {
   const [time, setTime] = useState<TimeValue>({ h: 0, mi: 0, s: 0 });
   const [showSeconds, setShowSeconds] = useState(false);
   // Duplo clique: o 2º envio chegaria depois de a hora já estar definida. Fica "começando" até
   // o servidor responder com erro (a resposta de sucesso desmonta o diálogo).
   const [pending, setPending] = useState(false);
+  const connected = status === "connected";
+  const replaced = status === "replaced";
+  if (!connected && pending) setPending(false);
   const [seenError, setSeenError] = useState<WsError | null>(null);
   if (error !== seenError) {
     setSeenError(error);
@@ -44,7 +49,7 @@ export default function StartTimeDialog({ storyStartAt, onStart, onChangeMap, er
 
   const date = storyStartAt ? formatDateBR(`${storyStartAt.slice(0, 10)}T00:00:00`) : null;
   const submit = () => {
-    if (pending) return;
+    if (pending || !connected) return;
     const sent = onStart(`${pad2(time.h)}:${pad2(time.mi)}:${showSeconds ? pad2(time.s) : "00"}`);
     setPending(sent !== false);
   };
@@ -77,11 +82,22 @@ export default function StartTimeDialog({ storyStartAt, onStart, onChangeMap, er
           </SecondsToggle>
         )}
         {error && <ErrorText role="alert">{combatErrorText(error.code, error.message, error.sentType)}</ErrorText>}
+        {!connected && (
+          <DialogHint role="status">
+            {replaced ? "A partida foi aberta em outra aba ou dispositivo."
+              : status === "disconnected" ? "Sem conexão com a mesa." : "Conectando à mesa…"}
+          </DialogHint>
+        )}
         <Buttons>
-          {onChangeMap && <SecondsToggle type="button" disabled={pending} onClick={onChangeMap}>Trocar mapa</SecondsToggle>}
-          <AccentConfirmButton type="button" aria-disabled={pending} onClick={submit}>
-            {pending ? "Começando…" : "Começar"}
-          </AccentConfirmButton>
+          {connected ? (
+            <AccentConfirmButton type="button" aria-disabled={pending} onClick={submit}>
+              {pending ? "Começando…" : "Começar"}
+            </AccentConfirmButton>
+          ) : (replaced || status === "disconnected") && (
+            <AccentConfirmButton type="button" onClick={onReconnect}>
+              {replaced ? "Usar aqui" : "Reconectar"}
+            </AccentConfirmButton>
+          )}
         </Buttons>
       </Dialog>
     </Overlay>

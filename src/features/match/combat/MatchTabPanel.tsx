@@ -16,6 +16,7 @@ export default memo(MatchTabPanel);
 function MatchTabPanel({
   sceneLabel,
   mapLabel,
+  mapBlockedReason,
   onChangeMap,
   onNewScene,
   canChangeScene,
@@ -25,6 +26,7 @@ function MatchTabPanel({
   /** O mesmo texto que o header mostra (`sceneTitle`). */
   sceneLabel: string;
   mapLabel: string;
+  mapBlockedReason?: string;
   onChangeMap: () => void;
   onNewScene: () => void;
   canChangeScene: boolean;
@@ -53,7 +55,7 @@ function MatchTabPanel({
         <SceneName>{mapLabel}</SceneName>
         <div>
           <MapButton as={BlockableButton} onClick={onChangeMap}
-            blockedReason={canChangeScene ? undefined : "Feche o turno antes de trocar de mapa."}>
+            blockedReason={mapBlockedReason ?? (canChangeScene ? undefined : "Feche o turno antes de trocar de mapa.")}>
             Trocar mapa
           </MapButton>
         </div>

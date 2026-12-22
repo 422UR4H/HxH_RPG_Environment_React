@@ -332,9 +332,10 @@ ela não aparece. Regras (`useAsideDropPeek.ts`, ouvinte de `pointermove` na `wi
 - voltar ao mapa (ou acabar o arraste fora dele) desfaz: recolhe o que a aba abriu e devolve a aba anterior;
   soltar dentro do Histórico o deixa aberto;
 - soltar sobre a aba, sobre a lista ou, com Personagens aberta, em qualquer ponto do Histórico = soltar na
-  lista: card de candidato → `add_npc`; peça do Arrumar → o fluxo de tirar do mapa, **com a confirmação**
-  (o ouvinte de captura de `pointerup` da página abre o "tirar do mapa" em toda soltura que conta como sobre a lista, sem depender do Pixi, que pode ler a soltura como "mover" ou como nada; `handleArrangeMove` ignora o "mover" dessa soltura e `handlePieceDragToRoster` é idempotente);
-  card "Fora do mapa" → nada;
+  lista: card de candidato → `add_npc`; peça do Arrumar → remoção direta.
+  A captura de `pointerup` da página envia uma única remoção. O Pixi pode ler a soltura como
+  movimento sobre o mapa, então `handleArrangeMove` ignora a mesma soltura.
+  Card "Fora do mapa" → nada;
 - a aba ativa do Histórico é controlada pela página (`AsideTabs` com `tab`/`onTabChange`).
 A trava de 400 ms contra toque duplo não muda.
 

@@ -205,8 +205,8 @@ fechado cai no layout de roleplay (com mensagem, no segundo caso).
 
 ## Trocar mapa durante a partida
 
-`MapChangeDialog` lê o mesmo relógio vivo. O mestre pode mudar o mapa com a hora ainda
-indefinida ou em round disputado. Nesses casos a troca é simples. Em round livre com hora,
+`MapChangeDialog` lê o mesmo relógio vivo. O mestre define a hora inicial antes de
+abrir o seletor de mapa na aba Partida. Em round disputado a troca é simples. Em round livre,
 **Cena e Relógio** começa recolhido. Abrir e recolher só controla a visibilidade dos campos.
 
 - A troca simples preserva a cena e não envia horário. Quando o tempo real está correndo,

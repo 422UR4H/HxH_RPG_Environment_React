@@ -3,7 +3,7 @@
 // na lista do painel "Agir" —, o modo Arrumar, em que arrasta, põe e tira peças (F12), a
 // escolha de onde cai a fuga que falhou (F14) e as reações (Fase 7): reagir pelo NPC alvo e
 // dar a palavra a cada reação esperando, na ordem que o mestre quiser.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "../hooks/usePresence";
 import { useResizeObserver } from "../hooks/useResizeObserver";
 import { useLatestCallback } from "../hooks/useLatestCallback";
@@ -108,8 +108,7 @@ type Props = {
 // Com a fila fixa (`queueIsSplit`) a "fila" sai da navegação. A lista de personagens só mora no Histórico.
 type MasterSection = "fila" | "agir" | "partida";
 
-// No jogo nenhuma peça é arrastável: quem decide onde a peça para é o servidor. A exceção é
-// o modo Arrumar, e mesmo lá soltar só pede confirmação — a peça anda com o `piece_moved`.
+// Só o Arrumar permite arrastar peças. A soltura envia a ação e a peça anda com `piece_moved`.
 const NO_DRAG = new Set<string>();
 
 // Onde a soltura caiu: o elemento debaixo do ponto, não o `target` do evento. No toque o
@@ -300,8 +299,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const [arrangePending, setArrangePending] = useState<ArrangePending | null>(null);
   const [arrangePieceId, setArrangePieceId] = useState<string | undefined>(undefined);
   const [placingId, setPlacingId] = useState<string | undefined>(undefined);
-  // Arrastar o card de quem está fora do mapa até o tabuleiro (vale em qualquer modo, e sempre
-  // confirma pelo mesmo diálogo do Arrumar). `x`/`y`: onde o ponteiro estava; `size`: o diâmetro do ghost.
+  // O arraste do card também funciona fora do Arrumar. Só nesse caso pede confirmação.
   const [cardDrag, setCardDrag] = useState<GhostDrag | null>(null);
   const clearCardDrag = useCallback(() => setCardDrag(null), []);
   const cardGhostRef = usePointerGhost(cardDrag);
@@ -342,11 +340,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     clearModeState();
     cancelPick();
   }, [clearModeState, cancelPick]);
-  const toggleArrange = useCallback(() => {
-    if (arranging) {
-      exitBoardMode();
-      return;
-    }
+  const [asideTab, setAsideTab] = useState<AsideTab>("historico");
+  const enterArrange = useLatestCallback(() => {
     exitBoardMode();
     setActorId(undefined);
     setInspectedId(undefined);
@@ -354,7 +349,22 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     // O Arrumar ocupa o mapa e o painel: a ficha e a espera por uma peça ficam para depois.
     setSheetOpen(false);
     setSheetWaiting(false);
-  }, [arranging, exitBoardMode, setSheetOpen]);
+    if (asideOpen || game.boardPieces.length === 0) {
+      setAsideTab("personagens");
+      if (!asideOpen) setAsideOpen(true);
+    }
+  });
+  const toggleArrange = arranging ? exitBoardMode : enterArrange;
+
+  // Uma conexão pode começar em qualquer revisão, inclusive sem mapa. Só a mudança
+  // de revisão depois do primeiro estado da sala ativa o Arrumar.
+  const revision = live.livePieces !== null || game.fullStateSeq > 0 ? game.mapRevision : undefined;
+  const previousRevision = useRef(revision);
+  useLayoutEffect(() => {
+    const previous = previousRevision.current;
+    previousRevision.current = revision;
+    if (previous != null && revision != null && revision > previous) enterArrange();
+  }, [revision, enterArrange]);
   const chooseFallSlot = useCallback(
     (targetId: string) => {
       exitBoardMode();
@@ -432,33 +442,31 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   // sobre a lista é este ouvinte de captura (roda antes do da janela, onde o Pixi decide).
   const releaseOnListRef = useRef(false);
   const pieceDragging = draggingPieceId != null;
-  const boardPiecesRef = useRef(game.boardPieces);
-  useEffect(() => {
-    boardPiecesRef.current = game.boardPieces;
+  const sendArrangement = useLatestCallback((action: ArrangePending) => {
+    if (combat.status !== "connected") return;
+    if (combat.send.masterAction(arrangePayload(action)) && action.kind === "remove") {
+      setArrangePieceId(undefined);
+    }
+  });
+  const removeDraggedPiece = useLatestCallback((id: string) => {
+    const piece = game.boardPieces.find((p) => p.id === id);
+    if (piece?.characterId) sendArrangement({ kind: "remove", characterId: piece.characterId });
   });
   useEffect(() => {
     if (!arranging || !draggingPieceId) return;
     const onUp = (e: PointerEvent) => {
       releaseOnListRef.current = releasedOnList(asideListRef.current, e, listShownRef.current);
-      // Com a aba de soltura ou o Histórico (aberto em Personagens) por cima do canvas, o Pixi lê a soltura
-      // como "mover" (ou como nada) e nem sempre chama `onPieceDragToRoster`. Por isso a soltura sobre a
-      // lista (aba, lista ou qualquer ponto do Histórico aberto) abre o "tirar do mapa" aqui mesmo, com a
-      // confirmação de sempre; o resultado não depende da ordem dos ouvintes. O `handleArrangeMove` ignora o
-      // "mover" desta soltura e o `handlePieceDragToRoster` apenas repete o mesmo pedido (idempotente).
-      if (releaseOnListRef.current) {
-        const piece = boardPiecesRef.current.find((p) => p.id === draggingPieceId);
-        if (piece?.characterId) setArrangePending({ kind: "remove", characterId: piece.characterId });
-      }
+      // A captura é a única origem da remoção. O Pixi pode interpretar a mesma
+      // soltura como movimento ou como saída do canvas.
+      if (releaseOnListRef.current) removeDraggedPiece(draggingPieceId);
     };
     window.addEventListener("pointerup", onUp, { capture: true });
     return () => {
       window.removeEventListener("pointerup", onUp, { capture: true });
       releaseOnListRef.current = false;
     };
-  }, [arranging, draggingPieceId]);
+  }, [arranging, draggingPieceId, removeDraggedPiece]);
 
-  // A aba ativa do Histórico é da página: a aba de soltura a troca para Personagens durante um arraste.
-  const [asideTab, setAsideTab] = useState<AsideTab>("historico");
   const dropDragging = cardDragging || (arranging && pieceDragging);
   const listShown = asideOpen && asideTab === "personagens";
   useEffect(() => {
@@ -765,24 +773,16 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     ];
   }, [participants, npcCandidates, game.boardPieces]);
 
-  const handlePieceDragToRoster = useCallback(
-    (pieceId: string) => {
-      if (!releaseOnListRef.current) return;
-      const piece = game.boardPieces.find((p) => p.id === pieceId);
-      if (piece?.characterId) setArrangePending({ kind: "remove", characterId: piece.characterId });
-    },
-    [game.boardPieces],
-  );
   const handleArrangeMove = useCallback(
     (pieceId: string, slot: SlotCoord) => {
       // A peça solta sobre a lista (aba de soltura ou Histórico por cima do mapa) pode chegar aqui como
-      // "mover": quem a trata é o ouvinte de captura da soltura, que já abriu o "tirar do mapa".
+      // "mover": quem a trata é o ouvinte de captura da soltura, que já enviou a remoção.
       if (releaseOnListRef.current) return;
       const piece = game.boardPieces.find((p) => p.id === pieceId);
       if (!piece?.characterId || isSameSlot(piece.coord.slot, slot)) return;
-      setArrangePending({ kind: "move", characterId: piece.characterId, to: slotToTriple(slot, piece.coord.z) });
+      sendArrangement({ kind: "move", characterId: piece.characterId, to: slotToTriple(slot, piece.coord.z) });
     },
-    [game.boardPieces],
+    [game.boardPieces, sendArrangement],
   );
   const handleArrangeSelect = useCallback(
     (pieceId: string) => setArrangePieceId((cur) => (cur === pieceId ? undefined : pieceId)),
@@ -799,11 +799,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       // O placer só avisa "soltou aqui"; quem não deixa pôr em cima de outra peça somos nós,
       // como o PiecesLayer faz no arrastar.
       if (game.boardPieces.some((p) => isSameSlot(p.coord.slot, slot))) return;
-      // Desarma já: senão o próximo toque no canvas (o Confirmar, por cima dele) seria outro "pôr".
       setPlacingId(undefined);
-      setArrangePending({ kind: "place", characterId: placingId, to: slotToTriple(slot, 0) });
+      sendArrangement({ kind: "place", characterId: placingId, to: slotToTriple(slot, 0) });
     },
-    [placingId, game.boardPieces],
+    [placingId, game.boardPieces, sendArrangement],
   );
   // Fantasma de arraste (card ou peça): o diâmetro da peça na tela, como o ghost do lobby;
   // não encolhe abaixo do que se agarra. Um só lugar para a fórmula.
@@ -903,9 +902,11 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       // Soltura num controle por cima do mapa: não é um pôr.
       if (!releaseOnMapRef.current) return;
       if (game.boardPieces.some((p) => isSameSlot(p.coord.slot, slot))) return;
-      setArrangePending({ kind: "place", characterId: cardDrag.id, to: slotToTriple(slot, 0) });
+      const placement = { kind: "place" as const, characterId: cardDrag.id, to: slotToTriple(slot, 0) };
+      if (arranging) sendArrangement(placement);
+      else setArrangePending(placement);
     },
-    [cardDrag, game.boardPieces],
+    [cardDrag, game.boardPieces, arranging, sendArrangement],
   );
   // Quem participa, não saiu e não tem peça: o card vira arrastável e ganha o selo.
   const offBoardIds = useMemo(() => {
@@ -1110,7 +1111,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   });
   const cancelDeclared = useLatestCallback((id: string) => setCancelling(state.declared.find((d) => d.id === id) ?? null));
   const removeArrangeSelected = useLatestCallback(() => {
-    if (arrangeSelected?.characterId) setArrangePending({ kind: "remove", characterId: arrangeSelected.characterId });
+    if (arrangeSelected?.characterId) sendArrangement({ kind: "remove", characterId: arrangeSelected.characterId });
   });
   const interactWalls = useCallback(
     (kind: MasterWallKind, targetIds: string[]) => combat.send.masterAction({ targetIds, interact: { kind } }),
@@ -1182,6 +1183,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   ) : shownSection === "partida" ? (
     <MatchTabPanel
       mapLabel={map ? map.name || "Mapa atual" : "Sem mapa"}
+      mapBlockedReason={combat.status === "replaced" ? "A mesa está em outra aba ou dispositivo. Selecione Usar aqui."
+        : combat.status !== "connected" ? "Aguarde a conexão com a mesa."
+        : startTimePending ? "Defina a hora inicial antes de trocar de mapa." : undefined}
       onChangeMap={() => setChangingMap(true)}
       sceneLabel={sceneTitle(state.scene)}
       onNewScene={sceneFlow.openDialog}
@@ -1309,7 +1313,6 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                   onNpcPlacementCancel={cardDrag ? clearCardDrag : undefined}
                   onPieceDragStart={arranging ? handlePieceDragStart : undefined}
                   onPieceDragEnd={handlePieceDragEnd}
-                  onPieceDragToRoster={arranging ? handlePieceDragToRoster : undefined}
                   onViewportTransform={game.setViewport}
                 />
               ) : !map ? (
@@ -1383,9 +1386,10 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 onDismiss={combat.dismissLostDeclared}
               />
             </StageNotices>
-            {startTimePending && !changingMap && (
+            {startTimePending && (
               <StartTimeDialog
-                onChangeMap={() => setChangingMap(true)}
+                status={combat.status}
+                onReconnect={combat.reconnect}
                 storyStartAt={matchDetails?.storyStartAt}
                 error={startTimeError}
                 onStart={(time) => combat.send.setClockStart(time)}

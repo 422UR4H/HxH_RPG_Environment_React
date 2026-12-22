@@ -104,3 +104,25 @@ describe("StartTimeDialog", () => {
     expect(screen.getByRole("button", { name: "Começar" })).not.toHaveAttribute("aria-disabled", "true");
   });
 });
+
+it("retoma a conexão na janela e preserva os segundos sem reenviar", async () => {
+  const user = userEvent.setup();
+  const onStart = vi.fn();
+  const onReconnect = vi.fn();
+  const dialog = (status: "connected" | "replaced") => (
+    <StartTimeDialog onStart={onStart} error={null} status={status} onReconnect={onReconnect} />
+  );
+  const { rerender } = render(dialog("connected"));
+  await user.click(screen.getByRole("button", { name: "+ segundos" }));
+  await user.keyboard("16");
+  await user.click(screen.getByRole("button", { name: "Começar" }));
+  rerender(dialog("replaced"));
+  expect(screen.queryByRole("button", { name: "Começar" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Usar aqui" }));
+  expect(onReconnect).toHaveBeenCalledTimes(1);
+  rerender(dialog("connected"));
+  expect(onStart).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole("button", { name: "Começar" }));
+  expect(onStart).toHaveBeenLastCalledWith("00:00:16");
+  expect(onStart).toHaveBeenCalledTimes(2);
+});

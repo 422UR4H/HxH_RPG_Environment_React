@@ -111,7 +111,7 @@ export function useGameTable({
   // tabuleiro sai antes dela — rebuscar ali voltava sem a ação.
 
   // Conta os `match_full_state`: a página zera por ele o que não sobrevive a uma reconexão
-  // (a confirmação pendente do Arrumar, F12).
+  // (a colocação pendente fora do modo Arrumar, F12).
   const [fullStateSeq, setFullStateSeq] = useState(0);
   // Mestre: o último `piece_view` recebido; some a cada `match_full_state` (reconexão).
   const [pieceView, setPieceView] = useState<PieceView | undefined>(undefined);

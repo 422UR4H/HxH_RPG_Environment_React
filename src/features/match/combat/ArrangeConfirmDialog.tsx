@@ -6,14 +6,14 @@ import {
   AccentConfirmButton, Buttons, CancelButton, ConfirmButton, Dialog, DialogHint, DialogTitle, Overlay,
 } from "./dialogStyles";
 
-/** O que o mestre pediu no Arrumar e ainda não confirmou (F12). `characterId` é o da ficha. */
+/** Ação de posicionamento do mestre (F12). `characterId` é o da ficha. */
 export type ArrangePending =
   | { kind: "move" | "place"; characterId: string; to: SlotTriple }
   | { kind: "remove"; characterId: string };
 
 /**
- * A confirmação obrigatória do Arrumar: nada vai ao servidor antes dela, e nada muda no
- * tabuleiro depois dela até o `piece_moved`/`piece_removed` voltar.
+ * Usado apenas ao arrastar o card de Personagens para o mapa fora do Arrumar.
+ * Dentro do modo, a página envia a ação diretamente e espera o eco do servidor.
  */
 export default function ArrangeConfirmDialog({
   pending,

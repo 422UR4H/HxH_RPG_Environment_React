@@ -2214,8 +2214,7 @@ describe("GameMasterPage", () => {
     });
   });
 
-  // F12: o mestre arruma o tabuleiro num modo próprio — fora dele nada arrasta (I1). Soltar,
-  // pôr e tirar só abrem a confirmação; quem move a peça é o `piece_moved` do servidor.
+  // F12: Arrumar envia a alteração direto. O tabuleiro só muda com o retorno do servidor.
   describe("F12: Arrumar o tabuleiro", () => {
     const mapStub = () => screen.getByTestId("map-stub");
     const dialog = () => screen.queryByRole("dialog", { name: "Arrumar o tabuleiro" });
@@ -2242,49 +2241,52 @@ describe("GameMasterPage", () => {
       expect(screen.queryByText("Arrumar o tabuleiro")).not.toBeInTheDocument();
     });
 
-    it("soltar a peça abre a confirmação, mostra o destino e não envia nada", async () => {
+    it("sends the move immediately and stays in arrange mode until toggled off", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       enterArrange();
 
       act(() => screen.getByTestId("move-piece-piece-c1").click());
-      expect(dialog()).toHaveTextContent("Mover Gon para coluna 3, linha 3?");
-      expect(ws.sent("enqueue_master_action")).toEqual([]);
-      expect(JSON.parse(mapStub().getAttribute("data-intent-preview") ?? "null")).toEqual({
-        from: { kind: "square", col: 1, row: 1 },
-        to: { kind: "square", col: 2, row: 2 },
-        auto: false,
-        targets: [],
-      });
-    });
-
-    it("confirmar o arrastar manda o move do contrato, com o uuid da ficha", async () => {
-      renderMasterPage();
-      const ws = await waitForSocket();
-      openWithServerBoard(ws);
-      enterArrange();
-
-      act(() => screen.getByTestId("move-piece-piece-c1").click());
-      await user.click(screen.getByRole("button", { name: "Confirmar" }));
       expect(ws.sent("enqueue_master_action")).toEqual([{ targetIds: ["c1"], move: { position: [2, 2, 0] } }]);
       expect(dialog()).not.toBeInTheDocument();
       expect(mapStub()).toHaveAttribute("data-intent-preview", "");
+      expect(screen.getByRole("button", { name: "Arrumar" })).toHaveAttribute("aria-pressed", "true");
+      await user.click(screen.getByRole("button", { name: "Arrumar" }));
+      expect(screen.getByRole("button", { name: "Arrumar" })).toHaveAttribute("aria-pressed", "false");
     });
 
-    it("cancelar não envia nada e fecha a confirmação", async () => {
+    it("opens the characters tab when entering arrange mode on an empty board", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws, []);
+      enterArrange();
+
+      expect(await screen.findByTestId("character-row-c1")).toHaveTextContent("Fora do mapa");
+      expect(screen.getByRole("button", { name: "Ocultar histórico" })).toBeInTheDocument();
+    });
+
+    it("keeps a closed drawer closed on a populated board", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       enterArrange();
 
-      act(() => screen.getByTestId("move-piece-piece-c1").click());
-      await user.click(screen.getByRole("button", { name: "Cancelar" }));
-      expect(dialog()).not.toBeInTheDocument();
-      expect(ws.sent("enqueue_master_action")).toEqual([]);
+      expect(screen.getByRole("button", { name: "Ver histórico" })).toBeInTheDocument();
     });
 
-    it("pôr: lista quem não tem peça e os NPCs da campanha, nunca o jogador de fora; confirmar manda o move", async () => {
+    it("switches an already open history column to characters", async () => {
+      mockScreen({ width: 1400, height: 900 });
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      expect(screen.getByRole("button", { name: "Ocultar histórico" })).toBeInTheDocument();
+      enterArrange();
+
+      expect(await within(screen.getByTestId("match-aside")).findByTestId("character-row-c1")).toBeInTheDocument();
+    });
+
+    it("places off-board characters from the picker immediately and excludes outsiders", async () => {
       server.use(
         http.get(`${baseUrl}/campaigns/:id`, () =>
           HttpResponse.json({
@@ -2311,15 +2313,12 @@ describe("GameMasterPage", () => {
       await user.click(within(placeList).getByRole("button", { name: "Capanga" }));
       expect(mapStub()).toHaveAttribute("data-placing-npc-id", "npc1");
       await user.click(screen.getByTestId("place-slot"));
-      expect(dialog()).toHaveTextContent("Pôr Capanga em coluna 4, linha 6?");
-      expect(ws.sent("enqueue_master_action")).toEqual([]);
-
-      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect(dialog()).not.toBeInTheDocument();
       expect(ws.sent("enqueue_master_action")).toEqual([{ targetIds: ["npc1"], move: { position: [3, 5, 0] } }]);
       expect(mapStub()).toHaveAttribute("data-placing-npc-id", "");
     });
 
-    it("pôr um NPC da campanha que não participa manda o move com o uuid dele", async () => {
+    it("places a campaign NPC by id even before they join the match", async () => {
       server.use(
         http.get(`${baseUrl}/campaigns/:id`, () =>
           HttpResponse.json({ campaign: campaignWithNpcsApi([npcFixture]) }),
@@ -2334,12 +2333,11 @@ describe("GameMasterPage", () => {
 
       await user.click(await screen.findByRole("button", { name: npcFixture.nickName }));
       await user.click(screen.getByTestId("place-slot"));
-      expect(dialog()).toHaveTextContent(`Pôr ${npcFixture.nickName} em coluna 4, linha 6?`);
-      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect(dialog()).not.toBeInTheDocument();
       expect(ws.sent("enqueue_master_action")).toEqual([{ targetIds: [npcFixture.uuid], move: { position: [3, 5, 0] } }]);
     });
 
-    it("tirar: tocar seleciona a peça e Tirar do mapa, confirmado, manda o remove", async () => {
+    it("removes a selected piece immediately but waits for the server to update the board", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
@@ -2349,36 +2347,25 @@ describe("GameMasterPage", () => {
       act(() => screen.getByTestId("select-actor-c1").click());
       expect(mapStub()).toHaveAttribute("data-selected-piece-id", "piece-c1");
       await user.click(screen.getByRole("button", { name: "Tirar do mapa" }));
-      expect(dialog()).toHaveTextContent("Tirar Gon do mapa?");
-      expect(ws.sent("enqueue_master_action")).toEqual([]);
-
-      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect(dialog()).not.toBeInTheDocument();
       expect(ws.sent("enqueue_master_action")).toEqual([{ targetIds: ["c1"], remove: {} }]);
+      expect(screen.getByTestId("select-actor-c1")).toBeInTheDocument();
+      act(() => ws.emit("piece_removed", { pieceId: "piece-c1" }));
+      expect(screen.queryByTestId("select-actor-c1")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Arrumar" })).toHaveAttribute("aria-pressed", "true");
     });
 
-    it("a confirmação pendente cai ao sair do modo e em todo match_full_state", async () => {
+    it("keeps arrange mode through a reconnect without resending the previous command", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       enterArrange();
 
       act(() => screen.getByTestId("move-piece-piece-c1").click());
-      expect(dialog()).toBeInTheDocument();
       act(() => ws.emit("match_full_state", { roundMode: "", bars: { seq: 0, prices: null, characters: null, order: null } }));
       expect(dialog()).not.toBeInTheDocument();
-      // o modo continua
       expect(screen.getByRole("button", { name: "Arrumar" })).toHaveAttribute("aria-pressed", "true");
-
-      act(() => screen.getByTestId("move-piece-piece-c1").click());
-      expect(dialog()).toBeInTheDocument();
-      act(() => screen.getByRole("button", { name: "Arrumar" }).click());
-      expect(dialog()).not.toBeInTheDocument();
-
-      enterArrange();
-      act(() => screen.getByTestId("move-piece-piece-c1").click());
-      await user.keyboard("{Escape}");
-      expect(dialog()).not.toBeInTheDocument();
-      expect(ws.sent("enqueue_master_action")).toEqual([]);
+      expect(ws.sent("enqueue_master_action")).toHaveLength(1);
     });
 
     it("fora do modo, soltar e pôr não fazem nada", async () => {
@@ -2397,6 +2384,46 @@ describe("GameMasterPage", () => {
         fireEvent.pointerDown(row, { pointerId: 1, button: 0, pointerType: "mouse", clientX: 10, clientY: 10 });
         fireEvent.pointerMove(window, { pointerId: 1, pointerType: "mouse", clientX: 40, clientY: 40 });
       };
+
+      it("places a character dragged from the list without confirmation while arranging", async () => {
+        renderMasterPage();
+        const ws = await waitForSocket();
+        openWithServerBoard(ws, [piecesFixture[0]]);
+        await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
+        enterArrange();
+        await screen.findByTestId("character-row-npc1");
+
+        dragCard("npc1");
+        await user.click(screen.getByTestId("place-slot"));
+        expect(dialog()).not.toBeInTheDocument();
+        expect(ws.sent("enqueue_master_action")).toEqual([{ targetIds: ["npc1"], move: { position: [3, 5, 0] } }]);
+        expect(screen.queryByTestId("select-actor-npc1")).not.toBeInTheDocument();
+        act(() => ws.emit("piece_moved", {
+          pieceId: "piece-npc1", characterId: "npc1", slot: { kind: "square", col: 3, row: 5 }, visible: true,
+        }));
+        expect(screen.getByTestId("select-actor-npc1")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Arrumar" })).toHaveAttribute("aria-pressed", "true");
+      });
+
+      it("cancels an unconfirmed card placement outside arrange mode on dismissal or reconnect", async () => {
+        renderMasterPage();
+        const ws = await waitForSocket();
+        openWithServerBoard(ws, [piecesFixture[0]]);
+        await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
+        await user.click(asideTab("Personagens"));
+        await screen.findByTestId("character-row-npc1");
+
+        dragCard("npc1");
+        await user.click(screen.getByTestId("place-slot"));
+        await user.click(screen.getByRole("button", { name: "Cancelar" }));
+        expect(dialog()).not.toBeInTheDocument();
+        dragCard("npc1");
+        await user.click(screen.getByTestId("place-slot"));
+        expect(dialog()).toBeInTheDocument();
+        act(() => ws.emit("match_full_state", { roundMode: "", bars: { seq: 0, prices: null, characters: null, order: null } }));
+        expect(dialog()).not.toBeInTheDocument();
+        expect(ws.sent("enqueue_master_action")).toEqual([]);
+      });
 
       it("fora do modo Arrumar: arrastar o card de quem não tem peça arma o pôr e confirma pelo mesmo diálogo", async () => {
         renderMasterPage();
@@ -2526,13 +2553,14 @@ describe("GameMasterPage", () => {
       expect(ws.sent("enqueue_master_action")).toEqual([]);
     });
 
-    it("soltar a peça no próprio slot não pergunta nada", async () => {
+    it("does not send a move when dropped on the same slot", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws, [{ ...piecesFixture[0], coord: { slot: { kind: "square", col: 2, row: 2 }, z: 0 } }]);
       enterArrange();
       act(() => screen.getByTestId("move-piece-piece-c1").click());
       expect(dialog()).not.toBeInTheDocument();
+      expect(ws.sent("enqueue_master_action")).toEqual([]);
     });
 
     it("Esc de outro diálogo ou de um campo de texto não sai do Arrumar", async () => {
@@ -2565,23 +2593,20 @@ describe("GameMasterPage", () => {
       enterArrange();
 
       act(() => screen.getByTestId("move-piece-hex-piece-c1").click());
-      expect(dialog()).toHaveTextContent("Mover Gon para q 2, r -1?");
-      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect(dialog()).not.toBeInTheDocument();
       expect(ws.sent("enqueue_master_action")).toEqual([{ targetIds: ["c1"], move: { position: [2, -1, 0] } }]);
     });
 
-    it("sem conexão, Confirmar fica desabilitado, o pedido fica e nada sai", async () => {
+    it("does not send moves when the connection is unavailable", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       enterArrange();
+      ws.readyState = 3;
+      act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
       act(() => screen.getByTestId("move-piece-piece-c1").click());
 
-      act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
-      const confirm = within(dialog()!).getByRole("button", { name: "Confirmar" });
-      expect(confirm).toBeDisabled();
-      await user.click(confirm);
-      expect(dialog()).toHaveTextContent("Mover Gon para coluna 3, linha 3?");
+      expect(dialog()).not.toBeInTheDocument();
       expect(ws.sent("enqueue_master_action")).toEqual([]);
     });
 
@@ -2614,19 +2639,16 @@ describe("GameMasterPage", () => {
       expect(dialog()).not.toBeInTheDocument();
     });
 
-    it("dropping a piece on the aside list removes it", async () => {
-      renderMasterPage();
-      const ws = await waitForSocket();
-      openWithServerBoard(ws);
-      await user.click(await screen.findByRole("button", { name: "Ver histórico" }));
-      await user.click(asideTab("Personagens"));
-      await user.click(screen.getByRole("button", { name: "Arrumar" }));
-      act(() => screen.getByTestId("drag-start-piece-c1").click());
-      const asideList = await within(screen.getByTestId("match-aside")).findByTestId("character-row-c1");
-      fireEvent.pointerUp(asideList);
+    function expectSingleRemoval(ws: FakeWS) {
+      expect(dialog()).not.toBeInTheDocument();
+      expect(ws.sent("enqueue_master_action")).toEqual([{ targetIds: ["c1"], remove: {} }]);
+      expect(screen.getByRole("button", { name: "Arrumar" })).toHaveAttribute("aria-pressed", "true");
+    }
+
+    it("removes once when the drop is reported by both the list and the map", async () => {
+      const ws = await dragPieceOverOpenList();
       act(() => screen.getByTestId("drag-to-roster-piece-c1").click());
-      // A confirmação de tirar do mapa abriu: a soltura contou como sobre a lista.
-      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expectSingleRemoval(ws);
     });
 
     async function dragPieceOverOpenList() {
@@ -2641,42 +2663,37 @@ describe("GameMasterPage", () => {
       return ws;
     }
 
-    it("dropping a piece on the open list opens the remove confirmation when the map reports a move", async () => {
+    it("dropping a piece on the open list removes once when the map reports a move", async () => {
       const ws = await dragPieceOverOpenList();
       act(() => screen.getByTestId("move-piece-piece-c1").click());
-      expect(await screen.findByRole("dialog")).toHaveTextContent(/Tirar .* do mapa/);
-      expect(ws.sent("enqueue_master_action")).toEqual([]);
+      expectSingleRemoval(ws);
     });
 
-    it("dropping a piece on the open list opens the remove confirmation when the map reports nothing", async () => {
+    it("dropping a piece on the open list removes once when the map reports nothing", async () => {
       const ws = await dragPieceOverOpenList();
-      expect(await screen.findByRole("dialog")).toHaveTextContent(/Tirar .* do mapa/);
-      expect(ws.sent("enqueue_master_action")).toEqual([]);
+      expectSingleRemoval(ws);
     });
 
-    it("dropping a piece on the drop tab opens the remove confirmation even if the map reports a move", async () => {
+    it("dropping a piece on the drop tab removes once even if the map reports a move", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       await user.click(screen.getByRole("button", { name: "Arrumar" }));
       act(() => screen.getByTestId("drag-start-piece-c1").click());
       fireEvent.pointerUp(await screen.findByRole("button", { name: "Soltar em Personagens" }));
-      // O Pixi só chama o "mover" com a casa livre e dentro da grade; quando chama, a soltura na aba vence.
+      // A soltura na aba prevalece se a casa sob ela também estiver livre.
       act(() => screen.getByTestId("move-piece-piece-c1").click());
-      const confirm = await screen.findByRole("dialog");
-      expect(confirm).toHaveTextContent(/Tirar .* do mapa/);
-      expect(ws.sent("enqueue_master_action")).toEqual([]);
+      expectSingleRemoval(ws);
     });
 
-    it("dropping a piece on the drop tab opens the remove confirmation when the map reports nothing", async () => {
+    it("dropping a piece on the drop tab removes once when the map reports nothing", async () => {
       renderMasterPage();
       const ws = await waitForSocket();
       openWithServerBoard(ws);
       await user.click(screen.getByRole("button", { name: "Arrumar" }));
       act(() => screen.getByTestId("drag-start-piece-c1").click());
       fireEvent.pointerUp(await screen.findByRole("button", { name: "Soltar em Personagens" }));
-      expect(await screen.findByRole("dialog")).toHaveTextContent(/Tirar .* do mapa/);
-      expect(ws.sent("enqueue_master_action")).toEqual([]);
+      expectSingleRemoval(ws);
     });
 
     it("tocar de novo na peça selecionada a solta", async () => {
@@ -3138,6 +3155,7 @@ describe("GameMasterPage", () => {
       act(() => ws.onopen?.());
       fullState(ws, clockState({ seq: 1 }));
       const dialog = await screen.findByRole("dialog", { name: "Que horas são no início da partida?" });
+      expect(within(dialog).queryByRole("button", { name: "Trocar mapa" })).toBeNull();
       await user.keyboard("{Escape}");
       expect(dialog).toBeInTheDocument();
       // Reconexão/recarga: o servidor ainda não tem hora, o diálogo continua.
@@ -3891,4 +3909,30 @@ it("switches once from Partida and keeps a failed request inside the picker", as
   act(() => ws.emit("map_full_state",{mapUuid:"b",mapRevision:1,grid:mapApiFixture.grid,pieces:[],bg:null}));
   expect(dialog).not.toBeInTheDocument();
   expect(ws.sent("change_map")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Arrumar" })).toHaveAttribute("aria-pressed", "true");
+  expect(asideTab("Personagens")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Arrumar" }));
+  act(() => ws.emit("map_full_state", { mapUuid: "b", mapRevision: 1, grid: mapApiFixture.grid, pieces: [], bg: null }));
+  expect(screen.getByRole("button", { name: "Arrumar" })).toHaveAttribute("aria-pressed", "false");
+});
+
+it("opens Personagens on a docked sidebar when arranging an occupied board, including a revisit", async () => {
+  mockScreen({ width: 1400, height: 900 });
+  renderMasterPage();
+  const ws = await waitForSocket();
+  const board = (revision: number) => act(() => ws.emit("map_full_state", {
+    mapUuid: "a", mapRevision: revision, grid: mapApiFixture.grid, bg: null,
+    pieces: [{ pieceId: "piece-c1", characterId: "c1", slot: { kind: "square", col: 1, row: 1 }, visible: true }],
+  }));
+  act(() => ws.onopen?.());
+  board(3);
+  const arrange = screen.getByRole("button", { name: "Arrumar" });
+  expect(arrange).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(arrange);
+  expect(asideTab("Personagens")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(arrange);
+  fireEvent.click(asideTab("Histórico"));
+  board(5);
+  expect(arrange).toHaveAttribute("aria-pressed", "true");
+  expect(asideTab("Personagens")).toHaveAttribute("aria-pressed", "true");
 });
