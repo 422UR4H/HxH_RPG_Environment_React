@@ -15,10 +15,10 @@ export function tableMap(
   mapUuid?: string,
 ): TacticalMap | undefined {
   if (!boardGrid) return undefined;
-  const base: TacticalMap = map ?? {
+  const base: TacticalMap = map && (!mapUuid || map.id === mapUuid) ? map : {
     id: mapUuid ?? "",
     campaignId: "",
-    name: "",
+    name: map && !map.id ? map.name : "",
     grid: boardGrid,
     bg: null,
     pieces: [],

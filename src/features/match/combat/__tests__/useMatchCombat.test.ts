@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { pendingActionBarIds, pendingChainMoves, stackedAfter } from "../moveChain";
 import { useMatchCombat } from "../useMatchCombat";
 import { loadDeclared, saveDeclared } from "../declaredStorage";
 import { flushConnect, installFakeWebSocket } from "../../../../test/fakeWebSocket";
@@ -437,3 +438,87 @@ describe("useMatchCombat — F5 status wire", () => {
   });
 });
 
+
+describe("troca de mapa na mesa", () => {
+  it("envia uma troca atômica e só atualiza o histórico na nova revisão", () => {
+    const history = vi.fn();
+    const map = vi.fn();
+    const { result, ws } = mount({ onHistoryChanged: history, onMapFullState: map });
+    const change = { mapUuid: "b", expectedRevision: 0, category: "battle" as const, storyAt: "2000-01-01T12:00:00" };
+    act(() => { result.current.send.changeMap(change); });
+    expect(ws.sent("change_map")).toEqual([change]);
+    expect(history).not.toHaveBeenCalled();
+    act(() => {
+      ws.emit("map_full_state", { mapUuid: "b", mapRevision: 1 });
+      ws.emit("map_full_state", { mapUuid: "b", mapRevision: 1 });
+    });
+    expect(map).toHaveBeenCalledTimes(2);
+    expect(history).toHaveBeenCalledTimes(1);
+  });
+
+  it("remove só o fantasma antigo e reprojeta o trecho próprio quando a peça reaparece", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.enqueueAction({ actorId: "c1", move, attack: { weapon: "Sword" } });
+      ws.emit("action_enqueued", { actionId: "a" });
+      ws.emit("map_full_state", { mapUuid: "b", mapRevision: 1 });
+    });
+    expect(result.current.state.declared).toMatchObject([{ id: "a", attack: { weapon: "Sword" }, status: "queued" }]);
+    expect(result.current.state.declared[0].move).toEqual({ category: "Dash" });
+    const projected = { actionId: "a", actorId: "c1", category: "Dash", from: [20, 20, 0], position: [23, 20, 0] };
+    act(() => ws.emit("pending_moves", { mapRevision: 0, moves: [projected] }));
+    expect(result.current.state.declared[0].move).toEqual({ category: "Dash" });
+    act(() => ws.emit("pending_moves", { mapRevision: 1, moves: [projected] }));
+    expect(result.current.state.declared[0].move).toEqual({ from: projected.from, to: projected.position, category: "Dash" });
+    act(() => ws.emit("pending_moves", { mapRevision: 1, moves: [{ actionId: "a", actorId: "c1", category: "Dash" }] }));
+    expect(result.current.state.declared[0].move).toEqual({ category: "Dash" });
+    expect(ws.sent("enqueue_action")).toHaveLength(1);
+  });
+
+  it("mantém a cascata e a barra do movimento puro sem peça", () => {
+    const { result, ws } = mount();
+    act(() => {
+      for (const actionId of ["a", "b"]) {
+        result.current.send.enqueueAction({ actorId: "c1", move });
+        ws.emit("action_enqueued", { actionId });
+      }
+      ws.emit("map_full_state", { mapUuid: "b", mapRevision: 1 });
+    });
+    const check = () => {
+      const { declared, queue } = result.current.state;
+      const moves = pendingChainMoves(declared, queue);
+      expect(stackedAfter("a", moves).map((m) => m.id)).toEqual(["b"]);
+      expect(moves.every((m) => !m.to)).toBe(true);
+      expect(pendingActionBarIds("c1", declared, queue)).toEqual([]);
+    };
+    check();
+    act(() => ws.emit("pending_moves", {
+      mapRevision: 1, moves: ["a", "b"].map((actionId) => ({ actionId, actorId: "c1", category: "Dash" })),
+    }));
+    check();
+  });
+
+  it("preserva a fila e o custo do mestre ao substituir as coordenadas", () => {
+    const { result, ws } = mount({ declaredSource: "queue" });
+    const q = { actionId: "a", actorId: "c1", bars: ["move"], action: { move: { ...move, finalSpeed: 18 } } };
+    act(() => {
+      ws.emit("action_queued", q);
+      ws.emit("map_full_state", { mapUuid: "b", mapRevision: 1 });
+    });
+    expect(result.current.state.queue[0].action?.move?.position).toBeUndefined();
+    expect(pendingChainMoves([], result.current.state.queue)).toMatchObject([{ id: "a" }]);
+    act(() => ws.emit("pending_moves", { mapRevision: 1, moves: [{ actionId: "a", actorId: "c1", category: "Dash", from: [8, 9, 0], position: [9, 10, 0] }] }));
+    expect(result.current.state.queue).toMatchObject([{ bars: ["move"], action: { move: { finalSpeed: 18, position: [9, 10, 0] } } }]);
+  });
+
+  it("usa o destino da própria fila após recarregar, mesmo sem armazenamento local", () => {
+    const { result, ws } = mount();
+    act(() => ws.emit("match_full_state", {
+      roundMode: "Race", bars: { seq: 1 },
+      ownQueue: [{ actionId: "a", action: { actorId: "c", move, targetId: ["npc"], attack: { weapon: "Sword" } } }],
+    }));
+    expect(result.current.state.declared).toMatchObject([
+      { id: "a", actorId: "c", status: "queued", move: { to: move.position }, attack: { weapon: "Sword", targets: ["npc"] } },
+    ]);
+  });
+});

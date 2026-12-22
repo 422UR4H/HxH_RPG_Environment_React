@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BgImage, GridShape, Piece, PieceView, SlotCoord, WallSegment } from "../types/tacticalMap";
 import type { EndMatchPayload } from "../features/match/clock/clockMessages";
 import type {
-  AdjustStatusBarPayload, ApplyStatusEffectPayload, AttachReactionPayload, ChangeScenePayload, CombatServerMessage, EditActionPayload, EditStatusEffectPayload, RemoveStatusEffectPayload, EnqueueActionPayload, MasterActionPayload, NpcCard, RoundMode,
+  AdjustStatusBarPayload, ApplyStatusEffectPayload, AttachReactionPayload, ChangeMapPayload, ChangeScenePayload, CombatServerMessage, EditActionPayload, EditStatusEffectPayload, RemoveStatusEffectPayload, EnqueueActionPayload, MasterActionPayload, NpcCard, RoundMode,
 } from "../features/match/combat/combatMessages";
 import { normalizeCombatMessage } from "../features/match/combat/normalizeWire";
 import { createReconnectPolicy } from "./reconnectPolicy";
@@ -89,7 +89,7 @@ const LOBBY_NOT_OPEN_CODE = 4001;
 const MATCH_ENDED_CODE = 4002;
 
 const COMBAT_TYPES = new Set([
-  "match_full_state", "bars_updated", "action_enqueued", "action_queued", "action_cancelled",
+  "pending_moves", "match_full_state", "bars_updated", "action_enqueued", "action_queued", "action_cancelled",
   "turn_opened", "turn_closed", "resolution_updated", "character_hp_changed", "character_vitals_updated",
   "round_closed", "round_mode_changed", "scene_changed", "close_turn_refused",
   "reaction_attached", "reaction_opened", "clock_changed", "combat_summary", "match_ended",
@@ -124,6 +124,9 @@ type UseMatchWsOptions = {
   onWallHpChanged?: (wallId: string, hp: number, maxHp: number, destroyed: boolean) => void;
   /** Called when the server sends the full fog-of-war state on connect. */
   onMapFullState?: (state: {
+    mapUuid?: string;
+    mapRevision?: number;
+    visitedMapUuids?: string[];
     pieces: Piece[];
     walls: WallSegment[];
     visiblePolygons: Array<Array<[number, number]>>;
@@ -248,6 +251,7 @@ export function useMatchWs({
   onMasterActionEnqueuedRef.current = onMasterActionEnqueued;
   const onMasterActionRecordedRef = useRef(onMasterActionRecorded);
   onMasterActionRecordedRef.current = onMasterActionRecorded;
+  const revision = useRef(0);
   const lastSentTypeRef = useRef<string | undefined>(undefined);
   /**
    * Final review, Important 2: retorna `true` só quando o socket estava OPEN de verdade e
@@ -259,7 +263,7 @@ export function useMatchWs({
   const sendUntracked = useCallback((type: string, payload: unknown = {}): boolean => {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type, payload }));
+      ws.send(JSON.stringify({ type, payload, mapRevision: revision.current || undefined }));
       return true;
     }
     return false;
@@ -277,6 +281,7 @@ export function useMatchWs({
   useEffect(() => {
     if (!matchUuid) return;
 
+    revision.current = 0;
     let active = true;
     const policy = createReconnectPolicy();
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -314,12 +319,16 @@ export function useMatchWs({
       };
 
       ws.onmessage = (event: MessageEvent) => {
+        if (!active || wsRef.current !== ws) return;
         // Anything at all proves the registration is alive; only then does the
         // connection count as a success: the next drop gets a fresh reconnect window.
         clearSilence();
         policy.reset();
         try {
-          const msg = JSON.parse(event.data as string) as { type: string; payload: unknown; timestamp?: string };
+          const msg = JSON.parse(event.data as string) as { type: string; payload: unknown; timestamp?: string; mapRevision?: number };
+          const incoming = msg.mapRevision ?? (msg.payload as { mapRevision?: number } | null)?.mapRevision;
+          if (incoming != null && (incoming < revision.current ||
+              (incoming > revision.current && msg.type !== "map_full_state"))) return;
           if (msg.type === "lobby_not_open") {
             roomNotOpen = true;
             return;
@@ -337,6 +346,9 @@ export function useMatchWs({
             onWallHpChangedRef.current?.(p.wallId, p.hp, p.maxHp, p.destroyed);
           } else if (msg.type === "map_full_state") {
             const p = msg.payload as {
+              mapUuid?: string;
+              mapRevision?: number;
+              visitedMapUuids?: string[];
               pieces?: WirePiece[];
               walls?: unknown[];
               visiblePolygons?: Array<Array<{ x: number; y: number }>>;
@@ -344,7 +356,10 @@ export function useMatchWs({
               grid?: GridShape;
               bg?: BgImage;
             };
+            if ((p.mapRevision ?? 0) < revision.current) return;
+            revision.current = p.mapRevision ?? 0;
             onMapFullStateRef.current?.({
+              mapUuid: p.mapUuid, mapRevision: p.mapRevision, visitedMapUuids: p.visitedMapUuids,
               pieces: (p.pieces ?? []).map(fromPiecePayload),
               walls: (p.walls ?? []) as unknown as WallSegment[],
               visiblePolygons: parsePolys(p.visiblePolygons ?? []),
@@ -547,6 +562,10 @@ export function useMatchWs({
     (characterSheetUuid: string) => sendRaw("add_npc", { characterSheetUuid }),
     [sendRaw],
   );
+  const sendChangeMap = useCallback(
+    (payload: ChangeMapPayload) => sendRaw("change_map", payload),
+    [sendRaw],
+  );
   const sendChangeScene = useCallback(
     (payload: ChangeScenePayload) => sendRaw("change_scene", payload),
     [sendRaw],
@@ -618,6 +637,7 @@ export function useMatchWs({
     sendCloseTurn,
     sendChangeRoundMode,
     sendAddNpc,
+    sendChangeMap,
     sendChangeScene,
     sendEditAction,
     sendAttachReaction,

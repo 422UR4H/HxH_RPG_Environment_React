@@ -2,7 +2,7 @@
 // relógio e internal/app/game/clock.go no backend.
 
 export type LimitReason = "start" | "turn" | "scene" | "roundMode" | "round";
-export type PauseReason = "manual" | "roundMode" | "scene" | "masterLeft" | "end" | "restart";
+export type PauseReason = "manual" | "map" | "roundMode" | "scene" | "masterLeft" | "end" | "restart";
 export type ClockChangeKind =
   | "start" | "adjust" | "set" | "play" | "pause" | "round" | "scene" | "end" | "limit";
 

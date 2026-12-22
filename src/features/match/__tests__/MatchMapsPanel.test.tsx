@@ -36,13 +36,13 @@ const sources = {
 describe("MatchMapsPanel — continuar o tabuleiro de outra partida (F15)", () => {
   it("sem partida de origem, a opção não aparece", () => {
     renderPanel();
-    expect(screen.queryByText(/Continuar o tabuleiro de/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Continuar todos os mapas de/i)).not.toBeInTheDocument();
   });
 
   it("lista as partidas de origem do mapa com título e data", () => {
     renderPanel({ boardSources: sources });
     // Só o mapa que tem origem ganha a opção.
-    expect(screen.getAllByText(/Continuar o tabuleiro de/i)).toHaveLength(1);
+    expect(screen.getAllByText(/Continuar todos os mapas de/i)).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Partida D · 10/12/2025" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Partida A · 01/12/2025" })).toBeInTheDocument();
   });
@@ -85,7 +85,7 @@ describe("MatchMapsPanel — continuar o tabuleiro de outra partida (F15)", () =
   it("avisa que herdar anexa este mapa e substitui o tabuleiro atual", () => {
     renderPanel({ boardSources: sources });
     expect(
-      screen.getByText("Anexa este mapa e substitui o tabuleiro atual desta partida."),
+      screen.getByText("Usa este mapa como inicial e recupera os demais ambientes visitados."),
     ).toBeInTheDocument();
   });
 
@@ -94,7 +94,7 @@ describe("MatchMapsPanel — continuar o tabuleiro de outra partida (F15)", () =
       boardSources: sources,
       matchMap: { matchUuid: "self", mapUuid: "map-1", attachedAt: "2026-06-04T00:00:00Z" },
     });
-    expect(screen.getByText("Substitui o tabuleiro atual desta partida.")).toBeInTheDocument();
+    expect(screen.getByText("Recupera todos os ambientes visitados.")).toBeInTheDocument();
   });
 
   it("enquanto anexa, as opções ficam desabilitadas", () => {
@@ -104,7 +104,7 @@ describe("MatchMapsPanel — continuar o tabuleiro de outra partida (F15)", () =
 
   it("partida iniciada: a opção não aparece", () => {
     renderPanel({ boardSources: sources, matchStarted: true });
-    expect(screen.queryByText(/Continuar o tabuleiro de/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Continuar todos os mapas de/i)).not.toBeInTheDocument();
   });
 
   it("mostra o aviso de sucesso que a página mandar", () => {

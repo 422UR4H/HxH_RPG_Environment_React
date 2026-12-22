@@ -23,7 +23,7 @@ seções que ficaram velhas lá apontam para cá.
 | F8 | "Nova cena" (categoria + descrição), bloqueada com turno aberto. |
 | F10 | A lista de declaradas segue o servidor: o que ele não tem sai **com aviso** e o rascunho volta. |
 | F11 | Selecionar uma peça não troca a aba da direita. |
-| F12 | O mestre arrasta, põe e tira peças no modo Arrumar, sempre com confirmação. |
+| F12 | O mestre arrasta, põe e tira peças diretamente no modo Arrumar. |
 | F13 | O tabuleiro (peças, paredes, fog) é do servidor, para os dois papéis. |
 | F14 | O mestre escolhe onde cai a peça cujo escape falhou. |
 | F15 | Uma partida pode começar do tabuleiro final de outra. |
@@ -41,6 +41,7 @@ no reducer. O reducer não guarda cópia de histórico, participante nem ficha.
 |---|---|
 | `turn_closed`, `scene_changed`, `round_mode_changed`, `round_closed` | histórico (`HISTORY_TYPES` em `useMatchCombat`) |
 | `master_action_enqueued` | histórico |
+| `map_full_state` com nova `mapRevision` | histórico da chegada ao mapa |
 | `piece_moved`, `piece_removed`, `wall_state_changed`, `wall_revealed` **sem turno aberto** | histórico (`onBoardChange` em `useGameTable`) |
 | `npc_added` | participantes |
 | `match_full_state` (toda conexão e reconexão) | participantes, histórico e a ficha aberta; zera o HP ao vivo |
@@ -84,6 +85,17 @@ Uma declarada é conhecida pelo servidor se e só se está na fila ou é a açã
 (regra B12 do contrato). A fila é `ownQueue` para o jogador e `queue` para o mestre, que
 declara pelos NPCs (Ruling 13). A página escolhe qual via `declaredSource`.
 
+A troca de mapa preserva a fila. Ao mudar `mapRevision`, o cliente apaga as coordenadas
+antigas, inclusive as dos NPCs do mestre. O servidor envia `pending_moves` ao mestre e a cada
+dono com os próprios trechos, já projetados na grade vigente. O reducer os aplica por `actionId`
+sem recriar a ação. Se faltar `position`, o fantasma some até a peça voltar a ter um destino.
+A categoria, a barra cobrada e a cascata de cancelamento continuam válidas sem coordenadas.
+Uma nova declaração usa a ponta atualizada da cadeia.
+
+Na reconexão, `reconcileMoves` usa as coordenadas da fila do servidor. O jogador recupera
+os movimentos da própria fila mesmo em outro navegador. O mestre vê todas as ações em `queue`,
+mas só as ações que declarou neste navegador entram em `declared`.
+
 Uma declarada que sumiu da fila pode ter sido **perdida** (o servidor reiniciou) ou **fechada
 enquanto eu estava fora**. As duas parecem iguais no `match_full_state`. Por isso ela vira
 *candidata*, e só é dada como perdida depois de um fetch do histórico que começou depois
@@ -111,8 +123,8 @@ estiver vazio (Ruling 12, I7).
 - **Saídas.** Esc sai do modo, menos quando é de outra coisa (outro diálogo aberto, ou um
   campo de texto com foco). Escolher uma aba do rail sai do Arrumar. Tocar num card de
   Personagens sai de qualquer modo, porque abre a ficha.
-- **Reconexão.** Todo `match_full_state` derruba o pedido ainda não confirmado (a confirmação
-  do Arrumar, o chip armado, o slot de queda): o tabuleiro que ele mirava pode já não ser o
+- **Reconexão.** Todo `match_full_state` derruba o pedido ainda não confirmado (a colocação pendente
+  fora do Arrumar, o chip armado, o slot de queda): o tabuleiro que ele mirava pode já não ser o
   do servidor. O **modo** continua. O `fallPick` sobrevive enquanto a reação de escape ainda
   está no cálculo do snapshot; se ela sumir (o turno fechou), o modo cai sozinho.
 - **Soltura sobre os controles.** O placer do Pixi trata como "pôr" qualquer `pointerup`
@@ -122,14 +134,13 @@ estiver vazio (Ruling 12, I7).
 
 ### F12 — Arrumar
 
-Arrastar, pôr e tirar abrem um diálogo de confirmação ("Mover X para…?", "Pôr X em…?",
-"Tirar X do mapa?"). Só o Confirmar envia o `enqueue_master_action`. Até lá a peça volta ao
-lugar. Pôr o personagem de um jogador que não participa é recusado pelo servidor
-(`not_participant`, "Esse personagem não está na partida.").
+O mestre ativa o modo pelo botão **Arrumar** ou ao concluir uma [troca de mapa](troca-de-mapa.md).
+Com a lateral aberta ou o tabuleiro vazio, a mesa mostra a aba **Personagens**.
+Arrastar, pôr e tirar enviam `enqueue_master_action` sem confirmação. O tabuleiro muda
+quando recebe a resposta do servidor. Pôr o personagem de um jogador que não participa
+é recusado pelo servidor (`not_participant`, "Esse personagem não está na partida.").
 
 ### Arrastar para pôr e para tirar (card ↔ mapa)
-
-Dois gestos alimentam o mesmo `arrangePending` e o mesmo diálogo de confirmação do Arrumar.
 
 - **Card → mapa (em qualquer modo, só o mestre).** Na aba Personagens, quem participa, não saiu
   e não tem peça ganha o selo "Fora do mapa" e o card vira arrastável. Com mouse/caneta, andar
@@ -145,12 +156,12 @@ Dois gestos alimentam o mesmo `arrangePending` e o mesmo diálogo de confirmaç�
   `cardDragGesture.ts` (puro) + `useCardDragGesture.ts`. Ao começar, a gaveta fecha em tela
   estreita e o ghost (`usePointerGhost`) segue o ponteiro a partir de onde o arraste começou.
   Soltar sobre um controle por cima do mapa, fora do canvas ou numa casa ocupada descarta o
-  pedido; senão abre "Pôr X em…?", com o destino pré-visualizado mesmo fora do Arrumar.
+  pedido. O Arrumar envia direto. Fora dele, a página guarda o destino em `arrangePending` e abre "Pôr X em…?".
   Enquanto o card está na mão, nenhuma peça arrasta.
 - **Peça → lista de Personagens (só no Arrumar).** Em jogo, mover peça é declarado ao servidor,
   então o arraste de peças continua exclusivo do Arrumar. Soltar uma peça fora do canvas,
-  sobre a lista de Personagens, abre "Tirar X do mapa?"; a lista acende (`dropTarget.ts`, o mesmo
-  realce do roster do lobby) enquanto a peça é arrastada. Não há troca automática de aba.
+  sobre a lista de Personagens, envia a remoção. A lista acende (`dropTarget.ts`, o mesmo
+  realce do roster do lobby) enquanto a peça é arrastada. A [aba de soltura](layout-da-mesa.md) também aceita a peça.
 - **Onde a soltura caiu = o elemento debaixo do ponto** (`releasedInside` em `GameMasterPage`,
   via `document.elementFromPoint`), nunca o `e.target`. No toque o navegador prende o ponteiro ao
   elemento do `pointerdown` (captura implícita): o `pointerup` de um card arrastado chega com
@@ -189,7 +200,8 @@ ele só era enviado pelo socket da página.
      "Sem conexão com a sala. O tabuleiro aparece quando a conexão voltar.";
   4. caso contrário, "Carregando o tabuleiro…" (`useGameTable().boardPending`, separado de
      "nenhum mapa anexado").
-  "Há mapa anexado" vem do `useMatchMap` (`mapUuid`), não do `useMap`: um tabuleiro que chegou
+  A mesa usa o `mapUuid` de `map_full_state` e sua revisão. Antes dele, `useMatchMap` informa
+  `activeMapUuid` ou, na ausência desse campo, o vínculo inicial `mapUuid`. O tabuleiro que chegou
   desenha mesmo que o REST do mapa tenha falhado. Editar o mapa da campanha não muda a mesa. O
   `fogMode` também vem só do `map_full_state`.
 - O lobby (mestre e jogador) desenha o mesmo tabuleiro: `useLobbyWs` lê grade, fundo e paredes do
@@ -197,18 +209,26 @@ ele só era enviado pelo socket da página.
   jogador recebe as paredes mascaradas (porta secreta não revelada vira parede comum). O lobby parou de mandar `map_state_sync` (Ruling 15).
 - Iniciar a partida não grava mais no mapa da campanha.
 
-## Continuar o tabuleiro de outra partida (F15)
+## Mapas da campanha e da partida
 
-- **Não há endpoint de listagem.** A aba Mapas pede o `GET /matches/{id}/map` de cada partida
-  já iniciada da campanha (um GET por partida, `useInheritableBoards`) e as oferece agrupadas
-  pelo mapa anexado. Daqui não dá para saber se a partida deixou mesmo um tabuleiro. Quando
-  não deixou, o 422 do anexar avisa.
-- Herdar **substitui** o tabuleiro atual (e troca o mapa), e a tela diz isso antes.
-- Se o lobby não está aberto, quem tenta entrar volta com o aviso "lobby fechado".
-- **422s.** No caminho de herança, o back usa um 422 para cinco motivos, e só o `detail` diz
-  qual (`INHERIT_REFUSALS` em `MatchPage`). Um `detail` desconhecido diz que não dá, sem
-  sugerir tentar de novo. No anexar/desanexar sem herança o único 422 é "partida iniciada", e
-  o status basta (Ruling 17).
+O mestre usa a mesma grade responsiva e o mesmo `MapCard` nas duas abas Mapas.
+A miniatura usa a imagem do cadastro com carregamento sob demanda. Sem fundo ou em
+caso de erro de imagem, a prévia mostra a grade e as paredes em coordenadas locais.
+Não há peças nem instância do Pixi na miniatura. O seletor da mesa troca a descrição
+pelo estado da visita e distingue o atual desabilitado da escolha marcada.
+
+## Continuar os mapas de outra partida (F15)
+
+- A aba Mapas pede `GET /matches/{id}/map` das demais partidas já iniciadas da campanha.
+  `useInheritableBoards` agrupa cada origem exclusivamente pelo último `activeMapUuid`,
+  mesmo quando ela começou sem anexo. Para respostas antigas usa `mapUuid`.
+- O mestre escolhe a origem sob o último mapa ativo. O anexo do lobby passa a ser esse
+  mapa, com cópias independentes de todos os ambientes visitados e suas explorações.
+  Desanexar ou anexar outro mapa antes do início limpa os retratos. Reanexar o mesmo
+  mapa sem nova origem mantém os retratos.
+- O servidor revalida a origem ao anexar. `MatchPage` exibe o detalhe da recusa e,
+  se o status for 422, consulta a partida novamente para sincronizar o início do jogo.
+  Contrato em `System_X_System/docs/dev/api/match-maps.md`.
 
 ## Detalhes que confundem
 

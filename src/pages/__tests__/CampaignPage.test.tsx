@@ -530,11 +530,12 @@ describe("CampaignPage", () => {
       expect(await screen.findByText("Nenhuma partida ainda.")).toBeInTheDocument();
     });
 
-    it("aba Mapas exibe MapCard com nome do mapa", async () => {
+    it("aba Mapas exibe MapCard com nome e prévia sem fundo", async () => {
       renderAsMasterOnMapsTab();
       expect(
         await screen.findByText("Floresta do Norte"),
       ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Floresta do Norte/ }).querySelector("svg")).toBeTruthy();
     });
 
     it("aba Mapas exibe botão 'Criar Mapa'", async () => {

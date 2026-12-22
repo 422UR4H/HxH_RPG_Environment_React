@@ -4,6 +4,7 @@ import { diffSeconds, formatDateBR, formatDelta, formatTime } from "./storyTime"
 const PAUSE_REASONS: Partial<Record<PauseReason, string>> = {
   roundMode: "troca de regime",
   scene: "troca de cena",
+  map: "troca de mapa",
   masterLeft: "o mestre saiu",
   end: "fim da partida",
   restart: "reinício do servidor",

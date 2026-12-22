@@ -3,9 +3,10 @@
 // seu mínimo e seu valor inicial. Nada de calendário (dono): a data anda de dia em dia e a
 // hora é digitada ou empurrada pelas setas. Toda conta passa por storyTime (tempo ingênuo).
 import { useEffect, useId, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent, MouseEvent, PointerEvent } from "react";
+import type { ChangeEvent, Dispatch, KeyboardEvent, MouseEvent, PointerEvent, SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import styled from "styled-components";
+import Tooltip from "../../../components/ions/Tooltip";
 import { colors } from "../../../styles/tokens";
 import { AccentConfirmButton, Buttons, CancelButton } from "../combat/dialogStyles";
 import LongSkipConfirm from "./LongSkipConfirm";
@@ -157,6 +158,58 @@ function useHoldRepeat(action: () => void) {
   };
 }
 
+/** No seletor, o mínimo impede o recuo na própria edição. No editor geral,
+ * continua valendo só no envio, com prévia e motivo visíveis. */
+export function ClockDateTime({ value, onChange, showSeconds = true, minimum }: {
+  value: string;
+  onChange: Dispatch<SetStateAction<string>>;
+  showSeconds?: boolean;
+  minimum?: string;
+}) {
+  const parts = parseStory(value);
+  const allowed = (candidate: string) => !minimum || compareStory(candidate, minimum) >= 0;
+  const set = (candidate: string) => { if (allowed(candidate)) onChange(candidate); };
+  const blocked = !allowed(addSeconds(value, -DAY));
+  const prev = useHoldRepeat(() => onChange(current => {
+    const candidate = addSeconds(current, -DAY);
+    return allowed(candidate) ? candidate : current;
+  }));
+  const next = useHoldRepeat(() => onChange(current => addSeconds(current, DAY)));
+  // A ação acontece no pointerdown. Chegar ao limite nesse toque não é tentar ultrapassá-lo.
+  const stepping = useRef(false);
+  const previous = (
+    <StepButton type="button" aria-label="Dia anterior" aria-disabled={blocked || undefined} {...prev}
+      onPointerDown={(e) => {
+        stepping.current = !!minimum && !blocked;
+        if (stepping.current) e.preventDefault();
+        prev.onPointerDown(e);
+      }}
+      onClick={(e) => {
+        if (stepping.current && e.detail !== 0) e.stopPropagation();
+        prev.onClick(e);
+      }}
+    >−</StepButton>
+  );
+  return (
+    <>
+      {minimum && <RowLabel>Data</RowLabel>}
+      <DateRow>
+        {minimum ? (
+          <Tooltip enabled={blocked} label="Não é possível voltar no tempo.">{previous}</Tooltip>
+        ) : previous}
+        <DateText>{formatDateBR(value)}</DateText>
+        <StepButton type="button" aria-label="Próximo dia" {...next}>+</StepButton>
+      </DateRow>
+      {minimum && <RowLabel>Hora</RowLabel>}
+      <TimeFields
+        value={{ h: parts.h, mi: parts.mi, s: parts.s }}
+        onChange={(time, days = 0) => set(addSeconds(formatStory({ ...parts, ...time }), days * DAY))}
+        showSeconds={showSeconds}
+      />
+    </>
+  );
+}
+
 export default function ClockEditor({
   base,
   minimum,
@@ -187,9 +240,6 @@ export default function ClockEditor({
   const [confirming, setConfirming] = useState(false);
   const reasonId = useId();
 
-  const prevDay = useHoldRepeat(() => setValue((v) => addSeconds(v, -DAY)));
-  const nextDay = useHoldRepeat(() => setValue((v) => addSeconds(v, DAY)));
-
   // Esc fecha a confirmação de salto longo (o ConfirmDialog não trata teclado).
   useEffect(() => {
     if (!confirming) return;
@@ -200,15 +250,10 @@ export default function ClockEditor({
     return () => document.removeEventListener("keydown", onKey);
   }, [confirming]);
 
-  const parts = parseStory(value);
   const delta = diffSeconds(value, base);
   const belowMinimum = minimum !== null && compareStory(value, minimum) < 0;
   const unchanged = delta === 0;
   const blocked = belowMinimum || (unchanged && !allowUnchanged);
-
-  const onTime = (t: TimeValue, carryDays = 0) => {
-    setValue(addSeconds(formatStory({ ...parts, ...t }), carryDays * DAY));
-  };
 
   const submit = () => {
     if (blocked) return;
@@ -224,17 +269,7 @@ export default function ClockEditor({
 
   return (
     <Editor>
-      <DateRow>
-        <StepButton type="button" aria-label="Dia anterior" {...prevDay}>
-          −
-        </StepButton>
-        <DateText>{formatDateBR(value)}</DateText>
-        <StepButton type="button" aria-label="Próximo dia" {...nextDay}>
-          +
-        </StepButton>
-      </DateRow>
-
-      <TimeFields value={{ h: parts.h, mi: parts.mi, s: parts.s }} onChange={onTime} showSeconds={showSeconds} />
+      <ClockDateTime value={value} onChange={setValue} showSeconds={showSeconds} />
 
       <Preview aria-live="polite">
         {unchanged ? (
@@ -296,6 +331,14 @@ const Editor = styled.div`
   flex-direction: column;
   gap: 14px;
   font-variant-numeric: tabular-nums;
+`;
+
+const RowLabel = styled.span`
+  color: ${colors.textMuted};
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 13px;
+  &:not(:first-child) { margin-top: 6px; }
 `;
 
 const DateRow = styled.div`
@@ -422,4 +465,45 @@ const SubmitButton = styled(AccentConfirmButton)`
 
 const CancelEditButton = styled(CancelButton)`
   min-height: 40px;
+`;
+
+
+export const MapTimeEditor = styled.div`
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: space-between;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+
+  ${DateRow} {
+    height: 58px;
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) 52px;
+    gap: 6px;
+  }
+  ${StepButton} {
+    width: 52px;
+    height: 52px;
+    font-size: 29px;
+    &[aria-disabled="true"] {
+      background: ${colors.surfaceDisabled};
+      color: ${colors.textDisabledOnDark};
+      cursor: not-allowed;
+    }
+  }
+  ${DateText} {
+    font-size: 20px;
+    min-width: 0;
+    letter-spacing: 0;
+    @media (max-width: 350px) { font-size: 17px; }
+  }
+  ${TimeRow} { justify-content: space-between; }
+  ${TimeCell} {
+    min-width: 0;
+    flex: 1;
+    &:first-child { flex: 0 0 calc((100% - 34px) / 3); }
+  }
+  ${Colon} { min-width: 17px; flex-shrink: 0; }
+  ${TimeInput} { height: 44px; font-size: 30px; width: 100%; min-width: 0; padding: 0 3px; }
 `;

@@ -2,6 +2,7 @@
 // configurações da mesa, encerrar). Só o mestre a monta — a página é que decide.
 import { memo } from "react";
 import styled from "styled-components";
+import BlockableButton from "../../../components/molecules/BlockableButton";
 import ComingSoonBadge from "../../../components/ions/ComingSoonBadge";
 import { colors } from "../../../styles/tokens";
 import { EndMatchButton } from "./MasterControls";
@@ -14,6 +15,9 @@ export default memo(MatchTabPanel);
 
 function MatchTabPanel({
   sceneLabel,
+  mapLabel,
+  mapBlockedReason,
+  onChangeMap,
   onNewScene,
   canChangeScene,
   endMatchBlockedReason,
@@ -21,6 +25,9 @@ function MatchTabPanel({
 }: {
   /** O mesmo texto que o header mostra (`sceneTitle`). */
   sceneLabel: string;
+  mapLabel: string;
+  mapBlockedReason?: string;
+  onChangeMap: () => void;
   onNewScene: () => void;
   canChangeScene: boolean;
   /** Por que não dá para encerrar agora (`endMatchBlockReason`); `null` = pode. */
@@ -41,6 +48,16 @@ function MatchTabPanel({
           >
             Nova cena
           </SmallButton>
+        </div>
+      </Group>
+      <Group>
+        <PanelTitle>Mapa</PanelTitle>
+        <SceneName>{mapLabel}</SceneName>
+        <div>
+          <MapButton as={BlockableButton} onClick={onChangeMap}
+            blockedReason={mapBlockedReason ?? (canChangeScene ? undefined : "Feche o turno antes de trocar de mapa.")}>
+            Trocar mapa
+          </MapButton>
         </div>
       </Group>
       <Group>
@@ -76,6 +93,14 @@ const Root = styled.section`
   padding: 12px;
 `;
 
+const MapButton = styled(SmallButton)`
+  &[aria-disabled="true"] {
+    color: ${colors.textDisabledOnDark};
+    background: ${colors.surfaceDisabled};
+    cursor: not-allowed;
+  }
+`;
+
 const Group = styled.div`
   display: flex;
   flex-direction: column;
@@ -90,6 +115,7 @@ const TitleRow = styled.div`
 `;
 
 const SceneName = styled.p`
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: 13px;
   color: ${colors.textPrimary};

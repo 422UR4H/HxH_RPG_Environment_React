@@ -1,3 +1,4 @@
+import { UNKNOWN_NAME } from "../status/visibleRoster";
 import type { GridKind } from "../../../types/tacticalMap";
 import type { TableEvent } from "./combatReducer";
 import type { ResolutionTarget, SceneCategory, WallTurnResult } from "./combatMessages";
@@ -135,7 +136,8 @@ function masterActionText(ma: HistoryMasterAction, nameOf: (id: string) => strin
       return `Mestre tirou ${nameOf(ma.content.characterId)} do mapa`;
     case "wallInteract":
     case "revealWall": {
-      const walls = ma.content.wallIds.map(nameOf).join(", ");
+      // A parede pode pertencer a um mapa anterior e já não estar na visão atual.
+      const walls = ma.content.wallIds.map(nameOf).filter(name => name !== UNKNOWN_NAME).join(", ");
       return `Mestre: ${interactLabel(ma.content.interact)} ${walls || "a passagem"}`;
     }
     default:
@@ -227,6 +229,8 @@ export function rowLine(row: HistoryRow, nameOf: (id: string) => string, gridKin
       return { kind: "system", text: "Fim da rodada" };
     case "round_mode_changed":
       return { kind: "system", text: `Regime: ${ROUND_MODE_LABELS[row.mode]}` };
+    case "map":
+      return { kind: "system", text: row.storyAt ? `${row.storyAt.slice(11)} · ${row.name}` : row.name };
     case "clock":
       // Mudança silenciosa (null) não vira linha com texto vazio.
       return { kind: "system", text: noticeText(row.change) ?? "Relógio da história alterado" };

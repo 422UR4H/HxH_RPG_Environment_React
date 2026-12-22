@@ -167,7 +167,7 @@ export default function MatchPage() {
     ? rawTab!
     : "events";
 
-  const { data: maps, isPending: mapsPending } = useMaps(
+  const { data: maps, isPending: mapsPending, isError: mapsError } = useMaps(
     token,
     activeTab === "maps" && isMaster ? campaignId : undefined,
   );
@@ -227,7 +227,7 @@ export default function MatchPage() {
         onSuccess: () => {
           setMapChangeError(null);
           setMapChangeNotice(
-            source ? `O tabuleiro de «${source.title}» continua nesta partida.` : null,
+            source ? `Os mapas de «${source.title}» continuam nesta partida.` : null,
           );
         },
         onError: (err: unknown) => onMapChangeError(err),
@@ -327,6 +327,7 @@ export default function MatchPage() {
             <MatchMapsPanel
               matchStarted={matchStarted}
               mapsPending={mapsPending}
+              mapsError={mapsError}
               maps={maps}
               matchMap={matchMap}
               isAttaching={isAttaching}

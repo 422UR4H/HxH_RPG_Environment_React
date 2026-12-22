@@ -50,3 +50,8 @@ describe("tableMap", () => {
     expect(m.walls).toEqual([]);
   });
 });
+
+it("uses the player's name-only projection for the current board", () => {
+  expect(tableMap({name: "Ponte"} as TacticalMap, grid(40), null, "b")).toMatchObject({id:"b",name:"Ponte"});
+  expect(tableMap(rest, grid(40), null, "b")).toMatchObject({id:"b",name:""});
+});

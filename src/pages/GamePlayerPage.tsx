@@ -208,7 +208,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
   // "na fila" com o diálogo aberto (abriu no meio-tempo), o diálogo fecha sozinho.
   const [cancelling, setCancelling] = useState<DeclaredAction | null>(null);
   const cancelPending =
-    cancelling && state.declared.some((d) => d.id === cancelling.id && d.status === "queued") ? cancelling : null;
+    state.declared.find((d) => d.id === cancelling?.id && d.status === "queued") ?? null;
   const {
     panelOpen, setPanelOpen, asideOpen, asideCloseInstant, asideMode, setAsideOpen, toggleAsideWidth, dismissExpandedAside, sheetOpen, setSheetOpen,
     closeAsideIfDrawer,
@@ -711,6 +711,7 @@ export default function GamePlayerPage({ token, campaignId, matchId }: Props) {
                 <BoardWaitNotice boardUnavailable={game.boardUnavailable} status={combat.status} />
               ) : boardMap && width > 0 && height > 0 ? (
                 <TacticalMapViewer
+                  key={game.mapRevision}
                   cameraRole="player"
                   map={boardMap}
                   fog={live.fog}

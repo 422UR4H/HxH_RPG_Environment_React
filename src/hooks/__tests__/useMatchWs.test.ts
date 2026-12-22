@@ -982,3 +982,19 @@ describe("useMatchWs — status effects (F4)", () => {
     ]);
   });
 });
+
+it("rejects stale snapshots and deltas after a round trip and sends the current revision", () => {
+  const onMapFullState = vi.fn(), onPieceRemoved = vi.fn();
+  const { result } = renderHook(() => useMatchWs({ matchUuid: "m", token: "t", onMapFullState, onPieceRemoved }));
+  const ws = flushConnect();
+  act(() => {
+    for (const [mapUuid, mapRevision] of [["a", 0], ["b", 1], ["a", 2], ["b", 1]]) {
+      ws.emit("map_full_state", { mapUuid, mapRevision, pieces: [], bg: null });
+    }
+    ws.emit("piece_removed", { pieceId: "p" }, { mapRevision: 1 });
+    result.current.sendWatchPieceView("p");
+  });
+  expect(onMapFullState.mock.calls.map(([s]) => s.mapRevision)).toEqual([0, 1, 2]);
+  expect(onPieceRemoved).not.toHaveBeenCalled();
+  expect(JSON.parse(ws.send.mock.calls[0][0]).mapRevision).toBe(2);
+});

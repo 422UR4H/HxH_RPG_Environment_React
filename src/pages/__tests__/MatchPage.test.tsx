@@ -722,7 +722,7 @@ describe("MatchPage", () => {
           http.get(`${baseUrl}/matches/:id/map`, ({ params }) =>
             params.id === "match-0"
               ? HttpResponse.json({
-                  matchMap: { matchUuid: "match-0", mapUuid: mapApiFixture.id, attachedAt: "2025-11-20T00:00:00Z" },
+                  matchMap: { matchUuid: "match-0", mapUuid: "old", activeMapUuid: mapApiFixture.id, attachedAt: "2025-11-20T00:00:00Z" },
                 })
               : new HttpResponse(null, { status: 204 }),
           ),
@@ -747,7 +747,7 @@ describe("MatchPage", () => {
           expect(body).toEqual({ mapUuid: mapApiFixture.id, inheritBoardFromMatchUuid: "match-0" }),
         );
         expect(
-          await screen.findByText("O tabuleiro de «Partida Anterior» continua nesta partida."),
+          await screen.findByText("Os mapas de «Partida Anterior» continuam nesta partida."),
         ).toBeInTheDocument();
       });
 

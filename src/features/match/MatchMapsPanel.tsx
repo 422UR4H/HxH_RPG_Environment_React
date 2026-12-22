@@ -3,7 +3,7 @@ import styled from "styled-components";
 import type { TacticalMap, MatchMapResponse } from "../../types/tacticalMap";
 import SignFormError from "../../components/atoms/SignFormError";
 import Badge from "../../components/ions/Badge";
-import MapCard from "../../components/molecules/MapCard";
+import MapCard, { MapsGrid } from "../../components/molecules/MapCard";
 import { colors } from "../../styles/tokens";
 import { TabPanelEmpty } from "../../components/organisms/TabbedPanel";
 import { formatInstantDateBR } from "../../utils/date";
@@ -12,6 +12,7 @@ import type { BoardSource } from "../../hooks/useInheritableBoards";
 interface MatchMapsPanelProps {
   matchStarted: boolean;
   mapsPending: boolean;
+  mapsError?: boolean;
   maps: TacticalMap[] | undefined;
   matchMap: MatchMapResponse | null | undefined;
   isAttaching: boolean;
@@ -31,6 +32,7 @@ interface MatchMapsPanelProps {
 export default function MatchMapsPanel({
   matchStarted,
   mapsPending,
+  mapsError,
   maps,
   matchMap,
   isAttaching,
@@ -44,79 +46,77 @@ export default function MatchMapsPanel({
   onInherit,
 }: MatchMapsPanelProps) {
   return (
-    <MapsGrid>
+    <>
       {changeError && <SignFormError tone="dark" message={changeError} />}
       {changeNotice && <MapChangeNotice role="status">{changeNotice}</MapChangeNotice>}
-      {mapsPending ? (
-        <TabPanelEmpty>Carregando mapas…</TabPanelEmpty>
-      ) : (maps ?? []).length === 0 ? (
-        <TabPanelEmpty>Nenhum mapa criado ainda.</TabPanelEmpty>
-      ) : (
-        (maps ?? []).map((map) => {
-          const isAttached = matchMap?.mapUuid === map.id;
-          const sources = boardSources[map.id] ?? [];
-          return (
-            <MapCardWrapper key={map.id}>
-              <MapCard map={map} onClick={() => onMapClick(map.id)} />
-              {!matchStarted && (
-                <MapAttachRow>
-                  {isAttached ? (
-                    <>
-                      <Badge tone="ongoing" uppercase={false}>Anexado</Badge>
-                      <DetachButton onClick={onDetach} disabled={isDetaching}>
-                        {isDetaching ? "Desanexando…" : "Desanexar"}
-                      </DetachButton>
-                    </>
-                  ) : (
-                    <AttachButton
-                      onClick={() => onAttach(map.id)}
-                      disabled={isAttaching}
-                    >
-                      {isAttaching ? "Anexando…" : "Anexar"}
-                    </AttachButton>
-                  )}
-                </MapAttachRow>
-              )}
-              {!matchStarted && sources.length > 0 && (
-                <InheritBlock>
-                  <InheritLabel>Continuar o tabuleiro de…</InheritLabel>
-                  <InheritList>
-                    {sources.map((s) => (
-                      <InheritButton
-                        key={s.matchUuid}
-                        onClick={() => onInherit(map.id, s.matchUuid)}
+      <MapsGrid>
+        {mapsError ? (
+          <TabPanelEmpty>Não foi possível carregar os mapas.</TabPanelEmpty>
+        ) : mapsPending ? (
+          <TabPanelEmpty>Carregando mapas…</TabPanelEmpty>
+        ) : (maps ?? []).length === 0 ? (
+          <TabPanelEmpty>Nenhum mapa criado ainda.</TabPanelEmpty>
+        ) : (
+          (maps ?? []).map((map) => {
+            const isAttached = matchMap?.mapUuid === map.id;
+            const sources = boardSources[map.id] ?? [];
+            return (
+              <MapCardWrapper key={map.id}>
+                <MapCard map={map} onClick={() => onMapClick(map.id)} />
+                {!matchStarted && (
+                  <MapAttachRow>
+                    {isAttached ? (
+                      <>
+                        <Badge tone="ongoing" uppercase={false}>Anexado</Badge>
+                        <DetachButton onClick={onDetach} disabled={isDetaching}>
+                          {isDetaching ? "Desanexando…" : "Desanexar"}
+                        </DetachButton>
+                      </>
+                    ) : (
+                      <AttachButton
+                        onClick={() => onAttach(map.id)}
                         disabled={isAttaching}
                       >
-                        {`${s.title} · ${formatInstantDateBR(s.startedAt)}`}
-                      </InheritButton>
-                    ))}
-                  </InheritList>
-                  <InheritHint>
-                    {isAttached
-                      ? "Substitui o tabuleiro atual desta partida."
-                      : "Anexa este mapa e substitui o tabuleiro atual desta partida."}
-                  </InheritHint>
-                  {/* Contrato B16: a sala do lobby aberta guarda o tabuleiro antigo em memória e
-                      o próximo salvamento dela sobrescreve o herdado. */}
-                  <InheritHint>
-                    Faça isso com o lobby fechado: com ele aberto, a próxima peça movida lá
-                    desfaz a continuação.
-                  </InheritHint>
-                </InheritBlock>
-              )}
-            </MapCardWrapper>
-          );
-        })
-      )}
-    </MapsGrid>
+                        {isAttaching ? "Anexando…" : "Anexar"}
+                      </AttachButton>
+                    )}
+                  </MapAttachRow>
+                )}
+                {!matchStarted && sources.length > 0 && (
+                  <InheritBlock>
+                    <InheritLabel>Continuar todos os mapas de…</InheritLabel>
+                    <InheritList>
+                      {sources.map((s) => (
+                        <InheritButton
+                          key={s.matchUuid}
+                          onClick={() => onInherit(map.id, s.matchUuid)}
+                          disabled={isAttaching}
+                        >
+                          {`${s.title} · ${formatInstantDateBR(s.startedAt)}`}
+                        </InheritButton>
+                      ))}
+                    </InheritList>
+                    <InheritHint>
+                      {isAttached
+                        ? "Recupera todos os ambientes visitados."
+                        : "Usa este mapa como inicial e recupera os demais ambientes visitados."}
+                    </InheritHint>
+                    {/* Contrato B16: a sala do lobby aberta guarda o tabuleiro antigo em memória e
+                        o próximo salvamento dela sobrescreve o herdado. */}
+                    <InheritHint>
+                      Faça isso com o lobby fechado: com ele aberto, a próxima peça movida lá
+                      desfaz a continuação.
+                    </InheritHint>
+                  </InheritBlock>
+                )}
+              </MapCardWrapper>
+            );
+          })
+        )}
+      </MapsGrid>
+    </>
   );
 }
-
-const MapsGrid = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-`;
 
 const MapChangeNotice = styled.p`
   font-size: 14px;
@@ -147,6 +147,8 @@ const InheritHint = styled.p`
 `;
 
 const MapCardWrapper = styled.div`
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 8px;

@@ -101,6 +101,7 @@ export type HistoryStatusEvent = {
 /** `rounds[].events[]`: o que aconteceu no round sem ser turno, em ordem de tempo. */
 export type HistoryRoundEvent =
   | { uuid: string; kind: "clockStarted"; createdAt: string; payload: { at: string } }
+  | { uuid: string; kind: "mapEntered"; createdAt: string; payload: { mapUuid: string; name: string; storyAt?: string } }
   | { uuid: string; kind: "clockAdjusted"; createdAt: string; payload: { from: string; to: string; deltaSeconds: number } }
   | { uuid: string; kind: "clockRealTime"; createdAt: string; payload: { from: string; to: string; elapsedSeconds: number; reason: PauseReason } }
   | { uuid: string; kind: "roundModeChanged"; createdAt: string; payload: { from: RoundMode; to: RoundMode } }

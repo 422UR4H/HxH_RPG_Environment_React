@@ -1,5 +1,5 @@
 import type {
-  ActionCancelledPayload, ActionEnqueuedPayload, ActionRestoredPayload, PendingReaction, ReactionRestoredPayload, BarsPayload, CloseTurnRefusedPayload, HpChangedPayload,
+  ActionCancelledPayload, ActionEnqueuedPayload, ActionRestoredPayload, PendingMovesPayload, PendingReaction, ReactionRestoredPayload, BarsPayload, CloseTurnRefusedPayload, HpChangedPayload,
   CharacterVitals, VitalsUpdatedPayload, MatchFullStatePayload, MoveCategory, StatusEffect, StatusEffectKind, StatusEffectsUpdatedPayload, QueuedAction, ReactionAttachedPayload, ReactionKind,
   ReactionOpenedPayload, ResolutionPayload, RoundClosedPayload,
   RoundModeChangedPayload, RoundMode, ScenePayload, TurnClosedPayload, TurnOpenedPayload,
@@ -22,7 +22,8 @@ export type DeclaredAction = {
   actorId: string;
   status: "sending" | "queued" | "open";
   turnId?: string;
-  move?: { category: MoveCategory; from?: SlotTriple; to: SlotTriple };
+  /** Sem destino enquanto não houver peça ou casa válida, mas ainda cobra a barra e empilha. */
+  move?: { category: MoveCategory; from?: SlotTriple; to?: SlotTriple };
   attack?: { targets: string[]; weapon?: string };
   /** Interação com parede (menu de parede), não vem do compositor. */
   interact?: { kind: string; targets: string[] };
@@ -195,6 +196,8 @@ export const initialCombatState: CombatState = {
 type Stamp = { at?: number; receivedAt?: number };
 
 export type CombatAction =
+  | { type: "MAP_CHANGED" }
+  | { type: "pending_moves"; payload: PendingMovesPayload }
   | ({ type: "match_full_state"; payload: MatchFullStatePayload; declaredSource?: DeclaredSource } & Stamp)
   | ({ type: "bars_updated"; payload: BarsPayload } & Stamp)
   | ({ type: "action_enqueued"; payload: ActionEnqueuedPayload } & Stamp)
@@ -293,8 +296,65 @@ function withoutRestored(list: CancelledOwnAction[], ids: Set<string>): Cancelle
   return rest.length ? rest : NO_CANCELLED_OWN;
 }
 
+function projectedMove(m: HistoryAction["move"]): DeclaredAction["move"] {
+  if (!m) return undefined;
+  const category = m.category as MoveCategory;
+  return m.position ? { category, from: m.from, to: m.position } : { category };
+}
+
+// Na reconexão a fila é a fonte das coordenadas, inclusive em outro navegador.
+// A fila do mestre inclui terceiros. Só ownQueue pode completar declarações ausentes.
+function reconcileMoves(
+  declared: DeclaredAction[],
+  payload: MatchFullStatePayload,
+  source: DeclaredSource,
+  at: number,
+): DeclaredAction[] {
+  const pending = source === "queue" ? payload.queue : payload.ownQueue;
+  if (!pending) return declared;
+  const local = new Map(declared.map((d) => [d.id, d]));
+  const result = declared.filter((d) => d.status !== "queued");
+  for (const { actionId, action } of pending) {
+    const d = local.get(actionId);
+    if (d) {
+      if (d.status === "queued") result.push(action?.move ? { ...d, move: projectedMove(action.move) } : d);
+    } else if (source === "ownQueue" && action?.actorId && action.move) {
+      result.push({
+        id: actionId, actorId: action.actorId, at, status: "queued", fromComposer: false,
+        move: projectedMove(action.move),
+        ...(action.attack ? { attack: { targets: action.targetId ?? [], weapon: action.attack.weapon } } : {}),
+        ...(action.interact ? { interact: { kind: action.interact.kind, targets: action.targetId ?? [] } } : {}),
+      });
+    }
+  }
+  return result;
+}
+
 export function combatReducer(state: CombatState, action: CombatAction): CombatState {
   switch (action.type) {
+    case "MAP_CHANGED":
+    case "pending_moves": {
+      // Entre o retrato novo e a próxima projeção, a fila continua, sem coordenadas antigas.
+      const moves = action.type === "pending_moves"
+        ? new Map(action.payload.moves.map((m) => [m.actionId, m]))
+        : undefined;
+      return {
+        ...state,
+        declared: state.declared.map((d) => {
+          if (d.status === "open" || !d.move) return d;
+          if (!moves) return { ...d, move: { category: d.move.category } };
+          const projection = moves.get(d.id);
+          return projection ? { ...d, move: projectedMove(projection) } : d;
+        }),
+        queue: state.queue.map((q) => {
+          if (!q.action?.move || (moves && !moves.has(q.actionId))) return q;
+          const projection = moves?.get(q.actionId);
+          const move = { ...q.action.move, from: projection?.from, position: projection?.position };
+          return { ...q, action: { ...q.action, move } };
+        }),
+      };
+    }
+
     case "match_full_state": {
       const p = action.payload;
       const openTurn = p.openTurn ? { ...p.openTurn } : null;
@@ -304,12 +364,13 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
       const survivors = state.declared.filter(
         (d) => d.status === "queued" || (d.status === "open" && d.turnId === openTurn?.turnId),
       );
-      const { declared, lost } = reconcileDeclared(
+      const { declared: kept, lost } = reconcileDeclared(
         survivors, p, action.declaredSource ?? "ownQueue",
         new Set((p.ownReactions ?? []).flatMap((r) => r.consumedActionIds)),
       );
       const known = new Set([...state.lostCandidates, ...state.lostDeclared].map((d) => d.id));
       const { receivedAt: detectedAt } = stampOf(action);
+      const declared = reconcileMoves(kept, p, action.declaredSource ?? "ownQueue", detectedAt);
       return {
         ...state,
         scene: p.scene,
@@ -494,9 +555,7 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         status: "queued",
         fromComposer: false,
         at: stampOf(action).receivedAt,
-        ...(detail.move?.position
-          ? { move: { category: detail.move.category as MoveCategory, from: detail.move.from, to: detail.move.position } }
-          : {}),
+        move: projectedMove(detail.move),
         ...(detail.attack ? { attack: { targets: detail.targetId ?? [], weapon: detail.attack.weapon } } : {}),
         ...(detail.interact ? { interact: { kind: detail.interact.kind, targets: detail.targetId ?? [] } } : {}),
       };

@@ -19,7 +19,7 @@ function Probe() {
   });
   if (!game.map) return <div data-testid="probe" data-pending={String(game.boardPending)}>loading</div>;
   return (
-    <div data-testid="probe" data-cell-size={game.map.grid.cellSize} data-bg={game.map.bg?.url ?? "null"} />
+    <div data-testid="probe" data-map={game.map.id} data-cell-size={game.map.grid.cellSize} data-bg={game.map.bg?.url ?? "null"} />
   );
 }
 
@@ -288,4 +288,13 @@ describe("useGameTable — npc cards", () => {
     act(() => ws.onopen?.());
     expect(game!.pieceIdentities).toBe(game!.live.npcMap);
   });
+});
+
+it("prefers the active board over the lobby attachment and clears the background", async () => {
+  renderWithProviders(<Probe />);
+  const ws = await waitForSocket();
+  await vi.waitFor(() => expect(screen.getByTestId("probe")).toHaveAttribute("data-pending", "true"));
+  act(() => ws.emit("map_full_state", { mapUuid: "b", mapRevision: 1, grid: { cellSize: 32 }, bg: null }));
+  expect(screen.getByTestId("probe")).toHaveAttribute("data-map", "b");
+  expect(screen.getByTestId("probe")).toHaveAttribute("data-bg", "null");
 });

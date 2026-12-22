@@ -55,7 +55,9 @@ export function useActionComposerState({
   const [draft, setDraft] = useState<ActionDraft>(() => load(actorId));
   // Trocar de ator (o mestre alternando NPCs) carrega o rascunho DAQUELE ator.
   const [draftActor, setDraftActor] = useState(actorId);
-  if (draftActor !== actorId) {
+  const [draftMatch, setDraftMatch] = useState(matchId);
+  if (draftActor !== actorId || draftMatch !== matchId) {
+    setDraftMatch(matchId);
     setDraftActor(actorId);
     setDraft(load(actorId));
   }

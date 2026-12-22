@@ -22,6 +22,15 @@ const restTurn: HistoryTurn = {
 };
 
 describe("rowLine", () => {
+  it("uses the passage label when a previous map's door is absent from the live board", () => {
+    const row: HistoryRow = { ...restBase, kind: "master_action", masterAction: {
+      uuid: "door", happenedAt: "2026-01-01T00:00:30Z", kind: "wallInteract",
+      content: { wallIds: ["w1"], interact: "open" },
+    } };
+    expect(rowLine(row, () => "Desconhecido", "square").text).toBe("Mestre: abrir a passagem");
+    expect(rowLine(row, () => "Porta de madeira", "square").text).toBe("Mestre: abrir Porta de madeira");
+  });
+
   it("classifies a live hp loss as damage", () => {
     const l = line(liveRow({ kind: "hp_changed", ...stamp, characterId: "c1", hp: 8, maxHp: 20, hpChange: -12 }));
     expect(l.kind).toBe("damage");

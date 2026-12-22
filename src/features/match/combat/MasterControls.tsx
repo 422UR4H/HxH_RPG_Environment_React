@@ -238,7 +238,7 @@ const noop = () => {};
 /**
  * O painel do modo Arrumar (F12): quem pode ir ao mapa (participante sem peça, NPC da
  * campanha fora da partida — o servidor o inscreve ao pôr) e, com uma peça selecionada,
- * tirá-la. Nada aqui envia: tudo passa pela confirmação da página. `memo`: abrir e fechar gavetas não o refaz.
+ * tirá-la. Os gestos enviam a alteração pela página. `memo`: abrir e fechar gavetas não o refaz.
  */
 export const ArrangePanel = memo(function ArrangePanel({
   placeable,
@@ -259,8 +259,7 @@ export const ArrangePanel = memo(function ArrangePanel({
     <Picker aria-label="Arrumar o tabuleiro">
       <PanelTitle>Arrumar o tabuleiro</PanelTitle>
       <PanelHint>
-        Arraste uma peça para movê-la, ou {verb} nela para tirá-la do mapa. Nada muda antes de
-        você confirmar.
+        Arraste uma peça para movê-la, ou {verb} nela para tirá-la do mapa. As mudanças são imediatas.
       </PanelHint>
       {selectedName && (
         <SmallButton type="button" onClick={onRemove} title={`Tirar ${selectedName} do mapa`}>

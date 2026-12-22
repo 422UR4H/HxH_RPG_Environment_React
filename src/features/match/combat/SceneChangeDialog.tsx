@@ -8,6 +8,7 @@ import { ChoiceLabel, Toggle, Toggles } from "./choiceStyles";
 import type { ChangeScenePayload, SceneCategory } from "./combatMessages";
 import { combatErrorText } from "./combatErrorMessages";
 import type { WsError } from "./combatErrorMessages";
+import { SceneInitialDescription } from "./SceneInitialDescription";
 import { SCENE_LABEL } from "./sceneLabels";
 import ClockEditor from "../clock/ClockEditor";
 import FinalDescriptionField from "../clock/FinalDescriptionField";
@@ -137,10 +138,7 @@ export default function SceneChangeDialog({
               ))}
             </Toggles>
           </Field>
-          <Field>
-            <ChoiceLabel as="label" htmlFor="scene-desc">Descrição inicial</ChoiceLabel>
-            <DescInput id="scene-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
-          </Field>
+          <SceneInitialDescription id="scene-desc" value={description} onChange={setDescription} />
         </Section>
 
         {shownError && (
@@ -207,14 +205,4 @@ const Loading = styled.p`
   margin: 0;
   font-size: 14px;
   color: ${colors.textMuted};
-`;
-
-const DescInput = styled.input`
-  background: ${colors.surfaceInput};
-  color: ${colors.textPrimary};
-  border: 1px solid ${colors.surfaceInputHover};
-  border-radius: 8px;
-  font-size: 14px;
-  min-height: 40px;
-  padding: 0 10px;
 `;
