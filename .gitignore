@@ -38,3 +38,6 @@ coverage/.env
 
 # Claude Code local session config
 .claude/
+
+# Imagens dos mockups: ficam no disco e nos links das notas, para não pesar no histórico
+docs/superpowers/specs/2026-12-26-match-front-skill-tests-mockups/
