@@ -185,8 +185,9 @@ para `turns[].statusEffects` e `turns[].automaticTests`, inclusive em turnos ant
   ganha linha própria com o visual do cartão do mestre, salvo se estiver ligado a uma cobrança
   visível. Dentro do turno, as mudanças entram em ordem de `happenedAt` depois das ações do mestre.
   O teste automático do golpe ocupa a linha do Atordoado que criou ou somou, preservando o
-  “Revelar”. O `against` identifica o efeito. O `actionId` permite distingui-lo de uma aplicação
-  anterior no mesmo turno. Quem aguentou o golpe também ganha uma linha com o teste.
+  “Revelar”. O `against` identifica o efeito. A última mudança ligada à ação do turno pelo
+  `actionId` tem prioridade, mesmo se o mestre vinculou uma aplicação anterior à mesma ação
+  ou a uma reação. Quem aguentou o golpe também ganha uma linha com o teste.
 - **Texto:** `applied` "{Nome} ficou {estado}."; `edited` "{Rótulo} de {Nome} mudou."; `removed` "{Nome} não está
   mais {estado}." Morto: "{Nome} morreu." / "{Nome} voltou à vida." Com número ou apelido a linha ganha
   " ({Rótulo} {número} · {apelido})". Nomes: `historyNameOf(characters, nameOf)` (o `characters` do histórico
@@ -221,8 +222,11 @@ com `createdAt` igual. Só a primeira traz os testes e as alterações originais
 `historyTicks.ts` soma a duração dos trechos de história com `diffSeconds` e reúne as informações
 por personagem. `StatusTickCard` mostra a perda de Vida que o servidor entregou ao leitor e indica
 a morte mesmo quando a perda é zero. A faixa vermelha indica perda ou morte. Em cobrança devolvida,
-o cartão fica tracejado e a perda e a morte ficam riscadas. Os testes e as mudanças de status
-continuam valendo. Cobrança sem informação visível fica fora da lista.
+o cartão fica tracejado e a perda fica riscada. A tela só risca “Morreu” quando o personagem
+perdeu Vida na cobrança e o histórico confirma a remoção do mesmo efeito Morto a partir da
+devolução. Uma morte por frio continua valendo, mesmo se outro personagem recuperou Vida
+na mesma cobrança. Os testes e as mudanças de status continuam valendo. Cobrança sem informação
+visível fica fora da lista.
 
 As edições de um mesmo efeito ocupam uma linha, com o número do evento anterior quando disponível.
 Para pontos de recuperação, também é possível obter o valor anterior somando ao saldo final os
@@ -238,6 +242,8 @@ Sem motivo, a linha só informa a pausa.
 `useMatchCombat` relê o histórico ao receber `character_hp_changed`, `status_effects_updated`
 ou `automatic_tests`. Em tempo real, a primeira dessas mensagens abre uma janela fixa de cinco
 segundos para uma única leitura. A pausa força uma leitura imediata e cancela a pendente.
+Com o relógio parado, uma perda de Vida ou um teste agenda a leitura para o próximo ciclo.
+Se o turno fecha na mesma leva, a leitura do fechamento já inclui esses dados e substitui a agendada.
 A desconexão e a saída da mesa também cancelam o temporizador. Ao reconectar, `useGameTable`
 relê o histórico com o estado completo.
 

@@ -201,17 +201,21 @@ function hitDetail(test: HistoryAutomaticTest, nameOf: (id: string) => string, e
 
 function turnStatusDetails(turn: HistoryTurn, nameOf: (id: string) => string): HistoryDetail[] {
   const hits = turn.automaticTests.filter((test) => test.cause === "hit");
-  // O mesmo Atordoado pode ter sido aplicado antes no turno. O golpe que o soma tem actionId.
-  const linked = new Set(turn.statusEffects.filter((event) => event.actionId).map((event) => event.statusEffect.id));
-  const details = [...turn.statusEffects]
-    .sort((x, y) => Date.parse(x.happenedAt) - Date.parse(y.happenedAt))
-    .map((event) => {
-      if (event.change === "removed" || (!event.actionId && linked.has(event.statusEffect.id))) return statusDetail(event, nameOf);
-      const index = hits.findIndex((test) => test.against === event.statusEffect.id);
-      if (index < 0) return statusDetail(event, nameOf);
-      const [hit] = hits.splice(index, 1);
-      return hitDetail(hit, nameOf, event);
-    });
+  const events = [...turn.statusEffects].sort((x, y) => Date.parse(x.happenedAt) - Date.parse(y.happenedAt));
+  // O mestre pode ter ancorado a primeira aplicação na mesma ação. A soma do golpe é a última.
+  const closing = new Map<string, HistoryStatusEvent>();
+  for (const event of events) {
+    if (event.change === "removed") continue;
+    const id = event.statusEffect.id;
+    if (event.actionId === turn.action.uuid || closing.get(id)?.actionId !== turn.action.uuid) closing.set(id, event);
+  }
+  const details = events.map((event) => {
+    if (closing.get(event.statusEffect.id) !== event) return statusDetail(event, nameOf);
+    const index = hits.findIndex((test) => test.against === event.statusEffect.id);
+    if (index < 0) return statusDetail(event, nameOf);
+    const [hit] = hits.splice(index, 1);
+    return hitDetail(hit, nameOf, event);
+  });
   return [...details, ...hits.map((test) => hitDetail(test, nameOf))];
 }
 

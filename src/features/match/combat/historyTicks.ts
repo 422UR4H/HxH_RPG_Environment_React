@@ -13,6 +13,7 @@ type TickPerson = {
   name: string;
   hpLost?: number;
   died?: boolean;
+  deathReversed?: boolean;
   changes: TickChange[];
   tests: string[];
 };
@@ -94,11 +95,12 @@ export function tickLine(
       }
     }
   }
-  for (const [id, { event, before, edited }] of row.changes) {
+  for (const [id, { event, before, edited, deathReversed }] of row.changes) {
     const who = person(event.characterId);
     const effect = event.statusEffect;
     if (effect.kind === "dead" && event.change === "applied") {
       who.died = true;
+      who.deathReversed = deathReversed;
       continue;
     }
     const tests = byEffect.get(id) ?? [];

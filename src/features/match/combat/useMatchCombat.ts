@@ -134,9 +134,13 @@ export function useMatchCombat({
       if (msg.type === "match_full_state") {
         cancelHistoryTimer(); // A própria reconexão já relê o histórico.
         onFullStateRef.current?.();
-      } else if (historyClock.current?.running && TICK_TYPES.has(msg.type)) {
+      } else if (TICK_TYPES.has(msg.type)) {
         // Janela fixa desde a primeira mudança. Os segundos seguintes não adiam a leitura.
-        historyTimer.current ??= setTimeout(refreshHistory, 5000);
+        if (historyTimer.current !== undefined) return;
+        if (historyClock.current?.running) historyTimer.current = setTimeout(refreshHistory, 5000);
+        else if (msg.type === "status_effects_updated") refreshHistory();
+        // Se o turno fechar nesta leva, sua leitura imediata cobre também o dano e os testes.
+        else historyTimer.current = setTimeout(refreshHistory, 0);
       } else if (HISTORY_TYPES.has(msg.type) ||
         (msg.type === "clock_changed" && HISTORY_CLOCK_KINDS.has(msg.payload.change.kind))) {
         refreshHistory();

@@ -35,7 +35,7 @@ export default function StatusTickCard({ line, renderReveal }: {
             <Name>{who.name}</Name>
             {!!who.hpLost && <Hp $refunded={refunded}>−{who.hpLost} de Vida</Hp>}
           </Row>
-          {who.died && <Dead $refunded={refunded}>Morreu</Dead>}
+          {who.died && <Dead $reversed={who.deathReversed}>Morreu</Dead>}
           {who.changes.map((change) => {
             const { effect, text, note } = change;
             const Icon = statusIcon(effect);
@@ -86,9 +86,9 @@ const Hp = styled.span<{ $refunded: boolean }>`
   ${({ $refunded }) => $refunded && "text-decoration: line-through;"}
 `;
 
-const Dead = styled.div<{ $refunded: boolean }>`
+const Dead = styled.div<{ $reversed?: boolean }>`
   font-weight: 700;
-  ${({ $refunded }) => $refunded ? "text-decoration: line-through;" : css`color: ${colors.feedbackDangerText};`}
+  ${({ $reversed }) => $reversed ? "text-decoration: line-through;" : css`color: ${colors.feedbackDangerText};`}
 `;
 
 const Line = styled.div`

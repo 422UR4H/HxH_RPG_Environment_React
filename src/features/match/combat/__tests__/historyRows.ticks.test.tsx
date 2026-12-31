@@ -88,6 +88,32 @@ describe("historyRows status ticks", () => {
     expect(screen.getAllByTestId("event-row")).toHaveLength(1);
   });
 
+  it.each([
+    { description: "cold death", visible: [loss(0, true)] },
+    { description: "public death only", visible: [] },
+    { description: "loss without a confirmed revival", visible: [loss(2, true)] },
+  ])("does not strike through a $description on a mixed refund", ({ visible }) => {
+    const events = [
+      tick("t", { refundedAt: createdAt, characters: [...visible, { ...loss(5), characterId: "b" }] }),
+      status("s", "applied", { id: "dead-a", kind: "dead" }, "t"),
+      status("other", "removed", { id: "another-death", kind: "dead" }),
+    ];
+    render(<EventStream rows={rows(events)} nameOf={nameOf} gridKind="square" />);
+    expect(screen.getByText("−5 de Vida")).toHaveStyle({ textDecoration: "line-through" });
+    expect(screen.getByText("Morreu")).not.toHaveStyle({ textDecoration: "line-through" });
+  });
+
+  it("strikes through a death when the same Morto effect was removed after the refund", () => {
+    const events = [
+      tick("t", { refundedAt: createdAt, characters: [loss(60, true)] }),
+      status("s", "applied", { id: "dead-a", kind: "dead" }, "t"),
+      status("revived", "removed", { id: "dead-a", kind: "dead" }),
+    ];
+    render(<EventStream rows={rows(events)} nameOf={nameOf} gridKind="square" />);
+    expect(screen.getByText("Morreu")).toHaveStyle({ textDecoration: "line-through" });
+    expect(screen.getByText("Guarda voltou à vida.")).toBeInTheDocument();
+  });
+
   it("collapses all edits into one transition and keeps reveal and the test order", () => {
     const events = [
       status("old", "applied", { params: { points: 34 } }),
@@ -158,12 +184,12 @@ describe("historyRows status ticks", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("replaces only the hit effect, preserving reveal and adding a successful hit test", () => {
+  it.each([undefined, "hit", "reaction"])("replaces only the closing hit effect after an earlier change linked to %s", (actionId) => {
     const test = { ...recovery("t", 12), cause: "hit" as const, turnId: "turn", noDifficulty: undefined, difficulty: 20, passed: false };
     const turn: HistoryTurn = {
       uuid: "turn", createdAt, action: { uuid: "hit", actorId: "a", reactionKind: "" }, masterActions: [],
       statusEffects: [
-        { uuid: "s1", characterId: "a", change: "applied", happenedAt: createdAt,
+        { uuid: "s1", characterId: "a", change: "applied", happenedAt: createdAt, actionId,
           statusEffect: { id: "e", kind: "stunned", params: { points: 2 }, appliedAt: createdAt } },
         { uuid: "s2", characterId: "a", change: "edited", happenedAt: createdAt, actionId: "hit", revealed: false,
           statusEffect: { id: "e", kind: "stunned", params: { points: 8 }, appliedAt: createdAt, public: false } },

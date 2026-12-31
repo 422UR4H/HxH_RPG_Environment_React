@@ -305,12 +305,31 @@ describe("useMatchCombat: story clock sends", () => {
     expect(ok).toBe(false);
   });
 
-  it("refreshes immediately for HP and automatic tests while paused", () => {
+  it.each([false, true])("reads history once for HP, automatic tests and a turn closing in the same batch (status update: %s)", (status) => {
     const onHistoryChanged = vi.fn();
     const { ws } = mount({ onHistoryChanged });
-    act(() => ws.emit("character_hp_changed", { characterId: "a", hp: 9, maxHp: 10, hpChange: -1 }));
+    act(() => {
+      ws.emit("character_hp_changed", { characterId: "a", hp: 9, maxHp: 10, hpChange: -1 });
+      if (status) ws.emit("status_effects_updated", { characterId: "a", statusEffects: [] });
+      ws.emit("automatic_tests", { tests: [] });
+      ws.emit("turn_closed", { turnId: "turn" });
+      vi.advanceTimersByTime(0);
+    });
     expect(onHistoryChanged).toHaveBeenCalledTimes(1);
-    act(() => ws.emit("automatic_tests", { tests: [] }));
+  });
+
+  it("refreshes for isolated HP and automatic tests on the next tick while paused", () => {
+    const onHistoryChanged = vi.fn();
+    const { ws } = mount({ onHistoryChanged });
+    act(() => {
+      ws.emit("character_hp_changed", { characterId: "a", hp: 9, maxHp: 10, hpChange: -1 });
+      vi.advanceTimersByTime(0);
+    });
+    expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+    act(() => {
+      ws.emit("automatic_tests", { tests: [] });
+      vi.advanceTimersByTime(0);
+    });
     expect(onHistoryChanged).toHaveBeenCalledTimes(2);
   });
 

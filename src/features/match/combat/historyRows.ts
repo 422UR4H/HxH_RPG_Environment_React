@@ -13,7 +13,7 @@ type TickRow = RestBase & {
   kind: "statusTick";
   tickId: string;
   ticks: HistoryStatusTick[];
-  changes: Map<string, { event: HistoryStatusEvent; before?: StatusEffect; edited: boolean }>;
+  changes: Map<string, { event: HistoryStatusEvent; before?: StatusEffect; edited: boolean; deathReversed?: boolean }>;
 };
 
 export type HistoryRow =
@@ -144,9 +144,18 @@ export function historyRows(
 /** Liga pelo id, nunca pela hora: numa devolução parcial duas cobranças têm o mesmo carimbo. */
 function groupTicks(rows: HistoryRow[], events: Map<string, HistoryStatusEvent[]>): HistoryRow[] {
   if (!events.size) return rows;
+  const revivals = new Map<string, number>();
+  function recordRevival(event: HistoryStatusEvent) {
+    if (event.change === "removed" && event.statusEffect.kind === "dead") {
+      revivals.set(event.statusEffect.id, Date.parse(event.happenedAt));
+    }
+  }
   for (const row of rows) {
-    if (row.source === "rest" && row.kind === "status" && row.event.tickId) {
-      events.get(row.event.tickId)?.push(row.event);
+    if (row.source !== "rest") continue;
+    if (row.kind === "turn") row.turn.statusEffects.forEach(recordRevival);
+    if (row.kind === "status") {
+      if (row.event.tickId) events.get(row.event.tickId)?.push(row.event);
+      recordRevival(row.event);
     }
   }
 
@@ -185,7 +194,14 @@ function groupTicks(rows: HistoryRow[], events: Map<string, HistoryStatusEvent[]
       if (existing) {
         existing.event = event;
         existing.edited ||= event.change === "edited";
-      } else group.changes.set(id, { event, before: previous.get(id), edited: event.change === "edited" });
+      } else {
+        const revivedAt = revivals.get(id);
+        // A devolução de Vida não desfaz uma morte por frio. Exija a remoção do mesmo Morto.
+        const deathReversed = revivedAt !== undefined && tick.refundedAt !== undefined &&
+          revivedAt >= Date.parse(tick.refundedAt) &&
+          tick.characters.some((c) => c.characterId === event.characterId && c.died && c.hpLost > 0);
+        group.changes.set(id, { event, before: previous.get(id), edited: event.change === "edited", deathReversed });
+      }
       remember(event);
     }
   }
