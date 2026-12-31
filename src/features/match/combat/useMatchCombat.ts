@@ -255,6 +255,7 @@ export function useMatchCombat({
   return {
     state,
     clockAccount: clock.account,
+    clockPending: clock.active,
     clockCancelSeq: clock.cancelSeq,
     confirmClockAccount: clock.confirm,
     cancelClockAccount: clock.cancel,

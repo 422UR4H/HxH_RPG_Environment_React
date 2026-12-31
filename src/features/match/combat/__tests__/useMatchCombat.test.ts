@@ -266,12 +266,19 @@ describe("useMatchCombat: story clock sends", () => {
   it("sends each clock verb with the contract payload and returns true", () => {
     const { result, ws } = mount();
     const sentOf = () => ws.send.mock.calls.map(([m]) => JSON.parse(m as string));
+    const accepted = (kind: string, seq: number) => ws.emit("clock_changed", {
+      clock: { storyAt: "2000-01-01T09:00:00", running: false, seq }, change: { kind },
+    });
     act(() => {
       expect(result.current.send.setClockStart("08:30")).toBe(true);
       expect(result.current.send.adjustClock(600)).toBe(true);
+      accepted("adjust", 1);
       expect(result.current.send.adjustClock(300000, true)).toBe(true);
+      accepted("adjust", 2);
       expect(result.current.send.setClock("2000-01-02T08:00:00")).toBe(true);
+      accepted("set", 3);
       expect(result.current.send.setClock("2000-01-05T08:00:00", true)).toBe(true);
+      accepted("set", 4);
       expect(result.current.send.playClock()).toBe(true);
       expect(result.current.send.pauseClock()).toBe(true);
       expect(result.current.send.requestCombatSummary()).toBe(true);
@@ -595,6 +602,92 @@ describe("clock account", () => {
     expect(result.current.clockAccount?.stale).toBe(true);
     act(() => result.current.confirmClockAccount());
     expect(ws.sent(type)[3]).toEqual({ ...original, confirmPreview: "new" });
+  });
+
+  it("serializes quick advances until the first succeeds and confirms the second preview with its own delta", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(60);
+      result.current.send.adjustClock(3600);
+    });
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: 60 }]);
+    act(() => {
+      ws.emit("clock_changed", { clock: { storyAt: from, seq: 2 }, change: { kind: "adjust", deltaSeconds: 60 } });
+      ws.emit("clock_jump_preview", { ...preview, to: "2000-01-01T09:30:00" });
+    });
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: 60 }, { deltaSeconds: 3600 }]);
+    expect(result.current.clockAccount?.command.payload).toEqual({ deltaSeconds: 3600 });
+    act(() => result.current.confirmClockAccount());
+    expect(ws.sent("adjust_clock")[2]).toEqual({ deltaSeconds: 3600, confirmPreview: "first" });
+    expect(result.current.clockPending).toBe("adjust_clock");
+    act(() => ws.emit("clock_changed", { clock: { storyAt: to, seq: 3 }, change: { kind: "adjust" } }));
+    expect(result.current.clockPending).toBeNull();
+  });
+
+  it("only refunds the first rewind and drops queued steps once asked", () => {
+    const { result, ws } = mount();
+    const question = { from: to, to: from, characters: [{ characterId: "a", hpRefund: 60, hp: 48, maxHp: 48, revives: true }] };
+    act(() => {
+      result.current.send.adjustClock(-60);
+      result.current.send.adjustClock(-3600);
+      ws.emit("clock_changed", { clock: { storyAt: to, seq: 1 }, change: { kind: "pause", reason: "awaitingMaster" } });
+      ws.emit("clock_rewind_question", question);
+    });
+    act(() => result.current.confirmClockAccount());
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: -60 }, { deltaSeconds: -60, refundHp: true }]);
+    act(() => ws.emit("clock_changed", { clock: { storyAt: from, seq: 2 }, change: { kind: "adjust", deltaSeconds: -60 } }));
+    expect(result.current.clockPending).toBeNull();
+    expect(ws.sent("adjust_clock")).toHaveLength(2);
+  });
+
+  it.each(["cancel", "error"])("drops quick steps on %s without moving the clock", (reason) => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(60);
+      result.current.send.adjustClock(3600);
+      if (reason === "cancel") ws.emit("clock_jump_preview", preview);
+      else ws.emit("error", { sentType: "adjust_clock", code: "game_error" });
+    });
+    if (reason === "cancel") act(() => result.current.cancelClockAccount());
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: 60 }]);
+    expect(result.current.clockPending).toBeNull();
+  });
+
+  it("unlocks on refusal, scene change, and plain map revision without waiting for clock changes", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.setClock(to);
+      expect(result.current.send.changeScene(scene)).toBe(false);
+      ws.emit("error", { sentType: "set_clock", code: "clock_below_limit", message: "Limite" });
+    });
+    expect(result.current.clockPending).toBeNull();
+    act(() => {
+      expect(result.current.send.changeScene(scene)).toBe(true);
+      ws.emit("scene_changed", { sceneId: "next", ...scene });
+    });
+    expect(result.current.clockPending).toBeNull();
+    act(() => {
+      expect(result.current.send.changeMap({ mapUuid: "other", expectedRevision: 0 })).toBe(true);
+      ws.emit("map_full_state", { mapUuid: "current", mapRevision: 0, pieces: [] });
+    });
+    expect(result.current.clockPending).toBe("change_map");
+    act(() => ws.emit("map_full_state", { mapUuid: "other", mapRevision: 1, pieces: [] }));
+    expect(result.current.clockPending).toBeNull();
+    act(() => { expect(result.current.send.adjustClock(60)).toBe(true); });
+    expect(ws.sent("adjust_clock")).toHaveLength(1);
+  });
+
+  it("does not replay queued steps after a disconnect", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(60);
+      result.current.send.adjustClock(3600);
+      ws.emit("clock_jump_preview", preview);
+    });
+    act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
+    expect(result.current.clockAccount).toBeNull();
+    expect(result.current.clockPending).toBeNull();
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: 60 }]);
   });
 
   it("cancels without sending, then only refunds on rewind confirmation", () => {

@@ -11,24 +11,37 @@ type Pending = {
 };
 
 /**
- * A conta não identifica o comando. Guarde o último envio real, sem a resposta, para
+ * A conta não identifica o comando. Só um envio pode aguardar resposta por vez, para
  * reutilizar inclusive a revisão e a confirmação dos dias de treino. A referência
  * acompanha o socket mesmo quando duas mensagens chegam antes do próximo render.
  */
 export function useClockAccount(send: (command: ClockCommand, answer?: ClockAnswer) => boolean, connected: boolean) {
   const pending = useRef<Pending | null>(null);
+  const steps = useRef<Extract<ClockCommand, { type: "adjust_clock" }>[]>([]);
+  const [active, setActive] = useState<ClockCommand["type"] | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [cancelSeq, setCancelSeq] = useState(0);
 
   const request = useCallback((command: ClockCommand) => {
+    const current = pending.current;
+    if (current) {
+      // Só os atalhos relativos são cumulativos. Um envio absoluto não pode
+      // substituir o horário ou a revisão que o servidor está validando.
+      if (command.type !== "adjust_clock" || current.command.type !== "adjust_clock" || current.phase === "asking") return false;
+      steps.current.push(command);
+      return true;
+    }
     if (!send(command)) return false;
     pending.current = { command, phase: "sent" };
+    setActive(command.type);
     return true;
   }, [send]);
 
   const cancel = useCallback(() => {
     if (!pending.current) return;
     pending.current = null;
+    steps.current = [];
+    setActive(null);
     setAccount(null);
     setCancelSeq((seq) => seq + 1);
   }, []);
@@ -54,6 +67,9 @@ export function useClockAccount(send: (command: ClockCommand, answer?: ClockAnsw
     if (!current) return;
     const { command, phase } = current;
     if (msg.type === "clock_jump_preview" || msg.type === "clock_rewind_question") {
+      // Uma pergunta interrompe a sequência. Cancelar ou confirmar a conta
+      // nunca aplica, por surpresa, um segundo toque feito antes da pergunta.
+      steps.current = [];
       pending.current = { command, phase: "asking" };
       setAccount({ command, message: msg, stale: phase === "retrying" });
     } else if (msg.type === "match_full_state") {
@@ -65,7 +81,12 @@ export function useClockAccount(send: (command: ClockCommand, answer?: ClockAnsw
         (msg.payload.change.kind === "set" && command.type === "set_clock")
       ))
     )) {
+      const next = steps.current.shift();
       pending.current = null;
+      if (!next || !request(next)) {
+        steps.current = [];
+        setActive(null);
+      }
     }
   };
 
@@ -81,11 +102,11 @@ export function useClockAccount(send: (command: ClockCommand, answer?: ClockAnsw
       else cancel();
       return true;
     }
-    pending.current = null;
+    cancel();
     return false;
   };
 
-  return { account, cancelSeq, request, confirm, cancel, receive, changedMap, retryStale };
+  return { account, active, cancelSeq, request, confirm, cancel, receive, changedMap, retryStale };
 }
 
 /** Ao cancelar a conta, só o bloqueio do envio anterior vence. Os campos da janela ficam montados. */

@@ -15,8 +15,8 @@ partida. Tudo mora em `src/features/match/clock/`; as páginas só montam as pe�
 O relógio é **do servidor**. O front não tem estado otimista: toda ação do mestre (`send.adjustClock`,
 `send.setClock`, `send.playClock`, `send.pauseClock`, `send.setClockStart`, `send.requestCombatSummary`,
 `send.endMatch`, expostos por `useMatchCombat` a partir de `useMatchWs`) só envia; a tela muda quando
-o `clock_changed` volta. Cada helper devolve `boolean` (`false` = o socket estava fechado e nada saiu),
-e os diálogos usam isso para não ficar esperando uma resposta que nunca virá.
+o `clock_changed` volta. Cada envio devolve um `boolean`. Os diálogos só aguardam resposta quando
+o pedido sai. Um atalho relativo também pode ser aceito na fila enquanto o anterior aguarda resposta.
 
 O `combatReducer.ts` guarda quatro fatias.
 
@@ -154,6 +154,13 @@ identifica o comando. Por isso `useClockAccount`, ligado a `useMatchCombat`, gua
 que saiu pelo socket com todos os campos originais. O salto de mais de dois dias passa primeiro
 pela pergunta sobre os dias de treino. Só depois o servidor calcula a conta.
 
+Um pedido por vez aguarda resposta. O painel indica “Aguardando…” e permite mais atalhos
+relativos durante um ajuste. Se o servidor aplicar o ajuste diretamente, o próximo sai em ordem.
+Uma prévia, uma pergunta de devolução, uma recusa ou a desconexão descarta os toques acumulados.
+Assim, dispensar ou confirmar uma conta não dispara outro ajuste por acidente. Para o relógio,
+o aceite vem em `clock_changed` de `adjust` ou `set`. Uma cena libera o envio em `scene_changed`
+e uma troca de mapa na mudança de revisão, mesmo sem mexer na hora.
+
 - Quando alguém perderia Vida ou morreria de frio, chega `clock_jump_preview`. A janela
   `ClockAccount` aparece no centro, só para o mestre, por cima do painel ou diálogo em uso.
   A duração vem de `from` e `to` por `storyTime.ts`. Inclui o segundo do round se o servidor o
@@ -240,7 +247,10 @@ fechado cai no layout de roleplay (com mensagem, no segundo caso).
 - **Resumo** (`CombatSummaryBlock`): "N rounds disputados = X s, já no relógio", "+1 s ao encerrar" se
   `activeRoundCounts`, e os **hiatos** (intervalos sem disputa que só o mestre sabe quanto duraram)
   com `HIATUS_MESSAGE`; sem hiatos, "Nenhum hiato: o combate foi contínuo.".
-- **Hora exata do fim:** `ClockEditor` com `base = minimum = summary.minimumStoryAt`,
+- **Hora exata do fim:** o valor inicial e o mínimo do `ClockEditor` são `summary.minimumStoryAt`.
+  A base para medir o salto é o instante anterior ao fechamento. Com `activeRoundCounts`, ela fica
+  um segundo antes do mínimo e avançar dois dias a partir do mínimo exige confirmação de 172.801 s.
+  O editor usa
   `allowUnchanged` (pode aceitar o mínimo) e motivo "os rounds do combate já estão no relógio". O
   botão principal é o do editor, que conhece o mínimo e o salto longo; `send` junta `storyAt` e
   `confirmLongSkip` ao `change_scene`.

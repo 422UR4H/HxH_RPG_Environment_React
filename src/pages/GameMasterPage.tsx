@@ -1354,6 +1354,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 anchorRef={clockAnchorRef}
                 dying={dying}
                 lastChange={state.clock.lastChange}
+                pending={combat.clockPending}
                 onAdjust={combat.send.adjustClock}
                 onSet={combat.send.setClock}
                 onPlay={combat.send.playClock}
@@ -1526,6 +1527,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       {changingMap && (
         <MapChangeDialog
           clockCancelSeq={combat.clockCancelSeq}
+          clockBusy={!!combat.clockPending}
           token={token} campaignId={campaignId} mapUuid={map?.id}
           mapRevision={game.mapRevision} visitedMapUuids={live.visitedMapUuids ?? []}
           store={clockStore} roundMode={state.roundMode} scene={state.scene}
@@ -1536,6 +1538,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       )}
       <SceneChangeDialog
         clockCancelSeq={combat.clockCancelSeq}
+        clockBusy={!!combat.clockPending}
         open={sceneDialog}
         currentCategory={sceneFlow.currentCategory}
         summary={sceneFlow.summary}

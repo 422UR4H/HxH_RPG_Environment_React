@@ -49,6 +49,7 @@ type Props = {
   requestCombatSummary: () => boolean;
   nameOf: (id: string) => string;
   clockCancelSeq?: number;
+  clockBusy?: boolean;
   onConfirm: (payload: ChangeMapPayload) => boolean | void;
   onCancel: () => void;
 };
@@ -113,6 +114,7 @@ export default function MapChangeDialog({
   requestCombatSummary,
   nameOf,
   clockCancelSeq = 0,
+  clockBusy = false,
   onConfirm,
   onCancel,
 }: Props) {
@@ -197,7 +199,7 @@ export default function MapChangeDialog({
   const at = target && minimum && compareStory(target, minimum) > 0 ? target : minimum;
   if (target && target !== at) setTarget(null);
   const delta = canEdit && at && now ? diffSeconds(at, now) : 0;
-  const blocked = !selected || pending || loading || maps.isError;
+  const blocked = !selected || pending || clockBusy || loading || maps.isError;
   const submit = (confirmed: boolean) => {
     if (blocked) return;
     if (delta > LONG_SKIP_SECONDS && !confirmed) {
@@ -331,7 +333,7 @@ export default function MapChangeDialog({
             <CancelButton type="button" onClick={onCancel}>
               Cancelar
             </CancelButton>
-            <AccentConfirmButton ref={submitButton} type="button" disabled={blocked} onClick={() => submit(false)}>
+            <AccentConfirmButton ref={submitButton} type="button" disabled={blocked} aria-busy={pending || clockBusy || undefined} onClick={() => submit(false)}>
               Trocar mapa
             </AccentConfirmButton>
           </Buttons>

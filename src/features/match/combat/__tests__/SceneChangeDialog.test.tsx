@@ -142,6 +142,25 @@ describe("SceneChangeDialog", () => {
     });
   });
 
+  it.each([
+    ["12", false],
+    ["13", true],
+  ] as const)("measures two days to second %s from before the counted round closes", async (seconds, longSkip) => {
+    const { onConfirm, user } = setup({ currentCategory: "battle", summary: SUMMARY });
+    expect(screen.getByLabelText("Segundos")).toHaveValue("13");
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole("button", { name: "Próximo dia" }));
+    if (seconds === "12") fireEvent.keyDown(screen.getByLabelText("Segundos"), { key: "ArrowDown" });
+    await user.click(screen.getByRole("button", { name: "Encerrar combate e trocar de cena" }));
+    if (longSkip) {
+      expect(onConfirm).not.toHaveBeenCalled();
+      expect(screen.getByText(/Avançar \+2 dias 1 s/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Avançar" }));
+    }
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ storyAt: "2000-01-03T08:30:" + seconds, confirmLongSkip: longSkip }),
+    );
+  });
+
   it("battle submit after a long skip sends confirmLongSkip true once confirmed", async () => {
     const { onConfirm, user } = setup({ currentCategory: "battle", summary: SUMMARY });
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Próximo dia" }));

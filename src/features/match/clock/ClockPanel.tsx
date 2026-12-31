@@ -16,7 +16,7 @@ import { alpha, colors } from "../../../styles/tokens";
 import type { RoundMode } from "../combat/combatMessages";
 import { PanelTitle } from "../combat/panelStyles";
 import ClockEditor from "./ClockEditor";
-import type { ClockChange, LimitReason } from "./clockMessages";
+import type { ClockChange, ClockCommand, LimitReason } from "./clockMessages";
 import { LIMIT_REASON_COPY } from "./limitReasons";
 import { CLOCK_PANEL_Z_INDEX, CLOCK_PILL_BOTTOM_CSS } from "./clockLayout";
 import { addSeconds, compareStory, formatDateBR, formatDelta, formatTime } from "./storyTime";
@@ -59,7 +59,9 @@ export default function ClockPanel({
   onAnimationEnd,
   dying,
   lastChange,
+  pending,
 }: {
+  pending?: ClockCommand["type"] | null;
   dying?: readonly TextPart[] | null;
   lastChange?: ClockChange | null;
   /** Entrando, saindo ou parado (`usePresence` da página): saindo, o painel segue montado e sem toque. */
@@ -151,12 +153,14 @@ export default function ClockPanel({
     delta < 0 && now !== null && limitAt !== null && compareStory(addSeconds(now, delta), limitAt) < 0;
   const limitLine = now && limitAt ? limitText(now, limitAt, limitReason) : null;
   const race = roundMode === "Race";
+  const busy = !!pending;
   const playBlocked = !running && race;
 
   const deltaButton = ({ label, delta }: { label: string; delta: number }) => {
-    const blocked = crossesLimit(delta);
+    const limited = crossesLimit(delta);
+    const blocked = limited || (busy && pending !== "adjust_clock");
     return (
-      <Tooltip key={label} label={limitLine ?? ""} enabled={blocked} stretch>
+      <Tooltip key={label} label={limitLine ?? ""} enabled={limited} stretch>
         <Chip
           type="button"
           aria-disabled={blocked || undefined}
@@ -173,6 +177,7 @@ export default function ClockPanel({
       ref={panelRef}
       role="dialog"
       aria-label="Controles do relógio"
+      aria-busy={busy || undefined}
       tabIndex={-1}
       data-closing={phase === "exit" || undefined}
       inert={phase === "exit"}
@@ -190,6 +195,7 @@ export default function ClockPanel({
             minimumReason={limitReason ? LIMIT_REASON_COPY[limitReason] : undefined}
             initial={editing.initial}
             submitLabel="Aplicar"
+            pending={busy}
             onSubmit={onSet}
             onCancel={() => setEditing(null)}
           />
@@ -198,10 +204,10 @@ export default function ClockPanel({
       ) : (
         <>
           <Head>
-            <BigTime type="button" aria-label={`Editar hora (${formatTime(now)})`} onClick={() => openEditor(now, now)}>
+            <BigTime type="button" disabled={busy} aria-label={`Editar hora (${formatTime(now)})`} onClick={() => openEditor(now, now)}>
               {formatTime(now)}
             </BigTime>
-            <DateText>{formatDateBR(now)}</DateText>
+            <DateText>{busy ? "Aguardando…" : formatDateBR(now)}</DateText>
             {limitLine && <Limit data-testid="clock-limit">{limitLine}</Limit>}
           </Head>
 
@@ -215,8 +221,8 @@ export default function ClockPanel({
             <PlayButton
               type="button"
               $running={running}
-              aria-disabled={playBlocked || undefined}
-              onClick={playBlocked ? undefined : running ? onPause : onPlay}
+              aria-disabled={playBlocked || busy || undefined}
+              onClick={playBlocked || busy ? undefined : running ? onPause : onPlay}
             >
               <Glyph aria-hidden="true">{running ? "❚❚" : "▶"}</Glyph>
               {running ? "Pausar" : "Tempo real"}
@@ -232,7 +238,7 @@ export default function ClockPanel({
           <ChipRow>{QUICK.map(deltaButton)}</ChipRow>
 
           <SecondaryRow>
-            <TextButton type="button" onClick={() => openEditor(now, addSeconds(now, DAY))}>
+            <TextButton type="button" disabled={busy} onClick={() => openEditor(now, addSeconds(now, DAY))}>
               Passar dias
             </TextButton>
             <TextButton

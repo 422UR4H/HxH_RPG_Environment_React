@@ -217,6 +217,7 @@ export default function ClockEditor({
   initial,
   showSeconds = true,
   allowUnchanged = false,
+  pending = false,
   submitLabel,
   cancelLabel,
   onSubmit,
@@ -231,6 +232,7 @@ export default function ClockEditor({
   showSeconds?: boolean;
   /** Enviar sem mexer vale (o fim do combate pode ser exatamente o mínimo). */
   allowUnchanged?: boolean;
+  pending?: boolean;
   submitLabel: string;
   cancelLabel?: string;
   onSubmit: (storyAt: string, confirmLongSkip: boolean) => void;
@@ -253,7 +255,7 @@ export default function ClockEditor({
   const delta = diffSeconds(value, base);
   const belowMinimum = minimum !== null && compareStory(value, minimum) < 0;
   const unchanged = delta === 0;
-  const blocked = belowMinimum || (unchanged && !allowUnchanged);
+  const blocked = pending || belowMinimum || (unchanged && !allowUnchanged);
 
   const submit = () => {
     if (blocked) return;
@@ -299,6 +301,7 @@ export default function ClockEditor({
         <SubmitButton
           type="button"
           aria-disabled={blocked || undefined}
+          aria-busy={pending || undefined}
           aria-describedby={belowMinimum ? reasonId : undefined}
           onClick={submit}
         >

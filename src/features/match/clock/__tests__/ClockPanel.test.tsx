@@ -122,6 +122,20 @@ describe("ClockPanel", () => {
     expect(onAdjust.mock.calls).toEqual([[3600], [60]]);
   });
 
+  it("signals a pending adjustment without dropping the next quick step or allowing a competing set", async () => {
+    const onAdjust = vi.fn();
+    render(
+      <ClockPanel clock={view()} roundMode="Free" pending="adjust_clock" onAdjust={onAdjust}
+        onSet={vi.fn()} onPlay={vi.fn()} onPause={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Aguardando…")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "+1 h" }));
+    expect(onAdjust).toHaveBeenCalledWith(3600);
+    await userEvent.click(screen.getByRole("button", { name: "Passar dias" }));
+    expect(screen.queryByText("Aplicar")).toBeNull();
+  });
+
   it("plays in the free regime", async () => {
     const { onPlay } = setup();
     await userEvent.click(screen.getByRole("button", { name: /Tempo real/ }));
