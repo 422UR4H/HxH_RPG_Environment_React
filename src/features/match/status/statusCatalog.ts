@@ -12,6 +12,9 @@ export type StatusFamily = "body" | "bodyPart" | "sense" | "test" | "life" | "ai
 
 type KindInfo = { family: StatusFamily; label: string; icon: IconType };
 
+/** Subidas da barra no degrau 5 até a morte por frio. */
+export const LETHAL_COLD_RISES = 30;
+
 // A ordem das chaves é a ordem do diagrama dentro da família.
 const KINDS: Record<StatusEffectKind, KindInfo> = {
   paralyzed: { family: "body", label: "Paralisado", icon: GiElectric },

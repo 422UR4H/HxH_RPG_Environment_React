@@ -26,7 +26,7 @@ export default function WhoSeesField({ kind, value, onChange }: Props) {
       </FieldLabel>
       <Segmented ariaLabel="Quem vê" items={items} value={value} onChange={onChange} />
       {!value && <HelpLine>cada um mantém o seu</HelpLine>}
-      {kind === "freezing" && (value === "everyone" || value === "choose") && (
+      {kind === "freezing" && standard === "everyone" && (value === "everyone" || value === "choose") && (
         <HelpLine>Os outros veem só o nome e se ele está no frio ou se aquecendo.</HelpLine>
       )}
       {value === "choose" && (

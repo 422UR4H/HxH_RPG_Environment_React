@@ -22,7 +22,7 @@ import StatusLayer, { FormScrollBody, WindowBody, WindowClose, WindowHead } from
 import StatusPicker from "./StatusPicker";
 import StatusBottomSheet from "./StatusBottomSheet";
 import { SheetHeaderBar, StatusTitle } from "./StatusSheetHeader";
-import { applied, useStatusCommand } from "./useStatusCommand";
+import { applied, type SendStatus, useStatusCommand } from "./useStatusCommand";
 
 export type ApplyStatusSheetProps = {
   /** Os personagens da partida (peça de gungi, nome, classe). */
@@ -31,7 +31,7 @@ export type ApplyStatusSheetProps = {
   ownerOf: (characterId: string) => StatusOwner;
   /** Já abre marcado em "Aplicar em". */
   initialRecipientId: string;
-  send: (payload: ApplyStatusEffectPayload) => void;
+  send: SendStatus<ApplyStatusEffectPayload>;
   lastError: WsError | null;
   onClose: () => void;
 };

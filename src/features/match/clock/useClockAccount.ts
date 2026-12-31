@@ -96,8 +96,11 @@ export function useClockAccount(send: (command: ClockCommand, answer?: ClockAnsw
 
   const retryStale = ({ code, sentType }: Pick<WsError, "code" | "sentType">) => {
     const current = pending.current;
-    if (!current || current.command.type !== sentType) return false;
-    if (current.phase === "confirming" && (code === "clock_preview_stale" || code === "invalid_payload")) {
+    if (!current) return false;
+    // O servidor não identifica o comando na prévia vencida. O último envio pode ser de outra tela.
+    const stale = current.phase === "confirming" && code === "clock_preview_stale";
+    if (!stale && current.command.type !== sentType) return false;
+    if (stale || (current.phase === "confirming" && code === "invalid_payload")) {
       if (send(current.command)) pending.current = { ...current, phase: "retrying" };
       else cancel();
       return true;

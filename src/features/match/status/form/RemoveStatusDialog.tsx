@@ -13,7 +13,7 @@ import { ErrorBox, Ghost } from "./ConfirmApplyStep";
 import NumberStepper from "./NumberStepper";
 import StatusLayer, { ScrollBody } from "./StatusLayer";
 import { hasColdEffects, REMOVE_SENT_TYPE, withoutRestoreRefused } from "./removeStatus";
-import { removed, useStatusCommand } from "./useStatusCommand";
+import { removed, type SendStatus, useStatusCommand } from "./useStatusCommand";
 
 export type RemoveStatusDialogProps = {
   effect: StatusEffect;
@@ -21,7 +21,7 @@ export type RemoveStatusDialogProps = {
   characterName: string;
   statusEffects: Readonly<Record<string, readonly StatusEffect[]>>;
   lastError: WsError | null;
-  send: (payload: RemoveStatusEffectPayload) => void;
+  send: SendStatus<RemoveStatusEffectPayload>;
   nameOf: (characterId: string) => string;
   gridKind: GridKind;
   /** Reducer do mestre: a ação como a fila a mostrava ao ser cancelada. */

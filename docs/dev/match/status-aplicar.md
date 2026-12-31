@@ -90,8 +90,9 @@ As setas de Teste e das caixas de personagens medem 36 × 27 px a 10 px da direi
 O texto de ajuda mora num "?" ao lado do rótulo (`FieldHelp` em `formControls.tsx`, aberto por `Tooltip`: mouse, foco e
 toque). O "?" tem 22 px (`HELP_SIZE`; a margem negativa na linha de 18 px é derivada dele). O anel de foco do "?", do
 campo numérico e da faixa é verde (`colors.brandAccent`), não o amarelo de antes.
-Escolher indica que os marcados com o olho veem os status. No Congelando, Todos e Escolher explicam também
-que os outros veem só o nome e a situação. Até a mudança do contrato, o padrão continua Mestre e alvo.
+Escolher indica que os marcados com o olho veem os status. No Congelando, o padrão continua Mestre e alvo.
+Em Todos e Escolher, o servidor ainda envia os detalhes do frio aos demais leitores. A orientação sobre
+ver apenas o nome e a situação depende da [projeção resumida para terceiros](status-na-mesa.md).
 
 ### "já aplicado"
 Na lista (`StatusPicker`), exceto os quatro tipos que somam, o status que todos os marcados em "Aplicar em" já têm fica apagado, com a etiqueta
@@ -174,7 +175,11 @@ o conjunto completo do tipo. O servidor conserva a reserva e os contadores.
 
 ## Correlação com o servidor (R8, `useStatusCommand`)
 
-O comando fica pendente até uma recusa ou uma atualização compatível. O servidor envia uma lista por personagem
+Se o socket estiver fechado, o envio de Aplicar, Salvar ou Tirar devolve `false`. O formulário conserva o
+rascunho e o mestre pode tentar de novo. O editor só registra o pedido de remoção quando o envio sai,
+para que o desaparecimento do efeito por outra causa não abra Revelar.
+
+Depois do envio, o comando fica pendente até uma recusa ou uma atualização compatível. O servidor envia uma lista por personagem
 e a aplicação em lote é atômica. Por isso basta um alvo com o resultado esperado. `useStatusCommand` guarda a lista
 anterior, o erro anterior e a condição de sucesso.
 

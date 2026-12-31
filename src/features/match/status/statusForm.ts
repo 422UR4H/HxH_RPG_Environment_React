@@ -19,6 +19,8 @@ const DOMAINS: Domain[] = ["attack", "defense", "movement", "dodge"];
 const FACES: Face[] = ["touch", "balance", "preemption"];
 
 // Contrato §3: kinds cujo padrão de visibilidade é "público". Os demais são escondidos.
+// Antes de incluir freezing, confirme também o corte da barra e dos contadores para terceiros.
+// O padrão público habilita a orientação sobre essa projeção em WhoSeesField.
 const PUBLIC_KINDS: ReadonlySet<StatusEffectKind> = new Set([
   "stunned", "unconscious", "restrained", "burning", "asphyxiating", "prone", "airborne", "openGuard", "dead",
 ]);

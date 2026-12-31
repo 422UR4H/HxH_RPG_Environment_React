@@ -17,7 +17,7 @@ import StatusFormFields from "./StatusFormFields";
 import StatusLayer, { FormScrollBody, WindowBody, WindowClose, WindowHead } from "./StatusLayer";
 import { SheetHeaderBar, StatusTitle } from "./StatusSheetHeader";
 import { useRecoveryPicker } from "./useRecoveryPicker";
-import { edited, removed, useStatusCommand } from "./useStatusCommand";
+import { edited, removed, type SendStatus, useStatusCommand } from "./useStatusCommand";
 
 const EDIT_SENT_TYPE = "edit_status_effect";
 
@@ -34,7 +34,7 @@ export type EditStatusSheetProps = Pick<
   statusEffects: Readonly<Record<string, readonly StatusEffect[]>>;
   ownerOf: (characterId: string) => StatusOwner;
   /** `edit_status_effect`. (`send` vem do Tirar: `remove_status_effect`.) */
-  sendEdit: (payload: EditStatusEffectPayload) => void;
+  sendEdit: SendStatus<EditStatusEffectPayload>;
   lastError: WsError | null;
   onClose: () => void;
 };

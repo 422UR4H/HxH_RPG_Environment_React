@@ -542,12 +542,14 @@ describe("status parameters", () => {
     expect(send.mock.calls[0][0].bringAlong).toEqual({ prone: false });
   });
 
-  it("explains partial cold visibility only to a wider audience", () => {
+  it.each(["Todos", "Escolher"])("does not promise redacted cold details when sharing with %s", (audience) => {
     setup();
     click(/^Congelando/);
+    expect(screen.getByRole("radio", { name: /^Mestre e alvo/ })).toBeChecked();
+    pick(audience);
+    expect(screen.getByRole("radio", { name: audience })).toBeChecked();
     expect(screen.queryByText(/Os outros veem só/)).toBeNull();
-    pick("Todos");
-    expect(screen.getByText(/Os outros veem só/)).toBeVisible();
+    if (audience === "Escolher") expect(screen.getByText(/Marcados com/)).toBeVisible();
   });
 });
 

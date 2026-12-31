@@ -166,9 +166,11 @@ e uma troca de mapa na mudança de revisão, mesmo sem mexer na hora.
   A duração vem de `from` e `to` por `storyTime.ts`. Inclui o segundo do round se o servidor o
   tiver contado. Aparecem primeiro as mortes, depois as maiores perdas de Vida e por fim quem
   só perde status. Uma morte com `hpLost: 0` diz “Morre de frio”, sem números.
-- Confirmar envia o comando guardado com `confirmPreview` igual ao `previewId`. Se a confirmação
-  recebe `clock_preview_stale` ou `invalid_payload`, o hook repete o comando original sem a
-  confirmação. A recusa fica fora do banner. A conta que vier avisa “Algo mudou na mesa. Esta é
+- Confirmar envia o comando guardado com `confirmPreview` igual ao `previewId`. Durante essa confirmação,
+  `clock_preview_stale` faz o hook repetir o comando original sem a confirmação. O código identifica
+  uma prévia vencida mesmo quando o servidor omite `sentType` e o último envio foi uma troca de regime.
+  Com `invalid_payload`, o hook só repete se o tipo do comando também coincidir.
+  A recusa tratada fica fora do banner. A conta que vier avisa “Algo mudou na mesa. Esta é
   a conta nova.”. Se ninguém mais perder Vida ou morrer, o servidor aplica o avanço diretamente.
   As outras recusas seguem o caminho normal, inclusive um erro no pedido sem confirmação.
 - Se houver Vida para devolver, o recuo traz `clock_rewind_question`. O mestre vê os valores

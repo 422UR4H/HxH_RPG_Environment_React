@@ -33,7 +33,12 @@ Uma tabela por `kind`: família, nome, ícone (`react-icons/gi`). A ordem das ch
 - Preso mostra “· CD 25” na etiqueta e na caixa da peça só se o servidor enviar `difficulty.value`.
   A CD não entra na faixa de ícones.
 - Congelando fica em Sobrevivência, junto de Asfixiando. Conforme o contrato atual, o padrão ainda é
-  mestre e alvo. Se o mestre compartilhar, cada pessoa vê os campos que o servidor mandar. Com
+  mestre e alvo. Em Todos (`public`) ou Escolher (`players`), o servidor ainda envia a terceiros
+  incluídos a barra, a intensidade e os contadores do frio. O formulário omite a promessa de que
+  os outros veem só o nome e a situação. Antes de incluir `freezing` em `PUBLIC_KINDS`, confirme
+  no servidor o novo padrão e a projeção resumida para terceiros nos dois modos. Essa inclusão
+  também habilita a orientação em `WhoSeesField`.
+  A tela mostra os campos que o servidor mandar. Com
   `cold.bar` positivo, a etiqueta e a faixa mostram a barra. Com zero, o número some. Quem recebe só
   a situação vê “Congelando · no frio” ou “Congelando · se aquecendo”. A indicação de aquecimento
   aparece também ao lado da barra.

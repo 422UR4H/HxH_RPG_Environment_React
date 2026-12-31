@@ -15,13 +15,17 @@ const tick = (uuid: string, fields: Partial<HistoryStatusTick> = {}): HistoryRou
   uuid, kind: "statusTick", createdAt,
   statusTick: { cause: "clock", from, to, characters: [], tests: [], ...fields },
 });
-const status = (uuid: string, change: HistoryStatusEvent["change"], effect: Partial<StatusEffect>, tickId?: string): HistoryRoundEvent => ({
-  uuid, kind: "statusEffect", createdAt,
+const status = (uuid: string, change: HistoryStatusEvent["change"], effect: Partial<StatusEffect>, tickId?: string, at = createdAt): Extract<HistoryRoundEvent, { kind: "statusEffect" }> => ({
+  uuid, kind: "statusEffect", createdAt: at,
   statusEffect: {
-    uuid, change, characterId: "a", happenedAt: createdAt, tickId,
+    uuid, change, characterId: "a", happenedAt: at, tickId,
     statusEffect: { id: "e", kind: "stunned", appliedAt: createdAt, params: {}, ...effect },
     ...(effect.public === false && { revealed: false }),
   },
+});
+const turnWith = (event: HistoryStatusEvent): HistoryTurn => ({
+  uuid: "turn", createdAt, finishedAt: "2026-01-01T00:01:03Z", action: { uuid: "hit", actorId: "a", reactionKind: "" },
+  masterActions: [], automaticTests: [], statusEffects: [{ ...event, turnId: "turn" }],
 });
 const recovery = (id: string, total: number): HistoryAutomaticTest => ({
   id, characterId: "a", state: "rolled", producer: "system", display: "afterRoll", origin: "automatic", cause: "clock",
@@ -40,6 +44,21 @@ function lines(...events: HistoryRoundEvent[]) {
 }
 
 describe("historyRows status ticks", () => {
+  it("uses in-turn status times without moving the turn card ahead of an intervening clock charge", () => {
+    const during = "2026-01-01T00:01:00.1235Z";
+    const after = "2026-01-01T00:01:05Z";
+    const turn = turnWith(status("start", "applied", { params: { points: 34 } }).statusEffect);
+    const cards = rows([
+      { ...tick("first"), createdAt: during },
+      status("one", "edited", { params: { points: 20 } }, "first", during),
+      { ...tick("second"), createdAt: after },
+      status("two", "edited", { params: { points: 4 } }, "second", after),
+    ], [turn]);
+    expect(cards).toMatchObject([{ tickId: "first" }, { kind: "turn" }, { tickId: "second" }]);
+    expect(rowLine(cards[0], nameOf, "square")).toMatchObject({ people: [{ changes: [{ text: "34 → 20" }] }] });
+    expect(rowLine(cards[2], nameOf, "square")).toMatchObject({ people: [{ changes: [{ text: "20 → 4" }] }] });
+  });
+
   it("keeps the refunded charge and its partial replacement at the same instant", () => {
     const cards = lines(
       tick("original", { cause: "realTime", characters: [loss(60, true)], refundedAt: createdAt, tests: [recovery("t", 4)] }),
@@ -101,6 +120,40 @@ describe("historyRows status ticks", () => {
     render(<EventStream rows={rows(events)} nameOf={nameOf} gridKind="square" />);
     expect(screen.getByText("−5 de Vida")).toHaveStyle({ textDecoration: "line-through" });
     expect(screen.getByText("Morreu")).not.toHaveStyle({ textDecoration: "line-through" });
+  });
+
+  it("does not count a later manual removal in a turn as a refund revival", () => {
+    const dead = { id: "dead-a", kind: "dead" } as const;
+    const events = [
+      tick("t", { refundedAt: "2026-01-01T00:01:01Z", characters: [loss(2, true)] }),
+      status("s", "applied", dead, "t"),
+    ];
+    const turn = turnWith(status("manual", "removed", dead, undefined, "2026-01-01T00:01:02Z").statusEffect);
+    expect(rowLine(rows(events, [turn])[0], nameOf, "square"))
+      .toMatchObject({ people: [{ hpLost: 2, died: true, deathReversed: false }] });
+  });
+
+  it("keeps a lethal cold rise despite HP loss and a subsequent removal outside a turn", () => {
+    const dead = { id: "dead-a", kind: "dead" } as const;
+    const cards = lines(
+      tick("t", { refundedAt: "2026-01-01T00:01:01Z", characters: [loss(2, true)] }),
+      status("cold", "edited", { id: "freezing", kind: "freezing", params: {
+        cold: { mode: "cold", bar: 95, step: 5, unconsciousRises: 30 },
+      } }, "t"),
+      status("s", "applied", dead, "t"),
+      status("manual", "removed", dead, undefined, "2026-01-01T00:01:02Z"),
+    );
+    expect(cards[0]).toMatchObject({ people: [{ hpLost: 2, died: true, deathReversed: false }] });
+  });
+
+  it("does not count a manual removal just before the refund within the same millisecond", () => {
+    const dead = { id: "dead-a", kind: "dead" } as const;
+    const cards = lines(
+      tick("t", { refundedAt: "2026-01-01T00:01:01.000055Z", characters: [loss(2, true)] }),
+      status("s", "applied", dead, "t"),
+      status("manual", "removed", dead, undefined, "2026-01-01T00:01:01.000054Z"),
+    );
+    expect(cards[0]).toMatchObject({ people: [{ died: true, deathReversed: false }] });
   });
 
   it("strikes through a death when the same Morto effect was removed after the refund", () => {

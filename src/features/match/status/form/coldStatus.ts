@@ -1,7 +1,7 @@
 import type { StatusEffect, StatusEffectParams } from "../../combat/combatMessages";
 import { attributeNames, skillNames } from "../../skills/skillSubjects";
 import { joinPt } from "../playerStatus";
-import { statusLabel } from "../statusCatalog";
+import { LETHAL_COLD_RISES, statusLabel } from "../statusCatalog";
 import type { StatusFormValues } from "../statusForm";
 
 export const COLD = [
@@ -73,7 +73,7 @@ export function countdown({ cold, intensity }: StatusEffectParams) {
   if (mode === "cold") {
     const seconds = cold.intervalSeconds ?? (intensity && intervals[intensity - 1]);
     if (step !== 5 || unconsciousRises === undefined || !seconds) return;
-    return { label: "Morre de frio em", time: duration((30 - unconsciousRises) * seconds - elapsed) };
+    return { label: "Morre de frio em", time: duration((LETHAL_COLD_RISES - unconsciousRises) * seconds - elapsed) };
   }
   if (descents === undefined || !bar || step === 0) return;
   return {

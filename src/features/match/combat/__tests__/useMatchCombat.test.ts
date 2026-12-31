@@ -674,6 +674,39 @@ describe("clock account", () => {
     expect(ws.sent(type)[3]).toEqual({ ...original, confirmPreview: "new" });
   });
 
+  it("refreshes a stale preview without sentType after an intervening round mode change", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(259200, true);
+      ws.emit("clock_jump_preview", preview);
+    });
+    act(() => {
+      result.current.confirmClockAccount();
+      result.current.send.changeRoundMode("Race");
+      ws.emit("error", { code: "clock_preview_stale", message: "A situação mudou desde a prévia. Peça o salto de novo." });
+    });
+    expect(result.current.state.lastError).toBeNull();
+    expect(ws.sent("adjust_clock")[2]).toEqual({ deltaSeconds: 259200, confirmLongSkip: true });
+    act(() => ws.emit("clock_jump_preview", { ...preview, previewId: "new" }));
+    expect(result.current.clockAccount?.stale).toBe(true);
+  });
+
+  it("does not retry a clock confirmation on an unrelated invalid payload", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(60);
+      ws.emit("clock_jump_preview", preview);
+    });
+    act(() => {
+      result.current.confirmClockAccount();
+      result.current.send.changeRoundMode("Race");
+      ws.emit("error", { code: "invalid_payload", message: "Regime inválido." });
+    });
+    expect(result.current.state.lastError?.sentType).toBe("change_round_mode");
+    expect(ws.sent("adjust_clock")).toHaveLength(2);
+    expect(result.current.clockPending).toBe("adjust_clock");
+  });
+
   it("serializes quick advances until the first succeeds and confirms the second preview with its own delta", () => {
     const { result, ws } = mount();
     act(() => {

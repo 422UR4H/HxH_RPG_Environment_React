@@ -224,12 +224,18 @@ com `createdAt` igual. Só a primeira traz os testes e as alterações originais
 por personagem. `StatusTickCard` mostra a perda de Vida que o servidor entregou ao leitor e indica
 a morte mesmo quando a perda é zero. A faixa vermelha indica perda ou morte. Em cobrança devolvida,
 o cartão fica tracejado e a perda fica riscada. A tela só risca “Morreu” quando o personagem
-perdeu Vida na cobrança e o histórico confirma a remoção do mesmo efeito Morto a partir da
-devolução. Uma morte por frio continua valendo, mesmo se outro personagem recuperou Vida
-na mesma cobrança. Os testes e as mudanças de status continuam valendo. Cobrança sem informação
+perdeu Vida na cobrança e o histórico mostra a remoção do mesmo efeito Morto fora de turno a partir da
+devolução. Se o mesmo personagem atingiu a 30ª subida após ficar inconsciente no frio
+(`cold.unconsciousRises` na mesma cobrança), a morte continua valendo mesmo com perda de Vida.
+Sem esse contador, o histórico não distingue uma remoção manual posterior fora de turno da remoção
+pela devolução. Os horários dos dois eventos da devolução podem diferir, e o servidor não envia
+um vínculo entre eles. Os testes e as mudanças de status continuam valendo. Cobrança sem informação
 visível fica fora da lista.
 
 As edições de um mesmo efeito ocupam uma linha, com o número do evento anterior quando disponível.
+Para obter esse número, `historyRows` ordena as mudanças por `happenedAt` com precisão de microssegundos.
+Assim, uma cobrança durante um turno considera as alterações que já aconteceram nele. O cartão do
+turno continua na posição do fechamento e o vínculo de cada mudança com a cobrança segue o `tickId`.
 Para pontos de recuperação, também é possível obter o valor anterior somando ao saldo final os
 testes do efeito. A tela nunca deduz a Vida, a CD ou a barra de frio. Um teste fica junto do
 efeito correspondente ou sozinho quando o evento está ausente. Com dois ou mais no mesmo

@@ -3,6 +3,7 @@ import type { ClockChange } from "../clock/clockMessages";
 import type { RoundMode } from "./combatMessages";
 import type { HistoryAction, HistoryMasterAction, HistoryScene, HistoryStatusEvent, HistoryStatusTick, HistoryTurn, MatchHistory } from "../../../types/matchHistory";
 import type { StatusEffect } from "./combatMessages";
+import { LETHAL_COLD_RISES } from "../status/statusCatalog";
 
 type RestBase = { source: "rest"; key: string; at: number };
 
@@ -141,38 +142,54 @@ export function historyRows(
   return groupTicks(ordered, tickEvents);
 }
 
-/** Liga pelo id, nunca pela hora: numa devolução parcial duas cobranças têm o mesmo carimbo. */
-function groupTicks(rows: HistoryRow[], events: Map<string, HistoryStatusEvent[]>): HistoryRow[] {
-  if (!events.size) return rows;
+// O histórico usa RFC3339Nano com precisão de microssegundos. Date.parse descarta as últimas casas.
+function microseconds(instant: string) {
+  const fraction = /\.(\d+)/.exec(instant)?.[1] ?? "";
+  return Date.parse(instant) * 1000 + Number(fraction.padEnd(6, "0").slice(3, 6));
+}
+
+/** Uma cobrança pode acontecer entre duas mudanças de um turno cujo cartão só aparece ao fechar. */
+function statusTimeline(rows: HistoryRow[], events: Map<string, HistoryStatusEvent[]>) {
+  const timeline: { at: number; event: HistoryStatusEvent }[] = [];
   const revivals = new Map<string, number>();
-  function recordRevival(event: HistoryStatusEvent) {
-    if (event.change === "removed" && event.statusEffect.kind === "dead") {
-      revivals.set(event.statusEffect.id, Date.parse(event.happenedAt));
-    }
-  }
   for (const row of rows) {
     if (row.source !== "rest") continue;
-    if (row.kind === "turn") row.turn.statusEffects.forEach(recordRevival);
-    if (row.kind === "status") {
-      if (row.event.tickId) events.get(row.event.tickId)?.push(row.event);
-      recordRevival(row.event);
+    if (row.kind === "turn") {
+      for (const event of row.turn.statusEffects) timeline.push({ at: microseconds(event.happenedAt), event });
+    } else if (row.kind === "status") {
+      const { event } = row;
+      const at = microseconds(event.happenedAt);
+      timeline.push({ at, event });
+      // A devolução é sempre fora do turno, até quando o mestre recua com um turno aberto.
+      if (!event.turnId && !event.actionId && !event.tickId && event.change === "removed" && event.statusEffect.kind === "dead") {
+        revivals.set(event.statusEffect.id, at);
+      }
     }
   }
 
-  const result: HistoryRow[] = [];
   const previous = new Map<string, StatusEffect>();
-  function remember(event: HistoryStatusEvent) {
+  const before = new Map<HistoryStatusEvent, StatusEffect>();
+  for (const { event } of timeline.sort((a, b) => a.at - b.at)) {
     const effect = event.statusEffect;
+    if (event.tickId) {
+      events.get(event.tickId)?.push(event);
+      const prior = previous.get(effect.id);
+      if (prior) before.set(event, prior);
+    }
     if (event.change === "removed") previous.delete(effect.id);
     else previous.set(effect.id, effect);
   }
+  return { before, revivals };
+}
+
+/** Liga pelo id, nunca pela hora: numa devolução parcial duas cobranças têm o mesmo carimbo. */
+function groupTicks(rows: HistoryRow[], events: Map<string, HistoryStatusEvent[]>): HistoryRow[] {
+  if (!events.size) return rows;
+  const { before, revivals } = statusTimeline(rows, events);
+  const result: HistoryRow[] = [];
   for (const row of rows) {
     if (row.source === "live" || row.kind !== "statusTick") {
-      if (row.source === "rest" && row.kind === "status") {
-        if (row.event.tickId && events.has(row.event.tickId)) continue;
-        remember(row.event);
-      }
-      if (row.source === "rest" && row.kind === "turn") row.turn.statusEffects.forEach(remember);
+      if (row.source === "rest" && row.kind === "status" && row.event.tickId && events.has(row.event.tickId)) continue;
       result.push(row);
       continue;
     }
@@ -196,13 +213,14 @@ function groupTicks(rows: HistoryRow[], events: Map<string, HistoryStatusEvent[]
         existing.edited ||= event.change === "edited";
       } else {
         const revivedAt = revivals.get(id);
-        // A devolução de Vida não desfaz uma morte por frio. Exija a remoção do mesmo Morto.
+        // Uma morte por frio persiste mesmo quando a mesma cobrança também descontou Vida.
         const deathReversed = revivedAt !== undefined && tick.refundedAt !== undefined &&
-          revivedAt >= Date.parse(tick.refundedAt) &&
-          tick.characters.some((c) => c.characterId === event.characterId && c.died && c.hpLost > 0);
-        group.changes.set(id, { event, before: previous.get(id), edited: event.change === "edited", deathReversed });
+          revivedAt >= microseconds(tick.refundedAt) &&
+          tick.characters.some((c) => c.characterId === event.characterId && c.died && c.hpLost > 0) &&
+          !changes.some(({ characterId, statusEffect }) => characterId === event.characterId &&
+            statusEffect.kind === "freezing" && statusEffect.params.cold?.unconsciousRises === LETHAL_COLD_RISES);
+        group.changes.set(id, { event, before: before.get(event), edited: event.change === "edited", deathReversed });
       }
-      remember(event);
     }
   }
   return result;

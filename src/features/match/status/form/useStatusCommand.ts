@@ -7,6 +7,7 @@ import { fromEffect, matchingEffect, matchesMetadata, toParams } from "../status
 type Lists = Readonly<Record<string, readonly StatusEffect[] | undefined>>;
 type Result = (before: Lists, after: Lists) => boolean;
 type Sent = { matches: Result; before: Lists; baseError: WsError | null };
+export type SendStatus<Payload> = (payload: Payload) => boolean | void;
 
 type Options = {
   statusEffects: Lists;
@@ -69,10 +70,10 @@ export function useStatusCommand({ statusEffects, lastError, sentType, onSuccess
     }
   }, [sent, lastError, sentType, statusEffects, succeeded]);
 
-  const run = (matches: Result, send: () => void) => {
+  const run = (matches: Result, send: () => boolean | void) => {
     setRefusal(null);
+    if (send() === false) return;
     setSent({ matches, before: statusEffects, baseError: lastError });
-    send();
   };
   const reset = () => {
     setSent(null);

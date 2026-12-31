@@ -18,6 +18,7 @@ import EditStatusSheet from "./EditStatusSheet";
 import { StatusBehindProvider } from "./statusStack";
 import RemoveStatusDialog from "./RemoveStatusDialog";
 import { REMOVE_SENT_TYPE } from "./removeStatus";
+import type { SendStatus } from "./useStatusCommand";
 
 /** Qual tela de status do mestre está aberta (a página guarda; as portas de entrada a trocam). */
 export type StatusScreen =
@@ -42,9 +43,9 @@ type Props = {
   ownerOf: (characterId: string) => StatusOwner;
   nameOf: (characterId: string) => string;
   gridKind: GridKind;
-  applyStatusEffect: (payload: ApplyStatusEffectPayload) => void;
-  editStatusEffect: (payload: EditStatusEffectPayload) => void;
-  removeStatusEffect: (payload: RemoveStatusEffectPayload) => void;
+  applyStatusEffect: SendStatus<ApplyStatusEffectPayload>;
+  editStatusEffect: SendStatus<EditStatusEffectPayload>;
+  removeStatusEffect: SendStatus<RemoveStatusEffectPayload>;
 };
 
 /**
@@ -83,10 +84,11 @@ export default function MasterStatusEditor({
     onClose();
   });
   const sendRemove = useLatestCallback((payload: RemoveStatusEffectPayload) => {
+    if (removeStatusEffect(payload) === false) return false;
     if (screen && screen.mode !== "apply" && effect && payload.statusEffectId === effect.id) {
       asked.current = { effect, characterId: screen.characterId };
     }
-    removeStatusEffect(payload);
+    return true;
   });
   // Outra tela (outro modo, personagem ou efeito): o Tirar pendente era da tela anterior e não vale mais, senão o
   // fechamento da nova tela avisaria a página de uma remoção que ela nunca pediu.
