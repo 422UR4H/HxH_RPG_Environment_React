@@ -1,7 +1,8 @@
 # Testes de perícia na mesa (front): design de produto
 
 > Escrito pela sessão de Product Design (2026-12-26 a 2026-12-30). É o documento que quem planeja e implementa o front lê.
-> A **fase 1 está detalhada e pode ser despachada**; as fases 2 a 6 têm escopo e ganham a seção delas antes de cada despacho.
+> A **fase 1 está detalhada**; só o campo "Teste" espera o dono escolher o arranjo do diagrama (§6.1). As fases 2 a 6 têm escopo e ganham a
+> seção delas antes de cada despacho.
 > Marcação: **[dono]** decidido pelo dono; **[PO]** regra respondida pela PO; **[PD]** desenho desta sessão, sem objeção do dono.
 > Os itens **[PD, revisar]** nasceram ao escrever este documento, e o dono ainda não os viu (lista na §8).
 
@@ -18,6 +19,7 @@
    | `f1-relogio-v4` | a conta do tempo, o aviso de morte, o painel | https://claude.ai/artifact/GVPBPPDCAReAZaZ3jLaLR8 |
    | `f1-soltar-v1` | o aviso "Soltar" | https://claude.ai/artifact/XTWLF1Be6LYHUMkVqbfdKX |
    | `f1-historico-v1` | os status no histórico | https://claude.ai/artifact/QsE6QN5xZmBkUWAhkL8TkN |
+   | `f2-teste-v2` | o diagrama de perícias (campo "Teste") e o botão de regime | https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz |
 
    O `f1-congelando-v2` mostra "Mestre e alvo" como padrão de "Quem vê". **Vale "Todos"** (§4.4).
 3. O Design System (link em `src/styles/CLAUDE.md`) e os `CLAUDE.md` do front (raiz, `src/components/`, `src/styles/`, `src/pages/`).
@@ -105,9 +107,9 @@ Contrato: `match-status-effects.md` §4, §5, "Mudanças da fase 3, PR 1" e "PR 
   [PD, revisar].
 - "Como sai": **Fim da causa** (`cause`, padrão), **Com testes** (`recovery`), **Com tratamento** (`treatment`). `points` e `recoveryTest` só
   vão com "Com testes".
-- **Teste** (`recoveryTest`): Tenacidade já escolhida. A lista traz primeiro Tenacidade, Vitalidade, Energia, Resiliência e Força de Vontade; depois,
-  as outras perícias e os atributos, em ordem alfabética. O Tato entra três vezes (toque, equilíbrio, preempção, no campo `face`). Resiliência é
-  atributo (`{ "attribute": "Resilience" }`) [PD, revisar].
+- **Teste** (`recoveryTest`): Tenacidade já escolhida. Por fora, o campo é o do mockup (nome e seta); tocar abre o **diagrama de perícias** (§6.1) [dono,
+  2026-12-30] por cima do formulário, e escolher volta para ele. Não é mais uma lista suspensa. Com Tato, o jeito aparece embaixo do campo (`face`).
+  Resiliência é atributo (`{ "attribute": "Resilience" }`).
 - **Os nomes das perícias em português não existem no front.** Crie um lugar só para eles, a partir de `System_X_System/docs/game/ficha-de-personagem/pericias.md`.
   As fases 2 e 3 usam o mesmo.
 - **Anulado**, embaixo de "Peso nos testes" [PO]: "Testes de visão: **falham sozinhos**." e, só na Visão, "Ataque, defesa e esquiva: **1 de
@@ -299,6 +301,17 @@ Contrato: `match-history.md`, "Mudanças da fase 3, PR 2". Código: `matchHistor
 `status-aplicar.md` (campos, somar, dados da CD, botão no fim), `status-na-mesa.md` (número da etiqueta, quem vê o Congelando), `status-destaque.md` (avisos,
 "Soltar", cartão da cobrança), `relogio-da-historia.md` (a conta, a volta, a parada antes da morte, o painel) e `troca-de-mapa.md` (a conta na troca).
 
+### 4.13 O botão de regime com turno aberto [PO, 2026-12-30]
+
+O PR #161 do back passa a recusar a troca Livre ↔ Disputado com turno aberto (contrato: `match-combat-ws.md`, `change_round_mode`).
+
+- Com turno aberto (`openTurn`, inclusive na reconexão), a opção que **não** está valendo fica desligada; a que vale continua acesa.
+- Padrão dos botões desligados da mesa: `aria-disabled` e `Tooltip`, no toque e no mouse, com "Feche o turno antes de trocar o regime.".
+- Vale nos dois lugares do `RoundModeSwitch`: o topo da mesa (`HeaderRound`) e o topo da Fila, no celular em pé.
+- Fechar um turno e abrir o seguinte no mesmo comando não religa o botão, nem por um instante.
+- O erro do servidor ("Feche o turno aberto antes de trocar o regime do round.") continua no banner, para o caso de os dois se cruzarem.
+- Doc vivo: `docs/dev/match/layout-da-mesa.md`.
+
 ## 5. Fases 2 a 6
 
 O escopo está na §3. Cada uma ganha a sua seção aqui, com mockups aprovados, antes de ser despachada.
@@ -309,10 +322,28 @@ O escopo está na §3. Cada uma ganha a sua seção aqui, com mockups aprovados,
 - Entrar no Congelando por teste usa o formulário da §4.5 na consequência da falha.
 - O painel vem preenchido ao trocar entre repelir e ataque; a finta aceita um alvo só, travado no front [dono].
 
-## 7. Lacuna para a PO
+### 6.1 O diagrama de perícias [dono, 2026-12-30]
+
+**Um componente só, para mestre e jogadores, em todo lugar em que se escolhe um teste:** o campo "Teste" dos status (fase 1), o pedido do mestre, mudar a troca, usar
+outra perícia (fase 2) e os testes da ação (fase 3). Nasce na fase 1. Mockup: `f2-teste-v2`.
+
+- ⏳ **Arranjo:** o dono escolhe entre 1 (tudo em volta, recomendada), 2 (um atributo de cada vez) e 3 (cartões). O resto desta seção vale para as três.
+- **Ordem, a do rascunho do dono:** RES: Vitalidade, Energia, Defesa. Con: Tenacidade, Curar, Respiração. SEN: Visão, Audição, Olfato, Tato, Paladar. Dex: Reflexo,
+  Furtividade, Precisão. FLX: Acrobacia, Evasão, Deslizar. Cel: Ligeireza, Repelir, Finta. AGI: Aceleração, Freio, Rapidez. Str: Agarrar, Forçar, Carga.
+- **Em lista:** Mental (Resiliência, Adaptabilidade, Julgamento, Criatividade) e Nen (Foco, Força de Vontade, Autoconhecimento, Controle de Aura), só com o título "Nen".
+  MOP e AOP não fazem teste. Os atributos mentais intermediários ficam fora até o desenho do diagrama mental fechar.
+- Todo atributo também se testa: tocar nele escolhe o atributo.
+- **Tato aparece uma vez.** Depois de escolhido, a tela pergunta o jeito: Toque (padrão), Equilíbrio ou Preempção.
+- O losango é o `GlowDiagram` com a geometria física, já aceso, sem a animação de entrada. As siglas são as da ficha. A ficha não muda.
+- A escolhida fica no verde de selecionado e o atributo dela ganha o contorno verde. A que está sendo trocada fica apagada e não se toca. Para o jogador, cada uma mostra o valor
+  da ficha dele.
+- Linhas de 44 px no toque, em qualquer tela; 34 px só com mouse. Ao abrir com uma já escolhida, a tela rola até ela.
+
+## 7. Lacunas para a PO
 
 - **L1 (fase 5):** o limite da Carga desconta as penalidades de status, inclusive de um status que o jogador não vê. Se a tela mostrar o limite da ficha, a recusa do
   servidor denuncia o status escondido. Adiada pelo dono para a fase 5.
+- **L2 (fase 2):** o resultado do jogador deve mostrar o número que se somou aos dados [dono, 2026-12-30], e o contrato não o manda a ele. Ver as notas.
 
 ## 8. Decisões novas deste documento, para o dono revisar
 
@@ -322,6 +353,6 @@ Não travam o começo; todas são fáceis de trocar.
 2. "Preso · CD 25" na etiqueta, para quem pode ver a CD.
 3. A linha "Os outros veem só o nome e se ele está no frio ou se aquecendo." no formulário do Congelando.
 4. ~~O aviso de Vida sem número~~: respondida pelo dono em 2026-12-30, vale a perda por segundo (§4.4).
-5. A frase do Lento ao jogador, os textos do "Confira", o motivo do Aplicar bloqueado e a ordem da lista de testes.
+5. A frase do Lento ao jogador, os textos do "Confira", o motivo do Aplicar bloqueado.
 6. Somar em vários de uma vez: uma linha por pessoa e "cada um mantém o seu".
 7. Campos lado a lado viram um embaixo do outro onde "Pontos para se recuperar" não cabe.

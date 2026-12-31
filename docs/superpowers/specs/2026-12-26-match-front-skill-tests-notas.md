@@ -40,6 +40,11 @@ Cada fase leva a sua parte do histórico. Fora: o redesenho do movimento e a per
 - **L1 (fase 5 do front):** o limite da Carga ("valor de Carga + 10") desconta as penalidades de status, inclusive de um
   status que o jogador não vê. Se a tela mostrar o limite da ficha, a recusa do servidor denuncia o status escondido.
   Adiada pelo dono para a hora da fase 5 (2026-12-26).
+- **L2 (fase 2 do front, 2026-12-30):** o dono quer ver, no resultado do jogador, o número que se somou aos dados (9 + 8 + 5 = 22). O
+  contrato manda a ele só `dice` e `total` e proíbe deduzir o que não veio. Pedido: um campo no teste do jogador com o que de fato
+  somou (perícia mais modificadores), ausente quando não há `total` ou `dice`. Ele já chega nesse número com total menos dados; só no
+  erro crítico, pela metade arredondada, fica um ponto de dúvida. A decidir pela PO: se uma penalidade de um status que ele não vê
+  pode aparecer assim (ficha 9, tela 6).
 
 ## Fase 1, parte A: os formulários de status (proposta de 2026-12-26; aprovada em 2026-12-28)
 
@@ -416,3 +421,54 @@ A janela da conta vale também para a troca de mapa (`change_map`, #138 do front
   afetam o site, mas pesariam para sempre no histórico e deixam o PR ilegível.
 - Aviso de Vida ao jogador: "por segundo", não "por rodada" [dono, 2026-12-30]. Com a intensidade fora de um múltiplo de 10, "a cada 10 segundos",
   que é a conta exata.
+
+## Fase 2: teste pedido pelo mestre
+
+### v1 (2026-12-30), à espera do dono: `f2-teste-v1.html`
+
+Link: https://claude.ai/artifact/C41xpsLGh16HLAbmsSwR1W. Decisões do PD, a confirmar:
+
+- **Aba nova "Testes"** na navegação do mestre: "Pedir teste" em cima e os pedidos abertos embaixo. O número na aba conta as trocas que
+  esperam o mestre. O ícone dela é um dado; por isso o de "Partida" (hoje o dado 🎲) vira pessoas à mesa.
+- **Perícia primeiro, formulário depois**, como em Aplicar status (na janela, lado a lado). O nome do atributo é botão: testa o atributo.
+  Tato entra três vezes. "Últimas que você pediu" fica no aparelho.
+- **"Quem vê o teste"** junta duas coisas do contrato: Todos = `public: true`; Só quem testa = `public: false`; Só o mestre =
+  `displayMode: "secret"` (some "Quem vê a CD"). Mandar `public` só se o mestre mexeu; o padrão segue `skillTestPrivateByDefault`.
+  "Quem vê a CD": Todos = `explicit`; depois do teste = `afterRoll`; Só o mestre = `hidden`.
+- No celular em pé, o que tem padrão fica recolhido (Quem vê, Rolagem, Se falhar, Ajuste por personagem); nas outras telas, aberto.
+- O botão diz o que acontece: "Pedir a…" ou "Rolar agora por…" (só NPCs, ou secreto: o sistema resolve na hora).
+- **O pedido fecha sozinho** quando todos têm resultado: o front manda `conclude_skill_test_batch` com a preferência guardada. O cartão
+  fica na aba até o mestre tirar no X. "Concluir" só existe enquanto falta alguém. Na reconexão, um lote aberto sem ninguém
+  pendente também é concluído.
+- A troca pendente sobe para o topo do pedido. "Aceitar" e "Negar" valem no toque; "Mudar" abre perícia, CD e vantagem (perícia igual à
+  pedida = `accept` com ajustes; outra = `replace`). Com outra aba aberta, um aviso sobre o mapa leva à decisão.
+- **O cartão do jogador** fica sobre o mapa, sem X enquanto espera por ele; o resultado aparece no mesmo lugar. Quem não testa vê o cartão
+  já com X. Em "Usar outra perícia", a lista mostra o valor dele em cada uma (da ficha), sem Nen para quem não despertou.
+- O jogador não recebe o valor da perícia nem a consequência: o cartão mostra os dados, o total e o desfecho; status e Vida chegam pelos
+  avisos que já existem.
+
+### v2 (2026-12-30), à espera do dono: `f2-teste-v2.html`
+
+Link: https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz. As telas que não aparecem nela continuam como na v1.
+
+- **A lista de perícias vira diagrama** [dono], sempre o mesmo, para mestre e jogadores: pedir, "Mudar" a troca (sem lista suspensa), usar outra perícia
+  e o campo "Teste" dos status da fase 1. Regras no spec, §6.1. Três arranjos: 1, tudo em volta do losango (o rascunho do dono, recomendado:
+  mostra tudo de uma vez e resolve num toque); 2, um atributo de cada vez (a folha mais baixa, mas dois toques e nada à vista); 3, cartões
+  (o mais fácil de ler, mas rola mais). Descartado: perícias por dentro do losango, porque os textos caíam em cima da luz.
+- **Saem da v1:** Tato três vezes, "Últimas que você pediu" e a lista em colunas.
+- **Corrige a v1:** o jogador vê o Nen inteiro. Foco, Força de Vontade e Autoconhecimento são de todos; só Controle de Aura pede o despertar, e o
+  sistema ainda não trava isso.
+- **"Todos os jogadores" e "Todos os NPCs" acendem quando for verdade** [dono], mesmo marcados um a um. Tocar no aceso desmarca o grupo; no apagado,
+  marca, sem mexer no outro. Os dois podem estar acesos. Grupo vazio não tem botão. Se alguém novo entra na mesa, o botão apaga sozinho.
+- **O resultado do jogador mostra a conta** [dono]: valor, "+", dado, "+", dado e o total. O "+" é branco, Roboto 900. No celular estreito tudo diminui;
+  nome comprido quebra com hífen e, se nem assim couber, a conta desce para a linha de baixo. Crítico: "crítico: 29 × 2". Erro crítico:
+  "erro crítico: metade de 11". Sem dados (passivo ou falha automática), só o total. Depende da L2.
+- **"Tirar daqui" no lugar do X** quando todos rolaram [PD]: o dono não entendeu o X. O botão só tira o cartão da aba do mestre; o resultado fica no
+  histórico e nada muda para os jogadores.
+- **"Quem vê o teste" começa no padrão da perícia** e muda junto com ela (e com o jeito do Tato), até o mestre mexer. Um status escondido em "Se falhar"
+  também muda o padrão (contrato, §7).
+- **A aba "Testes" fica, "por enquanto"** [dono]. O incômodo dele: pedir teste é o "Agir" do mestre. A ideia era pôr o pedido na aba Agir quando ele não age
+  por um NPC com alvo, e ter a aba só no tablet em pé e no computador. Ficou porque é nela que o mestre espera os resultados. Rever depois do uso.
+- **No computador,** o formulário já aparece antes da escolha, com o botão bloqueado ("Escolha o que testar.").
+- **Regime com turno aberto** [PO]: a outra opção fica desligada, com o motivo. No spec da fase 1, §4.13.
+- **Imagens** [dono]: fora dos repositórios. Regra no `CLAUDE.md` raiz e no `.gitignore` do front.
