@@ -6,7 +6,7 @@ import { media, RAIL_WIDTH } from "../../../../styles/breakpoints";
 import { MOTION_OPEN_EASING, MOTION_OPEN_MS } from "../../../../styles/motion";
 import { SCROLLBAR_SIZE, scopedScrollbar, scrollbarPalettes } from "../../../../styles/scrollbar";
 import { colors } from "../../../../styles/tokens";
-import { SHEET_BORDER, SHEET_PADDING, WINDOW_BORDER, WINDOW_CLOSE } from "./closePlacement";
+import { BESIDE_CLOSE_ROOM, SHEET_BAR_HEIGHT, SHEET_BORDER, SHEET_PADDING, WINDOW_BORDER, WINDOW_CLOSE } from "./closePlacement";
 import { SHEET_GAP, sheetBehind, sheetFrame } from "./sheetFrame";
 import { useStatusBehind } from "./statusStack";
 import { useBackSurfaceTop } from "./useBackSurfaceTop";
@@ -157,16 +157,35 @@ export const ScrollBody = styled.div`
 `;
 
 /** No formulário o título e as ações rolam. A linha separa o conteúdo da faixa do X. */
-export function FormScrollBody({ children }: { children: ReactNode }) {
+export function FormScrollBody({ children, besideClose = false }: { children: ReactNode; besideClose?: boolean }) {
   const [line, setLine] = useState(false);
-  return <Body $line={line} onScroll={(e) => setLine(e.currentTarget.scrollTop > 0)}>{children}</Body>;
+  return <Body $besideClose={besideClose} $line={line} onScroll={(e) => setLine(e.currentTarget.scrollTop > 0)}>{children}</Body>;
 }
 
-const Body = styled(ScrollBody)<{ $line: boolean }>`
+const Body = styled(ScrollBody)<{ $line: boolean; $besideClose: boolean }>`
   margin-bottom: -${SHEET_PADDING}px;
   padding-bottom: ${SHEET_PADDING}px;
   margin-top: -1px;
   border-top: 1px solid ${({ $line }) => $line ? colors.borderInput : "transparent"};
+
+  /* Sem Voltar, o título cabe ao lado do X. Ao rolar, a faixa do X cobre o texto que passa por baixo. */
+  ${({ $besideClose, $line }) => $besideClose && css`
+    margin-top: -${SHEET_BAR_HEIGHT + SHEET_GAP + 1}px;
+    border-top-color: transparent;
+
+    > :first-child { padding-right: ${BESIDE_CLOSE_ROOM}px; }
+    ${$line && css`
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: ${SHEET_PADDING + SHEET_BAR_HEIGHT + SHEET_GAP}px;
+        background: ${colors.surfaceSidebar};
+        border-bottom: 1px solid ${colors.borderInput};
+        z-index: 1;
+      }
+    `}
+  `}
 `;
 
 /** As faixas da janela. As ações ficam no corpo. */

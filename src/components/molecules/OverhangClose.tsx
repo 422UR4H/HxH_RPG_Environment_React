@@ -1,6 +1,7 @@
 import styled from "styled-components";
 import CloseButton from "../ions/CloseButton";
 import { closeAnchor, CLOSE_OVERHANG, CLOSE_SIZE } from "../../styles/overhangClose";
+import { touchArea } from "../../styles/touchArea";
 import { iconButtonFx } from "../../styles/iconButtonFx";
 
 type Props = {
@@ -27,6 +28,7 @@ export default function OverhangClose({ onClose, label = "Fechar", up = CLOSE_OV
 }
 
 const Button = styled.button<{ $up: number; $out: number }>`
+  ${touchArea}
   ${({ $up, $out }) => closeAnchor({ up: $up, out: $out })}
   z-index: 2;
   padding: 0;

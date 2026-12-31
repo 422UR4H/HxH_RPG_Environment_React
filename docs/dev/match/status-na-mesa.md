@@ -164,8 +164,8 @@ pelos olhos da peça), não o tabuleiro inteiro: faixas e barras nunca flutuam s
 ## Limites conhecidos
 
 - **Sem teste de Pixi:** o escurecer da peça e a camada ancorada sobre o mapa só têm o navegador como evidência.
-- **O Morto só nasce pela regra de fechar turno do servidor** (não há aplicar à mão), então ver o caso na mesa
-  depende de levar o personagem abaixo do mínimo de Vida e fechar o turno.
+- O servidor aplica **Morto**. Isso pode acontecer ao fechar o turno, quando uma cobrança de status leva a Vida
+  abaixo do mínimo ou quando o personagem morre de frio. O mestre não aplica Morto à mão.
 - **F4 entregue** (`status-aplicar.md`): o mestre aplica, edita e tira. Para o jogador nada mudou: tocar numa etiqueta
   não faz nada e a faixa só abre a caixa.
 - **F5 entregue** (`status-destaque.md`): avisos, luz na borda, cadeado, bloqueio parcial, status no histórico e

@@ -60,3 +60,10 @@ it("summarizes the cold starting point after folding in portrait", () => {
     media.mockRestore();
   }
 });
+
+it("keeps the selected heating rate when the same situation is pressed", () => {
+  const change = vi.fn();
+  render(<ColdFields values={{ ...values, coldMode: "treated", coldBar: 4 }} onChange={change} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Se aquecendo" }));
+  expect(change).not.toHaveBeenCalled();
+});

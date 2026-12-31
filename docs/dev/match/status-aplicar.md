@@ -31,15 +31,15 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
 - Quadro comum em `form/sheetFrame.ts` (`sheetFrame`): `fixed` acima da barra de baixo (`RAIL_BAR_HEIGHT`), na altura do
   conteúdo, crescendo até logo abaixo da barra do topo (`TOP_BAR_HEIGHT` + `SHEET_TOP_ROOM`) e só então rolando. A
   barra do topo é controle global da mesa e nenhuma folha a cobre. No celular deitado a folha começa ao lado do trilho
-  esquerdo (`RAIL_WIDTH`). Respiro entre blocos: `SHEET_GAP` (14 px), que também entra nos campos do formulário
-  (`--status-form-gap`).
+  esquerdo (`RAIL_WIDTH`). Respiro entre blocos: `SHEET_GAP` (14 px), que também entra nos campos do formulário.
 - **A lista de status** (Aplicar, 1ª etapa) é um bottom sheet (`StatusBottomSheet`): sobe de baixo com o movimento de
   `motion.ts`, tem alça, e fecha arrastando a alça ou o título para baixo (`dragDismiss.ts`: passou de 25% da altura ou
   soltou num arremesso) ou tocando no véu. **Não tem X.** Só a alça e o título arrastam (`touch-action: none`); a lista
   rola com o dedo. **No celular deitado só a alça arrasta:** o título entra no corpo que rola (`titleScrolls`, passado
   por `ApplyStatusSheet` com `layout.landscape`; um só título no DOM), para a lista ganhar altura. Ao voltar do
   formulário (Voltar) ela aparece no lugar, sem subir de novo (`animateIn`).
-- **Aplicar, editar e conferir** usam `StatusLayer` e `FormScrollBody`. O título, os campos, o erro do servidor e os botões
+- **Aplicar, editar e conferir** usam `StatusLayer` e `FormScrollBody`. Na edição, o título começa ao lado do X.
+  O título, os campos, o erro do servidor e os botões
   rolam juntos. Só X e Voltar, quando presente, ficam fixos. Uma linha separa a faixa do X do conteúdo depois de rolar.
   A barra encosta na borda direita com a calha reservada (`scrollbar-gutter`). No Tirar, o diálogo inteiro rola.
 - A lista em folha usa `StatusPicker layout="list"`: uma **grade em linhas** (2 colunas, 3 no celular deitado), igual à
@@ -67,7 +67,7 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
   estava na tela não saltar; só na 1ª escolha de status (um `useRef` "já cresceu"): voltar do Confira ou de uma recusa
   reaproveita a janela larga e não reanima. Enquanto nada foi escolhido não existe o painel: ele só é montado depois do `pick`.
   `StatusPicker layout="grid"` (3 colunas de famílias).
-- **Editar** abre em 500 px. Só o Congelando no computador usa a grade com rótulo à esquerda e controle à direita.
+- **Editar** abre em 500 px, com 18 px entre campos. Só o Congelando no computador usa a grade com rótulo à esquerda e controle à direita.
   Nas janelas de Aplicar, Editar e Confira, os botões ficam no fim do conteúdo rolável. O erro aparece junto deles.
 - A **barra de rolagem** marrom (`scopedScrollbar(earth)`) vale para tudo dentro da folha e da janela.
 

@@ -20,6 +20,7 @@ import SenseFields from "./SenseFields";
 import WeakenedFields from "./WeakenedFields";
 import WhoSeesField from "./WhoSeesField";
 import { Field, FieldLabel, OptionalNote } from "./formControls";
+import { SHEET_GAP } from "./sheetFrame";
 
 type Props = {
   item: Pick<StatusPickerItem, "key" | "kind">;
@@ -40,7 +41,7 @@ export default function StatusFormFields(props: Props) {
   const grid = props.layout === "grid" && values.kind === "freezing";
   return (
     <FormContainer>
-      <FormBody $grid={grid}>
+      <FormBody $grid={grid} $inWindow={props.layout === "grid"}>
         <AliasField mixed={mixedAlias} alias={values.alias} suggestions={aliasSuggestions(item)} onChange={(alias) => onChange({ alias })} />
         <KindFields {...props} />
         <WhoSeesField kind={item.kind} value={mixedVisibility ? undefined : values.whoSees} onChange={(whoSees) => onChange({ whoSees })} />
@@ -111,10 +112,10 @@ const FormContainer = styled.div`
   min-width: 0;
 `;
 
-const FormBody = styled.div<{ $grid: boolean }>`
+const FormBody = styled.div<{ $grid: boolean; $inWindow: boolean }>`
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: ${({ $grid }) => $grid ? 18 : 14}px;
+  gap: ${({ $inWindow }) => $inWindow ? 18 : SHEET_GAP}px;
   align-items: start;
   ${({ $grid }) => $grid && gridLayout}
 `;

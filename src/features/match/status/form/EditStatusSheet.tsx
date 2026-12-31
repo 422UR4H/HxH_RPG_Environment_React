@@ -133,7 +133,7 @@ export default function EditStatusSheet(props: EditStatusSheetProps) {
       {asSheet ? (
         <>
           <SheetHeaderBar onClose={onClose} />
-          <FormScrollBody>
+          <FormScrollBody besideClose>
             {title}
             <Sub>Editar status · em {characterName}</Sub>
             {body}

@@ -1,4 +1,4 @@
-import { touchArea } from "./touchArea";
+import { touchArea } from "../../../../styles/touchArea";
 import styled, { css } from "styled-components";
 import questionMark from "../../../../assets/icons/questionmark-sm.svg";
 import Tooltip from "../../../../components/ions/Tooltip";

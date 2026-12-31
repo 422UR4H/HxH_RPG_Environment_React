@@ -1,3 +1,4 @@
+import { touchArea } from "../../../styles/touchArea";
 import { memo } from "react";
 import styled from "styled-components";
 import { alpha, colors } from "../../../styles/tokens";
@@ -30,6 +31,7 @@ const Tag = styled.span<{ $color: string; $dimmed: boolean }>`
 
 // A mesma etiqueta, tocável (o mestre na lista de Personagens): sem cara de botão.
 const TagButton = styled(Tag).attrs({ as: "button", type: "button" })`
+  ${touchArea}
   border: none;
   color: inherit;
   font: inherit;

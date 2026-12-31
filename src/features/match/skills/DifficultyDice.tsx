@@ -1,5 +1,5 @@
 import { diceTerms, SIDES } from "./diceTerms";
-import { touchArea } from "../status/form/touchArea";
+import { touchArea } from "../../../styles/touchArea";
 import { Fragment } from "react";
 import styled from "styled-components";
 import usePointerVerb from "../../../hooks/usePointerVerb";

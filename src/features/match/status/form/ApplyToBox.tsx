@@ -1,4 +1,4 @@
-import { touchArea } from "./touchArea";
+import { touchArea } from "../../../../styles/touchArea";
 import { useState } from "react";
 import styled from "styled-components";
 import Badge from "../../../../components/ions/Badge";

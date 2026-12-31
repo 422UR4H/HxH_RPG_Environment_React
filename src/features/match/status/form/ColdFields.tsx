@@ -10,7 +10,7 @@ import arrow from "../../../../assets/icons/arrowheadDown.svg";
 import type { StatusEffect } from "../../combat/combatMessages";
 import type { StatusFormValues } from "../statusForm";
 import { Field, FieldHelp, FieldLabel, HelpLine, Segmented } from "./formControls";
-import { touchArea } from "./touchArea";
+import { touchArea } from "../../../../styles/touchArea";
 import NumberStepper from "./NumberStepper";
 import ColdTable from "./ColdTable";
 import { COLD, WARM, warmModes, STEPS, causedLabel, coldStartSummary, countdown } from "./coldStatus";
@@ -78,6 +78,7 @@ export default function ColdFields({ values, onChange, effect, grid }: Props) {
     else onChange({ intensity: level === "Nen" ? 0 : Number(level) });
   }
   function changeSituation(next: string) {
+    if (warm === (next === "warm")) return;
     if (next === "warm") {
       onChange({ coldMode: "sheltered", coldBar: values.coldBar || undefined });
     } else {
@@ -259,7 +260,8 @@ const FoldHead = styled.button`
   align-items: center;
   gap: 8px;
   width: 100%;
-  ${touchArea}min-height:40px;
+  ${touchArea}
+  min-height: 40px;
   padding: 0 10px;
   border: 0;
   background: none;
@@ -288,7 +290,8 @@ const FoldArrow = styled.span`
   }
 `;
 const Skill = styled(PillSelect)`
-  ${touchArea}width:100%;
+  ${touchArea}
+  width: 100%;
   box-sizing: border-box;
   height: 40px;
   padding: 0 50px 0 12px;

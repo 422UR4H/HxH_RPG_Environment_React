@@ -6,6 +6,7 @@ import usePointerVerb from "../../../hooks/usePointerVerb";
 import styled, { css } from "styled-components";
 import CharacterSidebarItem from "../../../components/molecules/CharacterSidebarItem";
 import DraggableCard from "../DraggableCard";
+import { touchArea } from "../../../styles/touchArea";
 import { toSidebarCharacter } from "../sidebarCharacter";
 import type { CardDragPoint } from "../cardDragGesture";
 import type { CharacterPrivateSummary } from "../../../types/characterSheet";
@@ -553,7 +554,8 @@ const ModeGroup = styled.div<{ $placement: "topbar" | "panel" }>`
   display: inline-flex;
   border: 1px solid ${colors.borderInput};
   border-radius: 6px;
-  overflow: hidden;
+  > :first-child button { border-radius: 5px 0 0 5px; }
+  > :last-child button { border-radius: 0 5px 5px 0; }
 
   ${({ $placement }) =>
     $placement === "topbar" &&
@@ -565,6 +567,7 @@ const ModeGroup = styled.div<{ $placement: "topbar" | "panel" }>`
 `;
 
 const ModeButton = styled.button`
+  ${touchArea}
   font-size: 12px;
   border: none;
   padding: 6px 10px;

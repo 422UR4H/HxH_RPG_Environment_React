@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import styled from "styled-components";
-import { touchArea } from "./touchArea";
+import { touchArea } from "../../../../styles/touchArea";
 import useFinePointer from "../../../../hooks/useFinePointer";
 import { useLatestCallback } from "../../../../hooks/useLatestCallback";
 import { colors } from "../../../../styles/tokens";

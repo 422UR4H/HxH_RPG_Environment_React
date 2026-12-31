@@ -1,4 +1,4 @@
-import { touchArea } from "./touchArea";
+import { touchArea } from "../../../../styles/touchArea";
 import styled from "styled-components";
 import arrow from "../../../../assets/icons/arrowheadDown.svg";
 import { colors } from "../../../../styles/tokens";

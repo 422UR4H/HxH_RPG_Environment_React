@@ -1,3 +1,4 @@
+import { touchArea } from "../../../../styles/touchArea";
 import type { IconType } from "react-icons";
 import styled, { css } from "styled-components";
 import OverhangClose from "../../../../components/molecules/OverhangClose";
@@ -95,6 +96,7 @@ const BesideClose = styled.div<{ $inWindow: boolean }>`
 `;
 
 const BackBtn = styled.button`
+  ${touchArea}
   position: absolute;
   top: -${SHEET_CLOSE.up}px;
   left: 0;

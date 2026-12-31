@@ -1,3 +1,4 @@
+import { touchArea } from "../../../styles/touchArea";
 import { memo, useState } from "react";
 import styled from "styled-components";
 import { colors } from "../../../styles/tokens";
@@ -69,7 +70,7 @@ function ReleaseNotices({ statusEffects, nameOf, onRelease }: Props) {
 export default memo(ReleaseNotices);
 
 const Go = styled.button`
-  position: relative;
+  ${touchArea}
   align-self: flex-start;
   min-height: 36px;
   margin-top: 2px;
@@ -81,9 +82,4 @@ const Go = styled.button`
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
-  &::after {
-    content: "";
-    position: absolute;
-    inset: -5px;
-  }
 `;

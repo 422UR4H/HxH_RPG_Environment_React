@@ -108,6 +108,7 @@ const Item = styled.button<{ $color: string; $selected: boolean; $has: boolean }
   align-items: center;
   gap: 5px;
   min-height: 30px;
+  @media (pointer: coarse) { min-height: 44px; }
   box-sizing: border-box;
   padding: 4px 8px 4px 4px;
   border: 0;

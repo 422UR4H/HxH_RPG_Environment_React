@@ -7,7 +7,7 @@ import type { AnimationEventHandler, ComponentProps, RefObject } from "react";
 import styled from "styled-components";
 import ExpandButton from "../../../components/ions/ExpandButton";
 import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../../styles/scrollbar";
-import { touchArea } from "../status/form/touchArea";
+import { touchArea } from "../../../styles/touchArea";
 import type { TextPart } from "../status/playerStatus";
 import Collapse from "../../../components/atoms/Collapse";
 import Tooltip from "../../../components/ions/Tooltip";

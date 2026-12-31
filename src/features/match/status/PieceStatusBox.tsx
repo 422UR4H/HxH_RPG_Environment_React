@@ -1,3 +1,4 @@
+import { touchArea } from "../../../styles/touchArea";
 import { type ReactNode, memo, useLayoutEffect, useRef } from "react";
 import styled, { keyframes } from "styled-components";
 import { GiSemiClosedEye } from "react-icons/gi";
@@ -257,6 +258,7 @@ const PEN_SHADOW = `drop-shadow(0 1px 2px ${colors.shadowFloating})`;
 
 // O lápis do projeto maior que o quadradinho da linha, vazando para cima e para baixo sem crescer a linha.
 const PenButton = styled.button`
+  ${touchArea}
   display: grid;
   place-items: center;
   padding: 0;
@@ -274,6 +276,7 @@ const PenButton = styled.button`
 `;
 
 const AddButton = styled.button`
+  ${touchArea}
   padding: 9px;
   border: 1px dashed ${alpha(colors.textPrimary, 0.5)};
   border-radius: 8px;

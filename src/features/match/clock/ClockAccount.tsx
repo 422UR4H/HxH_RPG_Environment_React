@@ -20,6 +20,7 @@ type Props = {
 
 function ClockAccount({ account, subjectOf, onCancel, onConfirm }: Props) {
   const root = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const { title, lead, note, confirm } = accountCopy(account);
   const { from, to } = account.message.payload;
 
@@ -34,7 +35,12 @@ function ClockAccount({ account, subjectOf, onCancel, onConfirm }: Props) {
         onCancel();
       } else if (event.key === "Tab") {
         event.preventDefault();
-        (document.activeElement === buttons[0] ? buttons[1] : buttons[0]).focus();
+        const order: HTMLElement[] = Array.from(buttons);
+        const rows = list.current;
+        if (rows && rows.scrollHeight > rows.clientHeight) order.unshift(rows);
+        const index = order.findIndex((el) => el === document.activeElement);
+        const step = event.shiftKey ? -1 : 1;
+        order[(index + step + order.length) % order.length].focus();
       }
     };
     document.addEventListener("keydown", handleKey, true);
@@ -55,7 +61,7 @@ function ClockAccount({ account, subjectOf, onCancel, onConfirm }: Props) {
           {account.stale && <Warn role="status">Algo mudou na mesa. Esta é a conta nova.</Warn>}
           <Lead>{lead}</Lead>
           <ListBox>
-            <List role="list">
+            <List ref={list} role="list" tabIndex={-1}>
               {accountRows(account).map((row) => {
                 const subject = subjectOf(row.characterId);
                 const loss = "hpLost" in row;
@@ -134,6 +140,7 @@ const List = styled.div`
   min-height: 0;
   overflow-y: auto;
   padding: 0 12px;
+  &:focus-visible { outline-offset: -3px; }
 `;
 
 const Item = styled.div`

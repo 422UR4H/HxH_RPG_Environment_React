@@ -67,7 +67,7 @@ export default function RemoveStatusDialog({
     }),
   ];
 
-  const cold = hasColdEffects(effect) && <Lead>O que veio do frio sai junto. Se ele estiver Caído, continua no chão.</Lead>;
+  const cold = hasColdEffects(effect) && <ColdLead>O que veio do frio sai junto. Se ele estiver Caído, continua no chão.</ColdLead>;
   const many = lost.length > 1;
   const pending = command.pending;
   const error = command.error && <ErrorBox role="alert">{command.error.message}</ErrorBox>;
@@ -157,6 +157,10 @@ const Lead = styled.p`
   margin: 0;
   font-size: 13px;
   color: ${colors.textMuted};
+`;
+
+const ColdLead = styled(Lead)`
+  line-height: 1.4;
 `;
 
 // Texto de lista, não botão: sem borda nem fundo, alinhado com a frase de cima.

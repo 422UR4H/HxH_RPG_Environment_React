@@ -1,4 +1,4 @@
-import { touchArea } from "./touchArea";
+import { touchArea } from "../../../../styles/touchArea";
 import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 import ExpandButton from "../../../../components/ions/ExpandButton";

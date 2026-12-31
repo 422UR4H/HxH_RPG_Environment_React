@@ -1,3 +1,4 @@
+import { touchArea } from "../../../styles/touchArea";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
 import styled, { keyframes } from "styled-components";
@@ -237,6 +238,7 @@ const Pills = styled.div`
 
 // O X dos botões só de ícone do site: 36 px, vazando 10 px para cima e 10 px para a direita.
 const CloseX = styled.button`
+  ${touchArea}
   position: absolute;
   top: -10px;
   right: -10px;
