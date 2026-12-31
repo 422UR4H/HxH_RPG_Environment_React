@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import styled, { css, keyframes } from "styled-components";
 import { SHEET_SCRIM_Z_INDEX } from "../../../../components/templates/MatchStageTemplate.styles";
 import OverhangClose from "../../../../components/molecules/OverhangClose";
@@ -28,6 +28,7 @@ type Props = {
   /** Toque fora da janela/folha. */
   onDismiss?: () => void;
   children: ReactNode;
+  picker?: ReactNode;
 };
 
 /**
@@ -37,26 +38,30 @@ type Props = {
  * depois (`useStatusBehind`). Janela: diálogo central com véu, na camada dos diálogos da partida (100); modal, não
  * muda com a ficha.
  */
-export default function StatusLayer({ asSheet, width = 440, growFrom, onGrown, label, onDismiss, children }: Props) {
+export default function StatusLayer({ asSheet, width = 440, growFrom, onGrown, label, onDismiss, children, picker }: Props) {
   const backTop = useBackSurfaceTop(asSheet);
   const behind = useStatusBehind();
   if (asSheet) {
     return (
       <>
-        <SheetScrim $behind={behind} onClick={onDismiss} />
+        {!picker && <SheetScrim $behind={behind} onClick={onDismiss} />}
         {/* Atrás da ficha: fora do Tab, do leitor de tela e do toque nas bordas que aparecem além dela. */}
-        <Sheet role="dialog" aria-label={label} style={backTop} $behind={behind} inert={behind}>
+        <Sheet role="dialog" aria-label={label} style={backTop} $behind={behind} inert={behind || !!picker} aria-hidden={picker ? true : undefined}>
           {children}
         </Sheet>
+        {picker}
       </>
     );
   }
   return (
-    <Overlay onClick={onDismiss}>
-      <Window role="dialog" aria-label={label} $width={width} $growFrom={growFrom} onAnimationEnd={onGrown} onClick={(e) => e.stopPropagation()}>
-        {children}
-      </Window>
-    </Overlay>
+    <>
+      <Overlay onClick={onDismiss} inert={!!picker} aria-hidden={picker ? true : undefined}>
+        <Window role="dialog" aria-label={label} $width={width} $growFrom={growFrom} onAnimationEnd={onGrown} onClick={(e) => e.stopPropagation()}>
+          {children}
+        </Window>
+      </Overlay>
+      {picker}
+    </>
   );
 }
 
@@ -82,6 +87,7 @@ export const SheetScrim = styled.div.attrs<{ "data-testid"?: string }>({ "data-t
 const Sheet = styled.div<{ $behind: boolean }>`
   ${sheetFrame}
   ${sheetBehind}
+  &[aria-hidden="true"] { visibility: hidden; }
   gap: ${SHEET_GAP}px;
   padding: ${SHEET_PADDING}px;
   /* Visível: o X e o Voltar vazam acima da folha. Quem rola é o corpo (ScrollBody). */
@@ -133,8 +139,7 @@ const Window = styled.div<{ $width: number; $growFrom?: number }>`
 `;
 
 /**
- * O corpo que rola por dentro da folha, entre o cabeçalho e o rodapé fixos (no celular deitado o rodapé rola
- * dentro dele, junto com o resto). A área de rolagem vai até as bordas da
+ * A área de rolagem vai até as bordas da
  * folha (a barra encosta na borda direita) e devolve o respiro por dentro. A calha da barra fica sempre reservada
  * (`scrollbar-gutter`), e o respiro da direita é o que sobra dela: o conteúdo termina na mesma linha do X e dos
  * botões, com ou sem barra.
@@ -151,7 +156,20 @@ export const ScrollBody = styled.div`
   padding: 0 ${SHEET_PADDING - SCROLLBAR_SIZE}px 0 ${SHEET_PADDING}px;
 `;
 
-/** As faixas da janela (cabeçalho, corpo, rodapé). */
+/** No formulário o título e as ações rolam. A linha separa o conteúdo da faixa do X. */
+export function FormScrollBody({ children }: { children: ReactNode }) {
+  const [line, setLine] = useState(false);
+  return <Body $line={line} onScroll={(e) => setLine(e.currentTarget.scrollTop > 0)}>{children}</Body>;
+}
+
+const Body = styled(ScrollBody)<{ $line: boolean }>`
+  margin-bottom: -${SHEET_PADDING}px;
+  padding-bottom: ${SHEET_PADDING}px;
+  margin-top: -1px;
+  border-top: 1px solid ${({ $line }) => $line ? colors.borderInput : "transparent"};
+`;
+
+/** As faixas da janela. As ações ficam no corpo. */
 export const WindowHead = styled.div`
   position: relative;
   display: flex;
@@ -168,14 +186,6 @@ export const WindowBody = styled.div`
   min-height: 0;
   padding: 12px 16px;
   overflow-y: auto;
-`;
-
-export const WindowFoot = styled.div`
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  padding: 10px 14px;
-  border-top: 1px solid ${colors.borderInput};
 `;
 
 /**

@@ -1,10 +1,9 @@
 # Aplicar, editar e tirar status (F4, só o mestre)
 
-O mestre aplica, edita e tira efeitos de status na mesa. O jogador não muda em nada (continua só lendo, F3:
-`status-na-mesa.md`). Spec (autoridade): "Seção da F4" no fim de
-`docs/superpowers/specs/2026-12-04-status-effects-front-f4-f5-notas.md`. Contrato do fio:
-`System_X_System/docs/dev/api/match-status-effects.md` (§3 nomes, §4 parâmetros, §5 comandos e erros, §8
-`status_effects_updated`). Código: `src/features/match/status/form/` (telas) e `statusForm.ts` (modelo).
+O mestre aplica, edita e tira efeitos de status na mesa. O jogador acompanha os efeitos descritos em
+[Status na mesa](status-na-mesa.md). O contrato é `System_X_System/docs/dev/api/match-status-effects.md`,
+especialmente seções 3–5 e 8, a fase 3 e a barra de frio. As telas ficam em `src/features/match/status/form/`
+e o modelo em `statusForm.ts`.
 
 ## Portas de entrada (todas só `isMaster`)
 
@@ -18,8 +17,8 @@ O mestre aplica, edita e tira efeitos de status na mesa. O jogador não muda em 
   (`MasterStatusStrip`; o card do mestre sempre tem a faixa, mesmo sem status). `stopPropagation` evita abrir a ficha.
 - **Painel de ação:** as etiquetas continuam só leitura.
 
-A página (`GameMasterPage`) guarda um `statusScreen` (`apply` | `edit`) e monta `MasterStatusEditor`, que monta
-`ApplyStatusSheet` ou `EditStatusSheet`. O editor lê o efeito **vivo** de `state.statusEffects` a cada render e fecha
+A página (`GameMasterPage`) guarda um `statusScreen` (`apply` | `edit` | `remove`) e monta `MasterStatusEditor`, que monta
+`ApplyStatusSheet`, `EditStatusSheet` ou `RemoveStatusDialog`. O aviso Soltar usa a remoção. O editor lê o efeito **vivo** de `state.statusEffects` a cada render e fecha
 se ele sumiu.
 
 ## Folha × janela (R1)
@@ -40,19 +39,9 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
   rola com o dedo. **No celular deitado só a alça arrasta:** o título entra no corpo que rola (`titleScrolls`, passado
   por `ApplyStatusSheet` com `layout.landscape`; um só título no DOM), para a lista ganhar altura. Ao voltar do
   formulário (Voltar) ela aparece no lugar, sem subir de novo (`animateIn`).
-- **O formulário** (Aplicar, 2ª etapa; e o Editar) usa `StatusLayer` + `ScrollBody` (o corpo que rola entre o cabeçalho
-  e o rodapé). `StatusSheetHeader` põe Voltar à esquerda e X à direita, alinhados às margens do conteúdo, com 12 px
-  (`SHEET_BAR_GAP`) entre o pé do Voltar e o título do status. No **Editar** não há Voltar: o nome do status sobe para a
-  linha do X, à esquerda dele.
-- **Confira e Tirar rolam na folha** (`ScrollBody`; sem isso, no celular deitado, 844 × 390, o botão de baixo saía
-  da tela e a folha `fixed` não deixa a página rolar até ele). Confira: o cabeçalho (o X vaza acima da folha, e a
-  rolagem o cortaria) fica fora do corpo, e o resumo, o erro e o rodapé rolam juntos; no celular deitado o título
-  também rola e só a faixa do X (`SheetHeaderBar` sem Voltar) fica parada (`titleScrolls`). Tirar: não tem
-  cabeçalho, então o `Root` inteiro vai dentro do `ScrollBody` na folha. A janela não muda.
-- **Celular deitado:** a tela de aplicar rola inteira (título, campos, "Aplicar em", erro e o botão Aplicar); só o Voltar
-  e o X ficam parados (`SheetHeaderBar` sozinho, tudo o mais dentro do `ScrollBody`). Na de editar o cabeçalho fica e só os
-  campos rolam. A barra de rolagem encosta na borda direita da folha: o `ScrollBody` vai até as bordas e devolve o
-  respiro por dentro, com a calha reservada (`scrollbar-gutter`).
+- **Aplicar, editar e conferir** usam `StatusLayer` e `FormScrollBody`. O título, os campos, o erro do servidor e os botões
+  rolam juntos. Só X e Voltar, quando presente, ficam fixos. Uma linha separa a faixa do X do conteúdo depois de rolar.
+  A barra encosta na borda direita com a calha reservada (`scrollbar-gutter`). No Tirar, o diálogo inteiro rola.
 - A lista em folha usa `StatusPicker layout="list"`: uma **grade em linhas** (2 colunas, 3 no celular deitado), igual à
   da janela. Cada família é uma célula (`align-items: start`: famílias de alturas diferentes deixam folga embaixo
   da mais curta, o que é aceito). A ordem de `PICKER_GROUPS` não muda.
@@ -66,7 +55,7 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
   (`display: none`/`contents`) e o que está dentro de `[data-closing]` não contam; o Histórico (gaveta/coluna) também
   não, é lateral. Re-mede ao montar, no `resize` e por `ResizeObserver`. **Celular deitado:** a coluna de trás vai até
   a barra do topo, então a folha fica **sempre na altura máxima** (não pula entre lista, formulário e Confira). O
-  rodapé do Confira e do Tirar desce ao pé (`margin-top: auto`); no Tirar sem morte as escolhas ficam no topo e o
+  rodapé do Tirar desce ao pé (`margin-top: auto`); no Tirar sem morte as escolhas ficam no topo e o
   Cancelar (rodapé de um botão só, na largura toda) desce ao pé. Na janela (colunas laterais, tablet deitado) o hook fica desligado.
   Limites conhecidos: não re-mede quando uma superfície só anda sem mudar de tamanho; uma superfície que nasça com a
   folha aberta só entra no próximo `resize`; o cartão do jogador não é marcado (ele não abre status).
@@ -78,9 +67,8 @@ campo (`StatusFormFields`) serve às duas telas, com `layout: "stack" | "grid"`.
   estava na tela não saltar; só na 1ª escolha de status (um `useRef` "já cresceu"): voltar do Confira ou de uma recusa
   reaproveita a janela larga e não reanima. Enquanto nada foi escolhido não existe o painel: ele só é montado depois do `pick`.
   `StatusPicker layout="grid"` (3 colunas de famílias).
-- **Editar** é uma janela de 500 px, com uma grade só: rótulo à esquerda e controle à direita (inclui o "Digitar" do
-  apelido na coluna do controle). No Paralisado, Intensidade e Afeta ficam empilhados nesse modo.
-- No rodapé do **Editar** (janela e folha), Cancelar e Salvar têm a mesma largura (`SameWidth`, colunas `1fr`).
+- **Editar** abre em 500 px. Só o Congelando no computador usa a grade com rótulo à esquerda e controle à direita.
+  Nas janelas de Aplicar, Editar e Confira, os botões ficam no fim do conteúdo rolável. O erro aparece junto deles.
 - A **barra de rolagem** marrom (`scopedScrollbar(earth)`) vale para tudo dentro da folha e da janela.
 
 ### O X de fechar
@@ -92,35 +80,21 @@ tela: o X só sobe e `out: 0` alinha o desenho com a margem direita do conteúdo
 é posicionado, então a caixa que o hospeda precisa ser `position: relative` (ou ser a janela). Não escreva `top/right`
 do X à mão. A regra geral está em `src/components/CLAUDE.md`.
 
-### Campos em duas colunas por container query
-`StatusFormFields` é um contêiner (`status-form`, `container-type: inline-size`): quem divide a linha mede a largura
-do **formulário**, não da tela, então a mesma regra vale na janela e nas folhas.
-- Ordem dos campos (todas as telas): **Apelido → campos do tipo → Quem vê**. O Apelido é o nome deste status (sai
-  ao lado do título), por isso fica logo abaixo dele.
-- Nos tipos cujo único campo é a Intensidade (`LONE_INTENSITY_KINDS`), três faixas:
-  - abaixo de `STATUS_FORM_PAIR_MIN` (440 px; celular em pé): tudo empilhado;
-  - de 440 a 599 px (janelas do computador, ~470): Apelido | Intensidade, Quem vê em linha cheia;
-  - a partir de `STATUS_FORM_WIDE_MIN` (600 px; folha do tablet em pé ~725, celular deitado ~744): Apelido em linha
-    cheia; embaixo, Intensidade (160 px) | Quem vê. Os 4 botões do Quem vê pedem ~344 px sem quebrar linha (o
-    mais largo, "Mestre e alvo" em negrito, ~86 px com respiro), então o mínimo seria ~520; 600 deixa folga.
-  - A edição em janela (`grid`) não chega a 600 (janela de 500) e fica na faixa do meio.
-  - A frase "Não definida: …" do `IntensityStepper` (Atônito, Atordoado e Paralisado novos) quebra em 3–5 linhas na
-    coluna de 160 px. Uma tentativa de pô-la na largura do formulário com `position: absolute` foi desfeita: passava por
-    baixo do Quem vê e cobria a frase "Marcados com … veem" do Escolher. O conserto certo é a frase virar um filho do
-    `FormBody` em linha cheia (limite conhecido).
-- Intensidade (150 px) ao lado do Afeta (Paralisado) a partir de `STATUS_FORM_AFFECTS_PAIR_MIN` (470 px); o Afeta ocupa o
-  resto da linha. Abaixo disso empilham e os 4 botões do Afeta ocupam a largura toda. A edição em janela (`grid`) não
-  muda para o Paralisado.
+### Campos e espaço
+
+O apelido fica logo abaixo do título, seguido pelos campos do tipo e por Quem vê. Desvantagem e Penalidade dividem
+a linha mesmo no celular de 360 px. Pontos para se recuperar e Teste ficam lado a lado onde couber o rótulo inteiro.
+As setas de Teste e das caixas de personagens medem 36 × 27 px a 10 px da direita. Digitar usa a seta de 26 px.
 
 ### "Quem vê": a ajuda
 O texto de ajuda mora num "?" ao lado do rótulo (`FieldHelp` em `formControls.tsx`, aberto por `Tooltip`: mouse, foco e
 toque). O "?" tem 22 px (`HELP_SIZE`; a margem negativa na linha de 18 px é derivada dele). O anel de foco do "?", do
 campo numérico e da faixa é verde (`colors.brandAccent`), não o amarelo de antes.
-A única frase que continua embaixo é "Marcados com [olho] veem os status aplicados.", e só com "Escolher"
-marcado.
+Escolher indica que os marcados com o olho veem os status. No Congelando, Todos e Escolher explicam também
+que os outros veem só o nome e a situação. Até a mudança do contrato, o padrão continua Mestre e alvo.
 
 ### "já aplicado"
-Na lista (`StatusPicker`), o status que todos os marcados em "Aplicar em" já têm fica apagado, com a etiqueta
+Na lista (`StatusPicker`), exceto os quatro tipos que somam, o status que todos os marcados em "Aplicar em" já têm fica apagado, com a etiqueta
 "já aplicado", e não pode ser escolhido (`aria-disabled`).
 O botão Aplicar bloqueado usa as cores de desativado da casa (`surfaceDisabled` + `textDisabledOnDark`), com o "?" do motivo
 centralizado com o texto (padrão do `BlockableButton`).
@@ -130,12 +104,39 @@ centralizado com o texto (padrão do `BlockableButton`).
 Puro e testado sem React. `StatusFormValues` é o estado do formulário; o picker tem 26 itens (`PICKER_ITEMS`):
 Sentido e Debilitado entram uma vez por variante (5 sentidos, 3 aptidões), por isso passam dos 21 kinds menos Morto.
 
-- `defaultValues(item)`, `toParams(values)`, `fromEffect(effect)` (edição), `validate(values, ctx)`,
-  `toVisibility(values, ownerOf)`, `toEditPayload(id, values, ownerOf)`, `alreadyHas(map, characterId, item)`.
-- **Intensidade (R3):** Paralisado/Atônito/Atordoado começam "Não definida" (sem `points`); ＋ dá 1, − em 1 volta a
-  não definida. Vida (`hpPerRound`) e Lento (`penalty`) começam e param em 1. Teto 1000 só no front
-  (`INTENSITY_MAX`; o contrato não dá): o ＋ desativa em 1000, o arrasto para em 1000 e o campo de digitar não passa disso.
-  Tato anulado ainda manda `faces` (o contrato exige).
+Na aplicação, `application.ts` cruza os alvos com os efeitos vivos e os campos que o mestre tocou.
+Na edição, `EditStatusSheet` sobrepõe apenas os campos tocados a `fromEffect(effect)`, atualizado a cada mensagem.
+`toEditPayload(effect, values, ownerOf)` compara o resultado com o efeito atual e omite os campos inalterados.
+Editar só um apelido deixa o servidor descontar os pontos sem devolvê-los. Se um parâmetro mudar, `toParams` envia
+o conjunto completo do tipo. O servidor conserva a reserva e os contadores.
+
+- **Pontos para se recuperar** começa em branco no Atordoado, Atônito e Paralisado. Sem `points` não há recuperação
+  automática. O sistema rola Resiliência no Atônito e Tenacidade nos outros dois. Paralisado leva também `domains`.
+- **Intensidade** começa em 10 para Sangrando, Queimando e Envenenado. O mínimo é 1 ao aplicar. Salvar com
+  intensidade 0 usa a edição para fazer o último desconto de Vida e tirar o status. Tirar diretamente dispensa o desconto.
+- **Somar** vale para esses três tipos e para Atordoado, que soma pontos e conta o vazio como zero. Cada alvo tem
+  sua prévia. Se só parte dos alvos já tem o efeito, o botão continua Aplicar. Apelidos e listas iguais aparecem
+  preenchidos. Se diferem, o formulário indica que cada um mantém o seu. O comando só inclui os campos tocados,
+  inclusive `alias: ""` para limpar. Uma soma sem alteração fecha localmente.
+- **Lento** usa `disadvantage` de 1 a 10. Sentido prejudicado e Debilitado aceitam 0 a 10, desde que haja alguma
+  penalidade quando a desvantagem for zero. Sentido anulado omite os dois, inclusive zeros. Tato sempre leva `faces`.
+  O campo Como sai começa no fim da causa e também aceita tratamento ou testes. Só Com testes envia `recoveryTest`
+  (Tenacidade de início) e os pontos preenchidos. Teste abre o `SkillPicker` na folha ou em janela de 800 px.
+  Na folha, Voltar cancela a escolha e o X fecha tudo. Na janela, o X fecha só o seletor. A escolha volta ao campo
+  com o foco e a rolagem preservados. O Tato oferece Toque, Equilíbrio e Preempção.
+- **Lesionado** envia `injuries` e `injuryLevels` de cada parte marcada. Machucado permite escolher de 1 a 10.
+  Inutilizado vale pelo menos 3, mas preserva o nível guardado, inclusive um 5.
+- **Inconsciente** traz Caído de início. Desmarcar envia `bringAlong.prone` falso no comando de aplicação.
+- **Preso por alguém** exige um personagem fora da lista de alvos. A edição mostra a sugestão de soltar enquanto
+  quem segura for o mesmo. **Preso por algo** pode ficar sem CD, ter CD numérica (0–999, começa em 25) ou usar dados.
+  `skills/DifficultyDice.tsx` oferece oito lugares e exibe até dez dados vindos do servidor. Tocar num dado na mesa
+  o tira. Qualquer mudança nos dados apaga a rolagem anterior. Mesa vazia deixa a CD para depois. O servidor rola uma
+  vez para o lote se receber `difficulty.dice`. Rolar na tela permite ajustar o número e envia só `difficulty.value`,
+  assim como manter uma CD já rolada na edição. Quem vê a CD começa em Todos, depois do teste (`afterRoll`).
+- **Congelando** está em Sobrevivência. No frio, escolhe-se intensidade de 1 a 5 ou o intervalo Nen em segundos.
+  Aquecer pede uma barra positiva e envia apenas o modo de aquecimento como ritmo. O ponto de partida (barra e efeitos
+  anteriores) só entra na aplicação. Na edição, Como está agora reflete o valor salvo, com tempo calculado a partir
+  do último estado recebido. A tabela do frio é uma janela de consulta. Ver [Status na mesa](status-na-mesa.md).
 - **Quem vê (R4, o "padrão"):** a opção igual ao padrão do kind (§3: kind público → "Todos"; escondido → "Mestre e
   alvo") leva o selo "padrão" e, escolhida, manda `{"mode":"default"}`. As exceções cruzam: "Mestre e alvo" manda
   `default` num kind escondido e `owner` num público; "Todos" manda `default` num público e `public` num escondido.
@@ -170,11 +171,13 @@ Sentido e Debilitado entram uma vez por variante (5 sentidos, 3 aptidões), por 
 
 ## Correlação com o servidor (R8, `useStatusCommand`)
 
-O comando enviado fica **pendente** (botão `disabled`, "Aplicando…"). `run(characterIds, send)` guarda um *baseline*
-(referências das listas dos personagens do comando + o `lastError` de então):
+O comando fica pendente até uma recusa ou uma atualização compatível. O servidor envia uma lista por personagem
+e a aplicação em lote é atômica. Por isso basta um alvo com o resultado esperado. `useStatusCommand` guarda a lista
+anterior, o erro anterior e a condição de sucesso.
 
-- **Sucesso** = a referência da lista de algum personagem do comando mudou (chegou `status_effects_updated`) depois do
-  envio: chama `onSuccess` e a tela fecha. Tirar o último efeito também conta (a entrada some do mapa).
+- **Sucesso** depende da identidade do efeito e dos campos enviados. A aplicação verifica o efeito novo ou o
+  incremento sobre o valor anterior. A edição verifica os campos alterados. Tirar e editar a intensidade para zero
+  esperam a saída do id. Uma cobrança alheia atualiza a referência e mantém o pedido pendente.
 - **Recusa** = `state.lastError` novo (outra referência) cujo `sentType` é o do comando: a tela fica aberta e mostra o
   `errorBox` com a `message` do servidor. Decide-se só por `code`/`characterIds`/`sentType`, nunca pela prosa.
 - `status_effect_exists` com `characterIds` marca esses personagens como "já aplicado", tira-os de "Recebe", volta ao formulário
@@ -197,8 +200,9 @@ reducer guarda a última descrição conhecida:
 
 `RemoveStatusDialog` mostra duas saídas ("Tirar e devolver as ações" / "Tirar sem devolver as ações") quando
 `cancelledActionIds` **ou** `swappedReactionIds` não está vazio, ou o kind é Morto (dialog próprio, com o intervalo de
-vida em `hpRange`, vindo do resumo da ficha que o mestre já tem). Nos outros casos, "Tirar status" remove direto, sem pergunta
-(`needsRemoveDialog`, em `removeStatus.ts`).
+vida em `hpRange`, vindo do resumo da ficha que o mestre já tem). Se `cold.step > 0`, a confirmação de Congelando
+explica que o que veio do frio sai junto e Caído permanece. Havendo ações perdidas, essa frase acompanha as opções
+de devolução. Nos demais casos a remoção é direta (`needsRemoveDialog`).
 
 Com uma só ação ou reação perdida o texto vai para o singular (`many = lost.length > 1`): "perdeu esta ação:", "Tirar e
 devolver a ação", "Ela volta para a fila, no mesmo lugar." e "Tirar sem devolver a ação"; com 2 ou mais, o plural de
@@ -234,11 +238,10 @@ mestre, cai nos `statusNotes` do fio.
 
 ## Campos numéricos (`NumberStepper`)
 
-Um controle só para Intensidade, Penalidade e "Vida ao voltar": `−` valor `＋`.
+Um controle só para os números do formulário e "Vida ao voltar": `−` valor `＋`.
 - **Computador** (`useFinePointer`: `(hover: hover) and (pointer: fine)`): o número é um campo de digitar (`inputMode="numeric"`, só dígitos; `-` só com mínimo negativo). Aplica ao digitar, respeitando `min`/`max`: abaixo do mínimo o texto fica como digitado até sair do campo (pode ser o começo de "15"); acima do teto mostra o teto na hora. Vazio = "não definida" quando `allowUndefined`, senão volta ao último válido ao sair.
 - **Toque**: o número é uma faixa (`role="spinbutton"`, sem teclado virtual) que se arrasta na horizontal, relativa ao ponto onde o dedo começou: devagar 1 unidade a cada 8 px, rápido até 5 por 8 px (constantes e curva em `numberStepperMath.ts`). É uma régua, então ela anda com o dedo: **arrastar para a esquerda aumenta, para a direita diminui** (setas do teclado seguem o padrão de `spinbutton`: direita/cima aumentam). A faixa é uma **roda deitada** de números (`wheelLayout`, pura, em `numberStepperMath.ts`): até 7 rótulos de cada lado do centro, limitados à régua, cada um em `x = c + R·sin(a)`, escala `(cos a, 0,78 + 0,22·cos a)`, opacidade `0,12 + 0,88·cos³a`, `R = 0,92·c` (`c` = metade da largura, medida com `ResizeObserver`). O passo entre vizinhos abre com os dígitos do valor do centro e fecha na faixa estreita (< 120 px). O número do centro é verde (`actionCurrent`), inclusive o "—" de não definida; setinha verde no topo e tracinho verde embaixo marcam o centro; a borda fica verde enquanto o dedo arrasta. **Ao soltar, vale o número do centro:** a posição da régua é contínua e o valor entregue é `round(p)`, o mesmo número verde que o mestre vê (antes era o inteiro truncado, e a roda corria para o vizinho ao soltar). **Tremor da saída do dedo:** o arrasto guarda ~120 ms de amostras (`SAMPLE_KEEP_MS`); ao soltar, `liftPosition` olha os últimos 60 ms (`LIFT_WINDOW_MS`, início interpolado entre amostras). Se o dedo andou menos de 12 px (`LIFT_TREMOR_PX` = 1,5 × `PX_PER_UNIT`) **e** a régua andou mais do que o dedo andaria no ganho 1 (o ganho de velocidade agiu num movimento curto), o tremor é desfeito e vale a posição de antes da janela; um arrasto lento ainda andando ao soltar fica como está (no ganho 1 a roda mostra exatamente o que o dedo fez). `pointercancel` mantém o valor. Fora do arrasto, quando o valor muda (botão, teclado, tremor desfeito), a roda desliza até ele (rAF, 28% do que falta por quadro); com `prefers-reduced-motion`, ou sem largura medida, pula direto. Só transform e opacidade por quadro. O valor entregue ao pai é comparado ao último entregue no arrasto, não à prop (que pode estar velha entre dois `pointermove`). Sem inércia; `touch-action: pan-y` deixa a folha rolar na vertical. Com `allowUndefined`, passar do mínimo (arrastando para a direita) chega a "não definida" (o degrau abaixo do mínimo).
 - Os botões `−`/`＋` ficam nos dois modos (ajuste fino); setas do teclado mudam a faixa focada. **Largura em degraus** por container query na caixa (`container-type: inline-size`, sem JS): 42 px abaixo de 200 px de caixa (a faixa estreita do tablet em pé e do celular deitado não mudou), 60 px de 200 a 399 px (computador, 235 px), 68 px de 400 px em diante; as consultas usam 198/398 px porque medem a caixa sem a borda de 1 px. Caixa de 40 px nos dois modos: botões neutros (`surfaceInputHover`; hover `surfaceInput`, apertado `surfaceRecessed`; desativado `surfaceDisabled` com `textDisabledOnDark`, sem opacity), miolo no fundo rebaixado (`surfaceRecessed` com sombra interna `shadowStrong`) e número verde também no campo de digitar.
-- Onde ficam lado a lado com outros campos: ver "Campos em duas colunas por container query".
 - Começa de "não definida" (quando `allowUndefined`) e vira o primeiro valor válido ao mexer; acima do máximo encosta no máximo, e um negativo abaixo do mínimo
   encosta no mínimo já ao digitar (o campo mostra o mínimo na hora; mínimo positivo segue como rascunho, pode ser o começo de
   "15").
@@ -268,11 +271,10 @@ Um controle só para Intensidade, Penalidade e "Vida ao voltar": `−` valor `�
 - **Sem "Ligado a"/`actionId`:** o mockup tem, a F4 não. Os payloads não levam `actionId`.
 - **Revelar é da F5** e já existe (`status-destaque.md`): o "Revelar?" depois de tirar o Escondido sai do
   `MasterStatusEditor` (`onRemoved`) e abre o `RevealDialog`; a tela de tirar da F4 não mudou.
-- **Lento como está no back:** `penalty` sem teto e mínimo 1 só na tela; o front não o reinterpreta.
 - **Ações perdidas sem descrição depois de recarregar:** `cancelledActions`/`knownReactions` vivem só na sessão; a
   reconexão mostra "Uma ação da fila" / "Uma reação".
-- **Sem timeout no pendente:** se nada chega, a tela fica em "Aplicando…". Qualquer mudança na lista de um alvo fecha
-  a tela (inerente à R8).
+- **Sem timeout no pendente:** se nada chega, a tela fica em "Aplicando…". O fio não tem id de comando.
+  Uma mudança concorrente idêntica ao resultado esperado é indistinguível do sucesso.
 - **Pendente editável:** o formulário continua editável enquanto o comando está pendente.
 - **Cópia inventada:** a linha de reação do Tirar ("Reação: {rótulo} ({ator})") e as frases dos avisos da fila (R10) não
   vêm do PD.

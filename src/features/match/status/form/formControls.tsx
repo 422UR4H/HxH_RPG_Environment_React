@@ -1,3 +1,4 @@
+import { touchArea } from "./touchArea";
 import styled, { css } from "styled-components";
 import questionMark from "../../../../assets/icons/questionmark-sm.svg";
 import Tooltip from "../../../../components/ions/Tooltip";
@@ -55,6 +56,7 @@ const HelpButton = styled.button.attrs({ type: "button" })`
   border-radius: 50%;
   background: transparent;
   cursor: help;
+  ${touchArea}
 
   img {
     display: block;
@@ -122,6 +124,7 @@ export const ToggleButton = styled.button.attrs({ type: "button" })<{ $on: boole
   color: ${colors.textMuted};
   font-size: 12px;
   cursor: pointer;
+  ${touchArea}
   ${({ $on }) => $on && selectedFill}
 `;
 
@@ -137,7 +140,9 @@ const SegmentedBox = styled.div<{ $columns: number }>`
   grid-template-columns: repeat(${({ $columns }) => $columns}, 1fr);
   border: 1px solid ${colors.borderInput};
   border-radius: 8px;
-  overflow: hidden;
+  > :first-child, > :first-child button { border-radius: 7px 0 0 7px; }
+  > :last-child, > :last-child button { border-radius: 0 7px 7px 0; border-right: 0; }
+  > span > button { flex: 1; }
 `;
 
 const SegmentedOption = styled.button.attrs({ type: "button" })<{ $on: boolean }>`
@@ -156,7 +161,13 @@ const SegmentedOption = styled.button.attrs({ type: "button" })<{ $on: boolean }
   line-height: 1.15;
   cursor: pointer;
 
-  &:last-child { border-right: 0; }
+  text-wrap: balance;
+  ${touchArea}
+  &[aria-disabled="true"] {
+    cursor: not-allowed;
+    background: ${colors.surfaceDisabled};
+    color: ${colors.textDisabledOnDark};
+  }
   ${({ $on }) => $on && css`background: ${colors.brandAccent}; color: ${colors.textPrimary}; font-weight: 700;`}
 `;
 
@@ -167,7 +178,7 @@ export const SegmentedNote = styled.small`
   color: ${alpha(colors.textPrimary, 0.67)};
 `;
 
-export type SegmentedItem<T extends string> = { value: T; label: string; note?: string };
+export type SegmentedItem<T extends string> = { value: T; label: string; note?: string; disabledReason?: string };
 
 const NeutralSegmentedBox = styled(SegmentedBox)`
   padding: 3px;
@@ -189,13 +200,12 @@ const NeutralSegmentedBox = styled(SegmentedBox)`
       box-shadow: 0 1px 3px ${colors.shadowStrong}, inset 0 0 0 1px ${alpha(colors.textPrimary, 0.32)};
     }
     &:focus-visible { outline-offset: -2px; }
-    &::after { content: ""; position: absolute; inset: -8px 0; }
   }
 `;
 
 export function Segmented<T extends string>({ items, value, onChange, ariaLabel, tone }: {
   items: readonly SegmentedItem<T>[];
-  value: T;
+  value: T | undefined;
   onChange: (value: T) => void;
   ariaLabel: string;
   tone?: "earth" | "neutral";
@@ -203,18 +213,22 @@ export function Segmented<T extends string>({ items, value, onChange, ariaLabel,
   const Box = tone === "neutral" ? NeutralSegmentedBox : SegmentedBox;
   return (
     <Box role="radiogroup" aria-label={ariaLabel} $columns={items.length}>
-      {items.map((it) => (
-        <SegmentedOption
-          key={it.value}
-          role="radio"
-          aria-checked={it.value === value}
-          $on={it.value === value}
-          onClick={() => onChange(it.value)}
-        >
-          {it.label}
-          {it.note && <SegmentedNote>{it.note}</SegmentedNote>}
-        </SegmentedOption>
-      ))}
+      {items.map((it) => {
+        const option = (
+          <SegmentedOption
+            key={it.value}
+            role="radio"
+            aria-checked={it.value === value}
+            $on={it.value === value}
+            aria-disabled={it.disabledReason ? true : undefined}
+            onClick={() => { if (!it.disabledReason) onChange(it.value); }}
+          >
+            {it.label}
+            {it.note && <SegmentedNote>{it.note}</SegmentedNote>}
+          </SegmentedOption>
+        );
+        return it.disabledReason ? <Tooltip key={it.value} label={it.disabledReason} stretch>{option}</Tooltip> : option;
+      })}
     </Box>
   );
 }

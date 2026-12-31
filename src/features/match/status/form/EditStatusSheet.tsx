@@ -3,7 +3,7 @@ import styled from "styled-components";
 import { MASTER_COLUMN_WIDTH } from "../../../../components/templates/MatchStageTemplate.styles";
 import { colors } from "../../../../styles/tokens";
 import type { WsError } from "../../combat/combatErrorMessages";
-import type { EditStatusEffectPayload, StatusEffect, StatusEffectKind } from "../../combat/combatMessages";
+import type { EditStatusEffectPayload, StatusEffect } from "../../combat/combatMessages";
 import { useMatchLayout } from "../../combat/useMatchLayout";
 import { statusColor, statusIcon, statusLabel } from "../statusCatalog";
 import { describeItem, fromEffect, PICKER_ITEMS, toEditPayload, validate, type StatusFormValues } from "../statusForm";
@@ -14,16 +14,12 @@ import { ErrorBox, Ghost, Primary } from "./ConfirmApplyStep";
 import { needsRemoveDialog, REMOVE_SENT_TYPE, withoutRestoreRefused } from "./removeStatus";
 import RemoveStatusDialog, { type RemoveStatusDialogProps } from "./RemoveStatusDialog";
 import StatusFormFields from "./StatusFormFields";
-import StatusLayer, { ScrollBody, WindowBody, WindowClose, WindowFoot, WindowHead } from "./StatusLayer";
-import StatusSheetHeader, { StatusTitle } from "./StatusSheetHeader";
-import { useStatusCommand } from "./useStatusCommand";
+import StatusLayer, { FormScrollBody, WindowBody, WindowClose, WindowHead } from "./StatusLayer";
+import { SheetHeaderBar, StatusTitle } from "./StatusSheetHeader";
+import { useRecoveryPicker } from "./useRecoveryPicker";
+import { edited, removed, useStatusCommand } from "./useStatusCommand";
 
 const EDIT_SENT_TYPE = "edit_status_effect";
-
-// Kinds sem parâmetros: `params` é omitido (ausente = intocado). Nos demais vai inteiro, mesmo `{}` (limpa).
-const NO_PARAMS: ReadonlySet<StatusEffectKind> = new Set([
-  "unconscious", "restrained", "prone", "airborne", "openGuard", "asphyxiating", "hidden", "dead",
-]);
 
 export type EditStatusSheetProps = Pick<
   RemoveStatusDialogProps,
@@ -49,49 +45,45 @@ export type EditStatusSheetProps = Pick<
  * Se o efeito some da lista enquanto a edição está aberta (tirado em outro lugar), a tela se fecha.
  */
 export default function EditStatusSheet(props: EditStatusSheetProps) {
-  const { effect, characterId, characterName, rows, statusEffects, ownerOf, sendEdit, send, lastError, onClose } = props;
+  const { characterId, characterName, rows, statusEffects, ownerOf, sendEdit, send, lastError, onClose } = props;
   const layout = useMatchLayout({ columnWidth: MASTER_COLUMN_WIDTH, queue: true });
   const asSheet = layout.stacked || layout.landscape;
 
-  const [initialValues] = useState<StatusFormValues>(() => {
-    const v = fromEffect(effect);
-    const seers = rows.filter((r) => !r.isNpc && v.seerPlayerIds.includes(ownerOf(r.characterId).ownerUserId ?? "")).map((r) => r.characterId);
-    return { ...v, seers };
-  });
-  const [values, setValues] = useState<StatusFormValues>(initialValues);
+  const [draft, setDraft] = useState<Partial<StatusFormValues>>({});
   const [removing, setRemoving] = useState(false);
-  const patch = (p: Partial<StatusFormValues>) => setValues((v) => ({ ...v, ...p }));
-
-  const live = (statusEffects[characterId] ?? []).some((e) => e.id === effect.id);
-  useEffect(() => { if (!live) onClose(); }, [live, onClose]);
+  const patch = (p: Partial<StatusFormValues>) => setDraft((v) => ({ ...v, ...p }));
+  const live = statusEffects[characterId]?.find((e) => e.id === props.effect.id);
+  const effect = live ?? props.effect;
+  const saved = fromEffect(effect);
+  const seers = rows.filter((r) => !r.isNpc && saved.seerPlayerIds.includes(ownerOf(r.characterId).ownerUserId ?? "")).map((r) => r.characterId);
+  const values = { ...saved, seers, ...draft };
+  const { picker, openTest } = useRecoveryPicker(asSheet, values, patch, onClose);
 
   const edit = useStatusCommand({ statusEffects, lastError, sentType: EDIT_SENT_TYPE, onSuccess: onClose });
   const direct = useStatusCommand({
     statusEffects, lastError: withoutRestoreRefused(lastError), sentType: REMOVE_SENT_TYPE, onSuccess: onClose,
   });
   const busy = edit.pending || direct.pending;
+  useEffect(() => {
+    if (!live && !busy && !removing) onClose();
+  }, [live, busy, removing, onClose]);
 
   const found = PICKER_ITEMS.find((i) => i.kind === effect.kind && i.sense === effect.sense && i.aptitude === effect.aptitude);
   const item = { key: found?.key ?? effect.kind, kind: effect.kind };
   const isDead = effect.kind === "dead";
-  const verdict = validate(values, { mode: "edit", recipientIds: [], ownerOf });
+  const verdict = validate(values, { mode: "edit", recipientIds: [characterId], ownerOf });
   const blockedReason = verdict.ok ? undefined : verdict.reason;
 
-  const buildPayload = (v: StatusFormValues): EditStatusEffectPayload => {
-    const payload = toEditPayload(effect.id, v, ownerOf);
-    if (NO_PARAMS.has(effect.kind)) delete payload.params;
-    return payload;
-  };
   const save = () => {
     if (!verdict.ok) return;
-    const payload = buildPayload(values);
-    // Nada mudou: o servidor não responde a uma edição idêntica, e a tela ficaria presa em "Salvando…".
-    if (sameEdit(payload, buildPayload(initialValues))) { onClose(); return; }
-    edit.run([characterId], () => sendEdit(payload));
+    const payload = toEditPayload(effect, values, ownerOf);
+    // Sem alteração o servidor não emite uma lista nova.
+    if (!payload.params && payload.alias === undefined && !payload.visibility) { onClose(); return; }
+    edit.run(edited(characterId, payload), () => sendEdit(payload));
   };
   const removeClick = () => {
     if (needsRemoveDialog(effect)) setRemoving(true);
-    else direct.run([characterId], () => send({ statusEffectId: effect.id }));
+    else direct.run(removed(characterId, effect.id), () => send({ statusEffectId: effect.id }));
   };
 
   if (removing) {
@@ -118,59 +110,46 @@ export default function EditStatusSheet(props: EditStatusSheetProps) {
     <Foot>
       <Remove type="button" disabled={busy} onClick={removeClick}>{direct.pending ? "Tirando…" : "Tirar status"}</Remove>
       <Spacer />
-      <SameWidth>
-        <Ghost type="button" onClick={onClose}>{isDead ? "Fechar" : "Cancelar"}</Ghost>
-        {!isDead && (
-          <Primary blockedReason={blockedReason} stretch disabled={busy} onClick={save}>
-            {edit.pending ? "Salvando…" : "Salvar"}
-          </Primary>
-        )}
-      </SameWidth>
+      <Ghost type="button" onClick={onClose}>{isDead ? "Fechar" : "Cancelar"}</Ghost>
+      {!isDead && (
+        <Primary blockedReason={blockedReason} disabled={busy} onClick={save}>
+          {edit.pending ? "Salvando…" : "Salvar"}
+        </Primary>
+      )}
     </Foot>
   );
   const fields = !isDead && (
     <>
-      <StatusFormFields item={item} values={values} onChange={patch} rows={rows} layout={asSheet ? "stack" : "grid"} />
+      <StatusFormFields item={item} values={values} onChange={patch} rows={rows} effect={effect}
+        recipients={[characterId]} openTest={openTest} layout={layout.sheetReplacesColumn || asSheet ? "stack" : "grid"} />
       {choose}
     </>
   );
 
-  if (asSheet) {
-    return (
-      <StatusLayer asSheet label="Editar status" onDismiss={onClose}>
-        <StatusSheetHeader
-          icon={statusIcon(effect)} color={statusColor(effect)} title={name} description={describeItem(effect)} onClose={onClose}
-        />
-        <Sub>Editar status · em {characterName}</Sub>
-        <ScrollBody>{fields}</ScrollBody>
-        {errorBox}
-        {foot}
-      </StatusLayer>
-    );
-  }
+  const title = <StatusTitle icon={statusIcon(effect)} color={statusColor(effect)} title={name} description={describeItem(effect)} />;
+  const body = <>{fields}{errorBox}{foot}</>;
   return (
-    <StatusLayer asSheet={false} width={500} label="Editar status" onDismiss={onClose}>
-      <WindowHead>
-        <WindowTitle>Editar status<small>em {characterName}</small></WindowTitle>
-        <WindowClose onClose={onClose} />
-      </WindowHead>
-      <WindowBody>
-        <StatusTitle icon={statusIcon(effect)} color={statusColor(effect)} title={name} description={describeItem(effect)} />
-        {fields}
-      </WindowBody>
-      {errorBox && <ErrorWrap>{errorBox}</ErrorWrap>}
-      <WindowFoot>{foot}</WindowFoot>
+    <StatusLayer asSheet={asSheet} width={500} label="Editar status" onDismiss={onClose} picker={picker}>
+      {asSheet ? (
+        <>
+          <SheetHeaderBar onClose={onClose} />
+          <FormScrollBody>
+            {title}
+            <Sub>Editar status · em {characterName}</Sub>
+            {body}
+          </FormScrollBody>
+        </>
+      ) : (
+        <>
+          <WindowHead>
+            <WindowTitle>Editar status<small>em {characterName}</small></WindowTitle>
+            <WindowClose onClose={onClose} />
+          </WindowHead>
+          <WindowBody>{title}{body}</WindowBody>
+        </>
+      )}
     </StatusLayer>
   );
-}
-
-/** Compara dois payloads de edição; a ordem de `playerIds` não importa. */
-function sameEdit(a: EditStatusEffectPayload, b: EditStatusEffectPayload): boolean {
-  const norm = (p: EditStatusEffectPayload) => {
-    const v = p.visibility;
-    return JSON.stringify({ ...p, visibility: v?.mode === "players" ? { ...v, playerIds: [...v.playerIds].sort() } : v });
-  };
-  return norm(a) === norm(b);
 }
 
 const WindowTitle = styled.span`
@@ -185,27 +164,14 @@ const Sub = styled.div`
   color: ${colors.textMuted};
 `;
 
-const ErrorWrap = styled.div`
-  padding: 0 14px 10px;
-`;
-
 const Foot = styled.div`
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 8px;
 `;
 
 const Spacer = styled.span`
   flex: 1;
-`;
-
-// Cancelar e Salvar do mesmo tamanho: colunas `1fr` numa grade que encolhe ao conteúdo tomam a largura do maior.
-const SameWidth = styled.div`
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 8px;
 `;
 
 // Ação destrutiva do site: texto `actionDestructiveText` sobre o painel, caixa vazada, à esquerda.

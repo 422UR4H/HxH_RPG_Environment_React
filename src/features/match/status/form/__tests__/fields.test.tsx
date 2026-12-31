@@ -1,12 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { GiBleedingWound } from "react-icons/gi";
 import { colors } from "../../../../../styles/tokens";
-import { mockPointer } from "../../../../../test/mockPointer";
 import { defaultValues, PICKER_ITEMS } from "../../statusForm";
 import StatusSheetHeader from "../StatusSheetHeader";
-import IntensityStepper, { INTENSITY_MAX } from "../IntensityStepper";
+import IntensityStepper from "../IntensityStepper";
 import AffectsToggles from "../AffectsToggles";
 import SenseFields from "../SenseFields";
 import WeakenedFields from "../WeakenedFields";
@@ -39,33 +38,15 @@ describe("IntensityStepper", () => {
   it("starts undefined with the explanation, goes to 1 on plus and back on minus", async () => {
     const onChange = vi.fn();
     const { rerender } = render(<IntensityStepper value={undefined} allowUndefined onChange={onChange} />);
-    expect(screen.getByText("Intensidade")).toBeInTheDocument();
+    expect(screen.getByText("Pontos para se recuperar")).toBeInTheDocument();
     expect(screen.getByText("—")).toBeInTheDocument();
-    expect(screen.getByText("Não definida: não se recupera sozinho e segue impedindo até você definir ou tirar.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ajuda: Pontos para se recuperar" })).toHaveAccessibleDescription(/Tenacidade/);
     await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
     expect(onChange).toHaveBeenLastCalledWith(1);
     rerender(<IntensityStepper value={1} allowUndefined onChange={onChange} />);
     expect(screen.queryByText(/^Não definida/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Diminuir" }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
-  });
-
-  it("caps the Intensidade at 1000: plus disabled there, typing 5000 becomes 1000", async () => {
-    const restore = mockPointer("mouse");
-    try {
-      const onChange = vi.fn();
-      const { rerender } = render(<IntensityStepper value={1000} onChange={onChange} />);
-      expect(INTENSITY_MAX).toBe(1000);
-      expect(screen.getByRole("button", { name: "Aumentar" })).toBeDisabled();
-      rerender(<IntensityStepper value={1} onChange={onChange} />);
-      const input = screen.getByRole("spinbutton", { name: "Intensidade" });
-      await userEvent.clear(input);
-      await userEvent.type(input, "5000");
-      expect(onChange).toHaveBeenLastCalledWith(1000);
-      expect(input).toHaveValue("1000");
-    } finally {
-      restore();
-    }
   });
 
   it("does not go below the minimum when undefined is not allowed", async () => {
@@ -120,6 +101,7 @@ describe("SenseFields", () => {
     expect(onChange).toHaveBeenLastCalledWith({ level: "nullified" });
     rerender(<SenseFields values={sense({ level: "nullified" })} onChange={onChange} />);
     expect(screen.queryByText("Desvantagem")).toBeNull();
+    expect(screen.getByText("Peso nos testes").parentElement).toHaveTextContent("Ataque, defesa e esquiva: 1 de desvantagem.");
     expect(screen.queryByText("Penalidade")).toBeNull();
   });
 
@@ -137,8 +119,8 @@ describe("SenseFields", () => {
   it("penalty stepper does not go below 0", async () => {
     const onChange = vi.fn();
     render(<SenseFields values={sense({ penalty: 0 })} onChange={onChange} />);
-    expect(screen.getByRole("button", { name: "Diminuir" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
+    expect(within(screen.getByRole("group", { name: "Penalidade" })).getByRole("button", { name: "Diminuir" })).toBeDisabled();
+    await userEvent.click(within(screen.getByRole("group", { name: "Penalidade" })).getByRole("button", { name: "Aumentar" }));
     expect(onChange).toHaveBeenLastCalledWith({ penalty: 1 });
   });
 });
@@ -148,9 +130,9 @@ describe("WeakenedFields", () => {
     const onChange = vi.fn();
     render(<WeakenedFields values={defaultValues({ kind: "weakened", aptitude: "physical" })} onChange={onChange} />);
     expect(screen.getByText("Penalidade")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Desvantagem" }));
-    expect(onChange).toHaveBeenLastCalledWith({ disadvantage: false });
-    await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Desvantagem" })).getByRole("button", { name: "Diminuir" }));
+    expect(onChange).toHaveBeenLastCalledWith({ disadvantage: 0 });
+    await userEvent.click(within(screen.getByRole("group", { name: "Penalidade" })).getByRole("button", { name: "Aumentar" }));
     expect(onChange).toHaveBeenLastCalledWith({ penalty: 1 });
   });
 });
@@ -185,7 +167,7 @@ describe("StatusFormFields", () => {
   // A posição (lado a lado ou empilhado) é visual: o jsdom não faz container query. Aqui só a ordem no DOM.
   const renderKind = (kind: string, layout: "stack" | "grid") => {
     const item = PICKER_ITEMS.find((i) => i.kind === kind)!;
-    render(<StatusFormFields item={item} values={defaultValues(item)} onChange={() => {}} rows={[]} layout={layout} />);
+    render(<StatusFormFields item={item} values={defaultValues(item)} onChange={() => {}} rows={[]} layout={layout} openTest={vi.fn()} />);
   };
   const before = (a: HTMLElement, b: HTMLElement) =>
     (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
@@ -193,17 +175,17 @@ describe("StatusFormFields", () => {
   it.each(["stack", "grid"] as const)("puts Apelido first, then the kind fields, then Quem vê (%s)", (layout) => {
     renderKind("stupefied", layout);
     const alias = screen.getByText("Apelido do status");
-    const intensity = screen.getByText("Intensidade");
+    const intensity = screen.getByText("Pontos para se recuperar");
     const whoSees = screen.getByText("Quem vê");
     expect(before(alias, intensity)).toBe(true);
     expect(before(intensity, whoSees)).toBe(true);
   });
 
-  it("keeps Paralisado's Intensidade and Afeta between Apelido and Quem vê", () => {
+  it("keeps Paralisado's points and Afeta between Apelido and Quem vê", () => {
     renderKind("paralyzed", "stack");
     const alias = screen.getByText("Apelido do status");
     const whoSees = screen.getByText("Quem vê");
-    for (const label of ["Intensidade", "Afeta"]) {
+    for (const label of ["Pontos para se recuperar", "Afeta"]) {
       const el = screen.getByText(label);
       expect(before(alias, el)).toBe(true);
       expect(before(el, whoSees)).toBe(true);

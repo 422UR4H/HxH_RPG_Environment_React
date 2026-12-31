@@ -1,73 +1,82 @@
-import { useEffect, useRef, useState } from "react";
-import type { StatusEffect } from "../../combat/combatMessages";
+import { useEffect, useState } from "react";
+import { useLatestCallback } from "../../../../hooks/useLatestCallback";
 import type { WsError } from "../../combat/combatErrorMessages";
+import type { ApplyStatusEffectPayload, EditStatusEffectPayload, StatusEffect } from "../../combat/combatMessages";
+import { fromEffect, matchingEffect, matchesMetadata, toParams } from "../statusForm";
 
 type Lists = Readonly<Record<string, readonly StatusEffect[] | undefined>>;
-
-type Sent = {
-  characterIds: readonly string[];
-  /** As listas dos personagens do comando no instante do envio (comparadas por referência). */
-  baseLists: ReadonlyArray<readonly StatusEffect[] | undefined>;
-  baseError: WsError | null;
-};
+type Result = (before: Lists, after: Lists) => boolean;
+type Sent = { matches: Result; before: Lists; baseError: WsError | null };
 
 type Options = {
   statusEffects: Lists;
   lastError: WsError | null;
-  /** O tipo da mensagem (`apply_status_effect`, `edit_status_effect`, `remove_status_effect`). */
   sentType: string;
-  /** Chegou o `status_effects_updated` de um dos personagens do comando: a tela fecha. */
   onSuccess: () => void;
 };
 
-/**
- * R8: o comando enviado fica "pendente"; sucesso = a lista de um dos personagens do comando mudou depois do
- * envio (o `status_effects_updated` troca a referência); recusa = um `lastError` novo com o mesmo `sentType`.
- * Limite conhecido: sem resposta (socket caído) fica pendente, e qualquer mudança na lista de um alvo conta como
- * sucesso (inclusive de outro efeito chegando na mesma janela).
- * Serve ao Aplicar, ao Editar e ao Tirar: cada tela chama `run(personagens, () => send(...))`.
- */
+function matchesParams(effect: StatusEffect, params: StatusEffect["params"], mode: "apply" | "edit") {
+  // Normaliza só o que o mestre envia, sem os contadores de leitura. Na CD pedida em dados
+  // compare os lados recebidos. O resultado da rolagem ainda não existia no envio.
+  const current = toParams(fromEffect(effect), mode);
+  if (params.difficulty?.dice && effect.params.difficulty?.dice) current.difficulty = { dice: effect.params.difficulty.dice };
+  return JSON.stringify(current) === JSON.stringify(params);
+}
+
+export const removed = (characterId: string, id: string): Result =>
+  (_, after) => !after[characterId]?.some((e) => e.id === id);
+
+export const edited = (characterId: string, payload: EditStatusEffectPayload): Result => {
+  const { statusEffectId, params } = payload;
+  if (params?.intensity === 0) return removed(characterId, statusEffectId);
+  return (_, after) => {
+    const effect = after[characterId]?.find((e) => e.id === statusEffectId);
+    if (!effect || !matchesMetadata(effect, payload)) return false;
+    return !params || matchesParams(effect, params, "edit");
+  };
+};
+
+/** Aplicar é atômico, mas cada personagem recebe uma mensagem. Basta uma mudança correspondente. */
+export const applied = (payload: ApplyStatusEffectPayload): Result =>
+  (before, after) => payload.characterIds.some((id) => {
+    const old = matchingEffect(before[id], payload);
+    const current = matchingEffect(after[id], payload);
+    if (!current || !matchesMetadata(current, payload)) return false;
+    if (!old) return matchesParams(current, payload.params, "apply");
+    if (current.id !== old.id) return false;
+    const field = payload.kind === "stunned" ? "points" : "intensity";
+    const increment = payload.params[field] ?? 0;
+    return increment ? current.params[field] === (old.params[field] ?? 0) + increment : !matchesMetadata(old, payload);
+  });
+
+/** Sem id de comando no fio, compare o resultado com a última lista, inclusive depois de uma cobrança. */
 export function useStatusCommand({ statusEffects, lastError, sentType, onSuccess }: Options) {
   const [sent, setSent] = useState<Sent | null>(null);
-  const onSuccessRef = useRef(onSuccess);
-  useEffect(() => { onSuccessRef.current = onSuccess; });
-
-  // A recusa é travada no estado: o `lastError` some quando o mestre dispensa o aviso (ou é trocado por outro
-  // erro), e o comando não pode voltar a "pendente" por isso. `run` e `reset` a zeram.
   const [refusal, setRefusal] = useState<WsError | null>(null);
-  const fresh = sent !== null && lastError !== null && lastError !== sent.baseError && lastError.sentType === sentType
-    ? lastError : null;
-  if (fresh !== null && fresh !== refusal) setRefusal(fresh);
-
-  const succeeded = sent !== null && sent.characterIds.some((id, i) => statusEffects[id] !== sent.baseLists[i]);
-
+  const succeeded = useLatestCallback(onSuccess);
   useEffect(() => {
-    if (!succeeded || refusal !== null) return;
-    setSent(null);
-    onSuccessRef.current();
-  }, [succeeded, refusal]);
+    if (!sent) return;
+    if (lastError && lastError !== sent.baseError && lastError.sentType === sentType) {
+      setRefusal(lastError);
+      setSent(null);
+    } else if (sent.before !== statusEffects) {
+      if (sent.matches(sent.before, statusEffects)) {
+        setSent(null);
+        succeeded();
+      } else {
+        setSent({ ...sent, before: statusEffects });
+      }
+    }
+  }, [sent, lastError, sentType, statusEffects, succeeded]);
 
-  // Referências lidas no instante do envio, não do render anterior.
-  const listsRef = useRef(statusEffects);
-  const errorRef = useRef(lastError);
-  useEffect(() => { listsRef.current = statusEffects; errorRef.current = lastError; });
-
-  const run = (characterIds: readonly string[], send: () => void) => {
+  const run = (matches: Result, send: () => void) => {
     setRefusal(null);
-    setSent({ characterIds, baseLists: characterIds.map((id) => listsRef.current[id]), baseError: errorRef.current });
+    setSent({ matches, before: statusEffects, baseError: lastError });
     send();
   };
-
-  /** Esquece o comando e a recusa mostrada (ex.: o mestre escolheu outro status). */
   const reset = () => {
     setSent(null);
     setRefusal(null);
   };
-
-  return {
-    pending: sent !== null && !succeeded && refusal === null,
-    error: refusal,
-    run,
-    reset,
-  };
+  return { pending: !!sent, error: refusal, run, reset };
 }

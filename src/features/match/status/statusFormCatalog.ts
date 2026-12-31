@@ -18,7 +18,7 @@ export type StatusPickerItem = {
 
 export type StatusPickerGroup = { family: StatusFamily; label: string; items: StatusPickerItem[] };
 
-const SENSE_NAMES: Record<SenseKind, string> = {
+export const SENSE_NAMES: Record<SenseKind, string> = {
   vision: "Visão", hearing: "Audição", smell: "Olfato", tact: "Tato", taste: "Paladar",
 };
 const SENSES: SenseKind[] = ["vision", "hearing", "smell", "tact", "taste"];
@@ -45,12 +45,12 @@ function plain(family: StatusFamily, kinds: StatusEffectKind[]): StatusPickerIte
 export const PICKER_GROUPS: StatusPickerGroup[] = [
   { family: "body", label: "Consciência e corpo", items: plain("body", ["paralyzed", "stupefied", "stunned", "unconscious", "restrained"]) },
   { family: "sense", label: "Sentidos", items: SENSES.map((s) => build("sense", "sense", s)) },
-  { family: "life", label: "Vida", items: plain("life", ["bleeding", "burning", "freezing", "poisoned"]) },
+  { family: "life", label: "Vida", items: plain("life", ["bleeding", "burning", "poisoned"]) },
   { family: "test", label: "Testes", items: APTITUDES.map((a) => build("weakened", "test", undefined, a)) },
   { family: "guard", label: "Guarda", items: plain("guard", ["prone", "airborne", "openGuard"]) },
   { family: "mind", label: "Mente", items: plain("mind", ["compelled", "controlled"]) },
   { family: "bodyPart", label: "Parte do corpo", items: plain("bodyPart", ["injured", "slowed"]) },
-  { family: "air", label: "Ar", items: plain("air", ["asphyxiating"]) },
+  { family: "air", label: "Sobrevivência", items: plain("air", ["asphyxiating", "freezing"]) },
   { family: "presence", label: "Presença", items: plain("presence", ["hidden"]) },
 ];
 
@@ -63,12 +63,12 @@ const DESCRIPTIONS: Partial<Record<StatusEffectKind, string>> = {
   unconscious: "Sem consciência: não age, não reage. Traz o Caído junto.",
   restrained: "Não se desloca, mas age e reage normalmente.",
   injured: "As partes marcadas estão machucadas ou inutilizadas.",
-  slowed: "Penalidade na velocidade do movimento.",
+  slowed: "Desvantagem nos testes de Agilidade e Celeridade.",
   sense: "Prejudicado pesa nos testes do sentido; anulado faz o teste falhar.",
   weakened: "Desvantagem em todo teste da aptidão.",
   bleeding: "Perde vida a cada round.",
   burning: "Perde vida a cada round.",
-  freezing: "Perde vida a cada round.",
+  freezing: "O frio piora com o tempo: deixa lento, enfraquece, apaga e pode matar.",
   poisoned: "Perde vida a cada round.",
   asphyxiating: "Sem ar.",
   prone: "No chão: esquiva, repelir e escape ficam mais difíceis.",

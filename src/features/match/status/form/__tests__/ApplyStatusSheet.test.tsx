@@ -68,7 +68,7 @@ describe("ApplyStatusSheet (window)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Aplicar em Gon" }));
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith({
-      characterIds: ["c1"], kind: "restrained", params: {}, visibility: { mode: "default" },
+      characterIds: ["c1"], kind: "restrained", params: { by: "thing" }, visibility: { mode: "default" },
     });
     expect(screen.getByRole("button", { name: "Aplicando…" })).toBeDisabled();
     expect(onClose).not.toHaveBeenCalled();
@@ -145,7 +145,7 @@ describe("ApplyStatusSheet (window)", () => {
     expect(screen.getByRole("checkbox", { name: "Vê Kurapika" })).toHaveAttribute("aria-checked", "false");
     await userEvent.click(screen.getByRole("button", { name: "Aplicar em Gon" }));
     expect(send).toHaveBeenLastCalledWith({
-      characterIds: ["c1"], kind: "restrained", params: {}, visibility: { mode: "players", playerIds: ["u1"] },
+      characterIds: ["c1"], kind: "restrained", params: { by: "thing" }, visibility: { mode: "players", playerIds: ["u1"] },
     });
   });
 
@@ -189,13 +189,13 @@ describe("ApplyStatusSheet (window)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("labels the life and Lento steppers Intensidade, and keeps Penalidade for Sentido", async () => {
+  it("distinguishes intensity from disadvantage and penalty", async () => {
     setup();
     await userEvent.click(screen.getByRole("button", { name: /^Sangrando/ }));
     expect(screen.getByText("Intensidade")).toBeInTheDocument();
     expect(screen.queryByText("Vida por rodada")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /^Lento/ }));
-    expect(screen.getByText("Intensidade")).toBeInTheDocument();
+    expect(screen.getByText("Desvantagem")).toBeInTheDocument();
     expect(screen.queryByText("Penalidade")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /^Visão/ }));
     expect(screen.getByText("Penalidade")).toBeInTheDocument();
@@ -209,7 +209,7 @@ describe("ApplyStatusSheet (window)", () => {
     await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
     await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
-    expect(screen.getByText(/ataque machucado, esquiva inutilizada/)).toBeInTheDocument();
+    expect(screen.getByText(/ataque machucado \(1 de desvantagem\), esquiva inutilizada/)).toBeInTheDocument();
   });
 
   it("makes the Lesionado adjective agree with feminine and masculine parts", async () => {
@@ -220,7 +220,7 @@ describe("ApplyStatusSheet (window)", () => {
     await userEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Recebe Kurapika" }));
     await userEvent.click(screen.getByRole("button", { name: "Aplicar nos 2 personagens" }));
-    expect(screen.getByText(/defesa machucada, movimento inutilizado/)).toBeInTheDocument();
+    expect(screen.getByText(/defesa machucada \(1 de desvantagem\), movimento inutilizado/)).toBeInTheDocument();
   });
 
   it("makes the sense level agree with the sense gender in Confira", async () => {
@@ -370,7 +370,7 @@ describe("ApplyStatusSheet (sheet)", () => {
     return screen.getByRole("dialog", { name: "Confira" });
   }
 
-  it("standing up, Confira scrolls its summary and footer but keeps the header (and its X) outside", async () => {
+  it("standing up, Confira scrolls the title and keeps the close button outside", async () => {
     setup();
     const sheet = await openConfirm();
     const apply = screen.getByRole("button", { name: "Aplicar nos 2" });
@@ -378,7 +378,7 @@ describe("ApplyStatusSheet (sheet)", () => {
     expect(body).toBeDefined();
     expect(body).toContainElement(screen.getByText("Em quem"));
     expect(body).not.toContainElement(screen.getByRole("button", { name: "Fechar" }));
-    expect(body).not.toContainElement(screen.getByText("Confira"));
+    expect(body).toContainElement(screen.getByText("Confira"));
   });
 
   it("on a landscape phone, Confira scrolls its title too and only the X bar stays outside", async () => {
@@ -417,5 +417,136 @@ describe("ApplyStatusSheet (sheet)", () => {
     setup();
     expect(screen.queryByText("Escolha um status.")).toBeNull();
     expect(screen.getByRole("button", { name: /^Preso/ })).toBeInTheDocument();
+  });
+});
+
+describe("status parameters", () => {
+  const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+  it.each([false, true])("returns to the recovery field with focus (sheet %s)", (stacked) => {
+    layout.value = { stacked, landscape: false };
+    const { send } = setup();
+    click(/^Visão/);
+    pick("Com testes");
+    click("Teste: Tenacidade");
+    const dialog = screen.getByRole("dialog", { name: "Teste para se recuperar" });
+    fireEvent.click(within(dialog).getByRole("button", { name: stacked ? "Voltar" : "Fechar" }));
+    expect(screen.getByRole("button", { name: "Teste: Tenacidade" })).toHaveFocus();
+    click("Teste: Tenacidade");
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Teste para se recuperar" })).getByRole("button", { name: "Tato" }));
+    expect(screen.getByRole("button", { name: "Teste: Tato" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "Toque" })).toBeChecked();
+    pick("Equilíbrio");
+    click("Aplicar em Gon");
+    expect(send.mock.calls[0][0].params).toMatchObject({ exit: "recovery", recoveryTest: { skill: "Tact", face: "balance" } });
+  });
+
+  it("uses the local result, resets it on a dice change and rolls on the server", () => {
+    const { send } = setup();
+    click(/^Preso/);
+    pick("Dados");
+    click("Pôr um D4");
+    click("Rolar");
+    expect(screen.getByRole("spinbutton", { name: "CD" })).toBeVisible();
+    click("Pôr um D6");
+    expect(screen.queryByRole("spinbutton", { name: "CD" })).toBeNull();
+    click("Rolar e aplicar em Gon");
+    expect(send.mock.calls[0][0].params).toEqual({ by: "thing", difficulty: { dice: [4, 6] }, difficultyDisplayMode: "afterRoll" });
+  });
+
+  it("sends the adjusted number and disables new dice at eight", () => {
+    const { send } = setup();
+    click(/^Preso/);
+    pick("Dados");
+    const add = screen.getByLabelText("Pôr um D4");
+    for (let i = 0; i < 8; i++) fireEvent.click(add);
+    expect(add).toBeDisabled();
+    click("Rolar");
+    const value = Number(screen.getByRole("spinbutton", { name: "CD" }).getAttribute("aria-valuenow"));
+    expect(value).toBeGreaterThanOrEqual(8);
+    click("Aumentar");
+    click("Aplicar em Gon");
+    expect(send.mock.calls[0][0].params.difficulty).toEqual({ value: value + 1 });
+  });
+
+  it("excludes the target and closes the single-choice box on selection", () => {
+    const { send } = setup();
+    click(/^Preso/);
+    pick("Alguém");
+    expect(screen.queryByRole("radio", { name: /Gon/ })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /Kurapika/ }));
+    expect(screen.getByRole("button", { name: /Quem segura/ })).toHaveAttribute("aria-expanded", "false");
+    click("Aplicar em Gon");
+    expect(send.mock.calls[0][0].params).toEqual({ by: "character", holderId: "c3" });
+  });
+
+  it("omits untouched aliases and visibility on a mixed sum and ignores unrelated ticks", () => {
+    const one: StatusEffect = { ...effect("stunned"), alias: "A", params: { points: 20 } };
+    const other: StatusEffect = { ...effect("stunned"), alias: "B", visibility: { mode: "owner" } };
+    const { send, onClose, rerender } = setup({ statusEffects: { c1: [one], c3: [other] } });
+    click(/^Atordoado/);
+    expect(screen.getByRole("textbox")).toHaveValue("A");
+    click("Aumentar");
+    click(/Aplicar em/);
+    fireEvent.click(screen.getByLabelText("Recebe Kurapika"));
+    expect(screen.getAllByText(/cada um mantém o seu/i)).toHaveLength(2);
+    expect(screen.getByText("21")).toBeVisible();
+    click("Somar nos 2 personagens");
+    click("Somar nos 2");
+    expect(send.mock.calls[0][0]).toStrictEqual({ characterIds: ["c1","c3"], kind: "stunned", params: { points: 1 } });
+    rerender({ statusEffects: { c1: [{ ...one, params: { points: 8 } }], c3: [other] } });
+    expect(onClose).not.toHaveBeenCalled();
+    rerender({ statusEffects: { c1: [{ ...one, params: { points: 9 } }], c3: [other] } });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("opts out of the prone companion only at application time", () => {
+    const { send } = setup();
+    click(/^Inconsciente/);
+    fireEvent.click(screen.getByRole("checkbox", { name: "O Caído vem junto" }));
+    click("Aplicar em Gon");
+    expect(send.mock.calls[0][0].bringAlong).toEqual({ prone: false });
+  });
+
+  it("explains partial cold visibility only to a wider audience", () => {
+    setup();
+    click(/^Congelando/);
+    expect(screen.queryByText(/Os outros veem só/)).toBeNull();
+    pick("Todos");
+    expect(screen.getByText(/Os outros veem só/)).toBeVisible();
+  });
+});
+
+describe("application acknowledgements", () => {
+  it("does not accept a different version of the same effect as the requested application", () => {
+    const { onClose, rerender } = setup();
+    fireEvent.click(screen.getByRole("button", { name: /^Atordoado/ }));
+    fireEvent.click(screen.getByLabelText("Aumentar"));
+    fireEvent.click(screen.getByText("Aplicar em Gon"));
+    rerender({ statusEffects: { c1: [{ ...effect("stunned"), params: { points: 8 } }] } });
+    expect(onClose).not.toHaveBeenCalled();
+    rerender({ lastError: { message: "Recusado.", code: "invalid_payload", sentType: "apply_status_effect", at: 1 } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Recusado.");
+  });
+
+  it("closes a no-op sum even after an alias is changed back to its initial value", () => {
+    const { onClose, send } = setup({ statusEffects: { c1: [{ ...effect("stunned"), alias: "Zonzo" }] } });
+    fireEvent.click(screen.getByRole("button", { name: /^Atordoado/ }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Outro" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Zonzo" } });
+    fireEvent.click(screen.getByText("Somar em Gon"));
+    expect(send).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("clears an existing alias without overwriting a custom audience in a mixed batch", () => {
+    const { send } = setup({ statusEffects: { c1: [{ ...effect("bleeding"), alias: "Corte", params: { intensity: 7 }, visibility: { mode: "public" } }] } });
+    fireEvent.click(screen.getByRole("button", { name: /^Sangrando/ }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /Aplicar em/ }));
+    fireEvent.click(screen.getByLabelText("Recebe Kurapika"));
+    fireEvent.click(screen.getByText("Aplicar nos 2 personagens"));
+    fireEvent.click(screen.getByText("Aplicar nos 2"));
+    expect(send.mock.calls[0][0]).toStrictEqual({ characterIds: ["c1", "c3"], kind: "bleeding", params: { intensity: 10 }, alias: "" });
   });
 });

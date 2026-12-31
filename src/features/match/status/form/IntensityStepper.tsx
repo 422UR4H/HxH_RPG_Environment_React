@@ -1,31 +1,26 @@
-import { Field, FieldLabel, HelpLine } from "./formControls";
+import type { ReactNode } from "react";
+import { Field, FieldHelp, FieldLabel } from "./formControls";
 import NumberStepper from "./NumberStepper";
 
 type Props = {
   value: number | undefined;
   onChange: (value: number | undefined) => void;
-  /** Paralisado/Atônito/Atordoado: pode ficar "não definida" (R3). */
   allowUndefined?: boolean;
-  /** Menor valor definido (padrão 1: vida e Lento nunca ficam abaixo disso). */
   min?: number;
-  label?: string;
+  test?: string;
+  children?: ReactNode;
 };
 
-/**
- * Teto da Intensidade: é do front, o contrato não dá. Mil cobre qualquer uso de mesa e segura o arrasto rápido
- * e o campo de digitar num número que ainda cabe na roda.
- */
-export const INTENSITY_MAX = 1000;
-
-/** "Intensidade": − valor ＋ (digitar no computador, arrastar no toque), de `min` até `INTENSITY_MAX`. */
-export default function IntensityStepper({ value, onChange, allowUndefined = false, min = 1, label = "Intensidade" }: Props) {
+export default function IntensityStepper({ value, onChange, allowUndefined, min = 1, test = "Tenacidade", children }: Props) {
+  const label = allowUndefined ? "Pontos para se recuperar" : "Intensidade";
+  const help = allowUndefined
+    ? `A cada round, o sistema rola ${test} e desconta o resultado daqui. Em zero, o status sai. Em branco, ele não sai sozinho.`
+    : "Cada 10 tira 1 de Vida por round. Tratar faz descer. Em zero, o status sai.";
   return (
     <Field>
-      <FieldLabel>{label}</FieldLabel>
-      <NumberStepper ariaLabel={label} value={value} onChange={onChange} min={min} max={INTENSITY_MAX} allowUndefined={allowUndefined} />
-      {allowUndefined && value === undefined && (
-        <HelpLine>Não definida: não se recupera sozinho e segue impedindo até você definir ou tirar.</HelpLine>
-      )}
+      <FieldLabel>{label}<FieldHelp label={`Ajuda: ${label}`} text={help} /></FieldLabel>
+      <NumberStepper ariaLabel={label} value={value} onChange={onChange} min={min} allowUndefined={allowUndefined} />
+      {children}
     </Field>
   );
 }

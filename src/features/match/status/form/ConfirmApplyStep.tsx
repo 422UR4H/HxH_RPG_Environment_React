@@ -5,11 +5,14 @@ import { errorBox } from "../../../../styles/errorBox";
 import { colors } from "../../../../styles/tokens";
 import { joinPt } from "../../../../utils/joinPt";
 import type { WsError } from "../../combat/combatErrorMessages";
-import { confirmApplyLabel, type StatusFormValues, type StatusPickerItem } from "../statusForm";
+import { diceTerms } from "../../skills/diceTerms";
+import { subjectLabel } from "../../skills/skillSubjects";
+import { WARM, warmModes } from "./coldStatus";
+import { confirmApplyLabel, toParams, type StatusFormValues, type StatusPickerItem } from "../statusForm";
 import type { CharacterRow } from "./characterRow";
 import { DOMAIN_LABELS, DOMAIN_ORDER } from "./domains";
-import { ScrollBody } from "./StatusLayer";
-import StatusSheetHeader, { SheetHeaderBar, StatusTitle } from "./StatusSheetHeader";
+import { FormScrollBody, WindowBody, WindowClose } from "./StatusLayer";
+import { SheetHeaderBar, StatusTitle } from "./StatusSheetHeader";
 
 type Props = {
   item: StatusPickerItem;
@@ -25,11 +28,10 @@ type Props = {
   onClose: () => void;
   /** Na janela o Confira cola no topo e o X vaza do canto dela; na folha, do topo do conteúdo. */
   inWindow?: boolean;
-  /**
-   * Folha no celular deitado: o título também rola (só a faixa do X fica fixa em cima), para sobrar o máximo de
-   * altura ao corpo que rola. Na folha em pé, o cabeçalho com o título fica fixo. Sem efeito na janela.
-   */
-  titleScrolls?: boolean;
+  verb: string;
+  mixedAlias: boolean;
+  mixedVisibility: boolean;
+  blockedReason?: string;
 };
 
 // Concordância: defesa e esquiva são femininas; ataque e movimento, masculinos. Visão e audição são femininas.
@@ -40,27 +42,46 @@ const HURT_LABEL = { hurt: "machucado", disabled: "inutilizado" } as const;
 const FACE_LABEL = { touch: "toque", balance: "equilíbrio", preemption: "preempção" } as const;
 
 function weighs(v: StatusFormValues): string[] {
-  return [...(v.disadvantage ? ["com desvantagem"] : []), ...(v.penalty > 0 ? [`penalidade ${v.penalty}`] : [])];
+  return [...(v.disadvantage ? [`desvantagem ${v.disadvantage}`] : []), ...(v.penalty > 0 ? [`penalidade ${v.penalty}`] : [])];
 }
 
 /** O que o status carrega, só o que existe (o Confira não lista campo vazio). */
 function paramSummary(v: StatusFormValues, rows: readonly CharacterRow[]): string[] {
   const parts: string[] = [];
+  const params = toParams(v);
+  if (params.points !== undefined) parts.push(`${params.points} ${params.points === 1 ? "ponto" : "pontos"} para se recuperar`);
   switch (v.kind) {
     case "paralyzed":
-      if (v.points !== undefined) parts.push(`intensidade ${v.points}`);
       parts.push(`afeta ${DOMAIN_ORDER.filter((d) => v.domains.includes(d)).map((d) => DOMAIN_LABELS[d].toLowerCase()).join(", ")}`);
       break;
-    case "stupefied":
-    case "stunned":
-      if (v.points !== undefined) parts.push(`intensidade ${v.points}`);
+    case "bleeding": case "burning": case "poisoned":
+      parts.push(`intensidade ${v.intensity}`);
       break;
-    case "bleeding": case "burning": case "freezing": case "poisoned":
-      parts.push(`intensidade ${v.hpPerRound}`);
+    case "freezing":
+      if (v.coldMode === "cold") {
+        parts.push("no frio", v.intensity ? `intensidade ${v.intensity}` : `Nen, a cada ${v.coldInterval} s`);
+      } else {
+        parts.push("se aquecendo", WARM[warmModes.indexOf(v.coldMode)][0].toLowerCase());
+      }
+      if (v.coldBar) parts.push(`barra em ${v.coldBar}`);
       break;
     case "slowed":
-      parts.push(`intensidade ${v.penalty}`);
+      parts.push(`desvantagem ${v.disadvantage}`);
       break;
+    case "unconscious":
+      if (v.bringProne) parts.push("o Caído vem junto");
+      break;
+    case "restrained": {
+      if (v.by === "character") {
+        const who = rows.find((r) => r.characterId === v.holderId);
+        if (who) parts.push(`seguro por ${who.name}`);
+      } else {
+        parts.push("por algo");
+        if (params.difficulty?.dice) parts.push(`CD em ${diceTerms(params.difficulty.dice).join(" + ")}`);
+        if (params.difficulty?.value !== undefined) parts.push(`CD ${params.difficulty.value}`);
+      }
+      break;
+    }
     case "sense":
       if (v.level === "nullified") parts.push(agree("anulado", FEMININE_SENSES.has(v.sense ?? "")));
       else parts.push(agree("prejudicado", FEMININE_SENSES.has(v.sense ?? "")), ...weighs(v));
@@ -74,7 +95,9 @@ function paramSummary(v: StatusFormValues, rows: readonly CharacterRow[]): strin
     case "injured":
       for (const d of DOMAIN_ORDER) {
         const level = v.injuries[d];
-        if (level !== "none") parts.push(`${DOMAIN_LABELS[d].toLowerCase()} ${agree(HURT_LABEL[level], FEMININE_DOMAINS.has(d))}`);
+        if (level === "none") continue;
+        const weight = level === "hurt" ? ` (${v.injuryLevels[d]} de desvantagem)` : "";
+        parts.push(`${DOMAIN_LABELS[d].toLowerCase()} ${agree(HURT_LABEL[level], FEMININE_DOMAINS.has(d))}${weight}`);
       }
       break;
     case "controlled": {
@@ -86,6 +109,8 @@ function paramSummary(v: StatusFormValues, rows: readonly CharacterRow[]): strin
       parts.push(`conduta: ${v.conduct.trim()}${v.irresistible ? " (irresistível)" : ""}`);
       break;
   }
+  if (params.exit === "treatment") parts.push("sai com tratamento");
+  if (params.recoveryTest) parts.push(`sai com testes de ${subjectLabel(params.recoveryTest)}`);
   return parts;
 }
 
@@ -107,15 +132,15 @@ function whoSeesSummary(v: StatusFormValues, recipients: readonly CharacterRow[]
 
 /** O "Confira" antes de aplicar em mais de um personagem. */
 export default function ConfirmApplyStep({
-  item, values, recipients, rows, pending, error, onBack, onConfirm, onClose, inWindow = false, titleScrolls = false,
+  item, values, recipients, rows, pending, error, onBack, onConfirm, onClose, inWindow, verb, mixedAlias, mixedVisibility, blockedReason,
 }: Props) {
   const parts = paramSummary(values, rows);
   const alias = values.alias.trim();
   const footer = (
     <Foot>
       <Ghost type="button" onClick={onBack}>Voltar e ajustar</Ghost>
-      <Primary type="button" disabled={pending} onClick={onConfirm}>
-        {pending ? "Aplicando…" : confirmApplyLabel(recipients.length)}
+      <Primary type="button" disabled={pending} blockedReason={blockedReason} onClick={onConfirm}>
+        {pending ? "Aplicando…" : confirmApplyLabel(recipients.length, verb)}
       </Primary>
     </Foot>
   );
@@ -126,6 +151,7 @@ export default function ConfirmApplyStep({
       <div>
         <b>{item.name}</b>
         {parts.map((p) => `, ${p}`).join("")}
+        {mixedAlias && ", apelido: cada um mantém o seu"}
         {alias && <>, apelido <i>{alias}</i></>}
       </div>
       <Label>Em quem</Label>
@@ -138,35 +164,21 @@ export default function ConfirmApplyStep({
         ))}
       </Mini>
       <Label>Quem vê</Label>
-      <div>{whoSeesSummary(values, recipients, rows)}</div>
+      <div>{mixedVisibility ? "cada um mantém o seu" : whoSeesSummary(values, recipients, rows)}</div>
     </Summary>
   );
   const errorBox = error && <ErrorBox role="alert">{error.message}</ErrorBox>;
 
-  if (inWindow) {
-    return (
-      <Root>
-        <StatusSheetHeader icon={item.icon} color={item.color} title="Confira" description={description} onClose={onClose} inWindow />
-        {summary}
-        {errorBox}
-        {footer}
-      </Root>
-    );
-  }
-
-  // Folha: o cabeçalho (ou só a faixa do X) fica fora do corpo, porque o X vaza acima da folha e a rolagem o cortaria.
-  // O resumo, o erro e o rodapé rolam juntos, e o rodapé desce ao pé da folha quando sobra altura.
+  const Body = inWindow ? WindowBody : FormScrollBody;
   return (
     <>
-      {titleScrolls
-        ? <SheetHeaderBar onClose={onClose} />
-        : <StatusSheetHeader icon={item.icon} color={item.color} title="Confira" description={description} onClose={onClose} />}
-      <ScrollBody>
-        {titleScrolls && <StatusTitle icon={item.icon} color={item.color} title="Confira" description={description} />}
+      {inWindow ? <WindowClose onClose={onClose} /> : <SheetHeaderBar onClose={onClose} />}
+      <Body>
+        <StatusTitle icon={item.icon} color={item.color} title="Confira" description={description} />
         {summary}
         {errorBox}
         {footer}
-      </ScrollBody>
+      </Body>
     </>
   );
 }
@@ -207,16 +219,10 @@ export const ErrorBox = styled.div`
   font-size: 13px;
 `;
 
-const Root = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-`;
-
 const Foot = styled.div`
   display: flex;
   gap: 8px;
-  margin-top: auto;
+  justify-content: flex-end;
 `;
 
 const Summary = styled.div`

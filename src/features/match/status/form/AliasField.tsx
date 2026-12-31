@@ -1,3 +1,4 @@
+import { touchArea } from "./touchArea";
 import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 import ExpandButton from "../../../../components/ions/ExpandButton";
@@ -6,7 +7,7 @@ import useFinePointer from "../../../../hooks/useFinePointer";
 import { iconButtonFx } from "../../../../styles/iconButtonFx";
 import { colors } from "../../../../styles/tokens";
 import { STATUS_TITLE_FONT_SIZE } from "./StatusSheetHeader";
-import { Field, FieldLabel, OptionalNote } from "./formControls";
+import { Field, FieldLabel, HelpLine, OptionalNote } from "./formControls";
 
 /**
  * Chave da antiga memória do "Digitar" (R11, removida): o campo voltava aberto em toda tela nova. Apagamos uma vez,
@@ -15,13 +16,13 @@ import { Field, FieldLabel, OptionalNote } from "./formControls";
 const LEGACY_ALIAS_TYPING_KEY = "statusAliasTyping";
 try { localStorage.removeItem(LEGACY_ALIAS_TYPING_KEY); } catch { /* sem storage: nada a limpar */ }
 
-type Props = { alias: string; suggestions: readonly string[]; onChange: (alias: string) => void };
+type Props = { mixed?: boolean; alias: string; suggestions: readonly string[]; onChange: (alias: string) => void };
 
 /**
  * "Apelido do status", numa faixa mais escura: rótulo, "Digitar"/"Fechar", campo e pílulas dentro dela. Pílulas de sugestão + campo. No toque o campo começa fechado atrás de "Digitar" em toda tela
  * nova, salvo quando já há apelido (editar um status com apelido); com mouse fica sempre aberto.
  */
-export default function AliasField({ alias, suggestions, onChange }: Props) {
+export default function AliasField({ mixed, alias, suggestions, onChange }: Props) {
   const hasMouse = useFinePointer();
   const [tapped, setTapped] = useState(() => alias !== "");
   const open = hasMouse || tapped;
@@ -69,6 +70,7 @@ export default function AliasField({ alias, suggestions, onChange }: Props) {
           <ExpandButton isExpanded={open} />
         </TypeButton>
       )}
+      {mixed && <HelpLine>cada um mantém o seu</HelpLine>}
       {hiddenAlias && <HiddenAlias>{alias}</HiddenAlias>}
       {open && (
         <AliasInput
@@ -131,6 +133,7 @@ const AliasInput = styled(FormInput)`
 
 // Seta maior que a linha, alinhada ao texto, sem crescer a linha (padrão do JointProficiencyCard).
 const TypeButton = styled.button`
+  ${touchArea}
   height: 18px;
   display: inline-flex;
   align-items: center;
@@ -147,8 +150,7 @@ const TypeButton = styled.button`
   ${iconButtonFx(1.15)}
 
   img {
-    width: 1.8em;
-    min-width: 26px;
+    width: 26px;
     margin-block: -0.35em;
   }
 `;
@@ -163,6 +165,7 @@ const Chips = styled.div`
 `;
 
 const Chip = styled.button<{ $on: boolean }>`
+  ${touchArea}
   flex: 1 1 auto;
   text-align: center;
   padding: 5px 11px;

@@ -3,7 +3,7 @@ import { defaultWhoSees, type WhoSees } from "../statusForm";
 import EyeIcon from "./EyeIcon";
 import { Field, FieldHelp, FieldLabel, HelpLine, Segmented, type SegmentedItem } from "./formControls";
 
-type Props = { kind: StatusEffectKind; value: WhoSees; onChange: (value: WhoSees) => void };
+type Props = { kind: StatusEffectKind; value: WhoSees | undefined; onChange: (value: WhoSees) => void };
 
 const OPTIONS: { value: WhoSees; label: string }[] = [
   { value: "everyone", label: "Todos" },
@@ -25,6 +25,10 @@ export default function WhoSeesField({ kind, value, onChange }: Props) {
         <FieldHelp label="Ajuda: Quem vê" text={HELP} />
       </FieldLabel>
       <Segmented ariaLabel="Quem vê" items={items} value={value} onChange={onChange} />
+      {!value && <HelpLine>cada um mantém o seu</HelpLine>}
+      {kind === "freezing" && (value === "everyone" || value === "choose") && (
+        <HelpLine>Os outros veem só o nome e se ele está no frio ou se aquecendo.</HelpLine>
+      )}
       {value === "choose" && (
         <HelpLine>
           Marcados com <EyeIcon /> veem os status aplicados.
