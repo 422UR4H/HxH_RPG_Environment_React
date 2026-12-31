@@ -45,6 +45,9 @@ Cada fase leva a sua parte do histórico. Fora: o redesenho do movimento e a per
   somou (perícia mais modificadores), ausente quando não há `total` ou `dice`. Ele já chega nesse número com total menos dados; só no
   erro crítico, pela metade arredondada, fica um ponto de dúvida. A decidir pela PO: se uma penalidade de um status que ele não vê
   pode aparecer assim (ficha 9, tela 6).
+- **L3 (fase 2 do front, 2026-12-30):** o jogador não fica sabendo que foi o teste que tirou a Vida dele. Ao vivo, o dono do personagem recebe
+  `character_hp_changed`, sem a causa; no histórico relido a perda some, porque `consequence` é só do mestre. Sugestão: mandar ao dono do personagem o
+  dano final no teste dele, ao vivo e no histórico.
 
 ## Fase 1, parte A: os formulários de status (proposta de 2026-12-26; aprovada em 2026-12-28)
 
@@ -485,7 +488,7 @@ Link: https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz. As telas que não apare
   `.local/prototipo-testes-de-pericia/`, com o endereço de cada imagem. O campo "Teste" ganhou o diagrama nos cinco aparelhos: `f1-teste-v1`,
   https://claude.ai/artifact/6Luzk7mMDB7PU4hfsdK1KQ.
 
-### v3 (2026-12-30), à espera do dono: `f2-teste-v3.html`
+### v3 (2026-12-30), aprovada no mesmo dia: `f2-teste-v3.html`
 
 Link: https://claude.ai/artifact/CAipG1ARoiUmFwPWiHSXaa. Muda **só a aba Testes**; as outras telas continuam como na v2. O código está fora do git, em
 `.local/prototipo-testes-de-pericia-f2/`.
@@ -509,3 +512,33 @@ Link: https://claude.ai/artifact/CAipG1ARoiUmFwPWiHSXaa. Muda **só a aba Testes
   se perde: o formulário volta como estava, com o erro.
 - **Descartado:** pedidos em cima e formulário embaixo (a tela pularia a cada rolagem, e o formulário sairia de vista); o diagrama direto na aba (não cabe na coluna de 280 a 320 px
   com alvos de 44, e o desenho dele ainda vai mudar com o designer).
+
+### Resposta do dono à v3 (2026-12-30)
+
+- **Aprovada**, e o spec da fase 2 pode ser escrito.
+- **Depois da fase 2 pronta, uma rodada de visual:** o dono redesenha as telas de teste com o designer, a partir do uso; o resultado volta para esta sessão, é refinado e vira
+  outra fase. Sem pressa.
+
+### v4 e o conjunto final (2026-12-30)
+
+Ao preparar o spec, conferi cada resposta possível do contrato contra as telas aprovadas, e faltavam telas. A v4 completa o que faltava, sem mudar nada do que foi aprovado.
+
+- `f2-teste-v4`, só as telas novas: https://claude.ai/artifact/LLvbzz6vXpxjmNuscvdMaS
+- `f2-teste-final`, tudo num lugar só (111 telas), o que o implementador usa: https://claude.ai/artifact/MAVKMv2jQp7bLAhhn5bpRV
+- Código: `.local/prototipo-testes-de-pericia-f2/`, com o endereço de cada imagem no `LEIA-ME.md`.
+
+**O que faltava:** dois testes seguidos para o mesmo jogador; o resultado depois da decisão da troca; quem não rolou, quem falhou por um status e quem falhou por um status escondido; crítico, morte e
+falha automática nos resultados; a escolha dos status da falha; o Passivo, o morto e a recusa do servidor no pedido; o teste dentro do cartão do turno.
+
+**Decisões do PD** (as frases e os detalhes estão na §5 do spec; a lista para revisar, na §8):
+
+- **Um cartão por vez, e só o toque do jogador o troca.** Descartado: empilhar os cartões (dois já cobrem o mapa do celular) e trocar sozinho (o resultado sumiria antes de ser lido, e um toque
+  em andamento cairia no "Rolar" do próximo).
+- **O cartão fica por cima da ficha enquanto espera a rolagem:** a mesa inteira está esperando por ele. Depois volta ao lugar de sempre.
+- **"Status se falhar" é a mesma lista de aplicar status**, com o botão "Usar se falhar". "Aplicar" diria que o status já vale.
+- **O segredo do status não vaza pelo teste:** o servidor já restringe o teste quando a falha aplica um status escondido; a tela mostra isso antes e diz por quê.
+- **A tela nunca explica o que o jogador não pode saber:** falha por um status escondido vira "Por um efeito que você não conhece.".
+- **"Todos rolaram" tem aviso, mas some em 10 s:** é notícia, não pede decisão. A troca pedida não some, porque alguém está esperando.
+- **Status da falha no histórico do mestre** entram na linha da pessoa, para a mesma informação não aparecer duas vezes.
+
+**Defeito do site achado no caminho:** o acento de "CONSCIÊNCIA E CORPO" sai cortado na folha de status do celular. O conserto está no spec (§5.16).
