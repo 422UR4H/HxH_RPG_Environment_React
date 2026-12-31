@@ -465,7 +465,8 @@ Link: https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz. As telas que não apare
   nome comprido quebra com hífen e, se nem assim couber, a conta desce para a linha de baixo. Crítico: "crítico: 29 × 2". Erro crítico:
   "erro crítico: metade de 11". Sem dados (passivo ou falha automática), só o total. Depende da L2.
 - **"Tirar daqui" no lugar do X** quando todos rolaram [PD]: o dono não entendeu o X. O botão só tira o cartão da aba do mestre; o resultado fica no
-  histórico e nada muda para os jogadores.
+  histórico e nada muda para os jogadores. O dano e os status da falha já valeram quando cada um rolou. Recarregar a página também tira os
+  terminados da aba, porque o servidor só devolve os pedidos abertos.
 - **"Quem vê o teste" começa no padrão da perícia** e muda junto com ela (e com o jeito do Tato), até o mestre mexer. Um status escondido em "Se falhar"
   também muda o padrão (contrato, §7).
 - **A aba "Testes" fica, "por enquanto"** [dono]. O incômodo dele: pedir teste é o "Agir" do mestre. A ideia era pôr o pedido na aba Agir quando ele não age
