@@ -460,6 +460,7 @@ Link: https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz. As telas que não apare
   sistema ainda não trava isso.
 - **"Todos os jogadores" e "Todos os NPCs" acendem quando for verdade** [dono], mesmo marcados um a um. Tocar no aceso desmarca o grupo; no apagado,
   marca, sem mexer no outro. Os dois podem estar acesos. Grupo vazio não tem botão. Se alguém novo entra na mesa, o botão apaga sozinho.
+  O pedido novo já começa com todos os jogadores marcados [PD].
 - **O resultado do jogador mostra a conta** [dono]: valor, "+", dado, "+", dado e o total. O "+" é branco, Roboto 900. No celular estreito tudo diminui;
   nome comprido quebra com hífen e, se nem assim couber, a conta desce para a linha de baixo. Crítico: "crítico: 29 × 2". Erro crítico:
   "erro crítico: metade de 11". Sem dados (passivo ou falha automática), só o total. Depende da L2.

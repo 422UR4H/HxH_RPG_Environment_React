@@ -303,7 +303,8 @@ Contrato: `match-history.md`, "Mudanças da fase 3, PR 2". Código: `matchHistor
 
 ### 4.13 O botão de regime com turno aberto [PO, 2026-12-30]
 
-O PR #161 do back passa a recusar a troca Livre ↔ Disputado com turno aberto (contrato: `match-combat-ws.md`, `change_round_mode`).
+O servidor recusa a troca Livre ↔ Disputado com turno aberto, até para repetir o regime atual (PR #161 do back, já no `main`; contrato: `match-combat-ws.md`,
+`change_round_mode`).
 
 - Com turno aberto (`openTurn`, inclusive na reconexão), a opção que **não** está valendo fica desligada; a que vale continua acesa.
 - Padrão dos botões desligados da mesa: `aria-disabled` e `Tooltip`, no toque e no mouse, com "Feche o turno antes de trocar o regime.".
