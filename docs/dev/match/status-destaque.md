@@ -21,7 +21,25 @@ só o **mestre** vê "Revelar". Nada disso muda a tela do outro papel.
 só para o **ator atual** (`actorId`, o "Agindo como"). Com mais de um personagem, o aviso começa pelo nome em
 negrito ("**Gon:** Você está **preso**. …"); com um só, sem prefixo.
 
+## Quando o mestre pode soltar alguém
+
+Para cada Preso com `releaseSuggested`, o mestre vê quem segura quem e o motivo. Fora de ação,
+queda e afastamento podem aparecer juntos. Morte tem prioridade. O aviso fica até o mestre fechar
+no X ou até a sugestão acabar. O X mantém a prisão e vale inclusive após reconexão ou mudança de
+motivo. O aviso volta quando a lista esvazia e recebe um motivo de novo. Na edição, o motivo fica
+sob “Quem segura”.
+
+“Soltar” envia a mesma remoção de “Tirar status”. Se houver ações ou reações perdidas,
+o mestre escolhe primeiro se quer devolvê-las. O jogador não recebe esse aviso.
+
 ## Avisos (`StageNotice`, `usePlayerStatusNotices`)
+
+Sangrando, Queimando e Envenenado falam em perda de vida por segundo quando a intensidade é
+múltipla de dez. Nos demais casos, mostram a quantidade exata a cada dez segundos. Sem intensidade,
+a frase omite a quantidade. Lento explica a dificuldade em agilidade e celeridade. Ao ganhar
+Congelando, o jogador lê que o efeito piora com o tempo. Ao sair do frio para qualquer aquecimento,
+ele recebe um aviso de dez segundos sem acender a borda. Mudar entre aquecimentos não o repete.
+
 
 - **Modelo puro** (`playerStatus.ts`): `gainNotice`, `canActAgainNotice`, `cancelledNotice`, `diffStatuses`,
   `canActAgainFrom`, `lockReason`, `actionBlock`, `glowColor`, `kindState`/`statusState` (a forma de estado: "preso",
@@ -31,7 +49,7 @@ negrito ("**Gon:** Você está **preso**. …"); com um só, sem prefixo.
   `fullStateSeq`, `cancelledOwn`, os personagens do jogador, o nome conhecido (`knownNameOf`: participante → card de
   NPC, sem "Desconhecido") e `describeDeclared`. Devolve `notices`, `dismiss(key)` e `lastGain` (a luz lê dele).
 - **Quando avisa** (só em `status_effects_updated` de um personagem meu, comparando por `id` de efeito): id novo =
-  ganhou; id que sumiu = perdeu; edição (mesmo id) não avisa. `match_full_state` (primeira carga e reconexão) só troca
+  ganhou; id que sumiu = perdeu; edição com o mesmo id só avisa na passagem do frio ao aquecimento. `match_full_state` (primeira carga e reconexão) só troca
   a base: sem aviso e sem luz (`state.fullStateSeq`, no reducer, conta cada `match_full_state` de forma atômica com
   `statusEffects`).
 - **Vários ganhos numa mensagem** (Inconsciente traz Caído): um aviso só, com a frase do mais importante e a

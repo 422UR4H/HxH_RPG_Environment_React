@@ -522,3 +522,26 @@ describe("troca de mapa na mesa", () => {
     ]);
   });
 });
+
+it.each(["open_next_action", "pull_action"])("holds the mode switch across both halves of %s", (sentType) => {
+  const { result, ws } = mount();
+  act(() => ws.emit("match_full_state", { roundMode: "Free", bars: {seq:1}, openTurn:{turnId:"a",actorId:"c"} }));
+  expect(result.current.roundModeBlocked).toBe(true);
+  const advance = () => act(() => {
+    if (sentType === "open_next_action") result.current.send.openNextAction();
+    else result.current.send.pullAction("other");
+  });
+  advance();
+  act(() => ws.emit("turn_closed", {turnId:"a"}));
+  expect(result.current.roundModeBlocked).toBe(true);
+  act(() => ws.emit("turn_opened",{turnId:"b",actorId:"d"}));
+  expect(result.current.roundModeBlocked).toBe(true);
+  act(() => ws.emit("turn_closed",{turnId:"b"}));
+  expect(result.current.roundModeBlocked).toBe(false);
+  advance();
+  act(() => ws.emit("error",{code:"game_error",message:"Recusado",sentType}));
+  expect(result.current.roundModeBlocked).toBe(false);
+  advance();
+  act(() => ws.emit("round_closed",{roundMode:"Free"}));
+  expect(result.current.roundModeBlocked).toBe(false);
+});

@@ -16,12 +16,13 @@ import ApplyStatusSheet from "./ApplyStatusSheet";
 import type { CharacterRow } from "./characterRow";
 import EditStatusSheet from "./EditStatusSheet";
 import { StatusBehindProvider } from "./statusStack";
+import RemoveStatusDialog from "./RemoveStatusDialog";
 import { REMOVE_SENT_TYPE } from "./removeStatus";
 
 /** Qual tela de status do mestre está aberta (a página guarda; as portas de entrada a trocam). */
 export type StatusScreen =
   | { mode: "apply"; characterId: string }
-  | { mode: "edit"; characterId: string; effectId: string };
+  | { mode: "edit" | "remove"; characterId: string; effectId: string };
 
 type Props = {
   screen: StatusScreen | null;
@@ -68,7 +69,7 @@ export default function MasterStatusEditor({
   );
 
   const effect =
-    screen?.mode === "edit" ? statusEffects[screen.characterId]?.find((e) => e.id === screen.effectId) : undefined;
+    screen && screen.mode !== "apply" ? statusEffects[screen.characterId]?.find((e) => e.id === screen.effectId) : undefined;
 
   // O Tirar que esta tela mandou: guarda o efeito inteiro (some da lista no sucesso) até saber como terminou.
   // Quem fecha a tela (o sucesso do Tirar, o fechamento automático de "o efeito sumiu", o Cancelar) passa por
@@ -82,7 +83,7 @@ export default function MasterStatusEditor({
     onClose();
   });
   const sendRemove = useLatestCallback((payload: RemoveStatusEffectPayload) => {
-    if (screen?.mode === "edit" && effect && payload.statusEffectId === effect.id) {
+    if (screen && screen.mode !== "apply" && effect && payload.statusEffectId === effect.id) {
       asked.current = { effect, characterId: screen.characterId };
     }
     removeStatusEffect(payload);
@@ -91,7 +92,7 @@ export default function MasterStatusEditor({
   // fechamento da nova tela avisaria a página de uma remoção que ela nunca pediu.
   const screenMode = screen?.mode;
   const screenCharacterId = screen?.characterId;
-  const screenEffectId = screen?.mode === "edit" ? screen.effectId : undefined;
+  const screenEffectId = screen && screen.mode !== "apply" ? screen.effectId : undefined;
   useEffect(() => {
     asked.current = null;
   }, [screenMode, screenCharacterId, screenEffectId]);
@@ -100,7 +101,7 @@ export default function MasterStatusEditor({
     if (lastError?.sentType === REMOVE_SENT_TYPE && lastError.code !== "restore_refused") asked.current = null;
   }, [lastError]);
 
-  const gone = screen?.mode === "edit" && !effect;
+  const gone = screen && screen.mode !== "apply" && !effect;
   useEffect(() => {
     if (gone) close();
   }, [gone, close]);
@@ -125,26 +126,18 @@ export default function MasterStatusEditor({
   if (!effect) return null;
   // Morto: a faixa da barra de vida da ficha que a mesa já tem (sem ela, o diálogo aceita qualquer inteiro).
   const health = participants.find((p) => p.characterSheet.uuid === screen.characterId)?.characterSheet.private?.health;
+  const shared = {
+    effect, characterId: screen.characterId, characterName: nameOf(screen.characterId),
+    statusEffects, send: sendRemove, lastError, nameOf, gridKind, cancelledActions, knownReactions,
+    hpRange: health ? { min: health.min, max: health.max } : undefined, onClose: close,
+  };
   return (
     <StatusBehindProvider value={behind}>
-      <EditStatusSheet
-        key={`edit-${effect.id}`}
-        effect={effect}
-        characterId={screen.characterId}
-        characterName={nameOf(screen.characterId)}
-        rows={rows}
-        statusEffects={statusEffects}
-        ownerOf={ownerOf}
-        sendEdit={editStatusEffect}
-        send={sendRemove}
-        lastError={lastError}
-        nameOf={nameOf}
-        gridKind={gridKind}
-        cancelledActions={cancelledActions}
-        knownReactions={knownReactions}
-        hpRange={health ? { min: health.min, max: health.max } : undefined}
-        onClose={close}
-      />
+      {screen.mode === "remove" ? (
+        <RemoveStatusDialog key={effect.id} {...shared} onCancel={close} />
+      ) : (
+        <EditStatusSheet key={effect.id} {...shared} rows={rows} ownerOf={ownerOf} sendEdit={editStatusEffect} />
+      )}
     </StatusBehindProvider>
   );
 }

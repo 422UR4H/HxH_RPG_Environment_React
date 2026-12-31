@@ -27,9 +27,16 @@ Uma tabela por `kind`: família, nome, ícone (`react-icons/gi`). A ordem das ch
   lugar, por isso a família "testes" não tem token. **Guarda (Caído, No ar, Guarda aberta) é `gold400`**
   (`statusEffectGuard`). Morto é `statusEffectDead` (o vermelho do selo "Morto" do card). `statusEffectPublic`
   (verde) é só o rótulo "público" da caixa do mestre.
-- **Número** (`statusNumber`): `points` (Paralisado, Atônito, Atordoado), `hpPerRound` (Sangrando, Queimando,
-  Congelando, Envenenado), `penalty` (Lento; Sentido e Debilitado só quando > 0). Os outros não têm número.
-  Quem vê o status vê o número: o front não separa os dois.
+- A etiqueta e a faixa da peça usam o mesmo número (`statusNumber`). Ele mostra os pontos para se recuperar
+  ou a intensidade de Sangrando, Queimando e Envenenado. Em Sentido e Debilitado, se não houver pontos,
+  a penalidade aparece com sinal, como em “Visão prejudicada −3”. A desvantagem fica fora da etiqueta.
+- Preso mostra “· CD 25” na etiqueta e na caixa da peça só se o servidor enviar `difficulty.value`.
+  A CD não entra na faixa de ícones.
+- Congelando fica em Sobrevivência, junto de Asfixiando. Conforme o contrato atual, o padrão ainda é
+  mestre e alvo. Se o mestre compartilhar, cada pessoa vê os campos que o servidor mandar. Com
+  `cold.bar` positivo, a etiqueta e a faixa mostram a barra. Com zero, o número some. Quem recebe só
+  a situação vê “Congelando · no frio” ou “Congelando · se aquecendo”. A indicação de aquecimento
+  aparece também ao lado da barra.
 - **Ordem** (`sortStatuses`): famílias do diagrama; Morto sempre primeiro; estável para o resto.
 - `deadCharacterIds(map, seenIds?)`: quem está morto, para escurecer a peça. Devolve um `Set` constante quando não
   há mortos (a camada Pixi, memo, não redesenha). Com `seenIds` (jogador), quem saiu da vista não conta.

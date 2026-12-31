@@ -173,8 +173,10 @@ export const colors = {
   statusEffectBody: palette.gold300, // efeito de status do corpo inteiro (paralisado, atônito, atordoado, inconsciente, preso)
   statusEffectBodyPart: palette.ochre700, // efeito de status de uma parte do corpo (lesionado, lento)
   statusEffectSense: palette.blue400, // efeito de status de um sentido (visão, audição, olfato, tato, paladar)
-  statusEffectLife: palette.red600, // efeito de status que tira vida por rodada (sangrando, queimando, congelando, envenenado)
-  statusEffectAir: palette.neutral100, // efeito de status de ar (asfixiando)
+  statusEffectLife: palette.red600, // efeito que tira vida com o tempo (sangrando, queimando, envenenado)
+  statusEffectAir: palette.neutral100, // sobrevivência (asfixiando e congelando)
+  statusCold: palette.blue400, // intensidade na tabela do frio
+  statusWarmth: palette.gold300, // aquecimento na tabela do frio
   statusEffectGuard: palette.gold400, // efeito de status de postura (caído, no ar, guarda aberta)
   statusEffectMind: palette.purple500, // efeito de status sobre a mente (compelido, controlado)
   statusEffectPresence: palette.neutral300, // efeito de status de presença (escondido)

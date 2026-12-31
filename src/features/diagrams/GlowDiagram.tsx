@@ -38,6 +38,7 @@ export type { DiagramColor } from "./diagramColor";
 export interface GlowDiagramProps {
   geometry: DiagramGeometry;
   color: DiagramColor;
+  staticLight?: boolean;
   paint?: PaintSpec; // padrão "all"
   label?: string; // com rótulo vira role="img"; sem, é decorativo (aria-hidden)
 }
@@ -124,12 +125,13 @@ const parseViewBox = (viewBox: string): Box => {
   return { x, y, w, h };
 };
 
-function GlowDiagram({ geometry, color, paint = "all", label }: GlowDiagramProps): JSX.Element {
+function GlowDiagram({ geometry, color, paint = "all", label, staticLight = false }: GlowDiagramProps): JSX.Element {
   const rawId = useId();
   const id = rawId.replace(/[^a-zA-Z0-9]/g, "");
   const seed = hashSeed(rawId);
   const rootRef = useRef<HTMLDivElement>(null);
-  const [reduced, setReduced] = useState(prefersReducedMotion);
+  const [reducedMotion, setReduced] = useState(prefersReducedMotion);
+  const reduced = staticLight || reducedMotion;
   const trace = !reduced && paint === "all";
   const [visible, setVisible] = useState(true);
   const shown = useRef(true);

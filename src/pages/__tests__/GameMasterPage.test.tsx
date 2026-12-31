@@ -3406,7 +3406,26 @@ describe("GameMasterPage", () => {
       const row = await openCharacters();
       await user.click(within(row).getByRole("button", { name: "＋ status" }));
       expect(await screen.findByText(/Aplicar status/)).toBeInTheDocument();
+      expect(screen.getByTestId("match-aside")).toHaveAttribute("data-open", "false");
       expect(screen.getByText(/em Gon/)).toBeInTheDocument();
+    });
+
+    it("releases a held character directly or offers to restore lost actions first", async () => {
+      renderMasterPage();
+      const ws = await waitForSocket();
+      openWithServerBoard(ws);
+      const held = { id: "r", kind: "restrained", params: { by: "character", holderId: "c2" },
+        appliedAt: "", releaseSuggested: ["prone"] };
+      const send = (status: typeof held & { cancelledActionIds?: string[] }) =>
+        act(() => ws.emit("status_effects_updated", { characterId: "c1", statusEffects: [status] }));
+      send(held);
+      await user.click(await screen.findByRole("button", { name: "Soltar Gon" }));
+      expect(ws.sent("remove_status_effect")).toEqual([{ statusEffectId: "r" }]);
+      send({ ...held, id: "s", cancelledActionIds: ["a"] });
+      await user.click(screen.getByRole("button", { name: "Soltar Gon" }));
+      expect(ws.sent("remove_status_effect")).toHaveLength(1);
+      await user.click(await screen.findByText("Tirar e devolver a ação"));
+      expect(ws.sent("remove_status_effect")).toHaveLength(2);
     });
 
     it("tapping a tag on a card opens the edit screen, which closes when the effect leaves", async () => {
@@ -3568,7 +3587,7 @@ describe("GameMasterPage", () => {
       const banner = () => screen.getByRole("button", { name: "Fechar aviso" }).closest('[role="alert"]');
       expect(banner()).toHaveTextContent("Esse efeito não está mais no personagem.");
 
-      await user.click(within(row).getByRole("button", { name: /Caído/ }));
+      await user.click(within(await openCharacters()).getByRole("button", { name: /Caído/ }));
       expect(await screen.findByRole("button", { name: "Salvar" })).toBeInTheDocument();
       expect(banner()).toHaveTextContent("Esse efeito não está mais no personagem.");
       await user.click(screen.getByRole("button", { name: "Cancelar" }));

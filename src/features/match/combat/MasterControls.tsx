@@ -39,17 +39,21 @@ export function RoundModeSwitch({
   mode,
   onChange,
   placement,
+  blockedReason,
 }: {
   mode: RoundMode | "";
   onChange: (mode: RoundMode) => void;
   placement: "topbar" | "panel";
+  blockedReason?: string;
 }) {
   return (
     <ModeGroup role="radiogroup" aria-label="Round" $placement={placement}>
       {(["Free", "Race"] as RoundMode[]).map((m) => (
-        <ModeButton key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => { if (m !== mode) onChange(m); }}>
-          {ROUND_MODE_LABELS[m]}
-        </ModeButton>
+        <Tooltip key={m} label={blockedReason ?? ""} enabled={!!blockedReason && m !== mode}>
+          <ModeButton type="button" role="radio" aria-checked={mode === m} aria-disabled={(!!blockedReason && m !== mode) || undefined} onClick={() => { if (m !== mode && !blockedReason) onChange(m); }}>
+            {ROUND_MODE_LABELS[m]}
+          </ModeButton>
+        </Tooltip>
       ))}
     </ModeGroup>
   );
@@ -62,14 +66,16 @@ export function RoundModeSwitch({
 export const HeaderRound = memo(function HeaderRound({
   mode,
   onModeChange,
+  blockedReason,
 }: {
   mode: RoundMode | "";
   onModeChange: (mode: RoundMode) => void;
+  blockedReason?: string;
 }) {
   return (
     <RoundBox>
       <RoundLabel>Round</RoundLabel>
-      <RoundModeSwitch mode={mode} onChange={onModeChange} placement="topbar" />
+      <RoundModeSwitch mode={mode} onChange={onModeChange} placement="topbar" blockedReason={blockedReason} />
     </RoundBox>
   );
 });
@@ -570,6 +576,11 @@ const ModeButton = styled.button`
     background: ${colors.brandAccent};
     color: ${colors.textPrimary};
     font-weight: 600;
+  }
+  &[aria-disabled="true"] {
+    background: ${colors.surfaceDisabled};
+    color: ${colors.textDisabledOnDark};
+    cursor: not-allowed;
   }
 `;
 

@@ -51,6 +51,8 @@ import { useStableSet } from "../features/match/status/useStableSet";
 import { usePieceStackItems } from "../features/match/status/usePieceStackItems";
 import { playerNameFromParticipants } from "../features/match/status/statusVisibility";
 import type { StatusOwner } from "../features/match/status/statusVisibility";
+import ReleaseNotices from "../features/match/status/ReleaseNotices";
+import { needsRemoveDialog } from "../features/match/status/form/removeStatus";
 import MasterStatusEditor from "../features/match/status/form/MasterStatusEditor";
 import type { StatusScreen } from "../features/match/status/form/MasterStatusEditor";
 import HistoryTab from "../features/match/combat/HistoryTab";
@@ -1030,16 +1032,20 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     setSeenSheetOpen(sheetOpen);
     setStatusBehind(sheetOpen && statusScreen !== null);
   }
-  const openStatusEdit = useLatestCallback((characterId: string, effectId: string) => {
+  const openStatus = useLatestCallback((screen: StatusScreen) => {
+    closeAsideIfDrawer();
     setStatusOpenedError(state.lastError);
-    setStatusScreen({ mode: "edit", characterId, effectId });
+    setStatusScreen(screen);
     setStatusBehind(false);
   });
-  const openStatusApply = useLatestCallback((characterId: string) => {
-    setStatusOpenedError(state.lastError);
-    setStatusScreen({ mode: "apply", characterId });
-    setStatusBehind(false);
+  const releaseStatus = useLatestCallback((characterId: string, effect: StatusEffect) => {
+    if (needsRemoveDialog(effect)) openStatus({ mode: "remove", characterId, effectId: effect.id });
+    else combat.send.removeStatusEffect({ statusEffectId: effect.id });
   });
+  const openStatusEdit = useLatestCallback((characterId: string, effectId: string) =>
+    openStatus({ mode: "edit", characterId, effectId }));
+  const openStatusApply = useLatestCallback((characterId: string) =>
+    openStatus({ mode: "apply", characterId }));
   // O erro que a tela já mostrava ao fechar: não reaparece no aviso do palco (o hook da tela o segura).
   const [statusClosedError, setStatusClosedError] = useState<WsError | null>(null);
   const closeStatusScreen = useLatestCallback(() => {
@@ -1120,6 +1126,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   const dismissWalls = useCallback(() => setMasterWallIds([]), []);
   const toggleClock = useCallback(() => setClockOpen((o) => !o), []);
 
+  const modeBlockedReason = combat.roundModeBlocked ? "Feche o turno antes de trocar o regime." : undefined;
   const queueStatuses = useQueueStatuses(state.statusEffects, state.queue);
 
   // A Fila: aba do painel, ou a zona própria quando há espaço (`split`). Nunca nos dois.
@@ -1129,6 +1136,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       nameOf={nameOf}
       gridKind={gridKind}
       roundMode={state.roundMode}
+      modeBlockedReason={modeBlockedReason}
       queue={state.queue}
       openTurn={state.openTurn}
       openQueued={state.openQueued}
@@ -1252,7 +1260,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             onReconnect={combat.reconnect}
             asideOpen={asideOpen}
             onToggleAside={toggleAside}
-            actions={<HeaderRound mode={state.roundMode} onModeChange={combat.send.changeRoundMode} />}
+            actions={<HeaderRound blockedReason={modeBlockedReason} mode={state.roundMode} onModeChange={combat.send.changeRoundMode} />}
           />
         }
         rail={<RailNav items={railItems} active={shownSection} panelOpen onSelect={handleRailSelect} />}
@@ -1385,6 +1393,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 restoredCount={state.lostDeclared.filter((d) => d.draftRestored).length}
                 onDismiss={combat.dismissLostDeclared}
               />
+              <ReleaseNotices statusEffects={state.statusEffects} nameOf={nameOf} onRelease={releaseStatus} />
             </StageNotices>
             {startTimePending && (
               <StartTimeDialog

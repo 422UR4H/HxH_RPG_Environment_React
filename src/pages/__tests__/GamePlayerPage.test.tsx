@@ -2797,9 +2797,9 @@ describe("GamePlayerPage", () => {
 
     it("an edit of the same status does not notice, and a full state only swaps the base", async () => {
       const ws = await boot();
-      fullState(ws, { c1: [effect("bleeding", "b1", { params: { hpPerRound: 2 } })] });
+      fullState(ws, { c1: [effect("bleeding", "b1", { params: { intensity: 2 } })] });
       expect(stackNotice(/sangrando/)).toBeNull();
-      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 3 }, alias: "Fundo" })]);
+      update(ws, "c1", [effect("bleeding", "b1", { params: { intensity: 3 }, alias: "Fundo" })]);
       expect(stackNotice(/sangrando/)).toBeNull();
     });
 
@@ -2868,14 +2868,14 @@ describe("GamePlayerPage", () => {
     it("flashes in the status color on a gain of my character and stays out of the way of touch", async () => {
       const ws = await boot();
       expect(glow()).toBeNull();
-      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 2 } })]);
+      update(ws, "c1", [effect("bleeding", "b1", { params: { intensity: 2 } })]);
       expect(glow()).toHaveAttribute("data-color", colors.statusEffectLife);
       expect(glow()).toHaveStyle({ pointerEvents: "none" });
     });
 
     it("covers the whole stage and never depends on --stage-bottom-inset", async () => {
       const ws = await boot();
-      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 2 } })]);
+      update(ws, "c1", [effect("bleeding", "b1", { params: { intensity: 2 } })]);
       const classes = Array.from(glow()!.classList);
       // O repo não usa jest-styled-components: lê-se o CSS emitido no <style>.
       const css = Array.from(document.querySelectorAll("style")).map((el) => el.textContent ?? "").join("\n");
@@ -2892,9 +2892,9 @@ describe("GamePlayerPage", () => {
 
     it("does not flash on an edit, on a full state or on a gain of someone else's character", async () => {
       const ws = await boot();
-      fullState(ws, { c1: [effect("bleeding", "b1", { params: { hpPerRound: 2 } })] });
+      fullState(ws, { c1: [effect("bleeding", "b1", { params: { intensity: 2 } })] });
       expect(glow()).toBeNull();
-      update(ws, "c1", [effect("bleeding", "b1", { params: { hpPerRound: 3 } })]);
+      update(ws, "c1", [effect("bleeding", "b1", { params: { intensity: 3 } })]);
       expect(glow()).toBeNull();
       update(ws, "c2", [effect("prone")]);
       expect(glow()).toBeNull();

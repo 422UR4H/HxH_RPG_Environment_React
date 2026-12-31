@@ -74,7 +74,7 @@ describe("PieceStatusStrip", () => {
   });
 
   it("shows the skull and the +N of the other pieces when dead", () => {
-    const { container } = render(strip({ effects: [fx("dead"), fx("prone"), fx("bleeding", { params: { hpPerRound: 3 } })], extraCount: 1 }));
+    const { container } = render(strip({ effects: [fx("dead"), fx("prone"), fx("bleeding", { params: { intensity: 3 } })], extraCount: 1 }));
     expect(container.querySelectorAll("svg")).toHaveLength(1);
     expect(screen.getByText("+1")).toBeInTheDocument();
     expect(screen.queryByText("3")).toBeNull();

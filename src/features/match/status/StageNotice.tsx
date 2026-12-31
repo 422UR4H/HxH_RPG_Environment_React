@@ -22,6 +22,7 @@ export type StageNoticeBoxProps = Omit<HTMLAttributes<HTMLDivElement>, "children
    * com etiquetas, no canto inferior direito.
    */
   timer?: ReactNode;
+  action?: ReactNode;
   onClose: () => void;
 };
 
@@ -36,6 +37,7 @@ export function StageNoticeBox({
   strong = false,
   effects,
   timer,
+  action,
   onClose,
   onPointerDown,
   onContextMenu,
@@ -70,6 +72,7 @@ export function StageNoticeBox({
           ))}
         </Pills>
       )}
+      {action}
       {timer && hasEffects && <TimerCorner>{timer}</TimerCorner>}
       <CloseX type="button" aria-label="Fechar aviso" onClick={onClose}>
         <CloseIcon alt="" draggable={false} />

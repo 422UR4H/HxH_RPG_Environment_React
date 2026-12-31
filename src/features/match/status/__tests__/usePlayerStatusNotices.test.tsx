@@ -70,14 +70,14 @@ describe("usePlayerStatusNotices — status gains", () => {
   });
 
   it("an edit (same id) does not notice", () => {
-    const h = setup({ statusEffects: { c1: [mk({ kind: "bleeding", params: { hpPerRound: 2 } })] } });
-    h.push({ statusEffects: { c1: [mk({ kind: "bleeding", params: { hpPerRound: 3 }, alias: "Fundo" })] } });
+    const h = setup({ statusEffects: { c1: [mk({ kind: "bleeding", params: { intensity: 2 } })] } });
+    h.push({ statusEffects: { c1: [mk({ kind: "bleeding", params: { intensity: 3 }, alias: "Fundo" })] } });
     expect(h.result.current.notices).toEqual([]);
     expect(h.result.current.lastGain).toBeNull();
   });
 
   it("only the gained effects get a tag when others were already there", () => {
-    const bleeding = mk({ kind: "bleeding", params: { hpPerRound: 2 } });
+    const bleeding = mk({ kind: "bleeding", params: { intensity: 2 } });
     const prone = mk({ kind: "prone" });
     const h = setup({ statusEffects: { c1: [bleeding] } });
     h.push({ statusEffects: { c1: [bleeding, prone] } });
@@ -135,7 +135,7 @@ describe("usePlayerStatusNotices — status gains", () => {
   it("stacks notices in arrival order (oldest first)", () => {
     const h = setup();
     h.push({ statusEffects: { c1: [mk({ kind: "prone" })] } });
-    h.push({ statusEffects: { c1: [mk({ kind: "prone" }), mk({ kind: "bleeding", params: { hpPerRound: 1 } })] } });
+    h.push({ statusEffects: { c1: [mk({ kind: "prone" }), mk({ kind: "bleeding", params: { intensity: 1 } })] } });
     expect(h.result.current.notices.map((n) => n.effects[0].kind)).toEqual(["prone", "bleeding"]);
     expect(new Set(h.result.current.notices.map((n) => n.key)).size).toBe(2);
   });
@@ -146,7 +146,7 @@ describe("usePlayerStatusNotices — status gains", () => {
     h.push({ statusEffects: { c1: [prone] } });
     const first = h.result.current.lastGain;
     expect(first).toMatchObject({ characterId: "c1", effects: [prone], seq: 1 });
-    const bleeding = mk({ kind: "bleeding", params: { hpPerRound: 1 } });
+    const bleeding = mk({ kind: "bleeding", params: { intensity: 1 } });
     h.push({ statusEffects: { c1: [prone, bleeding] } });
     expect(h.result.current.lastGain).toMatchObject({ characterId: "c1", effects: [bleeding], seq: 2 });
   });
@@ -297,4 +297,14 @@ describe("usePlayerStatusNotices — dismiss and limit", () => {
     h.push({ cancelledOwn: ["a1", "a2", "a3", "a4", "a5"].map((id) => ({ id, declared: declared(id) })) });
     expect(h.result.current.notices).toHaveLength(5);
   });
+});
+
+it("notices warming once on edit without flashing a new gain", () => {
+  const h = setup({statusEffects: {c1:[mk({kind:"freezing",params:{cold:{mode:"cold",bar:19}}})]}});
+  for (const mode of ["sheltered","warmed"] as const) {
+    h.push({ statusEffects:{c1:[mk({kind:"freezing",params:{cold:{mode,bar:18}}})]} });
+  }
+  expect(h.result.current.notices).toHaveLength(1);
+  expect(flat(h.result.current.notices[0].parts)).toBe("Você está **se aquecendo**. Os efeitos do frio saem aos poucos.");
+  expect(h.result.current.lastGain).toBeNull();
 });

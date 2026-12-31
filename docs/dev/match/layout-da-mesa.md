@@ -354,6 +354,15 @@ Fechar turno ficam no topo da Fila (no celular em pé, o título "Round" + selet
 cena" e "Encerrar partida" ficam na aba Partida. Código: `HeaderRound`, `TurnControls`,
 `QueueHeader`, `MatchTabPanel`.
 
+Ao abrir a aplicação ou a edição de status, a gaveta sobreposta de Personagens fecha para liberar o toque.
+A coluna fixa continua no lugar e o mapa mantém o enquadramento.
+
+Nos dois seletores de regime, um turno aberto mantém a opção atual acesa e desliga a outra.
+No toque ou ao passar o mouse, a dica diz “Feche o turno antes de trocar o regime.”.
+O estado completo da reconexão também vale. Ao avançar ou puxar uma ação, o seletor continua
+bloqueado entre o fechamento do turno e a abertura do seguinte. A troca volta a ficar disponível
+quando não há turno aberto nem avanço pendente. Uma recusa do servidor continua no aviso da mesa.
+
 ## Limites da câmera na mesa e na sala de espera
 
 O jogador pode arrastar e afastar até a borda da imagem de fundo. O mestre tem mais meia

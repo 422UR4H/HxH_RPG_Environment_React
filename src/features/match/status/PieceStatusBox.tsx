@@ -6,7 +6,7 @@ import { iconButtonFx, iconFxTransition } from "../../../styles/iconButtonFx";
 import { alpha, colors } from "../../../styles/tokens";
 import { boxShift } from "../combat/overlayLayout";
 import type { StatusEffect } from "../combat/combatMessages";
-import { sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
+import { sortStatuses, statusColor, statusDetail, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
 import { isStatusDimmed, whoSeesLabel } from "./statusVisibility";
 import type { StatusOwner } from "./statusVisibility";
 
@@ -99,7 +99,7 @@ function PieceStatusBoxBase({ children, groups, isMaster, playerName, onEdit, on
               <Row key={e.id} $color={color} $dimmed={dimmed} $editable={!!onEdit}>
                 <IconBox $color={color}><Icon aria-hidden="true" /></IconBox>
                 <Text>
-                  <Name>{statusLabel(e)}</Name>
+                  <Name>{statusLabel(e)} {statusDetail(e)}</Name>
                   {e.alias && <Alias>{e.alias}</Alias>}
                 </Text>
                 <Right>
