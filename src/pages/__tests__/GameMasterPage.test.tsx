@@ -3955,3 +3955,115 @@ it("opens Personagens on a docked sidebar when arranging an occupied board, incl
   expect(arrange).toHaveAttribute("aria-pressed", "true");
   expect(asideTab("Personagens")).toHaveAttribute("aria-pressed", "true");
 });
+
+describe("master clock account", () => {
+  const clock = { storyAt: "2000-01-01T08:30:00", seq: 1, running: false, limitAt: null, limitReason: "" };
+  const preview = {
+    from: clock.storyAt, to: "2000-01-01T08:31:00", previewId: "preview",
+    characters: [
+      { characterId: "c1", hpLost: 5, hp: 20, maxHp: 25, dies: false, endingEffects: [{ id: "a", kind: "stunned" }] },
+      { characterId: "npc1", hpLost: 0, hp: 48, maxHp: 48, dies: true, endingEffects: [] },
+    ],
+  };
+  const open = async () => {
+    renderWithProviders(<GameMasterPage token="fake-jwt-token" matchId="match-1" campaignId="c" />);
+    const ws = await waitForSocket();
+    openWithServerBoard(ws);
+    act(() => ws.emit("match_full_state", { roundMode: "Free", clock, bars: { seq: 0 } }));
+    return ws;
+  };
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("keeps the warning in the panel after dismissal and restores it on reconnect", async () => {
+    const ws = await open();
+    const warning = { characterIds: ["npc1", "c1"], at: "2000-01-01T08:30:01" };
+    const sentence = "O tempo real parou 1 segundo antes de Capanga e Gon morrerem.";
+    act(() => ws.emit("clock_changed", { clock, change: { kind: "pause", reason: "dying" } }));
+    expect(screen.queryByText(/O tempo real pausou/)).toBeNull();
+    act(() => ws.emit("dying_warning", warning));
+    const close = await screen.findByRole("button", { name: "Fechar aviso" });
+    await waitFor(() => expect(close.closest('[role="status"]')).toHaveTextContent(sentence));
+    click("Relógio da história");
+    expect(close).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Controles do relógio" })).toHaveTextContent(sentence);
+    click("Relógio da história");
+    click("Fechar aviso");
+    click("Relógio da história");
+    expect(screen.getByRole("dialog", { name: "Controles do relógio" })).toHaveTextContent(sentence);
+    click("Relógio da história");
+    expect(screen.queryByRole("button", { name: "Fechar aviso" })).toBeNull();
+    act(() => ws.emit("match_full_state", { roundMode: "Free", clock, bars: { seq: 1 }, dyingWarning: warning }));
+    expect(screen.getByRole("button", { name: "Fechar aviso" })).toBeInTheDocument();
+  });
+
+  it("preserves the exact time on cancellation and shows the refund without naming a second option", async () => {
+    const ws = await open();
+    click("Relógio da história");
+    click("Editar hora (08:30:00)");
+    fireEvent.keyDown(screen.getByLabelText("Minutos"), { key: "ArrowDown" });
+    click("Aplicar");
+    act(() => ws.emit("clock_rewind_question", {
+      from: clock.storyAt, to: "2000-01-01T08:29:00",
+      characters: [{ characterId: "npc1", hpRefund: 60, hp: 48, maxHp: 48, revives: true }],
+    }));
+    const account = screen.getByRole("dialog", { name: "Voltar 1 min?" });
+    expect(account).toHaveTextContent("Volta a viver");
+    expect(account).toHaveTextContent("+60 de Vida");
+    expect(account).toHaveTextContent("Os status que já saíram e as ações canceladas não voltam.");
+    expect(within(account).getAllByRole("button")).toHaveLength(2);
+    await user.click(within(account).getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByLabelText("Minutos")).toHaveValue("29");
+    click("Aplicar");
+    expect(ws.sent("set_clock")).toEqual([{ storyAt: "2000-01-01T08:29:00" }, { storyAt: "2000-01-01T08:29:00" }]);
+  });
+
+  it("resumes the scene form on cancel and confirms only the original scene", async () => {
+    const ws = await open();
+    await openPartida();
+    click("Nova cena");
+    fireEvent.change(screen.getByLabelText("Descrição inicial"), { target: { value: "Arena" } });
+    click("Trocar de cena");
+    act(() => ws.emit("clock_jump_preview", preview));
+    const account = screen.getByRole("dialog", { name: "Trocar de cena e avançar 1 min?" });
+    expect(account).toHaveTextContent(/Morre de frio.*−5 de Vida.*fica com 20 de 25.*Atordoado/);
+    expect(account).not.toHaveTextContent("48 de 48");
+    fireEvent.click(within(account).getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByLabelText("Descrição inicial")).toHaveValue("Arena");
+    expect(ws.sent("change_scene")).toHaveLength(1);
+    click("Trocar de cena");
+    act(() => ws.emit("clock_jump_preview", preview));
+    const second = screen.getByRole("dialog", { name: "Trocar de cena e avançar 1 min?" });
+    fireEvent.click(within(second).getByRole("button", { name: "Trocar de cena" }));
+    expect(ws.sent("change_scene")[2]).toEqual({ category: "battle", briefInitialDescription: "Arena", confirmPreview: "preview" });
+  });
+
+  it("keeps the map editable after escape and replaces a stale account without a banner", async () => {
+    server.use(http.get(`${baseUrl}/campaigns/c/maps`, () => HttpResponse.json({
+      maps: [{ ...mapApiFixture, id: "b", name: "Ponte" }],
+    })));
+    const ws = await open();
+    await openPartida();
+    click("Trocar mapa");
+    const map = screen.getByRole("dialog", { name: "Trocar mapa" });
+    fireEvent.click(await within(map).findByRole("button", { name: /Ponte/ }));
+    fireEvent.click(within(map).getByRole("button", { name: /Cena e Relógio/ }));
+    click("+1 min");
+    const submit = within(map).getByRole("button", { name: "Trocar mapa" });
+    fireEvent.click(submit);
+    act(() => ws.emit("clock_jump_preview", preview));
+    const account = () => screen.getByRole("dialog", { name: "Trocar de mapa e avançar 1 min?" });
+    expect(account()).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(submit).toBeEnabled();
+    expect(within(map).getByLabelText("Minutos")).toHaveValue("31");
+    fireEvent.click(submit);
+    act(() => ws.emit("clock_jump_preview", preview));
+    fireEvent.click(within(account()).getByRole("button", { name: "Trocar de mapa" }));
+    act(() => ws.emit("error", { sentType: "change_map", code: "invalid_payload", message: "Prévia velha." }));
+    expect(screen.queryByText("Prévia velha.")).toBeNull();
+    const original = { mapUuid: "b", expectedRevision: 0, storyAt: preview.to };
+    expect(ws.sent("change_map")).toEqual([original, original, { ...original, confirmPreview: "preview" }, original]);
+    act(() => ws.emit("clock_jump_preview", { ...preview, previewId: "new" }));
+    expect(account()).toHaveTextContent("Algo mudou na mesa. Esta é a conta nova.");
+  });
+});

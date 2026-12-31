@@ -114,11 +114,15 @@ export const scopedScrollbar = (p: ScrollbarPalette) => css`
 /**
  * Para um scroller com canto arredondado no topo: o trilho começa `topPx` abaixo da borda de cima,
  * para a barra não entrar no canto (nem ficar por trás de um X que vaza do canto). Use dentro do
- * próprio elemento rolável, junto com `scopedScrollbar` ou sozinho.
+ * próprio elemento rolável. Com duas margens, arredonda também o trilho. Funciona com `scopedScrollbar` ou sozinho.
  */
-export const scrollbarTrackInset = (topPx: number) => css`
+export const scrollbarTrackInset = (topPx: number, bottomPx?: number) => css`
   &::-webkit-scrollbar-track {
     margin-top: ${topPx}px;
+    ${bottomPx !== undefined && css`
+      margin-bottom: ${bottomPx}px;
+      border-radius: 6px;
+    `}
   }
 `;
 

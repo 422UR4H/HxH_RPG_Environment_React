@@ -13,6 +13,7 @@ import type { CombatSummary } from "../clock/clockMessages";
 import { useStoryClockView, type StoryClockStore } from "../clock/storyClockStore";
 import { addSeconds, compareStory, diffSeconds, formatDelta, formatTime } from "../clock/storyTime";
 import { Segmented } from "../status/form/formControls";
+import { useClockPending } from "../clock/useClockAccount";
 import { combatErrorText, type WsError } from "./combatErrorMessages";
 import type { ChangeMapPayload, RoundMode, SceneCategory, ScenePayload } from "./combatMessages";
 import { AccentConfirmButton, Buttons, CancelButton, DialogTitle, ErrorText, Overlay } from "./dialogStyles";
@@ -47,6 +48,7 @@ type Props = {
   lastError: WsError | null;
   requestCombatSummary: () => boolean;
   nameOf: (id: string) => string;
+  clockCancelSeq?: number;
   onConfirm: (payload: ChangeMapPayload) => boolean | void;
   onCancel: () => void;
 };
@@ -110,6 +112,7 @@ export default function MapChangeDialog({
   lastError,
   requestCombatSummary,
   nameOf,
+  clockCancelSeq = 0,
   onConfirm,
   onCancel,
 }: Props) {
@@ -123,7 +126,7 @@ export default function MapChangeDialog({
   const [final, setFinal] = useState("");
   const [target, setTarget] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useClockPending(clockCancelSeq);
   const [seen, setSeen] = useState(lastError);
   const [error, setError] = useState("");
   const [requested, setRequested] = useState<{ previous: CombatSummary | null; failed: boolean } | null>(null);

@@ -6,6 +6,7 @@ import {
 } from "./dialogStyles";
 import { ChoiceLabel, Toggle, Toggles } from "./choiceStyles";
 import type { ChangeScenePayload, SceneCategory } from "./combatMessages";
+import { useClockPending } from "../clock/useClockAccount";
 import { combatErrorText } from "./combatErrorMessages";
 import type { WsError } from "./combatErrorMessages";
 import { SceneInitialDescription } from "./SceneInitialDescription";
@@ -29,6 +30,7 @@ export default function SceneChangeDialog({
   summaryError = null,
   nameOf,
   error,
+  clockCancelSeq = 0,
   onConfirm,
   onCancel,
 }: {
@@ -44,6 +46,7 @@ export default function SceneChangeDialog({
   nameOf: (characterId: string) => string;
   /** A recusa do `change_scene` desta abertura. */
   error: WsError | null;
+  clockCancelSeq?: number;
   /** `false`: o envio nem saiu (socket fechado) — o diálogo não fica esperando. */
   onConfirm: (p: ChangeScenePayload) => boolean | void;
   onCancel: () => void;
@@ -54,7 +57,7 @@ export default function SceneChangeDialog({
   const [description, setDescription] = useState("");
   const [finalDescription, setFinalDescription] = useState("");
   // Enviado, esperando o servidor: o diálogo fica aberto até a cena trocar ou chegar a recusa.
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useClockPending(clockCancelSeq);
   const [seenError, setSeenError] = useState<WsError | null>(error);
   if (error !== seenError) {
     setSeenError(error);

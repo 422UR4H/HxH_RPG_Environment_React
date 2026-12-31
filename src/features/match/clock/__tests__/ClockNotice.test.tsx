@@ -34,6 +34,12 @@ describe("ClockNotice", () => {
     act(() => { vi.advanceTimersByTime(2100); });
     expect(screen.queryByRole("status")).toBeNull();
   });
+  it("does not attribute a pause to the master without a reason", () => {
+    const { rerender } = render(<ClockNotice change={null} changeSeq={0} />);
+    rerender(<ClockNotice change={{ kind: "pause" }} changeSeq={1} />);
+    expect(screen.getByRole("status")).toHaveTextContent(/^O tempo real pausou$/);
+  });
+
   it("ignores a change already present at mount", () => {
     render(<ClockNotice change={adj("2000-01-01T08:01:00")} changeSeq={3} />);
     expect(screen.queryByRole("status")).toBeNull();

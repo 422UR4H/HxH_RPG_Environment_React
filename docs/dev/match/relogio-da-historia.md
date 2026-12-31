@@ -2,7 +2,8 @@
 
 > Contrato: `System_X_System/docs/dev/api/match-clock.md` (repositório do backend) — mensagens
 > `set_clock_start`, `adjust_clock`, `set_clock`, `play_clock`, `pause_clock`, `get_combat_summary`,
-> `end_match`, os eventos `clock_changed`, `combat_summary`, `match_ended` e o fechamento 4002.
+> `end_match`, os eventos `clock_changed`, `clock_jump_preview`, `clock_rewind_question`,
+> `dying_warning`, `combat_summary`, `match_ended` e o fechamento 4002.
 > Spec: `2026-11-08` (relógio da história). Onde o código se afastou do spec, vale o código descrito aqui.
 
 Este documento vem depois de `combate-polimento-mesa.md`. O relógio é o "agora" da história: uma hora
@@ -17,12 +18,13 @@ O relógio é **do servidor**. O front não tem estado otimista: toda ação do 
 o `clock_changed` volta. Cada helper devolve `boolean` (`false` = o socket estava fechado e nada saiu),
 e os diálogos usam isso para não ficar esperando uma resposta que nunca virá.
 
-No `combatReducer.ts` há três fatias:
+O `combatReducer.ts` guarda quatro fatias.
 
 - `clock` — `{ value: ClockState | null, receivedAt, lastChange, changeSeq }`. `receivedAt` é o
   `Date.now()` local da chegada (a âncora do tique); `lastChange` é o `change` do último
   `clock_changed`; `changeSeq` é um contador **local** que sobe a cada mudança aceita (é ele que os
   avisos e a pílula usam como "chegou uma nova"; não confundir com o `seq` do servidor).
+- `dyingWarning` — aviso privado do mestre com o segundo da morte e os personagens em risco.
 - `combatSummary` — a resposta do `get_combat_summary` (`hiatuses` vira `[]` se vier ausente).
 - `matchEnded` — o payload do `match_ended`.
 
@@ -102,7 +104,7 @@ flutuava no topo do palco desce; quem fica embaixo soma o próprio respiro.
 | Painel do relógio | 52 | `CLOCK_PANEL_Z_INDEX` — aberto, não pode ficar sob um aviso |
 | Véus (painel/gaveta em tela estreita) | 55 | `SCRIM_Z_INDEX` |
 | Gaveta | 60 | `ASIDE_DRAWER_Z_INDEX` |
-| Confirmação de salto longo | — | portal no `document.body` |
+| Confirmação de salto longo e conta | — | portal no `document.body`, salvo a confirmação do seletor de mapa |
 
 O painel é `position: absolute` **sem `transform`** (centraliza por margem automática); a confirmação
 do salto longo vai por portal ao `body` para não ficar presa no empilhamento do painel, embaixo dos
@@ -117,8 +119,9 @@ Sem hora definida o corpo é só "Hora a definir".
 
 1. **Nível 1** — a hora grande (clicar abre a edição), a data, o limite (`Não volta antes de HH:MM:SS —
    motivo`, com data se for em outro dia), o botão "Tempo real" / "Pausar" (com "ligado há …") e os
-   rápidos **+1 h** e **+1 min**. Esses dois **mudam o relógio na hora** (`onAdjust`), sem "Aplicar".
-2. **Nível 2** — "⋯ Mais" (um `Collapse`): +1 s, −1 h, −1 min, −1 s.
+   rápidos **+1 h** e **+1 min**. Esses dois enviam `onAdjust` direto, sem "Aplicar".
+2. **Nível 2** — "Mais" com `ExpandButton` de 36 × 27 px abre o `Collapse` de +1 s, −1 h, −1 min e −1 s.
+   O espaço entre blocos fica dentro da parte expansível. A barra marrom do painel tem 12 px livres nas pontas.
 3. **Nível 3** — a edição direta (`ClockEditor`), aberta ao clicar na hora ou em "Passar dias" (que
    abre já com +1 dia). **É o único lugar com "Aplicar".**
 
@@ -138,16 +141,55 @@ Regras do dono, todas no código:
 - **Salto longo.** No `ClockEditor.submit`, se `diffSeconds(value, base) > LONG_SKIP_SECONDS`
   (172 800 s, 2 dias para frente) abre o `LongSkipConfirm` ("Avançar +N? Os personagens perdem os dias
   de treino desse período.") e só então chama `onSubmit(value, true)`; senão `onSubmit(value, false)`.
-  `confirmLongSkip` vai no `set_clock` / `end_match`.
+  O botão de desistir diz “Cancelar”. `confirmLongSkip` acompanha o comando e os reenvios.
 - **Editor.** Sem calendário: a data anda de dia em dia (− / +) e a hora é digitada ou empurrada por
   setas (±1) e PageUp/PageDown (±10) com vai-um (`carryDays`); dois dígitos pulam para o campo
   seguinte; segundos só com "+ segundos"/quando pedidos. `allowUnchanged` deixa enviar o valor igual à
   base (usado ao encerrar combate e partida; no painel "sem mudança" trava o Aplicar).
 
+## Conta de avanço e recuo
+
+O mestre envia `adjust_clock`, `set_clock`, `change_scene` ou `change_map`. A mensagem de prévia não
+identifica o comando. Por isso `useClockAccount`, ligado a `useMatchCombat`, guarda o último envio
+que saiu pelo socket com todos os campos originais. O salto de mais de dois dias passa primeiro
+pela pergunta sobre os dias de treino. Só depois o servidor calcula a conta.
+
+- Quando alguém perderia Vida ou morreria de frio, chega `clock_jump_preview`. A janela
+  `ClockAccount` aparece no centro, só para o mestre, por cima do painel ou diálogo em uso.
+  A duração vem de `from` e `to` por `storyTime.ts`. Inclui o segundo do round se o servidor o
+  tiver contado. Aparecem primeiro as mortes, depois as maiores perdas de Vida e por fim quem
+  só perde status. Uma morte com `hpLost: 0` diz “Morre de frio”, sem números.
+- Confirmar envia o comando guardado com `confirmPreview` igual ao `previewId`. Se a confirmação
+  recebe `clock_preview_stale` ou `invalid_payload`, o hook repete o comando original sem a
+  confirmação. A recusa fica fora do banner. A conta que vier avisa “Algo mudou na mesa. Esta é
+  a conta nova.”. Se ninguém mais perder Vida ou morrer, o servidor aplica o avanço diretamente.
+  As outras recusas seguem o caminho normal, inclusive um erro no pedido sem confirmação.
+- Se houver Vida para devolver, o recuo traz `clock_rewind_question`. O mestre vê os valores
+  de `hpRefund`, a Vida final e quem volta a viver conforme `revives`. Voltar envia `refundHp: true`.
+  Os status que já saíram e as ações canceladas ficam como estão.
+- Cancelar ou usar Esc dispensa só a conta, sem enviar comando. O editor de hora fica montado
+  até um `clock_changed` de `set`. Nas janelas de cena e mapa, `useClockPending` libera o botão
+  quando muda `clockCancelSeq` e conserva os campos. Ao perder a conexão o pedido se encerra.
+- Uma conta com tempo real ligado pausa o relógio. O mestre volta a ligá-lo quando quiser.
+  O fim de partida por `end_match` não cobra o salto final.
+
+## Pausa antes de uma morte
+
+`dying_warning` e `clock_changed` podem chegar em qualquer ordem. A pausa por `dying` é silenciosa
+no palco. O aviso privado traz `characterIds` e `at`. A tela do mestre usa os nomes no
+`StageNoticeBox` forte, sem cronômetro, com apenas o X. Se o painel está aberto a mesma frase
+aparece junto de “Tempo real”. Fechar o painel restaura o aviso se o mestre ainda não usou o X.
+A reconexão restaura a informação por `match_full_state.dyingWarning` e respeita o `seq` do relógio.
+
+Ao ligar o tempo real de novo, o servidor cobra o segundo da morte sem outra confirmação.
+Um ajuste, a hora exata, a troca de cena ou o início do tempo real limpam o aviso.
+O jogador só recebe `awaitingMaster`, a mesma pausa de uma conta pendente. O aviso diz
+“O tempo parou, esperando o mestre.” por seis segundos. No mestre esse motivo é silencioso.
+
 ## Avisos e histórico
 
-`ClockNotice` (modo `change`) é o aviso de palco para toda mudança de tempo do mestre, 6 s
-(`SHOW_MS`), `role="status"`, dentro de `StageNotices` (mestre e jogador). Só uma chave nova
+`ClockNotice` (modo `change`) mostra ao jogador as mudanças de tempo feitas pelo mestre por 6 s
+(`SHOW_MS`), `role="status"`, dentro de `StageNotices`. Só uma chave nova
 (`changeSeq`) aceita aviso; o que já estava no estado ao montar é velho.
 
 - **Coalescência** (`coalesce`): `adjust` e `set` em sequência dentro da janela viram **um** aviso
@@ -163,11 +205,14 @@ Regras do dono, todas no código:
 | `adjust` / `set` | "O mestre avançou o tempo +tamanho — agora DD/MM/AAAA HH:MM:SS" (ou "voltou o tempo"); o verbo dá a direção, o tamanho vai sem sinal |
 | `play` | "O mestre ligou o tempo real" |
 | `pause` (`manual`) | "O mestre pausou o tempo real (+elapsed)" — `elapsedSeconds` vem do servidor, não de `to − from` |
+| `pause` (`awaitingMaster`) | “O tempo parou, esperando o mestre.” no jogador |
+| `pause` (`dying`) | O mestre recebe o aviso privado descrito acima |
+| `pause` (sem `reason`) | “O tempo real pausou” |
 | `pause` (outro `reason`) | "O tempo real pausou (troca de regime \| troca de cena \| o mestre saiu \| fim da partida \| reinício do servidor)" |
 | `start` | "A partida começa às HH:MM:SS de DD/MM/AAAA" |
 | `scene` | "Nova cena — agora …" (neutro: também ocorre quando uma cena de roleplay fecha um round de corrida contado) |
 
-As linhas de **histórico** usam o mesmo `noticeText`. Em `useMatchCombat`, o `clock_changed` só pede
+As linhas de **histórico** usam `noticeText`. O aviso ao vivo de espera usa `playerNotice`. Em `useMatchCombat`, o `clock_changed` só pede
 rebusca do histórico (`onHistoryChanged`) para `start`, `adjust`, `set` e `pause`
 (`HISTORY_CLOCK_KINDS`); o WS notifica, o REST busca.
 

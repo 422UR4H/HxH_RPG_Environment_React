@@ -3206,3 +3206,24 @@ describe("GamePlayerPage", () => {
     });
   });
 });
+
+it("shows only the neutral clock pause for six seconds to players", async () => {
+  renderPlayerPage();
+  const ws = await waitForSocket();
+  act(() => ws.onopen?.());
+  vi.useFakeTimers();
+  try {
+    const clock = { storyAt: "2000-01-01T08:30:00", seq: 1, running: false, limitAt: null, limitReason: "" };
+    act(() => {
+      ws.emit("dying_warning", { at: "2000-01-01T08:30:01", characterIds: ["npc1"] });
+      ws.emit("clock_changed", { clock, change: { kind: "pause", reason: "awaitingMaster" } });
+    });
+    act(() => vi.advanceTimersByTime(5999));
+    expect(screen.queryByText(/morrer/)).toBeNull();
+    const notice = screen.getByText("O tempo parou, esperando o mestre.");
+    act(() => vi.advanceTimersByTime(1));
+    expect(notice).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});

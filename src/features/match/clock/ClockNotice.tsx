@@ -1,12 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { colors } from "../../../styles/tokens";
-import type { ClockChange } from "./clockMessages";
+import { StageNoticeBox } from "../status/StageNotice";
+import type { TextPart } from "../status/playerStatus";
+import type { ClockChange, DyingWarning } from "./clockMessages";
 import { coalesce, noticeText } from "./clockNotice";
 import { useStoryClockView } from "./storyClockStore";
 import type { StoryClockStore } from "./storyClockStore";
 
 const SHOW_MS = 6000;
+
+export function DyingNotice({ warning, parts, panelOpen }: {
+  warning: DyingWarning;
+  parts: readonly TextPart[];
+  panelOpen: boolean;
+}) {
+  const [dismissed, setDismissed] = useState<DyingWarning | null>(null);
+  if (panelOpen || dismissed === warning) return null;
+  return <StageNoticeBox parts={parts} tone={colors.feedbackDanger} strong onClose={() => setDismissed(warning)} />;
+}
+
+// A projeção do jogador só informa a espera. O aviso do mestre tem um caminho próprio.
+function playerNotice(change: ClockChange) {
+  if (change.kind === "pause") {
+    if (!change.reason) return "O tempo real pausou";
+    if (change.reason === "awaitingMaster") return "O tempo parou, esperando o mestre.";
+    if (change.reason === "dying") return null;
+  }
+  return noticeText(change);
+}
 
 type Props =
   | { change: ClockChange | null; changeSeq: number; text?: never; noticeKey?: never }
@@ -41,7 +63,7 @@ export default function ClockNotice(props: Props) {
       setShownText(t);
     } else {
       // Mudança silenciosa (limite, round…): não troca o aviso visível nem reinicia o relógio.
-      if (!c || noticeText(c) === null) return;
+      if (!c || playerNotice(c) === null) return;
       setShown((prev) => (prev ? coalesce(prev, c) : c));
     }
     if (timer.current) clearTimeout(timer.current);
@@ -59,7 +81,7 @@ export default function ClockNotice(props: Props) {
     [],
   );
 
-  const out = noticeKey !== undefined ? shownText : shown ? noticeText(shown) : null;
+  const out = noticeKey !== undefined ? shownText : shown ? playerNotice(shown) : null;
   if (!out) return null;
   return <Notice role="status" aria-live="polite">{out}</Notice>;
 }

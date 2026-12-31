@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BgImage, GridShape, Piece, PieceView, SlotCoord, WallSegment } from "../types/tacticalMap";
-import type { EndMatchPayload } from "../features/match/clock/clockMessages";
+import type { ClockAnswer, ClockCommand, EndMatchPayload } from "../features/match/clock/clockMessages";
 import type {
-  AdjustStatusBarPayload, ApplyStatusEffectPayload, AttachReactionPayload, ChangeMapPayload, ChangeScenePayload, CombatServerMessage, EditActionPayload, EditStatusEffectPayload, RemoveStatusEffectPayload, EnqueueActionPayload, MasterActionPayload, NpcCard, RoundMode,
+  AdjustStatusBarPayload, ApplyStatusEffectPayload, AttachReactionPayload, CombatServerMessage, EditActionPayload, EditStatusEffectPayload, RemoveStatusEffectPayload, EnqueueActionPayload, MasterActionPayload, NpcCard, RoundMode,
 } from "../features/match/combat/combatMessages";
 import { normalizeCombatMessage } from "../features/match/combat/normalizeWire";
 import { createReconnectPolicy } from "./reconnectPolicy";
@@ -93,6 +93,7 @@ const COMBAT_TYPES = new Set([
   "turn_opened", "turn_closed", "resolution_updated", "character_hp_changed", "character_vitals_updated",
   "round_closed", "round_mode_changed", "scene_changed", "close_turn_refused",
   "reaction_attached", "reaction_opened", "clock_changed", "combat_summary", "match_ended",
+  "clock_jump_preview", "clock_rewind_question", "dying_warning", "automatic_tests",
   "status_effects_updated", "action_restored", "reaction_restored",
 ]);
 
@@ -562,12 +563,9 @@ export function useMatchWs({
     (characterSheetUuid: string) => sendRaw("add_npc", { characterSheetUuid }),
     [sendRaw],
   );
-  const sendChangeMap = useCallback(
-    (payload: ChangeMapPayload) => sendRaw("change_map", payload),
-    [sendRaw],
-  );
-  const sendChangeScene = useCallback(
-    (payload: ChangeScenePayload) => sendRaw("change_scene", payload),
+  const sendClockCommand = useCallback(
+    (command: ClockCommand, answer?: ClockAnswer) =>
+      sendRaw(command.type, answer ? { ...command.payload, ...answer } : command.payload),
     [sendRaw],
   );
   const sendEditAction = useCallback(
@@ -584,16 +582,6 @@ export function useMatchWs({
   );
 
   const sendSetClockStart = useCallback((time: string) => sendRaw("set_clock_start", { time }), [sendRaw]);
-  const sendAdjustClock = useCallback(
-    (deltaSeconds: number, confirmLongSkip?: boolean) =>
-      sendRaw("adjust_clock", confirmLongSkip ? { deltaSeconds, confirmLongSkip: true } : { deltaSeconds }),
-    [sendRaw],
-  );
-  const sendSetClock = useCallback(
-    (storyAt: string, confirmLongSkip?: boolean) =>
-      sendRaw("set_clock", confirmLongSkip ? { storyAt, confirmLongSkip: true } : { storyAt }),
-    [sendRaw],
-  );
   // A resposta traz sentType e requestId e não ocupa o lugar do último envio sem correlação.
   const sendAdjustStatusBar = useCallback(
     (payload: AdjustStatusBarPayload) => sendUntracked("adjust_status_bar", payload),
@@ -637,14 +625,11 @@ export function useMatchWs({
     sendCloseTurn,
     sendChangeRoundMode,
     sendAddNpc,
-    sendChangeMap,
-    sendChangeScene,
+    sendClockCommand,
     sendEditAction,
     sendAttachReaction,
     sendOpenReaction,
     sendSetClockStart,
-    sendAdjustClock,
-    sendSetClock,
     sendPlayClock,
     sendPauseClock,
     sendGetCombatSummary,

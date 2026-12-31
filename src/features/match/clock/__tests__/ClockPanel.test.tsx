@@ -147,7 +147,7 @@ describe("ClockPanel", () => {
   it("keeps the rewinds hidden until Mais opens level 2", async () => {
     const { onAdjust } = setup();
     expect(screen.queryByRole("button", { name: "+1 s" })).not.toBeInTheDocument();
-    const more = screen.getByRole("button", { name: /Mais/ });
+    const more = screen.getByRole("button", { name: "Mais" });
     expect(more).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(more);
     expect(more).toHaveAttribute("aria-expanded", "true");
@@ -160,7 +160,7 @@ describe("ClockPanel", () => {
 
   it("disables a rewind that would cross the limit, with the limit in a tooltip", async () => {
     const { onAdjust } = setup({ limitAt: "2000-01-01T08:29:30", limitReason: "turn" });
-    await userEvent.click(screen.getByRole("button", { name: /Mais/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Mais" }));
     for (const name of ["−1 h", "−1 min"]) {
       const btn = screen.getByRole("button", { name });
       expect(btn).toHaveAttribute("aria-disabled", "true");
@@ -182,12 +182,17 @@ describe("ClockPanel", () => {
     expect(screen.getByRole("button", { name: "+1 h" })).toBeInTheDocument();
   });
 
-  it("submits the direct edit through onSet", async () => {
-    const { onSet } = setup();
+  it("keeps the direct edit until the server accepts the time", async () => {
+    const props = { roundMode: "Free" as const, onSet: vi.fn(), onAdjust: vi.fn(), onPause: vi.fn(), onPlay: vi.fn(), onClose: vi.fn() };
+    const { rerender } = render(<ClockPanel {...props} clock={view()} />);
     await userEvent.click(screen.getByRole("button", { name: /Editar hora/ }));
     await userEvent.click(screen.getByRole("button", { name: "Próximo dia" }));
     await userEvent.click(screen.getByRole("button", { name: "Aplicar" }));
-    expect(onSet).toHaveBeenCalledWith("2000-01-02T08:30:00", false);
+    const to = "2000-01-02T08:30:00";
+    expect(props.onSet).toHaveBeenCalledWith(to, false);
+    rerender(<ClockPanel {...props} clock={view()} lastChange={{ kind: "pause", reason: "awaitingMaster" }} />);
+    expect(screen.getByRole("button", { name: "Aplicar" })).toBeEnabled();
+    rerender(<ClockPanel {...props} clock={view({ now: to })} lastChange={{ kind: "set", to }} />);
     expect(screen.getByRole("button", { name: "+1 h" })).toBeInTheDocument();
   });
 

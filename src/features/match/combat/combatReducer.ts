@@ -4,7 +4,7 @@ import type {
   ReactionOpenedPayload, ResolutionPayload, RoundClosedPayload,
   RoundModeChangedPayload, RoundMode, ScenePayload, TurnClosedPayload, TurnOpenedPayload,
 } from "./combatMessages";
-import type { ClockChangedPayload, ClockChange, ClockState, CombatSummary, MatchEnded } from "../clock/clockMessages";
+import type { ClockChangedPayload, ClockChange, ClockState, CombatSummary, DyingWarning, MatchEnded } from "../clock/clockMessages";
 import { combatErrorText, type WsError } from "./combatErrorMessages";
 import type { HistoryAction, MatchHistory } from "../../../types/matchHistory";
 import type { SlotTriple } from "../../tactical-map/utils/coords";
@@ -112,6 +112,7 @@ export type CombatState = {
   ownReactions: OwnReaction[];
   /** O turno que acabou de fechar: o `turn_closed` zera `openTurn` antes de o liquidado chegar. */
   closedTurn: { turnId: string; actorId: string; action?: HistoryAction } | null;
+  dyingWarning: DyingWarning | null;
   /** O relógio da história: `value` é o último retrato do servidor, `receivedAt` quando chegou (hora local). */
   clock: { value: ClockState | null; receivedAt: number; lastChange: ClockChange | null; changeSeq: number };
   /** Resposta de `get_combat_summary`. */
@@ -180,6 +181,7 @@ export const initialCombatState: CombatState = {
   ownReactions: [],
   closedTurn: null,
   lastSettled: null,
+  dyingWarning: null,
   clock: { value: null, receivedAt: 0, lastChange: null, changeSeq: 0 },
   combatSummary: null,
   matchEnded: null,
@@ -212,6 +214,7 @@ export type CombatAction =
   | ({ type: "round_closed"; payload: RoundClosedPayload } & Stamp)
   | ({ type: "round_mode_changed"; payload: RoundModeChangedPayload } & Stamp)
   | ({ type: "scene_changed"; payload: ScenePayload } & Stamp)
+  | ({ type: "dying_warning"; payload: DyingWarning } & Stamp)
   | ({ type: "clock_changed"; payload: ClockChangedPayload } & Stamp)
   | ({ type: "combat_summary"; payload: CombatSummary } & Stamp)
   | ({ type: "match_ended"; payload: MatchEnded } & Stamp)
@@ -357,6 +360,7 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
 
     case "match_full_state": {
       const p = action.payload;
+      const staleClock = p.clock && isStaleClock(state, p.clock);
       const openTurn = p.openTurn ? { ...p.openTurn } : null;
       // Um registro novo é um socket novo: o ack (ou erro) de um envio feito pelo socket
       // anterior nunca vai chegar por este. E um turno "meu" que estava aberto e não é mais
@@ -411,7 +415,8 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
         // Socket novo: o ack do `cancel_action` mandado pelo anterior nunca vai chegar por ele.
         cancelRequested: NO_CANCEL_REQUESTED,
         knownReactions: rememberReactions(state.knownReactions, p.resolution),
-        clock: p.clock && !isStaleClock(state, p.clock)
+        dyingWarning: staleClock ? state.dyingWarning : p.dyingWarning ?? null,
+        clock: p.clock && !staleClock
           ? { ...state.clock, value: p.clock, receivedAt: stampOf(action).receivedAt }
           : state.clock,
       };
@@ -427,12 +432,17 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
       return { ...state, statusEffects: rest };
     }
 
+    // A pausa e o aviso chegam por pistas diferentes. Nenhum depende de o outro já ter chegado.
+    case "dying_warning":
+      return { ...state, dyingWarning: action.payload };
+
     case "clock_changed": {
       const { clock, change } = action.payload;
       // O servidor manda o relógio por duas vias sem garantia de ordem: seq menor é velho.
       if (isStaleClock(state, clock)) return state;
       return {
         ...state,
+        dyingWarning: ["play", "adjust", "set", "scene"].includes(change.kind) ? null : state.dyingWarning,
         clock: {
           value: clock,
           receivedAt: stampOf(action).receivedAt,
@@ -741,6 +751,7 @@ export function combatReducer(state: CombatState, action: CombatAction): CombatS
       return {
         ...state,
         scene: action.payload,
+        dyingWarning: null,
         // A cena nova abre um round novo, sempre no regime livre (o servidor faz o mesmo).
         roundMode: "Free",
         openReactions: [],

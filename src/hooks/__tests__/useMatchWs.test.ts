@@ -663,7 +663,26 @@ describe("useMatchWs — fechamento da Fase 6", () => {
     expect(onCombatMessage).not.toHaveBeenCalled();
   });
 
-  it("sendAddNpc e sendChangeScene mandam o formato do contrato", () => {
+  it("routes automatic tests and normalizes empty clock lists without filling missing HP", () => {
+    const onCombatMessage = vi.fn();
+    renderHook(() => useMatchWs({ matchUuid: "m1", token: "t", onCombatMessage }));
+    const ws = flushConnect();
+    act(() => ws.onopen?.());
+    const interval = { from: "2000-01-01T08:30:00", to: "2000-01-01T08:31:00" };
+    const character = { characterId: "c1", hpLost: 3, dies: false };
+    act(() => {
+      ws.emit("automatic_tests", { tests: [{ id: "t1" }] });
+      ws.emit("clock_jump_preview", { ...interval, previewId: "p", characters: [{ ...character, endingEffects: null }] });
+      ws.emit("clock_rewind_question", { from: interval.to, to: interval.from, characters: null });
+    });
+    expect(onCombatMessage.mock.calls.map(([message]) => message)).toEqual([
+      { type: "automatic_tests", payload: { tests: [{ id: "t1" }] } },
+      { type: "clock_jump_preview", payload: { ...interval, previewId: "p", characters: [{ ...character, endingEffects: [] }] } },
+      { type: "clock_rewind_question", payload: { from: interval.to, to: interval.from, characters: [] } },
+    ]);
+  });
+
+  it("sends the add NPC and change scene payloads", () => {
     const { result } = renderHook(() =>
       useMatchWs({ matchUuid: "m1", token: "t" }),
     );
@@ -671,7 +690,7 @@ describe("useMatchWs — fechamento da Fase 6", () => {
     ws.onopen?.();
     act(() => {
       result.current.sendAddNpc("npc-9");
-      result.current.sendChangeScene({ category: "battle", briefInitialDescription: "Arena" });
+      result.current.sendClockCommand({ type: "change_scene", payload: { category: "battle", briefInitialDescription: "Arena" } });
     });
     expect(ws.sent("add_npc")).toEqual([{ characterSheetUuid: "npc-9" }]);
     expect(ws.sent("change_scene")).toEqual([{ category: "battle", briefInitialDescription: "Arena" }]);

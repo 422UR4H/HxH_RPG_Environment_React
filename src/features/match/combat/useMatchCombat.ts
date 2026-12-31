@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useClockAccount } from "../clock/useClockAccount";
 import { useMatchWs } from "../../../hooks/useMatchWs";
 import { combatReducer, initialCombatState } from "./combatReducer";
 import type { CombatAction, DeclaredAction, DeclaredSource } from "./combatReducer";
 import { loadDeclared, saveDeclared } from "./declaredStorage";
-import type { AdjustStatusBarPayload, AttachReactionPayload, EnqueueActionPayload, MasterActionPayload } from "./combatMessages";
+import type { AdjustStatusBarPayload, AttachReactionPayload, ChangeMapPayload, ChangeScenePayload, EnqueueActionPayload, MasterActionPayload } from "./combatMessages";
 
 type Options = {
   matchUuid: string | undefined;
@@ -89,12 +90,15 @@ export function useMatchCombat({
       // A sala também envia retratos na mesma revisão ao mudar a visão.
       if (revision !== mapRevision.current) {
         mapRevision.current = revision;
+        clock.changedMap();
         dispatch({ type: "MAP_CHANGED" });
         onHistoryChangedRef.current?.();
       }
       mapHandlers.onMapFullState?.(board);
     },
     onCombatMessage: (msg, serverAt) => {
+      clock.receive(msg);
+      if (msg.type === "clock_jump_preview" || msg.type === "clock_rewind_question") return;
       if (msg.type === "turn_opened" || msg.type === "round_closed" || msg.type === "match_full_state") {
         setAdvance(undefined);
       } else if (msg.type === "action_cancelled") {
@@ -119,15 +123,18 @@ export function useMatchCombat({
     onMasterActionEnqueued: () => onHistoryChangedRef.current?.(),
     onMasterActionRecorded: () => onHistoryChangedRef.current?.(),
     onWsError: (e) => {
+      if (clock.retryStale(e)) return;
       if (e.sentType === "open_next_action" || e.sentType === "pull_action") setAdvance(undefined);
       if (e.sentType === "enqueue_action") unackedRef.current.shift();
       dispatch({ type: "WS_ERROR", payload: { ...e, at: Date.now() } });
     },
   });
+  const clock = useClockAccount(ws.sendClockCommand, ws.status === "connected");
+  const { request } = clock;
   const {
     sendEnqueueAction, sendMasterAction, sendAttachReaction, sendOpenNextAction, sendPullAction, sendCancelAction,
-    sendCloseTurn, sendChangeRoundMode, sendAddNpc, sendChangeScene, sendChangeMap, sendEditAction, sendOpenReaction,
-    sendWatchPieceView, sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock,
+    sendCloseTurn, sendChangeRoundMode, sendAddNpc, sendEditAction, sendOpenReaction,
+    sendWatchPieceView, sendSetClockStart, sendPlayClock, sendPauseClock,
     sendGetCombatSummary, sendEndMatch, sendAdjustStatusBar, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
   } = ws;
 
@@ -217,15 +224,17 @@ export function useMatchCombat({
       changeRoundMode: sendChangeRoundMode,
       masterAction,
       addNpc: sendAddNpc,
-      changeScene: sendChangeScene,
-      changeMap: sendChangeMap,
+      changeScene: (payload: ChangeScenePayload) => request({ type: "change_scene", payload }),
+      changeMap: (payload: ChangeMapPayload) => request({ type: "change_map", payload }),
       editAction: sendEditAction,
       attachReaction,
       openReaction: sendOpenReaction,
       watchPieceView: sendWatchPieceView,
       setClockStart: sendSetClockStart,
-      adjustClock: sendAdjustClock,
-      setClock: sendSetClock,
+      adjustClock: (deltaSeconds: number, confirmLongSkip?: boolean) =>
+        request({ type: "adjust_clock", payload: confirmLongSkip ? { deltaSeconds, confirmLongSkip } : { deltaSeconds } }),
+      setClock: (storyAt: string, confirmLongSkip?: boolean) =>
+        request({ type: "set_clock", payload: confirmLongSkip ? { storyAt, confirmLongSkip } : { storyAt } }),
       playClock: sendPlayClock,
       pauseClock: sendPauseClock,
       requestCombatSummary: sendGetCombatSummary,
@@ -236,15 +245,19 @@ export function useMatchCombat({
       removeStatusEffect: sendRemoveStatusEffect,
     }),
     [
-      enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, cancelAction, sendCloseTurn,
-      sendChangeRoundMode, sendAddNpc, sendChangeScene, sendChangeMap, sendEditAction, sendOpenReaction, sendWatchPieceView,
-      sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock, sendGetCombatSummary, sendEndMatch,
+      request, enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, cancelAction, sendCloseTurn,
+      sendChangeRoundMode, sendAddNpc, sendEditAction, sendOpenReaction, sendWatchPieceView,
+      sendSetClockStart, sendPlayClock, sendPauseClock, sendGetCombatSummary, sendEndMatch,
       adjustStatusBar, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
     ],
   );
 
   return {
     state,
+    clockAccount: clock.account,
+    clockCancelSeq: clock.cancelSeq,
+    confirmClockAccount: clock.confirm,
+    cancelClockAccount: clock.cancel,
     roundModeBlocked: state.openTurn != null || advance !== undefined,
     status: ws.status,
     reconnect: ws.reconnect,

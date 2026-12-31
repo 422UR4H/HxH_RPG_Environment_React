@@ -1,6 +1,6 @@
 import type { SkillSubject } from "../skills/skillSubjects";
 import type { HistoryAction } from "../../../types/matchHistory";
-import type { ClockChangedPayload, ClockState, CombatSummary, MatchEnded } from "../clock/clockMessages";
+import type { ClockAccountMessage, ClockChangedPayload, ClockState, DyingWarning, CombatSummary, MatchEnded } from "../clock/clockMessages";
 
 export type Bar = "action" | "move";
 export type RoundMode = "Free" | "Race";
@@ -466,6 +466,7 @@ export type MatchFullStatePayload = {
   ownQueue?: OwnQueuedAction[];
   /** O relógio da história; ausente só antes de a partida ter sessão. */
   clock?: ClockState;
+  dyingWarning?: DyingWarning;
   /** `characterId` → lista já projetada para este destinatário; ausente = ninguém tem nada visível. */
   statusEffects?: Record<string, StatusEffect[]>;
 };
@@ -498,6 +499,9 @@ export type CombatServerMessage =
   | { type: "reaction_opened"; payload: ReactionOpenedPayload }
   | { type: "action_restored"; payload: ActionRestoredPayload }
   | { type: "reaction_restored"; payload: ReactionRestoredPayload }
+  | ClockAccountMessage
+  | { type: "dying_warning"; payload: DyingWarning }
+  | { type: "automatic_tests"; payload: { tests: unknown[] } }
   | { type: "clock_changed"; payload: ClockChangedPayload }
   | { type: "combat_summary"; payload: CombatSummary }
   | { type: "match_ended"; payload: MatchEnded }

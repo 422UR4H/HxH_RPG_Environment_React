@@ -15,7 +15,7 @@ export default function LongSkipConfirm({
     <ConfirmDialog
       message={`Avançar ${formatDelta(deltaSeconds)}? Os personagens perdem os dias de treino desse período.`}
       confirmLabel="Avançar"
-      cancelLabel="Voltar"
+      cancelLabel="Cancelar"
       onConfirm={onConfirm}
       onCancel={onCancel}
     />
