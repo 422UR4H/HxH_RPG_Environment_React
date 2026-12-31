@@ -19,6 +19,8 @@ const DOMAINS: Domain[] = ["attack", "defense", "movement", "dodge"];
 const FACES: Face[] = ["touch", "balance", "preemption"];
 
 // Contrato §3: kinds cujo padrão de visibilidade é "público". Os demais são escondidos.
+// Antes de incluir freezing, confirme também o corte da barra e dos contadores para terceiros.
+// O padrão público habilita a orientação sobre essa projeção em WhoSeesField.
 const PUBLIC_KINDS: ReadonlySet<StatusEffectKind> = new Set([
   "stunned", "unconscious", "restrained", "burning", "asphyxiating", "prone", "airborne", "openGuard", "dead",
 ]);
@@ -40,12 +42,25 @@ export type StatusFormValues = {
    */
   seerPlayerIds: string[];
   domains: Domain[];
-  /** `undefined` = intensidade não definida. */
+  /** Sem pontos definidos não há recuperação automática. */
   points?: number;
-  hpPerRound: number;
+  intensity: number;
+  exit: NonNullable<StatusEffectParams["exit"]>;
+  recoveryTest: NonNullable<StatusEffectParams["recoveryTest"]>;
+  coldMode: NonNullable<StatusEffectParams["cold"]>["mode"];
+  coldInterval: number;
+  coldBar?: number;
+  coldStep: number;
+  by: NonNullable<StatusEffectParams["by"]>;
+  holderId?: string;
+  difficultyMode: "later" | "number" | "dice";
+  difficulty: NonNullable<StatusEffectParams["difficulty"]>;
+  difficultyDisplayMode: NonNullable<StatusEffectParams["difficultyDisplayMode"]>;
+  bringProne: boolean;
+  injuryLevels: Record<Domain, number>;
   penalty: number;
   level: "impaired" | "nullified";
-  disadvantage: boolean;
+  disadvantage: number;
   faces: Face[];
   injuries: Record<Domain, InjuryLevel>;
   conduct: string;
@@ -58,9 +73,12 @@ export function defaultValues(item: Pick<StatusPickerItem, "kind" | "sense" | "a
     kind: item.kind, sense: item.sense, aptitude: item.aptitude,
     alias: "", whoSees: defaultWhoSees(item.kind), seers: [], seerPlayerIds: [],
     domains: [...DOMAINS], points: undefined,
-    hpPerRound: 1, // vida: padrão 1 (só é enviado nos quatro kinds de vida)
-    penalty: item.kind === "slowed" ? 1 : 0,
-    level: "impaired", disadvantage: true, faces: [],
+    intensity: item.kind === "freezing" ? 1 : 10,
+    coldMode: "cold", coldBar: 0, coldStep: 0, coldInterval: 30,
+    by: "thing", difficultyMode: "later", difficulty: {}, difficultyDisplayMode: "afterRoll",
+    bringProne: true, injuryLevels: { attack: 1, defense: 1, movement: 1, dodge: 1 },
+    exit: "cause", recoveryTest: { skill: "Tenacity" },
+    penalty: 0, level: "impaired", disadvantage: 1, faces: [],
     injuries: { attack: "none", defense: "none", movement: "none", dodge: "none" },
     conduct: "", irresistible: false, controllerId: undefined,
   };
@@ -68,7 +86,12 @@ export function defaultValues(item: Pick<StatusPickerItem, "kind" | "sense" | "a
 
 const ordered = <T extends string>(order: readonly T[], marked: readonly T[]): T[] => order.filter((x) => marked.includes(x));
 
-export function toParams(v: StatusFormValues): StatusEffectParams {
+export function rollsOnServer(v: StatusFormValues): boolean {
+  return v.kind === "restrained" && v.by === "thing" && v.difficultyMode === "dice"
+    && !!v.difficulty.dice?.length && v.difficulty.value === undefined;
+}
+
+export function toParams(v: StatusFormValues, mode: "apply" | "edit" = "apply"): StatusEffectParams {
   switch (v.kind) {
     case "paralyzed": {
       const p: StatusEffectParams = { domains: ordered(DOMAINS, v.domains) };
@@ -78,23 +101,54 @@ export function toParams(v: StatusFormValues): StatusEffectParams {
     case "stupefied":
     case "stunned":
       return v.points !== undefined ? { points: v.points } : {};
-    case "bleeding": case "burning": case "freezing": case "poisoned":
-      return { hpPerRound: v.hpPerRound };
-    case "slowed":
-      return { penalty: v.penalty };
-    case "sense": {
-      // Anulado não manda disadvantage/penalty (nem "neutros"): o servidor recusa.
-      const p: StatusEffectParams = v.level === "nullified"
-        ? { level: "nullified" } : { level: "impaired", disadvantage: v.disadvantage, penalty: v.penalty };
-      if (v.sense === "tact") p.faces = ordered(FACES, v.faces);
-      return p;
+    case "bleeding": case "burning": case "poisoned":
+      return { intensity: v.intensity };
+    case "freezing": {
+      const cold: NonNullable<StatusEffectParams["cold"]> = { mode: v.coldMode };
+      if (mode === "apply") {
+        cold.bar = v.coldBar;
+        cold.step = v.coldStep;
+      }
+      if (v.coldMode !== "cold") return { cold };
+      if (v.intensity === 0) return { cold: { ...cold, intervalSeconds: v.coldInterval } };
+      return { intensity: v.intensity, cold };
     }
+    case "restrained": {
+      if (v.by === "character") return { by: v.by, holderId: v.holderId };
+      const { dice, value } = v.difficulty;
+      if (v.difficultyMode === "later" || (v.difficultyMode === "dice" && !dice?.length)) return { by: "thing" };
+      const difficulty = rollsOnServer(v) ? { dice } : { value };
+      return { by: v.by, difficulty, difficultyDisplayMode: v.difficultyDisplayMode };
+    }
+    case "slowed":
+      return { disadvantage: v.disadvantage };
     case "weakened":
-      return { disadvantage: v.disadvantage, penalty: v.penalty };
+    case "sense": {
+      const params: StatusEffectParams = { exit: v.exit };
+      if (v.kind === "sense") {
+        params.level = v.level;
+        if (v.sense === "tact") params.faces = ordered(FACES, v.faces);
+      }
+      if (params.level !== "nullified") {
+        params.disadvantage = v.disadvantage;
+        params.penalty = v.penalty;
+      }
+      if (v.exit === "recovery") {
+        params.recoveryTest = v.recoveryTest;
+        if (v.points !== undefined) params.points = v.points;
+      }
+      return params;
+    }
     case "injured": {
-      const injuries: NonNullable<StatusEffectParams["injuries"]> = {};
-      for (const d of DOMAINS) if (v.injuries[d] !== "none") injuries[d] = v.injuries[d] as "hurt" | "disabled";
-      return { injuries };
+      const injuries: StatusEffectParams["injuries"] = {};
+      const injuryLevels: StatusEffectParams["injuryLevels"] = {};
+      for (const d of DOMAINS) {
+        const injury = v.injuries[d];
+        if (injury === "none") continue;
+        injuries[d] = injury;
+        injuryLevels[d] = v.injuryLevels[d];
+      }
+      return { injuries, injuryLevels };
     }
     case "compelled":
       return { conduct: v.conduct.trim(), irresistible: v.irresistible };
@@ -130,7 +184,18 @@ export function fromEffect(e: StatusEffect): StatusFormValues {
     alias: e.alias ?? "", whoSees, seerPlayerIds: ids,
     domains: p.domains && p.domains.length > 0 ? [...p.domains] : base.domains,
     points: p.points,
-    hpPerRound: p.hpPerRound ?? base.hpPerRound,
+    intensity: p.cold?.intervalSeconds ? 0 : p.intensity ?? base.intensity,
+    coldMode: p.cold?.mode ?? base.coldMode,
+    coldInterval: p.cold?.intervalSeconds ?? base.coldInterval,
+    coldBar: p.cold?.bar,
+    coldStep: p.cold?.step ?? base.coldStep,
+    exit: p.exit ?? base.exit,
+    recoveryTest: p.recoveryTest ?? base.recoveryTest,
+    injuryLevels: { ...base.injuryLevels, ...p.injuryLevels },
+    by: p.by ?? base.by, holderId: p.holderId,
+    difficulty: p.difficulty ?? {},
+    difficultyMode: p.difficulty?.dice?.length ? "dice" : p.difficulty?.value !== undefined ? "number" : "later",
+    difficultyDisplayMode: p.difficultyDisplayMode ?? base.difficultyDisplayMode,
     penalty: p.penalty ?? base.penalty,
     level: p.level ?? base.level,
     disadvantage: p.disadvantage ?? base.disadvantage,
@@ -143,7 +208,7 @@ export function fromEffect(e: StatusEffect): StatusFormValues {
 
 export type StatusFormContext = {
   mode: "apply" | "edit";
-  /** Quem recebe (só no apply). */
+  /** Alvos do comando (também excluídos de Quem segura na edição). */
   recipientIds: readonly string[];
   ownerOf: (characterId: string) => StatusOwner;
 };
@@ -161,15 +226,37 @@ function seerUserIds(seers: readonly string[], ownerOf: (id: string) => StatusOw
   return out;
 }
 
+function between(n: number | undefined, min: number, max = Number.MAX_SAFE_INTEGER): boolean {
+  return n !== undefined && Number.isInteger(n) && n >= min && n <= max;
+}
+
 export function validate(v: StatusFormValues, ctx: StatusFormContext): ValidationResult {
   if (v.kind === "paralyzed" && v.domains.length === 0) return fail("Marque ao menos uma parte que não obedece.");
   if (v.kind === "injured" && DOMAINS.every((d) => v.injuries[d] === "none")) return fail("Marque ao menos uma parte.");
-  const weighsNothing = !v.disadvantage && v.penalty <= 0;
-  if (v.kind === "weakened" && weighsNothing) return fail("Marque a desvantagem ou ponha uma penalidade.");
-  if (v.kind === "sense") {
-    if (v.level === "impaired" && weighsNothing) return fail("Marque a desvantagem ou ponha uma penalidade.");
-    if (v.sense === "tact" && v.faces.length === 0) return fail("Marque ao menos uma face do Tato.");
+  if (v.kind === "sense" && v.sense === "tact" && v.faces.length === 0) return fail("Marque ao menos uma face do Tato.");
+  if (v.kind === "weakened" || (v.kind === "sense" && v.level === "impaired")) {
+    if (v.disadvantage === 0 && !v.penalty) return fail("Escolha uma desvantagem ou uma penalidade.");
+    if (!between(v.disadvantage, 0, 10) || !between(v.penalty, 0)) return fail("Confira a desvantagem e a penalidade.");
   }
+  if (v.kind === "slowed" && !between(v.disadvantage, 1, 10)) return fail("Escolha uma desvantagem de 1 a 10.");
+  if (v.kind === "restrained" && v.by === "character") {
+    if (!v.holderId) return fail("Escolha quem segura.");
+    if (ctx.recipientIds.includes(v.holderId)) return fail("Quem segura não pode estar em Aplicar em.");
+  }
+  if (v.kind === "freezing") {
+    if (v.coldMode !== "cold" && !between(v.coldBar, 1)) return fail("Diga em quanto está a barra de frio.");
+    if (v.coldMode === "cold" && !(v.intensity === 0 ? between(v.coldInterval, 1) : between(v.intensity, 1, 5))) {
+      return fail("Confira a intensidade do frio.");
+    }
+    if (!between(v.coldStep, 0, 5) || !between(v.coldBar ?? 0, 0)) return fail("Confira o ponto de partida.");
+  }
+  if (["bleeding", "burning", "poisoned"].includes(v.kind) && !between(v.intensity, ctx.mode === "apply" ? 1 : 0)) {
+    return fail("Confira a intensidade.");
+  }
+  const params = toParams(v, ctx.mode);
+  if (params.points !== undefined && !between(params.points, 1)) return fail("Confira os pontos para se recuperar.");
+  if (params.difficulty?.value !== undefined && !between(params.difficulty.value, 0, 999)) return fail("Escolha uma CD de 0 a 999.");
+  if (Object.values(params.injuryLevels ?? {}).some((n) => !between(n, 1, 10))) return fail("Escolha uma desvantagem de 1 a 10.");
   if (v.kind === "compelled") {
     const len = v.conduct.trim().length;
     if (len === 0) return fail("Escreva a conduta.");
@@ -194,27 +281,56 @@ export function toVisibility(v: StatusFormValues, ownerOf: (characterId: string)
   }
 }
 
-/** Monta o payload de edição a partir do formulário (alias e visibilidade sempre enviados). */
+/** O servidor substitui params por inteiro. Compare sempre com a versão viva do efeito. */
 export function toEditPayload(
-  statusEffectId: string, v: StatusFormValues, ownerOf: (characterId: string) => StatusOwner,
+  effect: StatusEffect, v: StatusFormValues, ownerOf: (characterId: string) => StatusOwner,
 ): EditStatusEffectPayload {
-  return { statusEffectId, params: toParams(v), alias: v.alias.trim(), visibility: toVisibility(v, ownerOf) };
+  const payload: EditStatusEffectPayload = { statusEffectId: effect.id };
+  const base = fromEffect(effect);
+  const params = toParams(v, "edit");
+  if (JSON.stringify(params) !== JSON.stringify(toParams(base, "edit"))) payload.params = params;
+  if (base.alias !== v.alias.trim()) payload.alias = v.alias.trim();
+  const visibility = toVisibility(v, ownerOf);
+  if (base.whoSees !== v.whoSees || (visibility.mode === "players" && !sameIds(visibility.playerIds, base.seerPlayerIds))) {
+    payload.visibility = visibility;
+  }
+  return payload;
 }
 
-/** O personagem já tem o `(kind, variante)`? Sentido por `sense`, debilitado por `aptitude`. */
+export function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+export function matchesMetadata(effect: StatusEffect, { alias, visibility }: Pick<EditStatusEffectPayload, "alias" | "visibility">) {
+  if (alias !== undefined && alias !== (effect.alias ?? "")) return false;
+  if (!visibility) return true;
+  if (visibility.mode !== (effect.visibility?.mode ?? "default")) return false;
+  return visibility.mode !== "players" || sameIds(visibility.playerIds, effect.visibility?.playerIds ?? []);
+}
+
+export function addsUp(kind: StatusEffectKind): boolean {
+  return ["bleeding", "burning", "poisoned", "stunned"].includes(kind);
+}
+
+export function matchingEffect(
+  effects: readonly StatusEffect[] | undefined,
+  item: Pick<StatusPickerItem, "kind" | "sense" | "aptitude">,
+): StatusEffect | undefined {
+  return effects?.find((e) => e.kind === item.kind && e.sense === item.sense && e.aptitude === item.aptitude);
+}
+
+/** Os tipos que somam continuam disponíveis. */
 export function alreadyHas(
   statusEffects: Readonly<Record<string, readonly StatusEffect[]>>,
   characterId: string,
   item: Pick<StatusPickerItem, "kind" | "sense" | "aptitude">,
 ): boolean {
-  return (statusEffects[characterId] ?? []).some(
-    (e) => e.kind === item.kind && e.sense === item.sense && e.aptitude === item.aptitude,
-  );
+  return !addsUp(item.kind) && !!matchingEffect(statusEffects[characterId], item);
 }
 
-export function applyButtonLabel(names: readonly string[]): string {
+export function applyButtonLabel(names: readonly string[], verb = "Aplicar"): string {
   if (names.length === 0) return "Aplicar";
-  return names.length === 1 ? `Aplicar em ${names[0]}` : `Aplicar nos ${names.length} personagens`;
+  return names.length === 1 ? `${verb} em ${names[0]}` : `${verb} nos ${names.length} personagens`;
 }
 /** No "Confira". */
-export const confirmApplyLabel = (count: number): string => `Aplicar nos ${count}`;
+export const confirmApplyLabel = (count: number, verb = "Aplicar"): string => `${verb} nos ${count}`;

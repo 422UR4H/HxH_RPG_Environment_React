@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { ClockState } from "../clock/clockMessages";
+import { useClockAccount } from "../clock/useClockAccount";
 import { useMatchWs } from "../../../hooks/useMatchWs";
 import { combatReducer, initialCombatState } from "./combatReducer";
 import type { CombatAction, DeclaredAction, DeclaredSource } from "./combatReducer";
 import { loadDeclared, saveDeclared } from "./declaredStorage";
-import type { AdjustStatusBarPayload, AttachReactionPayload, EnqueueActionPayload, MasterActionPayload } from "./combatMessages";
+import type { AdjustStatusBarPayload, AttachReactionPayload, ChangeMapPayload, ChangeScenePayload, EnqueueActionPayload, MasterActionPayload } from "./combatMessages";
 
 type Options = {
   matchUuid: string | undefined;
@@ -43,8 +45,9 @@ let localSeq = 0;
  * As mensagens que o servidor só emite depois de gravar o que o histórico mostra. Inclui
  * `status_effects_updated`: um status mudado fora de turno entra em `rounds[].events` na hora.
  */
+const TICK_TYPES = new Set(["status_effects_updated", "character_hp_changed", "automatic_tests"]);
 const HISTORY_TYPES = new Set([
-  "turn_closed", "scene_changed", "round_mode_changed", "round_closed", "status_effects_updated",
+  "turn_closed", "scene_changed", "round_mode_changed", "round_closed", ...TICK_TYPES,
 ]);
 // Só estas mudanças do relógio viram linha no histórico; play/round/limit/scene/end não.
 const HISTORY_CLOCK_KINDS = new Set(["start", "adjust", "set", "pause"]);
@@ -67,6 +70,18 @@ export function useMatchCombat({
   onAcceptedRef.current = onComposerSendAccepted;
   const onHistoryChangedRef = useRef(onHistoryChanged);
   onHistoryChangedRef.current = onHistoryChanged;
+  // O relógio e a primeira cobrança podem chegar antes do próximo render.
+  const historyClock = useRef<ClockState | undefined>(undefined);
+  const historyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelHistoryTimer = useCallback(() => {
+    clearTimeout(historyTimer.current);
+    historyTimer.current = undefined;
+  }, []);
+  const refreshHistory = useCallback(() => {
+    cancelHistoryTimer();
+    onHistoryChangedRef.current?.();
+  }, [cancelHistoryTimer]);
+
   const onFullStateRef = useRef(onFullState);
   onFullStateRef.current = onFullState;
   const onNpcAddedRef = useRef(onNpcAdded);
@@ -77,6 +92,8 @@ export function useMatchCombat({
   // render: dois acks no mesmo tick leriam a mesma cabeça. O ref anda junto com o socket.
   const unackedRef = useRef<Array<{ actorId: string; fromComposer: boolean }>>([]);
 
+  // O fechamento pode cancelar a ação antecipada sem abrir outro turno nem terminar o round.
+  const [advance, setAdvance] = useState<{ pulledId?: string }>();
   const mapRevision = useRef(0);
   const ws = useMatchWs({
     matchUuid,
@@ -87,39 +104,68 @@ export function useMatchCombat({
       // A sala também envia retratos na mesma revisão ao mudar a visão.
       if (revision !== mapRevision.current) {
         mapRevision.current = revision;
+        clock.changedMap();
         dispatch({ type: "MAP_CHANGED" });
-        onHistoryChangedRef.current?.();
+        refreshHistory();
       }
       mapHandlers.onMapFullState?.(board);
     },
     onCombatMessage: (msg, serverAt) => {
+      clock.receive(msg);
+      if (msg.type === "clock_jump_preview" || msg.type === "clock_rewind_question") return;
+      if (msg.type === "turn_opened" || msg.type === "round_closed" || msg.type === "match_full_state") {
+        setAdvance(undefined);
+      } else if (msg.type === "action_cancelled") {
+        setAdvance((pending) => pending?.pulledId === msg.payload.actionId ? undefined : pending);
+      }
       if (msg.type === "match_full_state") unackedRef.current = [];
       const acked = msg.type === "action_enqueued" ? unackedRef.current.shift() : undefined;
-      dispatch({
+      if (msg.type !== "automatic_tests") dispatch({
         ...msg,
         at: serverAt,
         receivedAt: Date.now(),
         ...(msg.type === "match_full_state" || msg.type === "action_restored" || msg.type === "reaction_restored" ? { declaredSource } : {}),
       } as CombatAction);
       if (acked?.fromComposer) onAcceptedRef.current?.(acked.actorId);
-      const historyChanged =
-        HISTORY_TYPES.has(msg.type) ||
-        (msg.type === "clock_changed" && HISTORY_CLOCK_KINDS.has(msg.payload.change.kind));
-      if (historyChanged) onHistoryChangedRef.current?.();
-      if (msg.type === "match_full_state") onFullStateRef.current?.();
+      if (msg.type === "clock_changed" || msg.type === "match_full_state") {
+        const next = msg.payload.clock;
+        if (next && (!historyClock.current || next.seq >= historyClock.current.seq)) historyClock.current = next;
+      }
+      if (msg.type === "match_full_state") {
+        cancelHistoryTimer(); // A própria reconexão já relê o histórico.
+        onFullStateRef.current?.();
+      } else if (TICK_TYPES.has(msg.type)) {
+        // Janela fixa desde a primeira mudança. Os segundos seguintes não adiam a leitura.
+        if (historyTimer.current !== undefined) return;
+        if (historyClock.current?.running) historyTimer.current = setTimeout(refreshHistory, 5000);
+        else if (msg.type === "status_effects_updated") refreshHistory();
+        // Se o turno fechar nesta leva, sua leitura imediata cobre também o dano e os testes.
+        else historyTimer.current = setTimeout(refreshHistory, 0);
+      } else if (HISTORY_TYPES.has(msg.type) ||
+        (msg.type === "clock_changed" && HISTORY_CLOCK_KINDS.has(msg.payload.change.kind))) {
+        refreshHistory();
+      }
     },
     onNpcAdded: (id) => onNpcAddedRef.current?.(id),
-    onMasterActionEnqueued: () => onHistoryChangedRef.current?.(),
-    onMasterActionRecorded: () => onHistoryChangedRef.current?.(),
+    onMasterActionEnqueued: refreshHistory,
+    onMasterActionRecorded: refreshHistory,
     onWsError: (e) => {
+      if (clock.retryStale(e)) return;
+      if (e.sentType === "open_next_action" || e.sentType === "pull_action") setAdvance(undefined);
       if (e.sentType === "enqueue_action") unackedRef.current.shift();
       dispatch({ type: "WS_ERROR", payload: { ...e, at: Date.now() } });
     },
   });
+  useEffect(() => {
+    if (ws.status !== "connected") cancelHistoryTimer();
+    return cancelHistoryTimer;
+  }, [matchUuid, token, ws.status, cancelHistoryTimer]);
+  const clock = useClockAccount(ws.sendClockCommand, ws.status === "connected");
+  const { request } = clock;
   const {
     sendEnqueueAction, sendMasterAction, sendAttachReaction, sendOpenNextAction, sendPullAction, sendCancelAction,
-    sendCloseTurn, sendChangeRoundMode, sendAddNpc, sendChangeScene, sendChangeMap, sendEditAction, sendOpenReaction,
-    sendWatchPieceView, sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock,
+    sendCloseTurn, sendChangeRoundMode, sendAddNpc, sendEditAction, sendOpenReaction,
+    sendWatchPieceView, sendSetClockStart, sendPlayClock, sendPauseClock,
     sendGetCombatSummary, sendEndMatch, sendAdjustStatusBar, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
   } = ws;
 
@@ -194,22 +240,32 @@ export function useMatchCombat({
   const send = useMemo(
     () => ({
       enqueueAction,
-      openNextAction: sendOpenNextAction,
-      pullAction: sendPullAction,
+      openNextAction: () => {
+        const sent = sendOpenNextAction();
+        if (sent) setAdvance({});
+        return sent;
+      },
+      pullAction: (id: string) => {
+        const sent = sendPullAction(id);
+        if (sent) setAdvance({ pulledId: id });
+        return sent;
+      },
       cancelAction,
       closeTurn: sendCloseTurn,
       changeRoundMode: sendChangeRoundMode,
       masterAction,
       addNpc: sendAddNpc,
-      changeScene: sendChangeScene,
-      changeMap: sendChangeMap,
+      changeScene: (payload: ChangeScenePayload) => request({ type: "change_scene", payload }),
+      changeMap: (payload: ChangeMapPayload) => request({ type: "change_map", payload }),
       editAction: sendEditAction,
       attachReaction,
       openReaction: sendOpenReaction,
       watchPieceView: sendWatchPieceView,
       setClockStart: sendSetClockStart,
-      adjustClock: sendAdjustClock,
-      setClock: sendSetClock,
+      adjustClock: (deltaSeconds: number, confirmLongSkip?: boolean) =>
+        request({ type: "adjust_clock", payload: confirmLongSkip ? { deltaSeconds, confirmLongSkip } : { deltaSeconds } }),
+      setClock: (storyAt: string, confirmLongSkip?: boolean) =>
+        request({ type: "set_clock", payload: confirmLongSkip ? { storyAt, confirmLongSkip } : { storyAt } }),
       playClock: sendPlayClock,
       pauseClock: sendPauseClock,
       requestCombatSummary: sendGetCombatSummary,
@@ -220,15 +276,21 @@ export function useMatchCombat({
       removeStatusEffect: sendRemoveStatusEffect,
     }),
     [
-      enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, cancelAction, sendCloseTurn,
-      sendChangeRoundMode, sendAddNpc, sendChangeScene, sendChangeMap, sendEditAction, sendOpenReaction, sendWatchPieceView,
-      sendSetClockStart, sendAdjustClock, sendSetClock, sendPlayClock, sendPauseClock, sendGetCombatSummary, sendEndMatch,
+      request, enqueueAction, masterAction, attachReaction, sendOpenNextAction, sendPullAction, cancelAction, sendCloseTurn,
+      sendChangeRoundMode, sendAddNpc, sendEditAction, sendOpenReaction, sendWatchPieceView,
+      sendSetClockStart, sendPlayClock, sendPauseClock, sendGetCombatSummary, sendEndMatch,
       adjustStatusBar, sendApplyStatusEffect, sendEditStatusEffect, sendRemoveStatusEffect,
     ],
   );
 
   return {
     state,
+    clockAccount: clock.account,
+    clockPending: clock.active,
+    clockCancelSeq: clock.cancelSeq,
+    confirmClockAccount: clock.confirm,
+    cancelClockAccount: clock.cancel,
+    roundModeBlocked: state.openTurn != null || advance !== undefined,
     status: ws.status,
     reconnect: ws.reconnect,
     send,

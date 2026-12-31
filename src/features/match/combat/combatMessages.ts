@@ -1,5 +1,6 @@
+import type { SkillSubject } from "../skills/skillSubjects";
 import type { HistoryAction } from "../../../types/matchHistory";
-import type { ClockChangedPayload, ClockState, CombatSummary, MatchEnded } from "../clock/clockMessages";
+import type { ClockAccountMessage, ClockChangedPayload, ClockState, DyingWarning, CombatSummary, MatchEnded } from "../clock/clockMessages";
 
 export type Bar = "action" | "move";
 export type RoundMode = "Free" | "Race";
@@ -371,8 +372,26 @@ export type StatusVisibilityInput = { mode: "default" | "public" | "owner" } | {
 export type StatusEffectParams = {
   domains?: Array<"attack" | "defense" | "movement" | "dodge">; points?: number;
   injuries?: Partial<Record<"attack" | "defense" | "movement" | "dodge", "hurt" | "disabled">>;
-  penalty?: number; level?: "impaired" | "nullified"; disadvantage?: boolean;
-  faces?: Array<"touch" | "balance" | "preemption">; hpPerRound?: number;
+  injuryLevels?: Partial<Record<"attack" | "defense" | "movement" | "dodge", number>>;
+  penalty?: number; level?: "impaired" | "nullified"; disadvantage?: number;
+  exit?: "cause" | "recovery" | "treatment";
+  recoveryTest?: SkillSubject;
+  by?: "character" | "thing";
+  holderId?: string;
+  difficulty?: { value?: number; dice?: number[]; rolled?: number[] };
+  difficultyDisplayMode?: "explicit" | "afterRoll" | "hidden";
+  intensity?: number;
+  reserve?: number;
+  cold?: {
+    mode: "cold" | "sheltered" | "warmed" | "treated";
+    intervalSeconds?: number;
+    bar?: number;
+    step?: number;
+    elapsed?: number;
+    descents?: number;
+    unconsciousRises?: number;
+  };
+  faces?: Array<"touch" | "balance" | "preemption">;
   conduct?: string; irresistible?: boolean; controllerId?: string;
 };
 export type StatusEffect = {
@@ -380,6 +399,8 @@ export type StatusEffect = {
   params: StatusEffectParams; alias?: string; appliedAt: string;
   /** Projeção do servidor para o único jogador autorizado. */
   onlyYou?: boolean;
+  /** Só o mestre recebe as sugestões do Preso. */
+  releaseSuggested?: Array<"stunned" | "prone" | "dead" | "movedAway">;
   /** Só o mestre. */ visibility?: StatusVisibility;
   /** Só o mestre: listado para todo jogador. */ public?: boolean;
   /** Só o mestre: a âncora da última mudança ainda pendente no turno aberto (ação ou reação). */
@@ -397,6 +418,7 @@ export type ApplyStatusEffectPayload = {
   sense?: SenseKind;
   aptitude?: Aptitude;
   params: StatusEffectParams;
+  bringAlong?: { prone: boolean };
   alias?: string;
   visibility?: StatusVisibilityInput;
 };
@@ -444,6 +466,7 @@ export type MatchFullStatePayload = {
   ownQueue?: OwnQueuedAction[];
   /** O relógio da história; ausente só antes de a partida ter sessão. */
   clock?: ClockState;
+  dyingWarning?: DyingWarning;
   /** `characterId` → lista já projetada para este destinatário; ausente = ninguém tem nada visível. */
   statusEffects?: Record<string, StatusEffect[]>;
 };
@@ -476,6 +499,9 @@ export type CombatServerMessage =
   | { type: "reaction_opened"; payload: ReactionOpenedPayload }
   | { type: "action_restored"; payload: ActionRestoredPayload }
   | { type: "reaction_restored"; payload: ReactionRestoredPayload }
+  | ClockAccountMessage
+  | { type: "dying_warning"; payload: DyingWarning }
+  | { type: "automatic_tests"; payload: { tests: unknown[] } }
   | { type: "clock_changed"; payload: ClockChangedPayload }
   | { type: "combat_summary"; payload: CombatSummary }
   | { type: "match_ended"; payload: MatchEnded }

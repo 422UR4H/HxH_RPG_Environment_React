@@ -7,20 +7,22 @@ import type { WsError } from "../../combat/combatErrorMessages";
 import type { ApplyStatusEffectPayload, StatusEffect } from "../../combat/combatMessages";
 import { useMatchLayout } from "../../combat/useMatchLayout";
 import {
-  alreadyHas, applyButtonLabel, defaultValues, describeItem, PICKER_ITEMS, toParams, toVisibility, validate,
+  alreadyHas, applyButtonLabel, describeItem, PICKER_ITEMS, sameIds, validate,
   type StatusFormValues, type StatusPickerItem,
 } from "../statusForm";
 import type { StatusOwner } from "../statusVisibility";
+import { application } from "./application";
+import { useRecoveryPicker } from "./useRecoveryPicker";
 import ApplyToBox from "./ApplyToBox";
 import type { CharacterRow } from "./characterRow";
 import { WINDOW_BORDER } from "./closePlacement";
 import ConfirmApplyStep, { ErrorBox, Ghost, Primary } from "./ConfirmApplyStep";
 import StatusFormFields from "./StatusFormFields";
-import StatusLayer, { ScrollBody, WindowClose, WindowHead } from "./StatusLayer";
+import StatusLayer, { FormScrollBody, WindowBody, WindowClose, WindowHead } from "./StatusLayer";
 import StatusPicker from "./StatusPicker";
 import StatusBottomSheet from "./StatusBottomSheet";
-import StatusSheetHeader, { SheetHeaderBar, StatusTitle } from "./StatusSheetHeader";
-import { useStatusCommand } from "./useStatusCommand";
+import { SheetHeaderBar, StatusTitle } from "./StatusSheetHeader";
+import { applied, type SendStatus, useStatusCommand } from "./useStatusCommand";
 
 export type ApplyStatusSheetProps = {
   /** Os personagens da partida (peça de gungi, nome, classe). */
@@ -29,7 +31,7 @@ export type ApplyStatusSheetProps = {
   ownerOf: (characterId: string) => StatusOwner;
   /** Já abre marcado em "Aplicar em". */
   initialRecipientId: string;
-  send: (payload: ApplyStatusEffectPayload) => void;
+  send: SendStatus<ApplyStatusEffectPayload>;
   lastError: WsError | null;
   onClose: () => void;
 };
@@ -55,7 +57,7 @@ export default function ApplyStatusSheet({
   const asSheet = layout.stacked || layout.landscape;
 
   const [item, setItem] = useState<StatusPickerItem | null>(null);
-  const [values, setValues] = useState<StatusFormValues | null>(null);
+  const [draft, setDraft] = useState<Partial<StatusFormValues>>({});
   const [step, setStep] = useState<Step>("pick");
   // A janela só cresce (e o formulário só entra) na 1ª escolha de status: voltar do Confira ou de uma recusa
   // reaproveita a janela já larga e não reanima.
@@ -92,31 +94,29 @@ export default function ApplyStatusSheet({
   const pick = (next: StatusPickerItem) => {
     command.reset();
     setItem(next);
-    setValues({ ...defaultValues(next), seers });
+    setDraft({});
     setKnownHave(EMPTY);
     setStep("form");
   };
-  const patch = (p: Partial<StatusFormValues>) => setValues((v) => (v ? { ...v, ...p } : v));
-
+  const patch = (p: Partial<StatusFormValues>) => setDraft((v) => ({ ...v, ...p }));
+  const form = item && application({ item, draft, recipients, statusEffects, rows, ownerOf, seers });
+  const values = form?.values ?? null;
+  const { picker, openTest } = useRecoveryPicker(asSheet, values, patch, onClose);
   const names = recipientRows.map((r) => r.name);
-  const verdict = !item || !values
+  const verdict = !values
     ? { ok: false as const, reason: "Escolha um status." }
     : validate(values, { mode: "apply", recipientIds: recipients, ownerOf });
   const blockedReason = verdict.ok ? undefined : verdict.reason;
 
   const submit = () => {
-    if (!item || !values || !verdict.ok) return;
-    const alias = values.alias.trim();
-    const payload: ApplyStatusEffectPayload = {
-      characterIds: [...recipients],
-      kind: item.kind,
-      ...(item.sense ? { sense: item.sense } : {}),
-      ...(item.aptitude ? { aptitude: item.aptitude } : {}),
-      params: toParams(values),
-      ...(alias ? { alias } : {}),
-      visibility: toVisibility(values, ownerOf),
-    };
-    command.run(recipients, () => send(payload));
+    if (!form || !verdict.ok) return;
+    const { payload, unchanged } = form;
+    // Sem pontos e sem outra alteração, não há evento para aguardar.
+    if (unchanged) {
+      onClose();
+      return;
+    }
+    command.run(applied(payload), () => send(payload));
   };
   const primary = () => (recipients.length > 1 ? setStep("confirm") : submit());
 
@@ -128,7 +128,14 @@ export default function ApplyStatusSheet({
       showSeers={values.whoSees === "choose"}
       alreadyHasIds={alreadyHasIds}
       defaultOpen={knownHave.length > 0}
-      onChange={(next) => { setRecipientIds(next.recipientIds); setSeers(next.seers); patch({ seers: next.seers }); }}
+      onChange={(next) => {
+        // Marcar um alvo adiciona o olho por padrão, mas não constitui uma edição da lista na soma.
+        if (sameIds(next.recipientIds, recipients) || draft.seers || draft.whoSees === "choose") {
+          patch({ seers: next.seers });
+        }
+        setRecipientIds(next.recipientIds);
+        setSeers(next.seers);
+      }}
     />
   );
 
@@ -140,32 +147,39 @@ export default function ApplyStatusSheet({
         disabled={command.pending}
         onClick={primary}
       >
-        {command.pending ? "Aplicando…" : applyButtonLabel(item ? names : [])}
+        {command.pending ? "Aplicando…" : applyButtonLabel(item ? names : [], form?.verb)}
       </Primary>
     </Foot>
   );
   const errorBox = command.error && step !== "confirm" && <ErrorBox role="alert">{command.error.message}</ErrorBox>;
 
-  const confirm = (inWindow: boolean, titleScrolls = false) => item && values && (
-    <ConfirmApplyStep
-      item={item}
-      values={values}
-      recipients={recipientRows}
-      rows={rows}
-      pending={command.pending}
-      error={command.error}
-      onBack={() => setStep("form")}
-      onConfirm={submit}
-      onClose={onClose}
-      inWindow={inWindow}
-      titleScrolls={titleScrolls}
-    />
+  const confirm = item && form && (
+    <ConfirmApplyStep item={item} values={form.values} recipients={recipientRows} rows={rows}
+      pending={command.pending} error={command.error} onBack={() => setStep("form")} onConfirm={submit}
+      onClose={onClose} inWindow={!asSheet} verb={form.verb} mixedAlias={form.mixedAlias}
+      mixedVisibility={form.mixedVisibility} newIds={form.newIds} blockedReason={blockedReason} />
+  );
+  const body = item && form && (
+    <>
+      <StatusTitle icon={item.icon} color={item.color} title={item.name} description={describeItem(item)} />
+      <StatusFormFields key={item.key} item={item} values={form.values} onChange={patch} rows={rows}
+        recipients={recipients} openTest={openTest} mixedAlias={form.mixedAlias} mixedVisibility={form.mixedVisibility}
+        sums={form.sums.map(({ id, before, after }) => (
+          <Sum key={id}>
+            <span>{rows.find((r) => r.characterId === id)?.name} tem <b>{before}</b></span>
+            <span>fica com <b>{after}</b></span>
+          </Sum>
+        ))} />
+      {applyTo}
+      {errorBox}
+      {footer}
+    </>
   );
 
+  if (step === "confirm" && confirm) {
+    return <StatusLayer asSheet={asSheet} width={440} label="Confira" onDismiss={onClose}>{confirm}</StatusLayer>;
+  }
   if (asSheet) {
-    if (step === "confirm" && item && values) {
-      return <StatusLayer asSheet label="Confira" onDismiss={onClose}>{confirm(false, layout.landscape)}</StatusLayer>;
-    }
     if (step === "pick" || !item || !values) {
       return (
         <StatusBottomSheet
@@ -180,47 +194,20 @@ export default function ApplyStatusSheet({
       );
     }
     const back = () => { setStep("pick"); setBackFromForm(true); };
-    const statusTitle = <StatusTitle icon={item.icon} color={item.color} title={item.name} description={describeItem(item)} />;
-    const fields = <StatusFormFields item={item} values={values} onChange={patch} rows={rows} />;
-    // Celular deitado: rola a folha inteira (título, campos, "Aplicar em", erro e o Aplicar); só o Voltar e o X ficam.
-    if (layout.landscape) {
-      return (
-        <StatusLayer asSheet label="Aplicar status" onDismiss={onClose}>
-          <SheetHeaderBar onBack={back} onClose={onClose} />
-          <ScrollBody>
-            {statusTitle}
-            {fields}
-            {applyTo}
-            {errorBox}
-            {footer}
-          </ScrollBody>
-        </StatusLayer>
-      );
-    }
     return (
-      <StatusLayer asSheet label="Aplicar status" onDismiss={onClose}>
-        <StatusSheetHeader
-          icon={item.icon} color={item.color} title={item.name} description={describeItem(item)}
-          onClose={onClose} onBack={back}
-        />
-        <ScrollBody>
-          {fields}
-          {applyTo}
-        </ScrollBody>
-        {errorBox}
-        {footer}
+      <StatusLayer asSheet label="Aplicar status" onDismiss={onClose} picker={picker}>
+        <SheetHeaderBar onBack={back} onClose={onClose} />
+        <FormScrollBody>{body}</FormScrollBody>
       </StatusLayer>
     );
   }
 
-  if (step === "confirm" && item && values) {
-    return <StatusLayer asSheet={false} width={440} label="Confira" onDismiss={onClose}><ConfirmBox>{confirm(true)}</ConfirmBox></StatusLayer>;
-  }
   const chosen = item !== null && values !== null;
   return (
     <StatusLayer
       asSheet={false}
       width={chosen ? WIDE_WINDOW_WIDTH : NARROW_WINDOW_WIDTH}
+      picker={picker}
       growFrom={chosen && !grew.current ? NARROW_WINDOW_WIDTH : undefined}
       onGrown={() => { grew.current = true; }}
       label="Aplicar status"
@@ -233,17 +220,10 @@ export default function ApplyStatusSheet({
       <Columns $split={chosen}>
         <PickerPane $split={chosen}>
           <StatusPicker layout="grid" selectedKey={item?.key} hasKeys={hasKeys} onPick={pick} />
+          {!chosen && footer}
         </PickerPane>
-        {chosen && (
-          <FormPane $enter={!grew.current}>
-            <StatusTitle icon={item.icon} color={item.color} title={item.name} description={describeItem(item)} />
-            <StatusFormFields item={item} values={values} onChange={patch} rows={rows} />
-            {applyTo}
-          </FormPane>
-        )}
+        {chosen && <FormPane key={item.key} $enter={!grew.current}>{body}</FormPane>}
       </Columns>
-      {errorBox && <ErrorWrap>{errorBox}</ErrorWrap>}
-      <WindowFootRow>{footer}</WindowFootRow>
     </StatusLayer>
   );
 }
@@ -274,11 +254,10 @@ const Columns = styled.div<{ $split: boolean }>`
   grid-template-columns: ${({ $split }) => ($split ? `minmax(0, ${PICKER_WIDTH}px) minmax(0, 1fr)` : "minmax(0, 1fr)")};
   min-height: 0;
   overflow: hidden;
+  border-radius: 0 0 13px 13px;
 `;
 
-const PickerPane = styled.div<{ $split: boolean }>`
-  padding: 12px 14px;
-  overflow-y: auto;
+const PickerPane = styled(WindowBody)<{ $split: boolean }>`
   ${({ $split }) => $split && css`border-right: 1px solid ${colors.borderInput};`}
 `;
 
@@ -288,12 +267,7 @@ const formEnter = keyframes`
   to   { opacity: 1; transform: translateX(0); }
 `;
 
-const FormPane = styled.div<{ $enter: boolean }>`
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 12px 16px;
-  overflow-y: auto;
+const FormPane = styled(WindowBody)<{ $enter: boolean }>`
   ${({ $enter }) =>
     $enter &&
     css`
@@ -304,18 +278,14 @@ const FormPane = styled.div<{ $enter: boolean }>`
     `}
 `;
 
-const ErrorWrap = styled.div`
-  padding: 0 14px 10px;
-`;
-
-const WindowFootRow = styled.div`
-  padding: 10px 14px;
-  border-top: 1px solid ${colors.borderInput};
-`;
-
-/* O título do Confira cola no topo na mesma margem do "Aplicar status" da janela (12 px de cima, 14 de lado). */
-const ConfirmBox = styled.div`
-  padding: 12px 14px 14px;
+const Sum = styled.div`
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 13.5px;
+  color: ${colors.textMuted};
+  b { color: ${colors.textPrimary}; font-size: 15px; }
+  span:last-child b { color: ${colors.actionCurrent}; }
 `;
 
 const Foot = styled.div`

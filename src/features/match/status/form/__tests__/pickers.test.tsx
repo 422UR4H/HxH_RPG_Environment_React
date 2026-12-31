@@ -225,6 +225,8 @@ describe("ControllerPicker", () => {
     await userEvent.click(screen.getByRole("radio", { name: /Kurapika/ }));
     expect(onChange).toHaveBeenLastCalledWith("c3");
     rerender(<ControllerPicker rows={rows} value="c3" onChange={onChange} />);
+    expect(screen.queryByRole("radio")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Quem controla/ }));
     expect(screen.getByRole("radio", { name: /Kurapika/ })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(screen.getByRole("radio", { name: /Kurapika/ }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);

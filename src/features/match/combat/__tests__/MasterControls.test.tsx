@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AddNpcPicker, EndMatchButton, HeaderRound, QueueHeader, TurnControls } from "../MasterControls";
+import { AddNpcPicker, EndMatchButton, HeaderRound, QueueHeader, RoundModeSwitch, TurnControls } from "../MasterControls";
 import { npcFixture } from "../../../../test/fixtures/campaign";
 import type { RoundMode } from "../combatMessages";
 
@@ -228,4 +228,22 @@ describe("Round placement on the landscape phone", () => {
     expect(rulesFor(headerBox).join("")).toMatch(/display:\s*flex/);
     expect(rulesFor(queueRound).join("")).toMatch(/display:\s*none/);
   });
+});
+
+it.each(["topbar", "panel"] as const)("explains why only the inactive mode is blocked in %s", (placement) => {
+  const change = vi.fn();
+  const reason = "Feche o turno antes de trocar o regime.";
+  render(placement === "topbar"
+    ? <HeaderRound mode="Free" onModeChange={change} blockedReason={reason} />
+    : <RoundModeSwitch mode="Free" placement={placement} onChange={change} blockedReason={reason} />);
+  const active = screen.getByRole("radio", { name: "Livre" });
+  const inactive = screen.getByRole("radio", { name: "Disputado" });
+  expect(active).toHaveAttribute("aria-checked", "true");
+  expect(active).not.toHaveAttribute("aria-disabled");
+  expect(inactive).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(inactive);
+  fireEvent.click(active);
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.pointerEnter(inactive, {pointerType: "mouse"});
+  expect(screen.getByRole("tooltip", {hidden:true})).toHaveTextContent(reason);
 });

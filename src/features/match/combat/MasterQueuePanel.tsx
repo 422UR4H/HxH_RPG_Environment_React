@@ -23,6 +23,7 @@ function MasterQueuePanel({
   nameOf,
   gridKind,
   roundMode,
+  modeBlockedReason,
   queue,
   openTurn,
   openQueued,
@@ -37,6 +38,7 @@ function MasterQueuePanel({
   nameOf: (id: string) => string;
   gridKind: GridKind;
   roundMode: CombatState["roundMode"];
+  modeBlockedReason?: string;
   queue: CombatState["queue"];
   openTurn: CombatState["openTurn"];
   openQueued: CombatState["openQueued"];
@@ -63,7 +65,7 @@ function MasterQueuePanel({
         round={
           <>
             <PanelTitle>Round</PanelTitle>
-            <RoundModeSwitch mode={roundMode} onChange={send.changeRoundMode} placement="panel" />
+            <RoundModeSwitch mode={roundMode} onChange={send.changeRoundMode} placement="panel" blockedReason={modeBlockedReason} />
           </>
         }
         turn={

@@ -12,8 +12,8 @@ import { statusLabel } from "../statusCatalog";
 import { ErrorBox, Ghost } from "./ConfirmApplyStep";
 import NumberStepper from "./NumberStepper";
 import StatusLayer, { ScrollBody } from "./StatusLayer";
-import { REMOVE_SENT_TYPE, withoutRestoreRefused } from "./removeStatus";
-import { useStatusCommand } from "./useStatusCommand";
+import { hasColdEffects, REMOVE_SENT_TYPE, withoutRestoreRefused } from "./removeStatus";
+import { removed, type SendStatus, useStatusCommand } from "./useStatusCommand";
 
 export type RemoveStatusDialogProps = {
   effect: StatusEffect;
@@ -21,7 +21,7 @@ export type RemoveStatusDialogProps = {
   characterName: string;
   statusEffects: Readonly<Record<string, readonly StatusEffect[]>>;
   lastError: WsError | null;
-  send: (payload: RemoveStatusEffectPayload) => void;
+  send: SendStatus<RemoveStatusEffectPayload>;
   nameOf: (characterId: string) => string;
   gridKind: GridKind;
   /** Reducer do mestre: a ação como a fila a mostrava ao ser cancelada. */
@@ -38,7 +38,7 @@ export type RemoveStatusDialogProps = {
 
 /**
  * Tirar status (mestre). Com ações derrubadas: pergunta se devolve à fila. Morto: pergunta a vida ao voltar.
- * R8: pendente até a lista do personagem mudar; recusa em `errorBox`.
+ * R8: pendente até o efeito sair da lista; recusa em `errorBox`.
  */
 export default function RemoveStatusDialog({
   effect, characterId, characterName, statusEffects, lastError, send, nameOf, gridKind,
@@ -54,7 +54,7 @@ export default function RemoveStatusDialog({
   const status = statusLabel(effect);
   const state = status.toLowerCase();
   const remove = (extra: Partial<RemoveStatusEffectPayload> = {}) =>
-    command.run([characterId], () => send({ statusEffectId: effect.id, ...extra }));
+    command.run(removed(characterId, effect.id), () => send({ statusEffectId: effect.id, ...extra }));
 
   const lost = [
     ...(effect.cancelledActionIds ?? []).map((id) => {
@@ -67,6 +67,7 @@ export default function RemoveStatusDialog({
     }),
   ];
 
+  const cold = hasColdEffects(effect) && <ColdLead>O que veio do frio sai junto. Se ele estiver Caído, continua no chão.</ColdLead>;
   const many = lost.length > 1;
   const pending = command.pending;
   const error = command.error && <ErrorBox role="alert">{command.error.message}</ErrorBox>;
@@ -93,10 +94,23 @@ export default function RemoveStatusDialog({
         </Foot>
       </>
     );
+  } else if (!lost.length) {
+    body = (
+      <>
+        <Question>Tirar {status} de {characterName}?</Question>
+        {cold}
+        {error}
+        <Foot>
+          <Ghost type="button" onClick={onCancel}>Cancelar</Ghost>
+          <Danger disabled={pending} onClick={() => remove()}>{pending ? "Tirando…" : "Tirar"}</Danger>
+        </Foot>
+      </>
+    );
   } else {
     body = (
       <>
         <Question>Tirar {status} de {characterName}?</Question>
+        {cold}
         <Lead>Quando ficou {state} neste turno, {characterName} perdeu {many ? "estas ações" : "esta ação"}:</Lead>
         <Lost role="list">{lost.map((l, i) => <li key={i}>{l}</li>)}</Lost>
         {error}
@@ -143,6 +157,10 @@ const Lead = styled.p`
   margin: 0;
   font-size: 13px;
   color: ${colors.textMuted};
+`;
+
+const ColdLead = styled(Lead)`
+  line-height: 1.4;
 `;
 
 // Texto de lista, não botão: sem borda nem fundo, alinhado com a frase de cima.

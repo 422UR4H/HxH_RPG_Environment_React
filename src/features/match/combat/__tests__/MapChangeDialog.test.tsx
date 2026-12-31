@@ -294,7 +294,7 @@ it("cancela só a confirmação do salto longo ao pressionar Escape", async () =
   expand();
   for (let i = 0; i < 3; i++) click("Próximo dia");
   click("Trocar mapa");
-  expect(button("Voltar")).toHaveFocus();
+  expect(within(screen.getByRole("dialog", { name: "Confirmar avanço" })).getByRole("button", { name: "Cancelar" })).toHaveFocus();
   await user.keyboard("{Escape}");
   expect(onCancel).not.toHaveBeenCalled();
   expect(onConfirm).not.toHaveBeenCalled();

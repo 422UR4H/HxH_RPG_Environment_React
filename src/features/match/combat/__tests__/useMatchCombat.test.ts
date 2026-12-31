@@ -266,12 +266,19 @@ describe("useMatchCombat: story clock sends", () => {
   it("sends each clock verb with the contract payload and returns true", () => {
     const { result, ws } = mount();
     const sentOf = () => ws.send.mock.calls.map(([m]) => JSON.parse(m as string));
+    const accepted = (kind: string, seq: number) => ws.emit("clock_changed", {
+      clock: { storyAt: "2000-01-01T09:00:00", running: false, seq }, change: { kind },
+    });
     act(() => {
       expect(result.current.send.setClockStart("08:30")).toBe(true);
       expect(result.current.send.adjustClock(600)).toBe(true);
+      accepted("adjust", 1);
       expect(result.current.send.adjustClock(300000, true)).toBe(true);
+      accepted("adjust", 2);
       expect(result.current.send.setClock("2000-01-02T08:00:00")).toBe(true);
+      accepted("set", 3);
       expect(result.current.send.setClock("2000-01-05T08:00:00", true)).toBe(true);
+      accepted("set", 4);
       expect(result.current.send.playClock()).toBe(true);
       expect(result.current.send.pauseClock()).toBe(true);
       expect(result.current.send.requestCombatSummary()).toBe(true);
@@ -296,6 +303,76 @@ describe("useMatchCombat: story clock sends", () => {
     let ok = true;
     act(() => { ok = result.current.send.playClock(); });
     expect(ok).toBe(false);
+  });
+
+  it.each([false, true])("reads history once for HP, automatic tests and a turn closing in the same batch (status update: %s)", (status) => {
+    const onHistoryChanged = vi.fn();
+    const { ws } = mount({ onHistoryChanged });
+    act(() => {
+      ws.emit("character_hp_changed", { characterId: "a", hp: 9, maxHp: 10, hpChange: -1 });
+      if (status) ws.emit("status_effects_updated", { characterId: "a", statusEffects: [] });
+      ws.emit("automatic_tests", { tests: [] });
+      ws.emit("turn_closed", { turnId: "turn" });
+      vi.advanceTimersByTime(0);
+    });
+    expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes for isolated HP and automatic tests on the next tick while paused", () => {
+    const onHistoryChanged = vi.fn();
+    const { ws } = mount({ onHistoryChanged });
+    act(() => {
+      ws.emit("character_hp_changed", { characterId: "a", hp: 9, maxHp: 10, hpChange: -1 });
+      vi.advanceTimersByTime(0);
+    });
+    expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+    act(() => {
+      ws.emit("automatic_tests", { tests: [] });
+      vi.advanceTimersByTime(0);
+    });
+    expect(onHistoryChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("batches real-time updates in five-second windows and flushes on pause", () => {
+    const onHistoryChanged = vi.fn();
+    const { ws } = mount({ onHistoryChanged });
+    const clock = { storyAt: "2000-01-01T08:30:00", running: true, seq: 3 };
+    act(() => {
+      ws.emit("clock_changed", { clock, change: { kind: "play" } });
+      for (let i = 0; i < 5; i++) {
+        ws.emit("character_hp_changed", { characterId: "a", hp: 9 - i, maxHp: 10, hpChange: -1 });
+        ws.emit("status_effects_updated", { characterId: "a", statusEffects: [] });
+        ws.emit("automatic_tests", { tests: [] });
+        if (i < 4) vi.advanceTimersByTime(1000);
+      }
+      vi.advanceTimersByTime(999);
+    });
+    expect(onHistoryChanged).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+    act(() => ws.emit("automatic_tests", { tests: [] }));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+    act(() => ws.emit("clock_changed", {
+      clock: { ...clock, running: false, seq: 4 }, change: { kind: "pause", reason: "dying" },
+    }));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["disconnect", "unmount"])("batches from the full state and cancels the pending refresh on %s", (exit) => {
+    const onHistoryChanged = vi.fn();
+    const { ws, unmount } = mount({ onHistoryChanged });
+    const clock = { storyAt: "2000-01-01T08:30:00", running: true, seq: 3 };
+    act(() => {
+      ws.emit("match_full_state", { roundMode: "Free", bars: { seq: 1 }, clock });
+      ws.emit("status_effects_updated", { characterId: "a", statusEffects: [] });
+    });
+    expect(onHistoryChanged).not.toHaveBeenCalled();
+    if (exit === "disconnect") act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
+    else unmount();
+    act(() => vi.advanceTimersByTime(5000));
+    expect(onHistoryChanged).not.toHaveBeenCalled();
   });
 
   it("routes clock_changed to the reducer; refetches history only for start/adjust/set/pause", () => {
@@ -520,5 +597,269 @@ describe("troca de mapa na mesa", () => {
     expect(result.current.state.declared).toMatchObject([
       { id: "a", actorId: "c", status: "queued", move: { to: move.position }, attack: { weapon: "Sword", targets: ["npc"] } },
     ]);
+  });
+});
+
+it.each(["open_next_action", "pull_action"])("holds the mode switch across both halves of %s", (sentType) => {
+  const { result, ws } = mount();
+  act(() => ws.emit("match_full_state", { roundMode: "Free", bars: {seq:1}, openTurn:{turnId:"a",actorId:"c"} }));
+  expect(result.current.roundModeBlocked).toBe(true);
+  const advance = () => act(() => {
+    if (sentType === "open_next_action") result.current.send.openNextAction();
+    else result.current.send.pullAction("other");
+  });
+  advance();
+  act(() => ws.emit("turn_closed", {turnId:"a"}));
+  expect(result.current.roundModeBlocked).toBe(true);
+  act(() => ws.emit("turn_opened",{turnId:"b",actorId:"d"}));
+  expect(result.current.roundModeBlocked).toBe(true);
+  act(() => ws.emit("turn_closed",{turnId:"b"}));
+  expect(result.current.roundModeBlocked).toBe(false);
+  advance();
+  act(() => ws.emit("error",{code:"game_error",message:"Recusado",sentType}));
+  expect(result.current.roundModeBlocked).toBe(false);
+  advance();
+  act(() => ws.emit("round_closed",{roundMode:"Free"}));
+  expect(result.current.roundModeBlocked).toBe(false);
+});
+
+it.each(["other", "pulled"])("releases the switch only for a cancelled pull (cancelled %s)", (actionId) => {
+  const { result, ws } = mount();
+  act(() => ws.emit("match_full_state", { roundMode: "Free", bars: { seq: 1 }, openTurn: { turnId: "a", actorId: "c" } }));
+  act(() => { result.current.send.pullAction("pulled"); });
+  act(() => ws.emit("action_cancelled", { actionId }));
+  expect(result.current.roundModeBlocked).toBe(true);
+  act(() => ws.emit("turn_closed", { turnId: "a" }));
+  expect(result.current.roundModeBlocked).toBe(actionId !== "pulled");
+});
+
+describe("clock account", () => {
+  const from = "2000-01-01T08:30:00";
+  const to = "2000-01-04T08:30:00";
+  const scene = { category: "roleplay", briefInitialDescription: "Ponte", briefFinalDescription: "Fim", storyAt: to, confirmLongSkip: true } as const;
+  const map = { ...scene, mapUuid: "c", expectedRevision: 4 };
+  const preview = {
+    from, to, previewId: "first",
+    characters: [{ characterId: "c1", hpLost: 60, hp: -12, maxHp: 48, dies: true, endingEffects: [] }],
+  };
+
+  it.each([
+    ["adjust_clock", { deltaSeconds: 259200, confirmLongSkip: true }, "clock_preview_stale"],
+    ["set_clock", { storyAt: to, confirmLongSkip: true }, "invalid_payload"],
+    ["change_scene", scene, "clock_preview_stale"],
+    ["change_map", map, "invalid_payload"],
+  ] as const)("replays %s with the original payload even after a stale preview", (type, original, code) => {
+    const { result, ws } = mount();
+    act(() => {
+      ws.emit("map_full_state", { mapRevision: 4, mapUuid: "a", pieces: [] });
+      const { send } = result.current;
+      switch (type) {
+        case "adjust_clock": send.adjustClock(259200, true); break;
+        case "set_clock": send.setClock(to, true); break;
+        case "change_scene": send.changeScene(scene); break;
+        case "change_map": send.changeMap(map); break;
+      }
+      ws.emit("clock_jump_preview", preview);
+      ws.emit("clock_changed", { clock: { storyAt: from, running: false, seq: 1 }, change: { kind: "pause", reason: "awaitingMaster" } });
+    });
+    expect(result.current.clockAccount?.message.payload).toEqual(preview);
+    act(() => result.current.confirmClockAccount());
+    expect(ws.sent(type)).toEqual([original, { ...original, confirmPreview: "first" }]);
+    act(() => ws.emit("error", { sentType: type, code, message: "Prévia velha." }));
+    expect(result.current.state.lastError).toBeNull();
+    expect(ws.sent(type)[2]).toEqual(original);
+    act(() => ws.emit("clock_jump_preview", { ...preview, previewId: "new" }));
+    expect(result.current.clockAccount?.stale).toBe(true);
+    act(() => result.current.confirmClockAccount());
+    expect(ws.sent(type)[3]).toEqual({ ...original, confirmPreview: "new" });
+  });
+
+  it("refreshes a stale preview without sentType after an intervening round mode change", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(259200, true);
+      ws.emit("clock_jump_preview", preview);
+    });
+    act(() => {
+      result.current.confirmClockAccount();
+      result.current.send.changeRoundMode("Race");
+      ws.emit("error", { code: "clock_preview_stale", message: "A situação mudou desde a prévia. Peça o salto de novo." });
+    });
+    expect(result.current.state.lastError).toBeNull();
+    expect(ws.sent("adjust_clock")[2]).toEqual({ deltaSeconds: 259200, confirmLongSkip: true });
+    act(() => ws.emit("clock_jump_preview", { ...preview, previewId: "new" }));
+    expect(result.current.clockAccount?.stale).toBe(true);
+  });
+
+  it("does not retry a clock confirmation on an unrelated invalid payload", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(60);
+      ws.emit("clock_jump_preview", preview);
+    });
+    act(() => {
+      result.current.confirmClockAccount();
+      result.current.send.changeRoundMode("Race");
+      ws.emit("error", { code: "invalid_payload", message: "Regime inválido." });
+    });
+    expect(result.current.state.lastError?.sentType).toBe("change_round_mode");
+    expect(ws.sent("adjust_clock")).toHaveLength(2);
+    expect(result.current.clockPending).toBe("adjust_clock");
+  });
+
+  it("serializes quick advances until the first succeeds and confirms the second preview with its own delta", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(60);
+      result.current.send.adjustClock(3600);
+    });
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: 60 }]);
+    act(() => {
+      ws.emit("clock_changed", { clock: { storyAt: from, seq: 2 }, change: { kind: "adjust", deltaSeconds: 60 } });
+      ws.emit("clock_jump_preview", { ...preview, to: "2000-01-01T09:30:00" });
+    });
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: 60 }, { deltaSeconds: 3600 }]);
+    expect(result.current.clockAccount?.command.payload).toEqual({ deltaSeconds: 3600 });
+    act(() => result.current.confirmClockAccount());
+    expect(ws.sent("adjust_clock")[2]).toEqual({ deltaSeconds: 3600, confirmPreview: "first" });
+    expect(result.current.clockPending).toBe("adjust_clock");
+    act(() => ws.emit("clock_changed", { clock: { storyAt: to, seq: 3 }, change: { kind: "adjust" } }));
+    expect(result.current.clockPending).toBeNull();
+  });
+
+  it("only refunds the first rewind and drops queued steps once asked", () => {
+    const { result, ws } = mount();
+    const question = { from: to, to: from, characters: [{ characterId: "a", hpRefund: 60, hp: 48, maxHp: 48, revives: true }] };
+    act(() => {
+      result.current.send.adjustClock(-60);
+      result.current.send.adjustClock(-3600);
+      ws.emit("clock_changed", { clock: { storyAt: to, seq: 1 }, change: { kind: "pause", reason: "awaitingMaster" } });
+      ws.emit("clock_rewind_question", question);
+    });
+    act(() => result.current.confirmClockAccount());
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: -60 }, { deltaSeconds: -60, refundHp: true }]);
+    act(() => ws.emit("clock_changed", { clock: { storyAt: from, seq: 2 }, change: { kind: "adjust", deltaSeconds: -60 } }));
+    expect(result.current.clockPending).toBeNull();
+    expect(ws.sent("adjust_clock")).toHaveLength(2);
+  });
+
+  it.each(["cancel", "error"])("drops quick steps on %s without moving the clock", (reason) => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(60);
+      result.current.send.adjustClock(3600);
+      if (reason === "cancel") ws.emit("clock_jump_preview", preview);
+      else ws.emit("error", { sentType: "adjust_clock", code: "game_error" });
+    });
+    if (reason === "cancel") act(() => result.current.cancelClockAccount());
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: 60 }]);
+    expect(result.current.clockPending).toBeNull();
+  });
+
+  it("unlocks on refusal, scene change, and plain map revision without waiting for clock changes", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.setClock(to);
+      expect(result.current.send.changeScene(scene)).toBe(false);
+      ws.emit("error", { sentType: "set_clock", code: "clock_below_limit", message: "Limite" });
+    });
+    expect(result.current.clockPending).toBeNull();
+    act(() => {
+      expect(result.current.send.changeScene(scene)).toBe(true);
+      ws.emit("scene_changed", { sceneId: "next", ...scene });
+    });
+    expect(result.current.clockPending).toBeNull();
+    act(() => {
+      expect(result.current.send.changeMap({ mapUuid: "other", expectedRevision: 0 })).toBe(true);
+      ws.emit("map_full_state", { mapUuid: "current", mapRevision: 0, pieces: [] });
+    });
+    expect(result.current.clockPending).toBe("change_map");
+    act(() => ws.emit("map_full_state", { mapUuid: "other", mapRevision: 1, pieces: [] }));
+    expect(result.current.clockPending).toBeNull();
+    act(() => { expect(result.current.send.adjustClock(60)).toBe(true); });
+    expect(ws.sent("adjust_clock")).toHaveLength(1);
+  });
+
+  it.each(["before", "after"])("does not replay queued steps after a disconnect %s the preview", (when) => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(60);
+      expect(result.current.send.adjustClock(3600)).toBe(true);
+      if (when === "after") ws.emit("clock_jump_preview", preview);
+    });
+    expect(result.current.clockPending).toBe("adjust_clock");
+    act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
+    expect(result.current.clockAccount).toBeNull();
+    expect(result.current.clockPending).toBeNull();
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: 60 }]);
+    act(() => result.current.reconnect());
+    const next = flushConnect(1);
+    act(() => {
+      next.onopen?.();
+      result.current.send.adjustClock(10);
+      next.emit("clock_changed", { clock: { storyAt: to, seq: 1 }, change: { kind: "adjust" } });
+    });
+    expect(next.sent("adjust_clock")).toEqual([{ deltaSeconds: 10 }]);
+  });
+
+  it("cancels without sending, then only refunds on rewind confirmation", () => {
+    const { result, ws } = mount();
+    const question = { from: to, to: from, characters: [{ characterId: "a", hpRefund: 60, hp: 48, maxHp: 48, revives: true }] };
+    act(() => {
+      result.current.send.adjustClock(-259200);
+      ws.emit("clock_rewind_question", question);
+    });
+    expect(result.current.clockAccount?.message.payload).toEqual(question);
+    act(() => result.current.cancelClockAccount());
+    expect(result.current.clockAccount).toBeNull();
+    expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: -259200 }]);
+    act(() => {
+      result.current.send.setClock(from);
+      ws.emit("clock_rewind_question", question);
+    });
+    act(() => result.current.confirmClockAccount());
+    expect(ws.sent("set_clock")).toEqual([{ storyAt: from }, { storyAt: from, refundHp: true }]);
+    act(() => ws.emit("error", { sentType: "set_clock", code: "invalid_payload", message: "Recusa" }));
+    expect(result.current.state.lastError?.code).toBe("invalid_payload");
+    expect(ws.sent("set_clock")).toHaveLength(2);
+  });
+
+  it("finishes a stale retry without a second preview when there is no loss", () => {
+    const { result, ws } = mount();
+    act(() => {
+      result.current.send.adjustClock(60);
+      ws.emit("clock_jump_preview", preview);
+    });
+    expect(result.current.clockAccount).toBeTruthy();
+    act(() => {
+      result.current.confirmClockAccount();
+      ws.emit("error", { sentType: "adjust_clock", code: "clock_preview_stale" });
+      ws.emit("clock_changed", { clock: { storyAt: to, seq: 2 }, change: { kind: "adjust", to } });
+    });
+    expect(result.current.clockAccount).toBeNull();
+    expect(result.current.state.lastError).toBeNull();
+    expect(result.current.state.clock.value?.storyAt).toBe(to);
+    act(() => ws.emit("error", { sentType: "adjust_clock", code: "invalid_payload", message: "Recusa" }));
+    expect(result.current.state.lastError?.message).toBe("Recusa");
+    expect(ws.sent("adjust_clock")).toHaveLength(3);
+  });
+
+  it.each(["adjust", "set", "play", "scene"])("keeps the warning through a late pause and clears on %s", (kind) => {
+    const { result, ws } = mount();
+    const warning = { at: to, characterIds: ["c1", "c2"] };
+    const clock = { storyAt: from, seq: 2, running: false, limitAt: null, limitReason: "" };
+    act(() => {
+      ws.emit("dying_warning", warning);
+      ws.emit("clock_changed", { clock, change: { kind: "pause", reason: "dying" } });
+    });
+    expect(result.current.state.dyingWarning).toEqual(warning);
+    act(() => ws.emit("clock_changed", { clock: { ...clock, seq: 3 }, change: { kind } }));
+    expect(result.current.state.dyingWarning).toBeNull();
+    act(() => ws.emit("match_full_state", { roundMode: "Free", bars: { seq: 1 }, clock, dyingWarning: warning }));
+    expect(result.current.state.dyingWarning).toBeNull();
+    act(() => ws.emit("match_full_state", { roundMode: "Free", bars: { seq: 1 }, clock: { ...clock, seq: 4 }, dyingWarning: warning }));
+    expect(result.current.state.dyingWarning).toEqual(warning);
+    act(() => ws.emit("scene_changed", { sceneId: "b", category: "roleplay", briefInitialDescription: "" }));
+    expect(result.current.state.dyingWarning).toBeNull();
   });
 });

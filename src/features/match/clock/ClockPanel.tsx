@@ -5,6 +5,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { AnimationEventHandler, ComponentProps, RefObject } from "react";
 import styled from "styled-components";
+import ExpandButton from "../../../components/ions/ExpandButton";
+import { scopedScrollbar, scrollbarPalettes, scrollbarTrackInset } from "../../../styles/scrollbar";
+import { touchArea } from "../../../styles/touchArea";
+import type { TextPart } from "../status/playerStatus";
 import Collapse from "../../../components/atoms/Collapse";
 import Tooltip from "../../../components/ions/Tooltip";
 import { dropMotion, type MotionPhase } from "../../../styles/motion";
@@ -12,7 +16,7 @@ import { alpha, colors } from "../../../styles/tokens";
 import type { RoundMode } from "../combat/combatMessages";
 import { PanelTitle } from "../combat/panelStyles";
 import ClockEditor from "./ClockEditor";
-import type { LimitReason } from "./clockMessages";
+import type { ClockChange, ClockCommand, LimitReason } from "./clockMessages";
 import { LIMIT_REASON_COPY } from "./limitReasons";
 import { CLOCK_PANEL_Z_INDEX, CLOCK_PILL_BOTTOM_CSS } from "./clockLayout";
 import { addSeconds, compareStory, formatDateBR, formatDelta, formatTime } from "./storyTime";
@@ -53,7 +57,13 @@ export default function ClockPanel({
   onClose,
   phase = null,
   onAnimationEnd,
+  dying,
+  lastChange,
+  pending,
 }: {
+  pending?: ClockCommand["type"] | null;
+  dying?: readonly TextPart[] | null;
+  lastChange?: ClockChange | null;
   /** Entrando, saindo ou parado (`usePresence` da página): saindo, o painel segue montado e sem toque. */
   phase?: MotionPhase;
   onAnimationEnd?: AnimationEventHandler<HTMLElement>;
@@ -74,6 +84,12 @@ export default function ClockPanel({
   // Edição direta aberta. A base é congelada ao abrir (R10): com o tempo real correndo, a
   // prévia, o "sem mudança" e o aviso de salto longo não andam enquanto o mestre digita.
   const [editing, setEditing] = useState<{ base: string; initial: string } | null>(null);
+  // A conta ainda pode ser cancelada. Só o aceite do servidor encerra a edição.
+  const [seenChange, setSeenChange] = useState(lastChange);
+  if (lastChange !== seenChange) {
+    setSeenChange(lastChange);
+    if (lastChange?.kind === "set") setEditing(null);
+  }
   const openEditor = (base: string, initial: string) => setEditing({ base, initial });
 
   // Reabrir no meio da saída: o painel nunca desmontou, então o estado da abertura anterior (edição, "mais")
@@ -137,12 +153,14 @@ export default function ClockPanel({
     delta < 0 && now !== null && limitAt !== null && compareStory(addSeconds(now, delta), limitAt) < 0;
   const limitLine = now && limitAt ? limitText(now, limitAt, limitReason) : null;
   const race = roundMode === "Race";
+  const busy = !!pending;
   const playBlocked = !running && race;
 
   const deltaButton = ({ label, delta }: { label: string; delta: number }) => {
-    const blocked = crossesLimit(delta);
+    const limited = crossesLimit(delta);
+    const blocked = limited || (busy && pending !== "adjust_clock");
     return (
-      <Tooltip key={label} label={limitLine ?? ""} enabled={blocked} stretch>
+      <Tooltip key={label} label={limitLine ?? ""} enabled={limited} stretch>
         <Chip
           type="button"
           aria-disabled={blocked || undefined}
@@ -159,6 +177,7 @@ export default function ClockPanel({
       ref={panelRef}
       role="dialog"
       aria-label="Controles do relógio"
+      aria-busy={busy || undefined}
       tabIndex={-1}
       data-closing={phase === "exit" || undefined}
       inert={phase === "exit"}
@@ -176,10 +195,8 @@ export default function ClockPanel({
             minimumReason={limitReason ? LIMIT_REASON_COPY[limitReason] : undefined}
             initial={editing.initial}
             submitLabel="Aplicar"
-            onSubmit={(storyAt, confirm) => {
-              onSet(storyAt, confirm);
-              setEditing(null);
-            }}
+            pending={busy}
+            onSubmit={onSet}
             onCancel={() => setEditing(null)}
           />
           {running && <EditHint>O tempo real continua correndo; Aplicar fixa a hora digitada.</EditHint>}
@@ -187,20 +204,25 @@ export default function ClockPanel({
       ) : (
         <>
           <Head>
-            <BigTime type="button" aria-label={`Editar hora (${formatTime(now)})`} onClick={() => openEditor(now, now)}>
+            <BigTime type="button" disabled={busy} aria-label={`Editar hora (${formatTime(now)})`} onClick={() => openEditor(now, now)}>
               {formatTime(now)}
             </BigTime>
-            <DateText>{formatDateBR(now)}</DateText>
+            <DateText>{busy ? "Aguardando…" : formatDateBR(now)}</DateText>
             {limitLine && <Limit data-testid="clock-limit">{limitLine}</Limit>}
           </Head>
 
+          {dying && (
+            <DyingLine>
+              {dying.map((part, i) => part.bold ? <b key={i}>{part.text}</b> : <span key={i}>{part.text}</span>)}
+            </DyingLine>
+          )}
           {/* aria-disabled (e não disabled): segue focável e o porquê aparece no foco e no toque. */}
           <Tooltip label={RACE_PLAY_REASON} enabled={playBlocked} stretch>
             <PlayButton
               type="button"
               $running={running}
-              aria-disabled={playBlocked || undefined}
-              onClick={playBlocked ? undefined : running ? onPause : onPlay}
+              aria-disabled={playBlocked || busy || undefined}
+              onClick={playBlocked || busy ? undefined : running ? onPause : onPlay}
             >
               <Glyph aria-hidden="true">{running ? "❚❚" : "▶"}</Glyph>
               {running ? "Pausar" : "Tempo real"}
@@ -216,7 +238,7 @@ export default function ClockPanel({
           <ChipRow>{QUICK.map(deltaButton)}</ChipRow>
 
           <SecondaryRow>
-            <TextButton type="button" onClick={() => openEditor(now, addSeconds(now, DAY))}>
+            <TextButton type="button" disabled={busy} onClick={() => openEditor(now, addSeconds(now, DAY))}>
               Passar dias
             </TextButton>
             <TextButton
@@ -225,13 +247,15 @@ export default function ClockPanel({
               aria-controls={moreId}
               onClick={() => setMoreOpen((o) => !o)}
             >
-              ⋯ Mais
+              Mais <ExpandButton isExpanded={moreOpen} />
             </TextButton>
           </SecondaryRow>
 
-          <Collapse open={moreOpen} id={moreId}>
-            <ChipRow $more>{MORE.map(deltaButton)}</ChipRow>
-          </Collapse>
+          <MoreSlot>
+            <Collapse open={moreOpen} id={moreId}>
+              <ChipRow $more>{MORE.map(deltaButton)}</ChipRow>
+            </Collapse>
+          </MoreSlot>
         </>
       )}
     </Panel>
@@ -260,6 +284,8 @@ const Panel = styled.div<{ $phase: MotionPhase }>`
   width: min(340px, calc(100% - 32px));
   max-height: calc(100% - ${CLOCK_PILL_BOTTOM_CSS} - 16px);
   overflow-y: auto;
+  ${scopedScrollbar(scrollbarPalettes.earth)}
+  ${scrollbarTrackInset(12, 12)}
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -314,6 +340,14 @@ const Limit = styled.span`
   text-align: center;
 `;
 
+const DyingLine = styled.p`
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  b { font-weight: 700; color: ${colors.feedbackDanger}; }
+`;
+
 const PlayButton = styled.button<{ $running: boolean }>`
   flex: 1 1 auto;
   display: inline-flex;
@@ -362,11 +396,12 @@ const ChipRow = styled.div<{ $more?: boolean }>`
   display: grid;
   grid-template-columns: repeat(${({ $more }) => ($more ? 4 : 2)}, 1fr);
   gap: 8px;
-  ${({ $more }) => ($more ? "padding-top: 4px;" : "")}
+  ${({ $more }) => ($more ? "padding-top: 22px;" : "")}
 `;
 
 const Chip = styled.button`
   flex: 1 1 auto;
+  ${touchArea}
   min-height: 40px;
   padding: 0 6px;
   border-radius: 8px;
@@ -389,13 +424,24 @@ const Chip = styled.button`
   }
 `;
 
+// O vão entre blocos e a folga da seta só entram no respiro acima dos botões expandidos.
+const MoreSlot = styled.div`
+  margin-top: -12px;
+`;
+
 const SecondaryRow = styled.div`
+  margin-bottom: -6px;
   display: flex;
   justify-content: space-between;
   gap: 8px;
 `;
 
 const TextButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  img { width: 36px; height: 27px; margin-block: -6px; }
+  ${touchArea}
   min-height: 40px;
   padding: 0 8px;
   border: none;

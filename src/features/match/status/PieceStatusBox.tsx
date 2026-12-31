@@ -1,3 +1,4 @@
+import { touchArea } from "../../../styles/touchArea";
 import { type ReactNode, memo, useLayoutEffect, useRef } from "react";
 import styled, { keyframes } from "styled-components";
 import { GiSemiClosedEye } from "react-icons/gi";
@@ -6,7 +7,7 @@ import { iconButtonFx, iconFxTransition } from "../../../styles/iconButtonFx";
 import { alpha, colors } from "../../../styles/tokens";
 import { boxShift } from "../combat/overlayLayout";
 import type { StatusEffect } from "../combat/combatMessages";
-import { sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
+import { sortStatuses, statusColor, statusDetail, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
 import { isStatusDimmed, whoSeesLabel } from "./statusVisibility";
 import type { StatusOwner } from "./statusVisibility";
 
@@ -99,7 +100,7 @@ function PieceStatusBoxBase({ children, groups, isMaster, playerName, onEdit, on
               <Row key={e.id} $color={color} $dimmed={dimmed} $editable={!!onEdit}>
                 <IconBox $color={color}><Icon aria-hidden="true" /></IconBox>
                 <Text>
-                  <Name>{statusLabel(e)}</Name>
+                  <Name>{statusLabel(e)} {statusDetail(e)}</Name>
                   {e.alias && <Alias>{e.alias}</Alias>}
                 </Text>
                 <Right>
@@ -257,6 +258,7 @@ const PEN_SHADOW = `drop-shadow(0 1px 2px ${colors.shadowFloating})`;
 
 // O lápis do projeto maior que o quadradinho da linha, vazando para cima e para baixo sem crescer a linha.
 const PenButton = styled.button`
+  ${touchArea}
   display: grid;
   place-items: center;
   padding: 0;
@@ -274,6 +276,7 @@ const PenButton = styled.button`
 `;
 
 const AddButton = styled.button`
+  ${touchArea}
   padding: 9px;
   border: 1px dashed ${alpha(colors.textPrimary, 0.5)};
   border-radius: 8px;

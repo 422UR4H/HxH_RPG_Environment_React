@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import styled from "styled-components";
+import { touchArea } from "../../../../styles/touchArea";
 import useFinePointer from "../../../../hooks/useFinePointer";
 import { useLatestCallback } from "../../../../hooks/useLatestCallback";
 import { colors } from "../../../../styles/tokens";
@@ -358,7 +359,6 @@ const StepperBox = styled.div`
   container-type: inline-size;
   border: ${BOX_BORDER}px solid ${colors.borderInput};
   border-radius: 8px;
-  overflow: hidden;
   background: ${colors.surfaceInput};
   transition: border-color 0.15s;
 
@@ -369,6 +369,9 @@ const StepperBox = styled.div`
 /* Botões neutros (marrom da mesa), iguais no toque e no computador. */
 const StepButton = styled.button.attrs({ type: "button" })`
   flex: none;
+  ${touchArea}
+  &:first-child { border-radius: 7px 0 0 7px; }
+  &:last-child { border-radius: 0 7px 7px 0; }
   width: ${STEP_BUTTON_WIDTH}px;
   height: ${CONTROL_HEIGHT - 2}px;
   padding: 0;

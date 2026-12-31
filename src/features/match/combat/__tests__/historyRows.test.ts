@@ -8,7 +8,7 @@ import type { StatusEffect } from "../combatMessages";
 const turn = (uuid: string, finishedAt: string): HistoryTurn => ({
   uuid, createdAt: finishedAt, finishedAt,
   action: { uuid: `a-${uuid}`, actorId: "c1", reactionKind: "" },
-  statusEffects: [], masterActions: [],
+  statusEffects: [], automaticTests: [], masterActions: [],
 });
 const SCENE_AT = "2026-01-01T00:00:00Z";
 const history = (...turns: HistoryTurn[]): MatchHistory => ({

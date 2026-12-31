@@ -27,9 +27,21 @@ Uma tabela por `kind`: família, nome, ícone (`react-icons/gi`). A ordem das ch
   lugar, por isso a família "testes" não tem token. **Guarda (Caído, No ar, Guarda aberta) é `gold400`**
   (`statusEffectGuard`). Morto é `statusEffectDead` (o vermelho do selo "Morto" do card). `statusEffectPublic`
   (verde) é só o rótulo "público" da caixa do mestre.
-- **Número** (`statusNumber`): `points` (Paralisado, Atônito, Atordoado), `hpPerRound` (Sangrando, Queimando,
-  Congelando, Envenenado), `penalty` (Lento; Sentido e Debilitado só quando > 0). Os outros não têm número.
-  Quem vê o status vê o número: o front não separa os dois.
+- A etiqueta e a faixa da peça usam o mesmo número (`statusNumber`). Ele mostra os pontos para se recuperar
+  ou a intensidade de Sangrando, Queimando e Envenenado. Em Sentido e Debilitado, se não houver pontos,
+  a penalidade aparece com sinal, como em “Visão prejudicada −3”. A desvantagem fica fora da etiqueta.
+- Preso mostra “· CD 25” na etiqueta e na caixa da peça só se o servidor enviar `difficulty.value`.
+  A CD não entra na faixa de ícones.
+- Congelando fica em Sobrevivência, junto de Asfixiando. Conforme o contrato atual, o padrão ainda é
+  mestre e alvo. Em Todos (`public`) ou Escolher (`players`), o servidor ainda envia a terceiros
+  incluídos a barra, a intensidade e os contadores do frio. O formulário omite a promessa de que
+  os outros veem só o nome e a situação. Antes de incluir `freezing` em `PUBLIC_KINDS`, confirme
+  no servidor o novo padrão e a projeção resumida para terceiros nos dois modos. Essa inclusão
+  também habilita a orientação em `WhoSeesField`.
+  A tela mostra os campos que o servidor mandar. Com
+  `cold.bar` positivo, a etiqueta e a faixa mostram a barra. Com zero, o número some. Quem recebe só
+  a situação vê “Congelando · no frio” ou “Congelando · se aquecendo”. A indicação de aquecimento
+  aparece também ao lado da barra.
 - **Ordem** (`sortStatuses`): famílias do diagrama; Morto sempre primeiro; estável para o resto.
 - `deadCharacterIds(map, seenIds?)`: quem está morto, para escurecer a peça. Devolve um `Set` constante quando não
   há mortos (a camada Pixi, memo, não redesenha). Com `seenIds` (jogador), quem saiu da vista não conta.
@@ -157,8 +169,8 @@ pelos olhos da peça), não o tabuleiro inteiro: faixas e barras nunca flutuam s
 ## Limites conhecidos
 
 - **Sem teste de Pixi:** o escurecer da peça e a camada ancorada sobre o mapa só têm o navegador como evidência.
-- **O Morto só nasce pela regra de fechar turno do servidor** (não há aplicar à mão), então ver o caso na mesa
-  depende de levar o personagem abaixo do mínimo de Vida e fechar o turno.
+- O servidor aplica **Morto**. Isso pode acontecer ao fechar o turno, quando uma cobrança de status leva a Vida
+  abaixo do mínimo ou quando o personagem morre de frio. O mestre não aplica Morto à mão.
 - **F4 entregue** (`status-aplicar.md`): o mestre aplica, edita e tira. Para o jogador nada mudou: tocar numa etiqueta
   não faz nada e a faixa só abre a caixa.
 - **F5 entregue** (`status-destaque.md`): avisos, luz na borda, cadeado, bloqueio parcial, status no histórico e

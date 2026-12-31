@@ -1,3 +1,4 @@
+import { touchArea } from "../../../styles/touchArea";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
 import styled, { keyframes } from "styled-components";
@@ -22,6 +23,7 @@ export type StageNoticeBoxProps = Omit<HTMLAttributes<HTMLDivElement>, "children
    * com etiquetas, no canto inferior direito.
    */
   timer?: ReactNode;
+  action?: ReactNode;
   onClose: () => void;
 };
 
@@ -36,6 +38,7 @@ export function StageNoticeBox({
   strong = false,
   effects,
   timer,
+  action,
   onClose,
   onPointerDown,
   onContextMenu,
@@ -70,6 +73,7 @@ export function StageNoticeBox({
           ))}
         </Pills>
       )}
+      {action}
       {timer && hasEffects && <TimerCorner>{timer}</TimerCorner>}
       <CloseX type="button" aria-label="Fechar aviso" onClick={onClose}>
         <CloseIcon alt="" draggable={false} />
@@ -234,6 +238,7 @@ const Pills = styled.div`
 
 // O X dos botões só de ícone do site: 36 px, vazando 10 px para cima e 10 px para a direita.
 const CloseX = styled.button`
+  ${touchArea}
   position: absolute;
   top: -10px;
   right: -10px;

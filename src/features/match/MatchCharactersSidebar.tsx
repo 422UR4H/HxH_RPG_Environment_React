@@ -1,4 +1,5 @@
 // src/features/match/MatchCharactersSidebar.tsx
+import { touchArea } from "../../styles/touchArea";
 import { memo, useCallback, type ReactNode, type RefObject } from "react";
 import styled from "styled-components";
 import type { Enrollment, Participant } from "../../types/match";
@@ -53,6 +54,7 @@ const Strip = styled(StatusTagList)`
 `;
 
 const AddStatus = styled.button`
+  ${touchArea}
   padding: 3px 8px;
   border: 1px dashed ${alpha(colors.textPrimary, 0.5)};
   border-radius: 7px;

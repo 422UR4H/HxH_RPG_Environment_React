@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -39,6 +39,61 @@ function setup(effect: StatusEffect, extra: Partial<ComponentProps<typeof Master
   const view = render(ui({ c1: [effect] }));
   return { calls, onRemoved, onClose, removeStatusEffect, rerender: (s: Record<string, StatusEffect[]>, e?: WsError | null, screen?: Screen) => view.rerender(ui(s, e, screen)) };
 }
+
+describe("MasterStatusEditor while reconnecting", () => {
+  const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("can retry an unsent application with the same points", () => {
+    const applyStatusEffect = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const view = setup(hidden, { screen: { mode: "apply", characterId: "c1" }, applyStatusEffect });
+    click(/^Atordoado/);
+    click("Aumentar");
+    click("Aplicar em Gon");
+    view.rerender({ c1: [hidden] });
+    click("Aplicar em Gon");
+    expect(applyStatusEffect).toHaveBeenNthCalledWith(2, expect.objectContaining({ params: { points: 1 } }));
+    expect(screen.getByRole("button", { name: "Aplicando…" })).toBeDisabled();
+    view.rerender({ c1: [hidden, eff({ kind: "stunned", params: { points: 1 } })] });
+    expect(view.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("can retry an unsent edit with the same intensity", () => {
+    const effect = eff({ kind: "burning", params: { intensity: 10 } });
+    const editStatusEffect = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const view = setup(effect, { editStatusEffect });
+    click("Aumentar");
+    click("Salvar");
+    view.rerender({ c1: [effect] });
+    click("Salvar");
+    expect(editStatusEffect).toHaveBeenNthCalledWith(2, { statusEffectId: effect.id, params: { intensity: 11 } });
+    expect(screen.getByRole("button", { name: "Salvando…" })).toBeDisabled();
+    view.rerender({ c1: [{ ...effect, params: { intensity: 11 } }] });
+    expect(view.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("can retry an unsent removal with the same HP", () => {
+    const effect = eff({ kind: "dead" });
+    const view = setup(effect);
+    view.removeStatusEffect.mockReturnValueOnce(false).mockReturnValue(true);
+    click("Tirar status");
+    click("Aumentar");
+    click("Tirar");
+    view.rerender({ c1: [effect] });
+    click("Tirar");
+    expect(view.removeStatusEffect).toHaveBeenNthCalledWith(2, { statusEffectId: effect.id, hp: 1 });
+    expect(screen.getByRole("button", { name: "Tirando…" })).toBeDisabled();
+    view.rerender({ c1: [] });
+    expect(view.onRemoved).toHaveBeenCalledOnce();
+  });
+
+  it("does not claim a later disappearance after an unsent direct removal", () => {
+    const view = setup(hidden);
+    view.removeStatusEffect.mockReturnValue(false);
+    click("Tirar status");
+    view.rerender({ c1: [] });
+    expect(view.onRemoved).not.toHaveBeenCalled();
+  });
+});
 
 describe("MasterStatusEditor onRemoved", () => {
   it("reports the removed effect once, before onClose, after a direct remove", async () => {

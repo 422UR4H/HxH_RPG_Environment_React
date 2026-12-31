@@ -4,6 +4,19 @@ A aba Partida do mestre mostra o mapa ativo abaixo de Nova cena. O mestre define
 
 O seletor usa os cards da campanha, sem peças. Seleção, cena e horário ficam locais até confirmar. A seção Cena e Relógio só oferece ajustes em Livre com a hora definida. A caixa expansível segue o padrão dos status. O seletor de cena marca a opção atual em verde. Recolher conserva o resumo. O relógio continua avançando enquanto o seletor está aberto. O pedido não inclui a hora exibida se o mestre não a alterou. Uma recusa mantém o seletor aberto com o motivo. Uma desconexão descarta o pedido local e não há reenvio.
 
+## Conta antes da troca
+
+Se a hora avançar ou uma nova cena fechar um round contado, o servidor pode pedir a
+[confirmação da conta](relogio-da-historia.md#conta-de-avanço-e-recuo) com `clock_jump_preview`.
+Ela vem depois da confirmação de dias de treino, quando houver. A janela “Trocar de mapa e
+avançar …?” cobre o seletor. Até a troca de revisão, o mapa continua no lugar.
+
+O botão “Trocar de mapa” reenvia o `change_map` original com `confirmPreview`. O destino, a
+revisão da abertura, a categoria, as descrições, o horário e `confirmLongSkip` permanecem
+iguais. Se a conta caducar, o pedido sai de novo sem o identificador da prévia. A nova conta
+avisa da mudança. Uma recusa da própria troca, inclusive por revisão antiga, fica no seletor.
+Cancelar a conta ou usar Esc não envia nada e devolve o seletor editável com a escolha intacta.
+
 ## Estado da mesa
 
 O contrato está em `System_X_System/docs/dev/api/match-maps-live.md`. O `map_full_state` prevalece sobre o anexo REST. A revisão distingue inclusive a volta ao mesmo mapa. O socket ignora mensagens de conexões substituídas e revisões antigas. A revisão acompanha comandos espaciais. A troca invalida as consultas do vínculo e do histórico.

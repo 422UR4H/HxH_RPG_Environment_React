@@ -6,6 +6,7 @@ import usePointerVerb from "../../../hooks/usePointerVerb";
 import styled, { css } from "styled-components";
 import CharacterSidebarItem from "../../../components/molecules/CharacterSidebarItem";
 import DraggableCard from "../DraggableCard";
+import { touchArea } from "../../../styles/touchArea";
 import { toSidebarCharacter } from "../sidebarCharacter";
 import type { CardDragPoint } from "../cardDragGesture";
 import type { CharacterPrivateSummary } from "../../../types/characterSheet";
@@ -39,17 +40,21 @@ export function RoundModeSwitch({
   mode,
   onChange,
   placement,
+  blockedReason,
 }: {
   mode: RoundMode | "";
   onChange: (mode: RoundMode) => void;
   placement: "topbar" | "panel";
+  blockedReason?: string;
 }) {
   return (
     <ModeGroup role="radiogroup" aria-label="Round" $placement={placement}>
       {(["Free", "Race"] as RoundMode[]).map((m) => (
-        <ModeButton key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => { if (m !== mode) onChange(m); }}>
-          {ROUND_MODE_LABELS[m]}
-        </ModeButton>
+        <Tooltip key={m} label={blockedReason ?? ""} enabled={!!blockedReason && m !== mode}>
+          <ModeButton type="button" role="radio" aria-checked={mode === m} aria-disabled={(!!blockedReason && m !== mode) || undefined} onClick={() => { if (m !== mode && !blockedReason) onChange(m); }}>
+            {ROUND_MODE_LABELS[m]}
+          </ModeButton>
+        </Tooltip>
       ))}
     </ModeGroup>
   );
@@ -62,14 +67,16 @@ export function RoundModeSwitch({
 export const HeaderRound = memo(function HeaderRound({
   mode,
   onModeChange,
+  blockedReason,
 }: {
   mode: RoundMode | "";
   onModeChange: (mode: RoundMode) => void;
+  blockedReason?: string;
 }) {
   return (
     <RoundBox>
       <RoundLabel>Round</RoundLabel>
-      <RoundModeSwitch mode={mode} onChange={onModeChange} placement="topbar" />
+      <RoundModeSwitch mode={mode} onChange={onModeChange} placement="topbar" blockedReason={blockedReason} />
     </RoundBox>
   );
 });
@@ -547,7 +554,8 @@ const ModeGroup = styled.div<{ $placement: "topbar" | "panel" }>`
   display: inline-flex;
   border: 1px solid ${colors.borderInput};
   border-radius: 6px;
-  overflow: hidden;
+  > :first-child button { border-radius: 5px 0 0 5px; }
+  > :last-child button { border-radius: 0 5px 5px 0; }
 
   ${({ $placement }) =>
     $placement === "topbar" &&
@@ -559,6 +567,7 @@ const ModeGroup = styled.div<{ $placement: "topbar" | "panel" }>`
 `;
 
 const ModeButton = styled.button`
+  ${touchArea}
   font-size: 12px;
   border: none;
   padding: 6px 10px;
@@ -570,6 +579,11 @@ const ModeButton = styled.button`
     background: ${colors.brandAccent};
     color: ${colors.textPrimary};
     font-weight: 600;
+  }
+  &[aria-disabled="true"] {
+    background: ${colors.surfaceDisabled};
+    color: ${colors.textDisabledOnDark};
+    cursor: not-allowed;
   }
 `;
 

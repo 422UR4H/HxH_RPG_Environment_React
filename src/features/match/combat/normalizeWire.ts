@@ -1,3 +1,4 @@
+import type { ClockJumpPreview, ClockRewindQuestion } from "../clock/clockMessages";
 import type {
   BarsPayload,
   ActionCancelledPayload,
@@ -214,6 +215,15 @@ export function normalizeMatchFullState(raw: WireMatchFullState): MatchFullState
  */
 export function normalizeCombatMessage(msg: { type: string; payload: unknown }): CombatServerMessage {
   switch (msg.type) {
+    case "clock_jump_preview": {
+      const payload = msg.payload as ClockJumpPreview;
+      const characters = (payload.characters ?? []).map((c) => ({ ...c, endingEffects: c.endingEffects ?? [] }));
+      return { type: msg.type, payload: { ...payload, characters } };
+    }
+    case "clock_rewind_question": {
+      const payload = msg.payload as ClockRewindQuestion;
+      return { type: msg.type, payload: { ...payload, characters: payload.characters ?? [] } };
+    }
     case "bars_updated":
       return { type: "bars_updated", payload: normalizeBars(msg.payload as WireBars) };
     case "match_full_state":

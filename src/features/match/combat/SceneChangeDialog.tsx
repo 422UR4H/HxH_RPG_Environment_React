@@ -6,6 +6,7 @@ import {
 } from "./dialogStyles";
 import { ChoiceLabel, Toggle, Toggles } from "./choiceStyles";
 import type { ChangeScenePayload, SceneCategory } from "./combatMessages";
+import { useClockPending } from "../clock/useClockAccount";
 import { combatErrorText } from "./combatErrorMessages";
 import type { WsError } from "./combatErrorMessages";
 import { SceneInitialDescription } from "./SceneInitialDescription";
@@ -13,6 +14,7 @@ import { SCENE_LABEL } from "./sceneLabels";
 import ClockEditor from "../clock/ClockEditor";
 import FinalDescriptionField from "../clock/FinalDescriptionField";
 import CombatSummaryBlock from "../clock/CombatSummaryBlock";
+import { addSeconds } from "../clock/storyTime";
 import type { CombatSummary } from "../clock/clockMessages";
 
 /**
@@ -29,6 +31,8 @@ export default function SceneChangeDialog({
   summaryError = null,
   nameOf,
   error,
+  clockCancelSeq = 0,
+  clockBusy = false,
   onConfirm,
   onCancel,
 }: {
@@ -44,6 +48,8 @@ export default function SceneChangeDialog({
   nameOf: (characterId: string) => string;
   /** A recusa do `change_scene` desta abertura. */
   error: WsError | null;
+  clockCancelSeq?: number;
+  clockBusy?: boolean;
   /** `false`: o envio nem saiu (socket fechado) — o diálogo não fica esperando. */
   onConfirm: (p: ChangeScenePayload) => boolean | void;
   onCancel: () => void;
@@ -54,7 +60,7 @@ export default function SceneChangeDialog({
   const [description, setDescription] = useState("");
   const [finalDescription, setFinalDescription] = useState("");
   // Enviado, esperando o servidor: o diálogo fica aberto até a cena trocar ou chegar a recusa.
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useClockPending(clockCancelSeq);
   const [seenError, setSeenError] = useState<WsError | null>(error);
   if (error !== seenError) {
     setSeenError(error);
@@ -81,7 +87,7 @@ export default function SceneChangeDialog({
   const title = battle ? "Encerrar combate e trocar de cena" : "Nova cena";
 
   const send = (clock?: { storyAt: string; confirmLongSkip: boolean }) => {
-    if (pending) return;
+    if (pending || clockBusy) return;
     const final = finalDescription.trim();
     const sent = onConfirm({
       category,
@@ -150,8 +156,11 @@ export default function SceneChangeDialog({
           <Field>
             <ChoiceLabel>Hora exata do fim do combate</ChoiceLabel>
             <ClockEditor
-              base={summary.minimumStoryAt}
+              // O mínimo já inclui o segundo do round. O servidor mede o salto antes de cobrá-lo.
+              base={summary.activeRoundCounts ? addSeconds(summary.minimumStoryAt, -1) : summary.minimumStoryAt}
+              initial={summary.minimumStoryAt}
               minimum={summary.minimumStoryAt}
+              pending={pending || clockBusy}
               minimumReason="os rounds do combate já estão no relógio"
               allowUnchanged
               submitLabel="Encerrar combate e trocar de cena"
@@ -165,7 +174,8 @@ export default function SceneChangeDialog({
             <ConfirmButton
               type="button"
               disabled={loading}
-              aria-disabled={pending || undefined}
+              aria-disabled={pending || clockBusy || undefined}
+              aria-busy={pending || clockBusy || undefined}
               onClick={() => send()}
             >
               Trocar de cena

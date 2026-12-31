@@ -1,8 +1,9 @@
+import { touchArea } from "../../../styles/touchArea";
 import { memo } from "react";
 import styled from "styled-components";
 import { alpha, colors } from "../../../styles/tokens";
 import type { StatusEffect } from "../combat/combatMessages";
-import { statusColor, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
+import { statusColor, statusDetail, statusIcon, statusLabel, statusNumber } from "./statusCatalog";
 
 const Tag = styled.span<{ $color: string; $dimmed: boolean }>`
   display: inline-flex;
@@ -30,6 +31,7 @@ const Tag = styled.span<{ $color: string; $dimmed: boolean }>`
 
 // A mesma etiqueta, tocável (o mestre na lista de Personagens): sem cara de botão.
 const TagButton = styled(Tag).attrs({ as: "button", type: "button" })`
+  ${touchArea}
   border: none;
   color: inherit;
   font: inherit;
@@ -51,12 +53,14 @@ function StatusTag({ effect, dimmed = false, onSelect }: {
   onSelect?: (effectId: string) => void;
 }) {
   const Icon = statusIcon(effect);
+  const detail = statusDetail(effect);
   const number = statusNumber(effect);
   const content = (
     <>
       <Icon aria-hidden="true" />
       {statusLabel(effect)}
       {number !== undefined && <b>{number}</b>}
+      {detail && <span>{detail}</span>}
       {effect.alias && <i>{`· ${effect.alias}`}</i>}
     </>
   );

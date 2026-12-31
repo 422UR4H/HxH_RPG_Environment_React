@@ -58,13 +58,13 @@ beforeEach(() => {
 });
 
 describe("EditStatusSheet", () => {
-  it("resends the whole Paralisado params (domains) with alias and visibility", async () => {
+  it("resends all Paralisado parameters without changing alias or visibility", async () => {
     const effect = eff({ kind: "paralyzed", params: { domains: ["attack", "dodge"], points: 2 } });
     const { sendEdit } = setup({ effect });
     await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(sendEdit).toHaveBeenCalledWith({
-      statusEffectId: effect.id, params: { domains: ["attack", "dodge"], points: 3 }, alias: "", visibility: { mode: "default" },
+      statusEffectId: effect.id, params: { domains: ["attack", "dodge"], points: 3 },
     });
     expect(screen.getByRole("button", { name: "Salvando…" })).toBeDisabled();
   });
@@ -77,13 +77,13 @@ describe("EditStatusSheet", () => {
     expect(sendEdit.mock.calls[0][0].params).toEqual({ domains: ["attack"] });
   });
 
-  it("omits params for kinds without parameters", async () => {
+  it("omits params when only visibility changes", async () => {
     const { sendEdit } = setup({ effect: eff({ kind: "restrained", alias: "Agarrado" }) });
     await userEvent.click(screen.getByRole("radio", { name: /^Só o mestre/ }));
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     const payload = sendEdit.mock.calls[0][0];
     expect("params" in payload).toBe(false);
-    expect(payload.alias).toBe("Agarrado");
+    expect(payload).not.toHaveProperty("alias");
   });
 
   it("marks the rows of the players in playerIds under Escolher and sends their owners", async () => {
@@ -151,25 +151,12 @@ describe("EditStatusSheet", () => {
     expect(send).toHaveBeenCalledWith({ statusEffectId: effect.id });
   });
 
-  it("window variant lays labels left and controls right in a grid; the sheet stays stacked", () => {
-    const grid = (el: HTMLElement) => getComputedStyle(el.parentElement as HTMLElement).display;
-    const view = setup({ effect: eff({ kind: "stupefied" }) });
-    expect(grid(screen.getAllByText("Quem vê")[0])).toBe("grid");
-    expect(grid(screen.getByText("Intensidade"))).toBe("grid");
-    view.unmount();
-    layout.value = { stacked: true, landscape: false };
+  it("keeps the points field and the buttons in the scrollable window body", () => {
     setup({ effect: eff({ kind: "stupefied" }) });
-    expect(grid(screen.getAllByText("Quem vê")[0])).toBe("flex");
-  });
-
-  it("window grid keeps the Digitar toggle out of the label cell and the stepper full width", () => {
-    setup({ effect: eff({ kind: "stupefied" }) });
-    const toggle = screen.getByRole("button", { name: /Digitar/ });
-    const label = screen.getByText(/Apelido do status/).closest("div") as HTMLElement;
-    expect(label).not.toContainElement(toggle);
-    expect(getComputedStyle(screen.getByRole("group", { name: "Intensidade" }).parentElement as HTMLElement).width).toBe("100%");
-    // O botão divide a linha com o rótulo (não é absoluto): nunca cobre o texto numa coluna estreita.
-    expect(getComputedStyle(toggle).position).not.toBe("absolute");
+    expect(screen.getByRole("button", { name: "Ajuda: Pontos para se recuperar" })).toHaveAccessibleDescription(/Resiliência/);
+    const body = screen.getByRole("dialog").lastElementChild;
+    expect(body).toContainElement(screen.getByRole("button", { name: "Salvar" }));
+    expect(body).toContainElement(screen.getByText("Pontos para se recuperar"));
   });
 
   it("works as a sheet", () => {
@@ -310,5 +297,60 @@ describe("RemoveStatusDialog (through the edit)", () => {
     fireEvent.pointerUp(strip, { ...touch, clientX: 0 });
     await userEvent.click(screen.getByRole("button", { name: "Tirar" }));
     expect(view.send).toHaveBeenCalledWith({ statusEffectId: dead.id, hp: 30 });
+  });
+});
+
+describe("live status updates", () => {
+  it("retains the live points and ignores a tick while waiting for an alias edit", () => {
+    const effect = eff({ kind: "stunned", alias: "A", params: { points: 30 } });
+    const view = setup({ effect });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Novo" } });
+    const after = { ...effect, params: { points: 17 } };
+    view.rerender({ effect, statusEffects: { c1: [after] } });
+    expect(screen.getByRole("spinbutton")).toHaveAttribute("aria-valuenow", "17");
+    fireEvent.click(screen.getByText("Salvar"));
+    expect(view.sendEdit.mock.calls[0][0]).not.toHaveProperty("params");
+    view.rerender({ effect, statusEffects: { c1: [{ ...after, params: { points: 9 } }] } });
+    expect(view.onClose).not.toHaveBeenCalled();
+    view.rerender({ effect, lastError: { code: "invalid_payload", sentType: "edit_status_effect", message: "Recusado.", at: 1 } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Recusado.");
+  });
+
+  it("shows all ten existing dice and saves the same value when display mode changes", () => {
+    const effect = eff({ kind: "restrained", params: { by: "thing", difficultyDisplayMode: "hidden",
+      difficulty: { value: 57, dice: Array(10).fill(10), rolled: [7, 3, 5, 6, 9, 4, 8, 1, 5, 9] } } });
+    const view = setup({ effect });
+    expect(screen.getAllByRole("button", { name: /Tirar o D10/ })).toHaveLength(10);
+    fireEvent.click(screen.getAllByRole("radio", { name: "Todos" })[0]);
+    fireEvent.click(screen.getByText("Salvar"));
+    expect(view.sendEdit.mock.calls[0][0].params).toEqual({ by: "thing", difficulty: { value: 57 }, difficultyDisplayMode: "explicit" });
+  });
+
+  it("zero intensity removes by editing, never by direct removal", () => {
+    const effect = eff({ kind: "bleeding", params: { intensity: 1, reserve: 7 } });
+    const view = setup({ effect });
+    fireEvent.click(screen.getByLabelText("Diminuir"));
+    fireEvent.click(screen.getByText("Salvar"));
+    expect(view.sendEdit).toHaveBeenCalledWith({ statusEffectId: effect.id, params: { intensity: 0 } });
+    expect(view.send).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("warns before removing effects caused by cold (lost action %s)", (lost) => {
+    const effect = eff({ kind: "freezing", params: { intensity: 1, cold: { mode: "cold", step: 1, bar: 7 } },
+      cancelledActionIds: lost ? ["a1"] : [] });
+    const view = setup({ effect });
+    fireEvent.click(screen.getByText("Tirar status"));
+    expect(screen.getByText(/O que veio do frio sai junto/)).toBeVisible();
+    expect(view.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: lost ? /Tirar e devolver a ação/ : "Tirar" }));
+    expect(view.send.mock.calls[0][0]).toEqual({ statusEffectId: effect.id, ...(lost && { restoreCancelledActions: true }) });
+  });
+
+  it("explains the current release suggestion until the holder changes", () => {
+    setup({ effect: eff({ kind: "restrained", params: { by: "character", holderId: "c2" }, releaseSuggested: ["prone"] }) });
+    expect(screen.getByRole("note")).toHaveTextContent("Bandido está caído. Para soltar Gon, tire o status.");
+    fireEvent.click(screen.getByRole("button", { name: /Quem segura/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Kurapika/ }));
+    expect(screen.queryByRole("note")).toBeNull();
   });
 });

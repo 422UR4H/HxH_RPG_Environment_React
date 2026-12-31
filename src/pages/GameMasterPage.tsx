@@ -36,7 +36,9 @@ import { releasedOnDropTab, useAsideDropPeek } from "../features/match/combat/us
 import GeneralBar from "../features/match/combat/GeneralBar";
 import { LiveClockPanel } from "../features/match/clock/ClockPanel";
 import { LiveClockPill } from "../features/match/clock/ClockPill";
-import { RealTimeAlertNotice } from "../features/match/clock/ClockNotice";
+import ClockAccount from "../features/match/clock/ClockAccount";
+import { dyingParts } from "../features/match/clock/accountModel";
+import { DyingNotice, RealTimeAlertNotice } from "../features/match/clock/ClockNotice";
 import StartTimeDialog from "../features/match/clock/StartTimeDialog";
 import { LiveEndMatchDialog } from "../features/match/clock/EndMatchDialog";
 import { endMatchBlockReason, isMatchOver } from "../features/match/clock/endMatch";
@@ -51,6 +53,8 @@ import { useStableSet } from "../features/match/status/useStableSet";
 import { usePieceStackItems } from "../features/match/status/usePieceStackItems";
 import { playerNameFromParticipants } from "../features/match/status/statusVisibility";
 import type { StatusOwner } from "../features/match/status/statusVisibility";
+import ReleaseNotices from "../features/match/status/ReleaseNotices";
+import { needsRemoveDialog } from "../features/match/status/form/removeStatus";
 import MasterStatusEditor from "../features/match/status/form/MasterStatusEditor";
 import type { StatusScreen } from "../features/match/status/form/MasterStatusEditor";
 import HistoryTab from "../features/match/combat/HistoryTab";
@@ -175,6 +179,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   if (changingMap && (combat.status !== "connected" || state.openTurn != null)) setChangingMap(false);
   const [clockOpen, setClockOpen] = useState(false);
   const clockPresence = usePresence(clockOpen);
+  const dying = useMemo(() => state.dyingWarning?.characterIds.length
+    ? dyingParts(state.dyingWarning.characterIds, nameOf)
+    : null, [state.dyingWarning, nameOf]);
   const clockAnchorRef = useRef<HTMLDivElement | null>(null);
   // Sem hora inicial a partida não anda: o diálogo é obrigatório e só some quando o servidor
   // manda um `storyAt` (estado completo ou clock_changed) — por isso não há flag local.
@@ -1030,16 +1037,20 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
     setSeenSheetOpen(sheetOpen);
     setStatusBehind(sheetOpen && statusScreen !== null);
   }
-  const openStatusEdit = useLatestCallback((characterId: string, effectId: string) => {
+  const openStatus = useLatestCallback((screen: StatusScreen) => {
+    closeAsideIfDrawer();
     setStatusOpenedError(state.lastError);
-    setStatusScreen({ mode: "edit", characterId, effectId });
+    setStatusScreen(screen);
     setStatusBehind(false);
   });
-  const openStatusApply = useLatestCallback((characterId: string) => {
-    setStatusOpenedError(state.lastError);
-    setStatusScreen({ mode: "apply", characterId });
-    setStatusBehind(false);
+  const releaseStatus = useLatestCallback((characterId: string, effect: StatusEffect) => {
+    if (needsRemoveDialog(effect)) openStatus({ mode: "remove", characterId, effectId: effect.id });
+    else combat.send.removeStatusEffect({ statusEffectId: effect.id });
   });
+  const openStatusEdit = useLatestCallback((characterId: string, effectId: string) =>
+    openStatus({ mode: "edit", characterId, effectId }));
+  const openStatusApply = useLatestCallback((characterId: string) =>
+    openStatus({ mode: "apply", characterId }));
   // O erro que a tela já mostrava ao fechar: não reaparece no aviso do palco (o hook da tela o segura).
   const [statusClosedError, setStatusClosedError] = useState<WsError | null>(null);
   const closeStatusScreen = useLatestCallback(() => {
@@ -1119,7 +1130,9 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
   );
   const dismissWalls = useCallback(() => setMasterWallIds([]), []);
   const toggleClock = useCallback(() => setClockOpen((o) => !o), []);
+  const closeClock = useCallback(() => setClockOpen(false), []);
 
+  const modeBlockedReason = combat.roundModeBlocked ? "Feche o turno antes de trocar o regime." : undefined;
   const queueStatuses = useQueueStatuses(state.statusEffects, state.queue);
 
   // A Fila: aba do painel, ou a zona própria quando há espaço (`split`). Nunca nos dois.
@@ -1129,6 +1142,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       nameOf={nameOf}
       gridKind={gridKind}
       roundMode={state.roundMode}
+      modeBlockedReason={modeBlockedReason}
       queue={state.queue}
       openTurn={state.openTurn}
       openQueued={state.openQueued}
@@ -1252,7 +1266,7 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
             onReconnect={combat.reconnect}
             asideOpen={asideOpen}
             onToggleAside={toggleAside}
-            actions={<HeaderRound mode={state.roundMode} onModeChange={combat.send.changeRoundMode} />}
+            actions={<HeaderRound blockedReason={modeBlockedReason} mode={state.roundMode} onModeChange={combat.send.changeRoundMode} />}
           />
         }
         rail={<RailNav items={railItems} active={shownSection} panelOpen onSelect={handleRailSelect} />}
@@ -1338,11 +1352,14 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 store={clockStore}
                 roundMode={state.roundMode}
                 anchorRef={clockAnchorRef}
-                onAdjust={(delta) => combat.send.adjustClock(delta)}
-                onSet={(storyAt, confirm) => combat.send.setClock(storyAt, confirm)}
-                onPlay={() => combat.send.playClock()}
-                onPause={() => combat.send.pauseClock()}
-                onClose={() => setClockOpen(false)}
+                dying={dying}
+                lastChange={state.clock.lastChange}
+                pending={combat.clockPending}
+                onAdjust={combat.send.adjustClock}
+                onSet={combat.send.setClock}
+                onPlay={combat.send.playClock}
+                onPause={combat.send.pauseClock}
+                onClose={closeClock}
               />
             )}
             <GeneralBar
@@ -1379,12 +1396,15 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
                 }
                 onDismiss={combat.dismissError}
               />
-              <RealTimeAlertNotice store={clockStore} />
+              {state.dyingWarning && dying
+                ? <DyingNotice warning={state.dyingWarning} parts={dying} panelOpen={clockOpen} />
+                : <RealTimeAlertNotice store={clockStore} />}
               <LostDeclaredNotice
                 count={state.lostDeclared.length}
                 restoredCount={state.lostDeclared.filter((d) => d.draftRestored).length}
                 onDismiss={combat.dismissLostDeclared}
               />
+              <ReleaseNotices statusEffects={state.statusEffects} nameOf={nameOf} onRelease={releaseStatus} />
             </StageNotices>
             {startTimePending && (
               <StartTimeDialog
@@ -1506,6 +1526,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
       />
       {changingMap && (
         <MapChangeDialog
+          clockCancelSeq={combat.clockCancelSeq}
+          clockBusy={!!combat.clockPending}
           token={token} campaignId={campaignId} mapUuid={map?.id}
           mapRevision={game.mapRevision} visitedMapUuids={live.visitedMapUuids ?? []}
           store={clockStore} roundMode={state.roundMode} scene={state.scene}
@@ -1515,6 +1537,8 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         />
       )}
       <SceneChangeDialog
+        clockCancelSeq={combat.clockCancelSeq}
+        clockBusy={!!combat.clockPending}
         open={sceneDialog}
         currentCategory={sceneFlow.currentCategory}
         summary={sceneFlow.summary}
@@ -1550,6 +1574,14 @@ export default function GameMasterPage({ token, campaignId, matchId }: Props) {
         editStatusEffect={combat.send.editStatusEffect}
         removeStatusEffect={combat.send.removeStatusEffect}
       />
+      {combat.clockAccount && (
+        <ClockAccount
+          account={combat.clockAccount}
+          subjectOf={subjectOf}
+          onConfirm={combat.confirmClockAccount}
+          onCancel={combat.cancelClockAccount}
+        />
+      )}
     </>
   );
 }

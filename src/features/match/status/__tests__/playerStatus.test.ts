@@ -82,11 +82,11 @@ describe("gainNotice copy", () => {
       .toBe("Seu **espírito está debilitado**. Seus testes espirituais ficam mais difíceis.");
   });
   it("life drains", () => {
-    expect(text(mk({ kind: "bleeding", params: { hpPerRound: 2 } })))
-      .toBe("Você está **sangrando**. Perde 2 de vida por rodada até ser socorrido.");
-    expect(text(mk({ kind: "burning", params: { hpPerRound: 3 } }))).toBe("Você está **queimando**. Perde 3 de vida por rodada.");
-    expect(text(mk({ kind: "freezing", params: { hpPerRound: 1 } }))).toBe("Você está **congelando**. Perde 1 de vida por rodada.");
-    expect(text(mk({ kind: "poisoned", params: { hpPerRound: 4 } }))).toBe("Você está **envenenado**. Perde 4 de vida por rodada.");
+    expect(text(mk({ kind: "bleeding", params: { intensity: 20 } })))
+      .toBe("Você está **sangrando**. Perde 2 de vida por segundo até ser socorrido.");
+    expect(text(mk({ kind: "burning", params: { intensity: 30 } }))).toBe("Você está **queimando**. Perde 3 de vida por segundo.");
+    expect(text(mk({ kind: "freezing" }))).toBe("Você está **congelando**. Quanto mais tempo no frio, pior.");
+    expect(text(mk({ kind: "poisoned", params: { intensity: 14 } }))).toBe("Você está **envenenado**. Perde 14 de vida a cada 10 segundos.");
   });
   it("prone, airborne, open guard, asphyxiating, hidden", () => {
     expect(text(mk({ kind: "prone" })))
@@ -105,7 +105,7 @@ describe("gainNotice copy", () => {
       .toBe("Você se sente **compelido** a: atacar o Capanga. Não dá para resistir.");
   });
   it("slowed", () => {
-    expect(text(mk({ kind: "slowed", params: { penalty: 2 } }))).toBe("Você está **lento**. Seu movimento perde 2 de velocidade.");
+    expect(text(mk({ kind: "slowed", params: { disadvantage: 2 } }))).toBe("Você está **lento**. Seus testes de agilidade e celeridade ficam mais difíceis.");
   });
   it("paralyzed with 1 to 4 domains, in wire order", () => {
     const p = (domains: NonNullable<StatusEffect["params"]["domains"]>) => text(mk({ kind: "paralyzed", params: { domains } }));
@@ -314,4 +314,8 @@ describe("canActAgainFrom", () => {
   it("is null when the blocker only changed (same id)", () => {
     expect(canActAgainFrom([stunned], [{ ...stunned, params: { points: 3 } }])).toBeNull();
   });
+});
+
+it("keeps an undisclosed drain generic", () => {
+  expect(text(mk({ kind: "bleeding" }))).toBe("Você está **sangrando**. Perde vida por segundo até ser socorrido.");
 });

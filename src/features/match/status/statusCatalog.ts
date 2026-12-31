@@ -12,6 +12,9 @@ export type StatusFamily = "body" | "bodyPart" | "sense" | "test" | "life" | "ai
 
 type KindInfo = { family: StatusFamily; label: string; icon: IconType };
 
+/** Subidas da barra no degrau 5 até a morte por frio. */
+export const LETHAL_COLD_RISES = 30;
+
 // A ordem das chaves é a ordem do diagrama dentro da família.
 const KINDS: Record<StatusEffectKind, KindInfo> = {
   paralyzed: { family: "body", label: "Paralisado", icon: GiElectric },
@@ -25,9 +28,9 @@ const KINDS: Record<StatusEffectKind, KindInfo> = {
   weakened: { family: "test", label: "Debilitado", icon: GiDespair },
   bleeding: { family: "life", label: "Sangrando", icon: GiBleedingWound },
   burning: { family: "life", label: "Queimando", icon: GiFire },
-  freezing: { family: "life", label: "Congelando", icon: GiSnowflake1 },
   poisoned: { family: "life", label: "Envenenado", icon: GiPoisonBottle },
   asphyxiating: { family: "air", label: "Asfixiando", icon: GiLungs },
+  freezing: { family: "air", label: "Congelando", icon: GiSnowflake1 },
   prone: { family: "guard", label: "Caído", icon: GiFallDown },
   airborne: { family: "guard", label: "No ar", icon: GiJumpAcross },
   openGuard: { family: "guard", label: "Guarda aberta", icon: GiBrokenShield },
@@ -105,23 +108,31 @@ export function kindIcon(kind: StatusEffectKind): IconType {
   return KINDS[kind].icon;
 }
 
-export function statusNumber(e: StatusEffect): number | undefined {
+/** Complemento da etiqueta. O servidor decide quem pode conhecer a CD e a barra. */
+export function statusDetail(e: StatusEffect): string | undefined {
+  const { difficulty, cold } = e.params;
+  if (e.kind === "restrained" && difficulty?.value !== undefined) return `· CD ${difficulty.value}`;
+  if (e.kind !== "freezing" || !cold?.mode) return undefined;
+  if (cold.mode !== "cold") return "· se aquecendo";
+  return cold.bar === undefined ? "· no frio" : undefined;
+}
+
+export function statusNumber(e: StatusEffect): number | string | undefined {
   const p = e.params;
   switch (e.kind) {
     case "paralyzed":
     case "stupefied":
     case "stunned":
       return p.points;
-    case "slowed":
-      return p.penalty;
     case "sense":
     case "weakened":
-      return p.penalty !== undefined && p.penalty > 0 ? p.penalty : undefined;
+      return p.points ?? (p.penalty ? `−${p.penalty}` : undefined);
     case "bleeding":
     case "burning":
-    case "freezing":
     case "poisoned":
-      return p.hpPerRound;
+      return p.intensity;
+    case "freezing":
+      return p.cold?.bar || undefined;
     default:
       return undefined;
   }

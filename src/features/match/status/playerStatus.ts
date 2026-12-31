@@ -159,10 +159,12 @@ function endSentence(s: string): string {
 
 function gainParts(e: StatusEffect, ctx: GainNoticeContext): TextPart[] {
   const p = e.params;
-  const drain = (state: string, tail: string): TextPart[] => [
-    t("Você está "), b(state),
-    t(p.hpPerRound !== undefined ? `. Perde ${p.hpPerRound} de vida por rodada${tail}.` : `. Perde vida por rodada${tail}.`),
-  ];
+  const drain = (state: string, tail: string): TextPart[] => {
+    const n = p.intensity;
+    const loss = n === undefined ? "vida por segundo"
+      : n % 10 === 0 ? `${n / 10} de vida por segundo` : `${n} de vida a cada 10 segundos`;
+    return [t("Você está "), b(state), t(`. Perde ${loss}${tail}.`)];
+  };
   switch (e.kind) {
     case "restrained":
       return [t("Você está "), b("preso"), t(". Não se desloca, mas age e reage normalmente.")];
@@ -188,7 +190,7 @@ function gainParts(e: StatusEffect, ctx: GainNoticeContext): TextPart[] {
     case "burning":
       return drain("queimando", "");
     case "freezing":
-      return drain("congelando", "");
+      return [t("Você está "), b("congelando"), t(". Quanto mais tempo no frio, pior.")];
     case "poisoned":
       return drain("envenenado", "");
     case "prone":
@@ -214,7 +216,7 @@ function gainParts(e: StatusEffect, ctx: GainNoticeContext): TextPart[] {
       return [t("Você está "), b("lesionado"), t(detail ? `. ${detail}.` : ".")];
     }
     case "slowed":
-      return [t("Você está "), b("lento"), t(p.penalty !== undefined ? `. Seu movimento perde ${p.penalty} de velocidade.` : ".")];
+      return [t("Você está "), b("lento"), t(". Seus testes de agilidade e celeridade ficam mais difíceis.")];
     case "asphyxiating":
       return [t("Você está "), b("sem ar"), t(".")];
     case "airborne":
@@ -248,6 +250,10 @@ export function gainNotice(effects: readonly StatusEffect[], ctx: GainNoticeCont
     strong,
     tone: strong ? colors.feedbackDanger : statusColor(main),
   };
+}
+
+export function warmingNotice(name?: string): TextPart[] {
+  return [...namePrefix(name), t("Você está "), b("se aquecendo"), t(". Os efeitos do frio saem aos poucos.")];
 }
 
 /** Cor da borda do "Já pode agir": o verde do site (`green500`, o do "aceitar"/confirmar). */

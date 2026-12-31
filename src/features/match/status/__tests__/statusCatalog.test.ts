@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GiBodyBalance } from "react-icons/gi";
 import { colors } from "../../../../styles/tokens";
 import type { StatusEffect } from "../../combat/combatMessages";
-import { deadCharacterIds, isDead, statusFamily, sortStatuses, statusColor, statusIcon, statusLabel, statusNumber } from "../statusCatalog";
+import { deadCharacterIds, isDead, statusFamily, sortStatuses, statusColor, statusDetail, statusIcon, statusLabel, statusNumber } from "../statusCatalog";
 
 const mk = (e: Partial<StatusEffect> & Pick<StatusEffect, "kind">): StatusEffect => ({
   id: e.kind + (e.sense ?? e.aptitude ?? ""), params: {}, appliedAt: "", ...e,
@@ -22,12 +22,12 @@ describe("statusCatalog", () => {
     expect(statusFamily(mk({ kind: "weakened", aptitude: "mental" }))).toBe("test");
   });
   it("sense penalty number", () => {
-    expect(statusNumber(mk({ kind: "sense", sense: "vision", params: { penalty: 3 } }))).toBe(3);
+    expect(statusNumber(mk({ kind: "sense", sense: "vision", params: { penalty: 3 } }))).toBe("−3");
     expect(statusNumber(mk({ kind: "sense", sense: "vision", params: { penalty: 0 } }))).toBeUndefined();
   });
   it("numbers", () => {
     expect(statusNumber(mk({ kind: "paralyzed", params: { points: 5 } }))).toBe(5);
-    expect(statusNumber(mk({ kind: "bleeding", params: { hpPerRound: 2 } }))).toBe(2);
+    expect(statusNumber(mk({ kind: "bleeding", params: { intensity: 2 } }))).toBe(2);
     expect(statusNumber(mk({ kind: "weakened", aptitude: "physical", params: { penalty: 0 } }))).toBeUndefined();
     expect(statusNumber(mk({ kind: "prone" }))).toBeUndefined();
   });
@@ -61,4 +61,25 @@ describe("statusCatalog", () => {
     const map = { a: [mk({ kind: "dead" })], c: [mk({ kind: "dead" })] };
     expect([...deadCharacterIds(map, new Set(["a"]))]).toEqual(["a"]);
   });
+});
+
+it("prefers points, hides disadvantage and never infers a private number", () => {
+  expect(statusNumber(mk({ kind: "sense", params: { penalty: 3, points: 12 } }))).toBe(12);
+  expect(statusNumber(mk({ kind: "slowed", params: { disadvantage: 2 } }))).toBeUndefined();
+  expect(statusNumber(mk({ kind: "restrained", params: { difficulty: { value: 25 } } }))).toBeUndefined();
+  for (const bar of [undefined, 0, 19]) {
+    expect(statusNumber(mk({kind:"freezing", params: { cold: { mode: "cold", bar } }}))).toBe(bar || undefined);
+  }
+});
+
+it("only displays the disclosed difficulty or cold state", () => {
+  expect(statusDetail(mk({ kind: "restrained" }))).toBeUndefined();
+  expect(statusDetail(mk({ kind: "restrained", params: { difficulty: { value: 0 } } }))).toBe("· CD 0");
+  const detail = (mode: "warmed" | "cold", bar?: number) =>
+    statusDetail(mk({ kind: "freezing", params: { cold: { mode, bar } } }));
+  expect(detail("cold")).toBe("· no frio");
+  expect(detail("cold", 0)).toBeUndefined();
+  expect(detail("warmed", 12)).toBe("· se aquecendo");
+  expect(detail("warmed")).toBe("· se aquecendo");
+  expect(statusDetail(mk({ kind: "freezing" }))).toBeUndefined();
 });

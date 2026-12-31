@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import ClockEditor, { TimeFields } from "../ClockEditor";
@@ -163,7 +163,7 @@ describe("ClockEditor", () => {
     const { user, onSubmit } = setup();
     for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: "Próximo dia" }));
     await user.click(submit());
-    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    await user.click(within(document.querySelector<HTMLElement>("[data-clock-confirm]")!).getByRole("button", { name: "Cancelar" }));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.queryByText(/Os personagens perdem/)).not.toBeInTheDocument();
   });

@@ -1,3 +1,4 @@
+import { touchArea } from "../../../../styles/touchArea";
 import { useState } from "react";
 import styled from "styled-components";
 import Badge from "../../../../components/ions/Badge";
@@ -7,6 +8,7 @@ import { iconButtonFx, iconFxTransition, selfIconFx } from "../../../../styles/i
 import { alpha, colors } from "../../../../styles/tokens";
 import type { CharacterRow } from "./characterRow";
 import CharacterRowCard from "./CharacterRowCard";
+import { OptionalNote } from "./formControls";
 import EyeIcon from "./EyeIcon";
 
 export type ApplyToChange = { recipientIds: string[]; seers: string[] };
@@ -25,6 +27,7 @@ type Props = {
   mode?: "recipients" | "seersOnly";
   title?: string;
   defaultOpen?: boolean;
+  single?: "holder" | "controller";
 };
 
 const plural = (n: number) => `${n} ${n === 1 ? "personagem" : "personagens"}`;
@@ -35,9 +38,10 @@ const plural = (n: number) => `${n} ${n === 1 ? "personagem" : "personagens"}`;
  */
 export default function ApplyToBox({
   rows, recipientIds, seers, showSeers, alreadyHasIds, onChange,
-  mode = "recipients", title = "Aplicar em", defaultOpen = false,
+  mode = "recipients", title = "Aplicar em", defaultOpen = false, single,
 }: Props) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(defaultOpen || (!!single && !recipientIds.length));
+  const mark = single === "holder" ? "Segura" : single === "controller" ? "Controla" : "Recebe";
   const recipientsMode = mode === "recipients";
   const shown = recipientsMode ? recipientIds : seers;
   const names = rows.filter((r) => shown.includes(r.characterId)).map((r) => r.name);
@@ -45,6 +49,12 @@ export default function ApplyToBox({
 
   const toggleRecipient = (row: CharacterRow) => {
     const has = recipientIds.includes(row.characterId);
+    if (single) {
+      const clear = has && single === "controller";
+      onChange({ recipientIds: clear ? [] : [row.characterId], seers: [] });
+      setOpen(clear);
+      return;
+    }
     const nextRecipients = has ? recipientIds.filter((id) => id !== row.characterId) : [...recipientIds, row.characterId];
     // Quem passa a receber já vem com o olho marcado; desmarcar quem recebe não tira o olho.
     const nextSeers = !has && !row.isNpc && !seers.includes(row.characterId) ? [...seers, row.characterId] : [...seers];
@@ -58,19 +68,20 @@ export default function ApplyToBox({
   return (
     <Box>
       <Summary type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <SummaryTitle>{title}</SummaryTitle>
+        <SummaryTitle>{title}{single === "controller" && <> <OptionalNote>(opcional)</OptionalNote></>}</SummaryTitle>
         <SummaryNames>
-          <span>{names.join(", ")}</span>
-          <small>{plural(names.length)}</small>
+          <span>{single && names.length === 0 ? "escolha na lista" : names.join(", ")}</span>
+          {single ? names.length > 0 && <small>{rows.find((r) => shown.includes(r.characterId))?.className}</small>
+            : <small>{plural(names.length)}</small>}
         </SummaryNames>
         <Arrow><ExpandButton isExpanded={open} /></Arrow>
       </Summary>
       {open && (
-        <List>
+        <List role={single ? "radiogroup" : undefined} aria-label={single ? title : undefined}>
           <Head $columns={columns}>
             <span>Personagem</span>
             {showSeers && <span>Vê</span>}
-            {recipientsMode && <span>Recebe</span>}
+            {recipientsMode && <span>{mark}</span>}
           </Head>
           {rows.map((row) => {
             const hasIt = alreadyHasIds.includes(row.characterId);
@@ -107,9 +118,9 @@ export default function ApplyToBox({
                       <Has>já aplicado</Has>
                     ) : (
                       <CheckBox
-                        role="checkbox"
+                        role={single ? "radio" : "checkbox"}
                         aria-checked={receives}
-                        aria-label={`Recebe ${row.name}`}
+                        aria-label={`${mark} ${row.name}`}
                         $on={receives}
                         onClick={() => toggleRecipient(row)}
                       >
@@ -140,8 +151,7 @@ const Summary = styled.button`
   width: 100%;
   min-height: 44px;
   box-sizing: border-box;
-  /* A seta cai na coluna das caixas da lista (48 px de coluna; a seta tem 42). */
-  padding: 5px 11px 5px 12px;
+  padding: 5px 10px 5px 12px;
   border: 0;
   background: none;
   color: ${colors.textPrimary};
@@ -171,7 +181,7 @@ const Arrow = styled.span`
   flex: none;
   line-height: 0;
 
-  img { width: 42px; height: 32px; }
+  img { width: 36px; height: 27px; }
 `;
 
 const List = styled.div`
@@ -204,7 +214,7 @@ const Cell = styled.div`
 
 // A caixa vazia tem 26 px; o check (40 px) fica centrado nela e vaza por igual para os quatro lados.
 const CheckBox = styled.button.attrs({ type: "button" })<{ $on: boolean }>`
-  position: relative;
+  ${touchArea}
   width: 26px;
   height: 26px;
   padding: 0;

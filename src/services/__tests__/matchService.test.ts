@@ -381,6 +381,12 @@ describe("matchService", () => {
       expect(result.scenes[0].rounds[0].turns.map((t) => t.statusEffects)).toEqual([[], []]);
     });
 
+    it("normalizes absent or null automatic tests from older turns", async () => {
+      history({ scenes: [scene([turn({ automaticTests: null }), turn({ uuid: "t2" })])] });
+      const result = await matchService.getHistory(token, "m1");
+      expect(result.scenes[0].rounds[0].turns.map((t) => t.automaticTests)).toEqual([[], []]);
+    });
+
     it("keeps a statusEffect round event untouched", async () => {
       const event = { uuid: "ev2", kind: "statusEffect", createdAt: status.happenedAt, statusEffect: { ...status, revealed: false } };
       history({

@@ -4,7 +4,7 @@ import { colors } from "../../../styles/tokens";
 import type { StatusEffect } from "../combat/combatMessages";
 import type { CancelledOwnAction, DeclaredAction } from "../combat/combatReducer";
 import {
-  CAN_ACT_AGAIN_TONE, canActAgainFrom, canActAgainNotice, cancelledNotice, diffStatuses, gainNotice,
+  CAN_ACT_AGAIN_TONE, canActAgainFrom, canActAgainNotice, cancelledNotice, diffStatuses, gainNotice, warmingNotice,
 } from "./playerStatus";
 import type { TextPart } from "./playerStatus";
 import { sortStatuses, statusColor } from "./statusCatalog";
@@ -115,6 +115,12 @@ export function advanceNotices(model: NoticeModel, input: PlayerStatusNoticesInp
       if (before === after) continue;
       const { gained } = diffStatuses(before, after);
       const name = several ? c.name : undefined;
+      const cold = before?.find((e) => e.kind === "freezing" && e.params.cold?.mode === "cold");
+      const warming = cold && after.find((e) => e.id === cold.id);
+      if (warming?.params.cold?.mode && warming.params.cold.mode !== "cold") {
+        append({ parts: warmingNotice(name), tone: statusColor(warming), strong: false,
+          effects: [warming], durationMs: GAIN_NOTICE_MS });
+      }
       if (gained.length > 0) {
         const effects = sortStatuses([...gained]);
         const notice = gainNotice(effects, { characterId: c.id, nameOf: input.knownNameOf, characterName: name });

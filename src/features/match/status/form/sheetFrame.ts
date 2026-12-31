@@ -31,8 +31,6 @@ export const sheetFrame = css`
   flex-direction: column;
   background: ${colors.surfaceSidebar};
   color: ${colors.textPrimary};
-  /* Os campos do formulário apertam os respiros na folha (18 → 14 px): cabe mais sem barra. */
-  --status-form-gap: ${SHEET_GAP}px;
   ${scopedScrollbar(scrollbarPalettes.earth)}
 
   /* Celular deitado: a navegação é uma coluna à esquerda, não uma barra embaixo. */
