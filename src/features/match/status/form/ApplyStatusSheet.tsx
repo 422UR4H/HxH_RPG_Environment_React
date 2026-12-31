@@ -157,7 +157,7 @@ export default function ApplyStatusSheet({
     <ConfirmApplyStep item={item} values={form.values} recipients={recipientRows} rows={rows}
       pending={command.pending} error={command.error} onBack={() => setStep("form")} onConfirm={submit}
       onClose={onClose} inWindow={!asSheet} verb={form.verb} mixedAlias={form.mixedAlias}
-      mixedVisibility={form.mixedVisibility} blockedReason={blockedReason} />
+      mixedVisibility={form.mixedVisibility} newIds={form.newIds} blockedReason={blockedReason} />
   );
   const body = item && form && (
     <>

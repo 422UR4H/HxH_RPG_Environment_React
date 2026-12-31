@@ -2,6 +2,7 @@ import type { StatusEffect, StatusEffectParams } from "../../combat/combatMessag
 import { attributeNames, skillNames } from "../../skills/skillSubjects";
 import { joinPt } from "../playerStatus";
 import { statusLabel } from "../statusCatalog";
+import type { StatusFormValues } from "../statusForm";
 
 export const COLD = [
   ["Frio", "Água de 16 a 21 °C, ou ar perto de 0 °C com a roupa molhada", "10 minutos", "4 horas"],
@@ -43,6 +44,14 @@ export function causedLabel(step: number) {
   if (step === 0) return STEPS[0];
   if (step === 5) return `tudo, até ${STEPS[5]}`;
   return joinPt(caused.slice(0, step).flat().map(statusLabel));
+}
+
+export function coldStartSummary({ coldBar, coldStep }: Pick<StatusFormValues, "coldBar" | "coldStep">) {
+  if (coldBar === 0 && coldStep === 0) return "do zero";
+  const parts = [];
+  if (coldBar !== undefined) parts.push(`barra em ${coldBar}`);
+  if (coldStep) parts.push(`já causou ${causedLabel(coldStep)}`);
+  return parts.join(", ");
 }
 
 function duration(seconds: number) {

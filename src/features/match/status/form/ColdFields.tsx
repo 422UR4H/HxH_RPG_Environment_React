@@ -13,7 +13,7 @@ import { Field, FieldHelp, FieldLabel, HelpLine, Segmented } from "./formControl
 import { touchArea } from "./touchArea";
 import NumberStepper from "./NumberStepper";
 import ColdTable from "./ColdTable";
-import { COLD, WARM, warmModes, STEPS, causedLabel, countdown } from "./coldStatus";
+import { COLD, WARM, warmModes, STEPS, causedLabel, coldStartSummary, countdown } from "./coldStatus";
 
 type Props = {
   values: StatusFormValues;
@@ -203,7 +203,7 @@ function Start({ values, onChange }: Props) {
     <FoldBox $open={open}>
       <FoldHead type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         <FoldLabel>Ponto de partida</FoldLabel>
-        <FoldText>{open ? "" : "do zero"}</FoldText>
+        <FoldText>{open ? "" : coldStartSummary(values)}</FoldText>
         <FoldArrow>
           <ExpandButton isExpanded={open} />
         </FoldArrow>

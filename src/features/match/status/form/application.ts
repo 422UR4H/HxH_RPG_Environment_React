@@ -20,12 +20,16 @@ type Context = {
 export function application({ item, draft, recipients, statusEffects, rows, ownerOf, seers }: Context) {
   const base = defaultValues(item);
   base.seers = seers;
-  const existing = addsUp(item.kind)
-    ? recipients.map((id) => matchingEffect(statusEffects[id], item)).filter((effect) => effect !== undefined)
+  const targets = addsUp(item.kind)
+    ? recipients.map((id) => ({ id, effect: matchingEffect(statusEffects[id], item) }))
     : [];
+  const existing = targets.map(({ effect }) => effect).filter((effect) => effect !== undefined);
   const adding = existing.length > 0;
   const allAdding = adding && existing.length === recipients.length;
+  // No lote misto quem ainda não tem o efeito entra sem apelido e com o público padrão do tipo.
+  const newIds = adding ? targets.filter(({ effect }) => !effect).map(({ id }) => id) : [];
   const saved = existing.map(fromEffect);
+  if (newIds.length) saved.push(base);
   const aliasChanged = draft.alias !== undefined;
   const visibilityChanged = draft.whoSees !== undefined || draft.seers !== undefined;
   const mixedAlias = !aliasChanged && saved.some((s) => s.alias !== saved[0].alias);
@@ -54,11 +58,10 @@ export function application({ item, draft, recipients, statusEffects, rows, owne
   const verb = allAdding ? "Somar" : rollsOnServer(values) ? "Rolar e aplicar" : "Aplicar";
   const unchanged = allAdding && item.kind === "stunned" && !payload.params.points
     && existing.every((effect) => matchesMetadata(effect, payload));
-  const sums = !adding ? [] : recipients.map((id) => {
-    const effect = matchingEffect(statusEffects[id], item);
+  const sums = !adding ? [] : targets.map(({ id, effect }) => {
     const field = item.kind === "stunned" ? "points" : "intensity";
     const before = effect?.params[field] ?? 0;
     return { id, before, after: before + (values[field] ?? 0) };
   });
-  return { values, payload, verb, sums, mixedAlias, mixedVisibility, unchanged };
+  return { values, payload, verb, sums, newIds, mixedAlias, mixedVisibility, unchanged };
 }

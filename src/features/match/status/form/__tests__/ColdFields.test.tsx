@@ -38,3 +38,25 @@ it("opens the cold table above the form and returns without editing", () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(onChange).not.toHaveBeenCalled();
 });
+
+it("summarizes the cold starting point after folding in portrait", () => {
+  const original = window.matchMedia;
+  const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...original(query), matches: query.includes("portrait"),
+  }));
+  try {
+    const onChange = vi.fn();
+    const { rerender } = render(<ColdFields values={values} onChange={onChange} />);
+    const fold = screen.getByRole("button", { name: /Ponto de partida/ });
+    expect(fold).toHaveTextContent("do zero");
+    fireEvent.click(fold);
+    rerender(<ColdFields values={{ ...values, coldBar: 20, coldStep: 5 }} onChange={onChange} />);
+    fireEvent.click(fold);
+    expect(fold).toHaveTextContent("barra em 20, já causou tudo, até Inconsciente");
+    expect(fold).not.toHaveTextContent("do zero");
+    rerender(<ColdFields values={{ ...values, coldStep: 1 }} onChange={onChange} />);
+    expect(fold).toHaveTextContent("barra em 0, já causou Lento e Tato prejudicado");
+  } finally {
+    media.mockRestore();
+  }
+});

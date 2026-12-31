@@ -75,10 +75,10 @@ export function useMatchCombat({
   // Espelho SÍNCRONO dos envios ainda sem ack, na ordem de envio. O reducer tem a mesma fila
   // (`declared` com status `sending`), mas o `state` que esta closure enxerga é o do último
   // render: dois acks no mesmo tick leriam a mesma cabeça. O ref anda junto com o socket.
-  // Entre turn_closed e turn_opened (ou round_closed) ainda é o mesmo comando do mestre.
-  const [advancing, setAdvancing] = useState(false);
   const unackedRef = useRef<Array<{ actorId: string; fromComposer: boolean }>>([]);
 
+  // O fechamento pode cancelar a ação antecipada sem abrir outro turno nem terminar o round.
+  const [advance, setAdvance] = useState<{ pulledId?: string }>();
   const mapRevision = useRef(0);
   const ws = useMatchWs({
     matchUuid,
@@ -96,7 +96,9 @@ export function useMatchCombat({
     },
     onCombatMessage: (msg, serverAt) => {
       if (msg.type === "turn_opened" || msg.type === "round_closed" || msg.type === "match_full_state") {
-        setAdvancing(false);
+        setAdvance(undefined);
+      } else if (msg.type === "action_cancelled") {
+        setAdvance((pending) => pending?.pulledId === msg.payload.actionId ? undefined : pending);
       }
       if (msg.type === "match_full_state") unackedRef.current = [];
       const acked = msg.type === "action_enqueued" ? unackedRef.current.shift() : undefined;
@@ -117,7 +119,7 @@ export function useMatchCombat({
     onMasterActionEnqueued: () => onHistoryChangedRef.current?.(),
     onMasterActionRecorded: () => onHistoryChangedRef.current?.(),
     onWsError: (e) => {
-      if (e.sentType === "open_next_action" || e.sentType === "pull_action") setAdvancing(false);
+      if (e.sentType === "open_next_action" || e.sentType === "pull_action") setAdvance(undefined);
       if (e.sentType === "enqueue_action") unackedRef.current.shift();
       dispatch({ type: "WS_ERROR", payload: { ...e, at: Date.now() } });
     },
@@ -202,12 +204,12 @@ export function useMatchCombat({
       enqueueAction,
       openNextAction: () => {
         const sent = sendOpenNextAction();
-        if (sent) setAdvancing(true);
+        if (sent) setAdvance({});
         return sent;
       },
       pullAction: (id: string) => {
         const sent = sendPullAction(id);
-        if (sent) setAdvancing(true);
+        if (sent) setAdvance({ pulledId: id });
         return sent;
       },
       cancelAction,
@@ -243,7 +245,7 @@ export function useMatchCombat({
 
   return {
     state,
-    roundModeBlocked: state.openTurn != null || advancing,
+    roundModeBlocked: state.openTurn != null || advance !== undefined,
     status: ws.status,
     reconnect: ws.reconnect,
     send,

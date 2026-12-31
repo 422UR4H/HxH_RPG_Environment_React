@@ -115,9 +115,11 @@ o conjunto completo do tipo. O servidor conserva a reserva e os contadores.
 - **Intensidade** começa em 10 para Sangrando, Queimando e Envenenado. O mínimo é 1 ao aplicar. Salvar com
   intensidade 0 usa a edição para fazer o último desconto de Vida e tirar o status. Tirar diretamente dispensa o desconto.
 - **Somar** vale para esses três tipos e para Atordoado, que soma pontos e conta o vazio como zero. Cada alvo tem
-  sua prévia. Se só parte dos alvos já tem o efeito, o botão continua Aplicar. Apelidos e listas iguais aparecem
-  preenchidos. Se diferem, o formulário indica que cada um mantém o seu. O comando só inclui os campos tocados,
-  inclusive `alias: ""` para limpar. Uma soma sem alteração fecha localmente.
+  sua prévia. Se só parte dos alvos já tem o efeito, o botão continua Aplicar. Para comparar apelidos e visibilidade,
+  quem vai receber um efeito novo entra sem apelido e com o público padrão do tipo. Valores iguais aparecem
+  preenchidos. Se diferem, o formulário indica que cada um mantém o seu e o Confira identifica quem recebe
+  os valores padrão. O comando só inclui os campos tocados, inclusive `alias: ""` para limpar. Uma soma sem
+  alteração fecha localmente.
 - **Lento** usa `disadvantage` de 1 a 10. Sentido prejudicado e Debilitado aceitam 0 a 10, desde que haja alguma
   penalidade quando a desvantagem for zero. Sentido anulado omite os dois, inclusive zeros. Tato sempre leva `faces`.
   O campo Como sai começa no fim da causa e também aceita tratamento ou testes. Só Com testes envia `recoveryTest`
@@ -135,7 +137,8 @@ o conjunto completo do tipo. O servidor conserva a reserva e os contadores.
   assim como manter uma CD já rolada na edição. Quem vê a CD começa em Todos, depois do teste (`afterRoll`).
 - **Congelando** está em Sobrevivência. No frio, escolhe-se intensidade de 1 a 5 ou o intervalo Nen em segundos.
   Aquecer pede uma barra positiva e envia apenas o modo de aquecimento como ritmo. O ponto de partida (barra e efeitos
-  anteriores) só entra na aplicação. Na edição, Como está agora reflete o valor salvo, com tempo calculado a partir
+  anteriores) só entra na aplicação. A caixa recolhida e o Confira resumem a barra e os efeitos escolhidos por nome.
+  Na edição, Como está agora reflete o valor salvo, com tempo calculado a partir
   do último estado recebido. A tabela do frio é uma janela de consulta. Ver [Status na mesa](status-na-mesa.md).
 - **Quem vê (R4, o "padrão"):** a opção igual ao padrão do kind (§3: kind público → "Todos"; escondido → "Mestre e
   alvo") leva o selo "padrão" e, escolhida, manda `{"mode":"default"}`. As exceções cruzam: "Mestre e alvo" manda

@@ -500,6 +500,40 @@ describe("status parameters", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["bleeding", /^Sangrando/, "O mestre e Kurapika"],
+    ["burning", /^Queimando/, "Todos"],
+  ] as const)("shows the creation defaults only for the new recipient of %s", (kind, label, audience) => {
+    const saved: StatusEffect = {
+      ...effect(kind), alias: "Ferida", params: { intensity: 3 }, visibility: { mode: "players", playerIds: [] },
+    };
+    const { send } = setup({ statusEffects: { c1: [saved] } });
+    click(label);
+    click(/Aplicar em/);
+    fireEvent.click(screen.getByLabelText("Recebe Kurapika"));
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    expect(screen.getAllByText(/cada um mantém o seu/i)).toHaveLength(2);
+    click("Aplicar nos 2 personagens");
+    expect(screen.getByText(/Kurapika · sem apelido/)).toBeVisible();
+    expect(screen.getByText(/Kurapika · .*\(padrão\)/)).toHaveTextContent(audience);
+    click("Aplicar nos 2");
+    expect(send.mock.calls[0][0]).toStrictEqual({ characterIds: ["c1", "c3"], kind, params: { intensity: 10 } });
+  });
+
+  it("confirms the cold starting point with the selected effects by name", () => {
+    const { send } = setup();
+    click(/^Congelando/);
+    click("Aumentar");
+    fireEvent.click(screen.getByRole("combobox", { name: "O que o frio já causou" }));
+    fireEvent.click(screen.getByRole("option", { name: "Inconsciente" }));
+    fireEvent.click(screen.getByRole("button", { name: /Aplicar em/, expanded: false }));
+    fireEvent.click(screen.getByLabelText("Recebe Kurapika"));
+    click("Aplicar nos 2 personagens");
+    expect(screen.getByText(/barra em 1, já causou tudo, até Inconsciente/)).toBeVisible();
+    click("Aplicar nos 2");
+    expect(send.mock.calls[0][0].params.cold).toEqual({ mode: "cold", bar: 1, step: 5 });
+  });
+
   it("opts out of the prone companion only at application time", () => {
     const { send } = setup();
     click(/^Inconsciente/);

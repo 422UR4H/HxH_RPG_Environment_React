@@ -7,7 +7,7 @@ import { joinPt } from "../../../../utils/joinPt";
 import type { WsError } from "../../combat/combatErrorMessages";
 import { diceTerms } from "../../skills/diceTerms";
 import { subjectLabel } from "../../skills/skillSubjects";
-import { WARM, warmModes } from "./coldStatus";
+import { coldStartSummary, WARM, warmModes } from "./coldStatus";
 import { confirmApplyLabel, toParams, type StatusFormValues, type StatusPickerItem } from "../statusForm";
 import type { CharacterRow } from "./characterRow";
 import { DOMAIN_LABELS, DOMAIN_ORDER } from "./domains";
@@ -31,6 +31,7 @@ type Props = {
   verb: string;
   mixedAlias: boolean;
   mixedVisibility: boolean;
+  newIds: readonly string[];
   blockedReason?: string;
 };
 
@@ -63,7 +64,7 @@ function paramSummary(v: StatusFormValues, rows: readonly CharacterRow[]): strin
       } else {
         parts.push("se aquecendo", WARM[warmModes.indexOf(v.coldMode)][0].toLowerCase());
       }
-      if (v.coldBar) parts.push(`barra em ${v.coldBar}`);
+      if (v.coldBar || v.coldStep) parts.push(coldStartSummary(v));
       break;
     case "slowed":
       parts.push(`desvantagem ${v.disadvantage}`);
@@ -132,8 +133,10 @@ function whoSeesSummary(v: StatusFormValues, recipients: readonly CharacterRow[]
 
 /** O "Confira" antes de aplicar em mais de um personagem. */
 export default function ConfirmApplyStep({
-  item, values, recipients, rows, pending, error, onBack, onConfirm, onClose, inWindow, verb, mixedAlias, mixedVisibility, blockedReason,
+  item, values, recipients, rows, pending, error, onBack, onConfirm, onClose, inWindow, verb, mixedAlias, mixedVisibility, newIds, blockedReason,
 }: Props) {
+  const created = recipients.filter((r) => newIds.includes(r.characterId));
+  const names = joinPt(created.map((r) => r.name));
   const parts = paramSummary(values, rows);
   const alias = values.alias.trim();
   const footer = (
@@ -152,6 +155,7 @@ export default function ConfirmApplyStep({
         <b>{item.name}</b>
         {parts.map((p) => `, ${p}`).join("")}
         {mixedAlias && ", apelido: cada um mantém o seu"}
+        {mixedAlias && names && <div>{names} · sem apelido</div>}
         {alias && <>, apelido <i>{alias}</i></>}
       </div>
       <Label>Em quem</Label>
@@ -164,7 +168,10 @@ export default function ConfirmApplyStep({
         ))}
       </Mini>
       <Label>Quem vê</Label>
-      <div>{mixedVisibility ? "cada um mantém o seu" : whoSeesSummary(values, recipients, rows)}</div>
+      <div>
+        {mixedVisibility ? "cada um mantém o seu" : whoSeesSummary(values, recipients, rows)}
+        {mixedVisibility && names && <div>{names} · {whoSeesSummary(values, created, rows)} (padrão)</div>}
+      </div>
     </Summary>
   );
   const errorBox = error && <ErrorBox role="alert">{error.message}</ErrorBox>;

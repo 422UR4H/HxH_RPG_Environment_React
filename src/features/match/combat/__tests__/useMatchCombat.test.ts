@@ -545,3 +545,13 @@ it.each(["open_next_action", "pull_action"])("holds the mode switch across both 
   act(() => ws.emit("round_closed",{roundMode:"Free"}));
   expect(result.current.roundModeBlocked).toBe(false);
 });
+
+it.each(["other", "pulled"])("releases the switch only for a cancelled pull (cancelled %s)", (actionId) => {
+  const { result, ws } = mount();
+  act(() => ws.emit("match_full_state", { roundMode: "Free", bars: { seq: 1 }, openTurn: { turnId: "a", actorId: "c" } }));
+  act(() => { result.current.send.pullAction("pulled"); });
+  act(() => ws.emit("action_cancelled", { actionId }));
+  expect(result.current.roundModeBlocked).toBe(true);
+  act(() => ws.emit("turn_closed", { turnId: "a" }));
+  expect(result.current.roundModeBlocked).toBe(actionId !== "pulled");
+});
