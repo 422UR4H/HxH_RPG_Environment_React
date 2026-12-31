@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { ClockState } from "../clock/clockMessages";
 import { useClockAccount } from "../clock/useClockAccount";
 import { useMatchWs } from "../../../hooks/useMatchWs";
 import { combatReducer, initialCombatState } from "./combatReducer";
@@ -44,8 +45,9 @@ let localSeq = 0;
  * As mensagens que o servidor só emite depois de gravar o que o histórico mostra. Inclui
  * `status_effects_updated`: um status mudado fora de turno entra em `rounds[].events` na hora.
  */
+const TICK_TYPES = new Set(["status_effects_updated", "character_hp_changed", "automatic_tests"]);
 const HISTORY_TYPES = new Set([
-  "turn_closed", "scene_changed", "round_mode_changed", "round_closed", "status_effects_updated",
+  "turn_closed", "scene_changed", "round_mode_changed", "round_closed", ...TICK_TYPES,
 ]);
 // Só estas mudanças do relógio viram linha no histórico; play/round/limit/scene/end não.
 const HISTORY_CLOCK_KINDS = new Set(["start", "adjust", "set", "pause"]);
@@ -68,6 +70,18 @@ export function useMatchCombat({
   onAcceptedRef.current = onComposerSendAccepted;
   const onHistoryChangedRef = useRef(onHistoryChanged);
   onHistoryChangedRef.current = onHistoryChanged;
+  // O relógio e a primeira cobrança podem chegar antes do próximo render.
+  const historyClock = useRef<ClockState | undefined>(undefined);
+  const historyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelHistoryTimer = useCallback(() => {
+    clearTimeout(historyTimer.current);
+    historyTimer.current = undefined;
+  }, []);
+  const refreshHistory = useCallback(() => {
+    cancelHistoryTimer();
+    onHistoryChangedRef.current?.();
+  }, [cancelHistoryTimer]);
+
   const onFullStateRef = useRef(onFullState);
   onFullStateRef.current = onFullState;
   const onNpcAddedRef = useRef(onNpcAdded);
@@ -92,7 +106,7 @@ export function useMatchCombat({
         mapRevision.current = revision;
         clock.changedMap();
         dispatch({ type: "MAP_CHANGED" });
-        onHistoryChangedRef.current?.();
+        refreshHistory();
       }
       mapHandlers.onMapFullState?.(board);
     },
@@ -106,22 +120,31 @@ export function useMatchCombat({
       }
       if (msg.type === "match_full_state") unackedRef.current = [];
       const acked = msg.type === "action_enqueued" ? unackedRef.current.shift() : undefined;
-      dispatch({
+      if (msg.type !== "automatic_tests") dispatch({
         ...msg,
         at: serverAt,
         receivedAt: Date.now(),
         ...(msg.type === "match_full_state" || msg.type === "action_restored" || msg.type === "reaction_restored" ? { declaredSource } : {}),
       } as CombatAction);
       if (acked?.fromComposer) onAcceptedRef.current?.(acked.actorId);
-      const historyChanged =
-        HISTORY_TYPES.has(msg.type) ||
-        (msg.type === "clock_changed" && HISTORY_CLOCK_KINDS.has(msg.payload.change.kind));
-      if (historyChanged) onHistoryChangedRef.current?.();
-      if (msg.type === "match_full_state") onFullStateRef.current?.();
+      if (msg.type === "clock_changed" || msg.type === "match_full_state") {
+        const next = msg.payload.clock;
+        if (next && (!historyClock.current || next.seq >= historyClock.current.seq)) historyClock.current = next;
+      }
+      if (msg.type === "match_full_state") {
+        cancelHistoryTimer(); // A própria reconexão já relê o histórico.
+        onFullStateRef.current?.();
+      } else if (historyClock.current?.running && TICK_TYPES.has(msg.type)) {
+        // Janela fixa desde a primeira mudança. Os segundos seguintes não adiam a leitura.
+        historyTimer.current ??= setTimeout(refreshHistory, 5000);
+      } else if (HISTORY_TYPES.has(msg.type) ||
+        (msg.type === "clock_changed" && HISTORY_CLOCK_KINDS.has(msg.payload.change.kind))) {
+        refreshHistory();
+      }
     },
     onNpcAdded: (id) => onNpcAddedRef.current?.(id),
-    onMasterActionEnqueued: () => onHistoryChangedRef.current?.(),
-    onMasterActionRecorded: () => onHistoryChangedRef.current?.(),
+    onMasterActionEnqueued: refreshHistory,
+    onMasterActionRecorded: refreshHistory,
     onWsError: (e) => {
       if (clock.retryStale(e)) return;
       if (e.sentType === "open_next_action" || e.sentType === "pull_action") setAdvance(undefined);
@@ -129,6 +152,10 @@ export function useMatchCombat({
       dispatch({ type: "WS_ERROR", payload: { ...e, at: Date.now() } });
     },
   });
+  useEffect(() => {
+    if (ws.status !== "connected") cancelHistoryTimer();
+    return cancelHistoryTimer;
+  }, [matchUuid, token, ws.status, cancelHistoryTimer]);
   const clock = useClockAccount(ws.sendClockCommand, ws.status === "connected");
   const { request } = clock;
   const {

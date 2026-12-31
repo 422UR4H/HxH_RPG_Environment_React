@@ -177,13 +177,16 @@ Quem lê, só no jogador (a página do mestre continua com `live.npcMap`):
 
 ## Status no histórico e Revelar
 
-Tipos em `types/matchHistory.ts`; `services/normalizeMatchHistory.ts` (usado por `matchService.getHistory`)
-garante `characters: {}` e `turns[].statusEffects: []` quando o fio omite ou manda `null`.
+Os tipos ficam em `types/matchHistory.ts`. Na leitura de `matchService.getHistory`, o
+`normalizeMatchHistory` trata `characters` ausente ou nulo como objeto vazio e garante listas
+para `turns[].statusEffects` e `turns[].automaticTests`, inclusive em turnos antigos.
 
-- **Onde cada evento fica** (`historyRows.ts`/`historyLines.ts`): `rounds[].events` com `kind: "statusEffect"` vira
-  uma linha própria (`kind: "status"`, com o visual do card `master`). `turns[].statusEffects` entram **dentro do
-  card do turno**, como detalhes na ordem de `happenedAt`, depois das master actions. O `actionId` é ignorado:
-  a tela nunca diz qual ação causou o status.
+- **Onde cada evento fica** (`historyRows.ts`, `historyLines.ts`). Um evento de status fora de turno
+  ganha linha própria com o visual do cartão do mestre, salvo se estiver ligado a uma cobrança
+  visível. Dentro do turno, as mudanças entram em ordem de `happenedAt` depois das ações do mestre.
+  O teste automático do golpe ocupa a linha do Atordoado que criou ou somou, preservando o
+  “Revelar”. O `against` identifica o efeito. O `actionId` permite distingui-lo de uma aplicação
+  anterior no mesmo turno. Quem aguentou o golpe também ganha uma linha com o teste.
 - **Texto:** `applied` "{Nome} ficou {estado}."; `edited` "{Rótulo} de {Nome} mudou."; `removed` "{Nome} não está
   mais {estado}." Morto: "{Nome} morreu." / "{Nome} voltou à vida." Com número ou apelido a linha ganha
   " ({Rótulo} {número} · {apelido})". Nomes: `historyNameOf(characters, nameOf)` (o `characters` do histórico
@@ -206,8 +209,37 @@ garante `characters: {}` e `turns[].statusEffects: []` quando o fio omite ou man
   `MasterStatusEditor` (`onRemoved(effect, characterId)`), que embrulha o envio da remoção (`sendRemove`) e
   centraliza o fechamento; o `kind` vem do efeito guardado no envio. Recusa do servidor, efeito que some sem remoção
   enviada daqui, e Cancelar enquanto o "Tirando…" está pendente **não** perguntam.
-- **Relê o histórico** em `status_effects_updated` (`HISTORY_TYPES` em `useMatchCombat`), nas duas páginas: status
-  fora de turno entram em `rounds[].events` na hora.
+
+### Cobranças de status
+
+`historyRows` liga os eventos de status à cobrança pelo `tickId`. Agrupa apenas cobranças
+consecutivas de tempo real com a mesma situação de devolução. Uma linha entre elas interrompe
+o grupo. A cobrança do fim do round vem logo depois de “Fim da rodada”, quando há esse marcador.
+Num recuo parcial, a cobrança devolvida e a que continua valendo têm ids distintos mesmo
+com `createdAt` igual. Só a primeira traz os testes e as alterações originais.
+
+`historyTicks.ts` soma a duração dos trechos de história com `diffSeconds` e reúne as informações
+por personagem. `StatusTickCard` mostra a perda de Vida que o servidor entregou ao leitor e indica
+a morte mesmo quando a perda é zero. A faixa vermelha indica perda ou morte. Em cobrança devolvida,
+o cartão fica tracejado e a perda e a morte ficam riscadas. Os testes e as mudanças de status
+continuam valendo. Cobrança sem informação visível fica fora da lista.
+
+As edições de um mesmo efeito ocupam uma linha, com o número do evento anterior quando disponível.
+Para pontos de recuperação, também é possível obter o valor anterior somando ao saldo final os
+testes do efeito. A tela nunca deduz a Vida, a CD ou a barra de frio. Um teste fica junto do
+efeito correspondente ou sozinho quando o evento está ausente. Com dois ou mais no mesmo
+personagem, o botão “N testes” abre a lista na ordem do servidor. A sobra de recuperação
+(`leftover`) indica o bônus de velocidade no próximo ato.
+
+O motivo da pausa vem de `clockRealTime.reason`. Com `dying`, o mestre lê que o tempo parou
+antes de uma morte. Com `awaitingMaster`, o jogador lê que o tempo parou esperando o mestre.
+Sem motivo, a linha só informa a pausa.
+
+`useMatchCombat` relê o histórico ao receber `character_hp_changed`, `status_effects_updated`
+ou `automatic_tests`. Em tempo real, a primeira dessas mensagens abre uma janela fixa de cinco
+segundos para uma única leitura. A pausa força uma leitura imediata e cancela a pendente.
+A desconexão e a saída da mesa também cancelam o temporizador. Ao reconectar, `useGameTable`
+relê o histórico com o estado completo.
 
 ## Cancelamento da própria ação (`cancelledOwn`, `cancelRequested`)
 
@@ -259,7 +291,7 @@ entrada sai do estado.
   Personagens. Pendente de decisão do PO (pergunta c nas notas).
 - **Balão `beside`** não tem limite vertical (pode vazar pelo topo se o item estiver muito no alto) e mede só na
   montagem e no `resize`; o `RevealDialog` não fecha com Escape nem prende o foco (igual aos outros diálogos da mesa);
-  o botão "Revelar" tem ~24 px de altura.
+  o desenho do botão "Revelar" tem cerca de 24 px de altura, com área de toque de 44 px.
 - **`controllerId` no histórico ainda vaza no back:** o histórico nomeia o controlador de um Controlado Escondido
   (pelo `characters`). Pendência do back (PR #119); o front não filtra.
 - **`alpha()` da luz:** ele supõe cor em hex de 6 dígitos (vale para todos os `statusColor`

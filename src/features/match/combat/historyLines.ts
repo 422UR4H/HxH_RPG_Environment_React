@@ -2,7 +2,9 @@ import { UNKNOWN_NAME } from "../status/visibleRoster";
 import type { GridKind } from "../../../types/tacticalMap";
 import type { TableEvent } from "./combatReducer";
 import type { ResolutionTarget, SceneCategory, WallTurnResult } from "./combatMessages";
-import type { HistoryCharacters, HistoryMasterAction, HistoryMove, HistoryStatusEvent, HistoryTurn } from "../../../types/matchHistory";
+import { automaticTestText, tickLine } from "./historyTicks";
+import type { TickLine } from "./historyTicks";
+import type { HistoryAutomaticTest, HistoryCharacters, HistoryMasterAction, HistoryMove, HistoryStatusEvent, HistoryTurn } from "../../../types/matchHistory";
 import { joinPt } from "../../../utils/joinPt";
 import { statusState } from "../status/playerStatus";
 import { blockedByNoun, statusLabel, statusNumber } from "../status/statusCatalog";
@@ -34,7 +36,7 @@ export type HistoryCardKind =
 export type RevealAction = { effectId: string; label: string };
 
 /** O que a linha diz sobre revelar: botão(ões) ou o "revelado" miúdo. A página só decide se mostra o botão. */
-type Revealable = { reveal?: RevealAction[]; revealed?: boolean };
+export type Revealable = { reveal?: RevealAction[]; revealed?: boolean };
 
 /** Uma linha de detalhe dentro do card do turno: master action ou mudança de status. */
 export type HistoryDetail = { text: string } & Revealable;
@@ -43,7 +45,8 @@ export type HistoryDetail = { text: string } & Revealable;
  * `details`: o que vai junto da linha — as master actions e os status feitos dentro de um turno.
  * `concealed`: o turno traz a marca "Escondido" (só o mestre recebe `concealedBy`).
  */
-export type HistoryLine = { kind: HistoryCardKind; text: string; details?: HistoryDetail[]; concealed?: boolean } & Revealable;
+export type HistoryLine = ({ kind: HistoryCardKind; text: string } | TickLine) &
+  { details?: HistoryDetail[]; concealed?: boolean } & Revealable;
 
 /** O nome de um personagem no histórico: primeiro o `characters` que o servidor mandou, depois o da página. */
 export function historyNameOf(
@@ -187,6 +190,31 @@ function moveText(move: HistoryMove, gridKind: GridKind): string {
   return move.position ? `moveu para ${formatSlot(move.position, gridKind)} (${move.category})` : `moveu (${move.category})`;
 }
 
+function hitDetail(test: HistoryAutomaticTest, nameOf: (id: string) => string, event?: HistoryStatusEvent): HistoryDetail {
+  const who = nameOf(test.characterId);
+  const result = automaticTestText(test);
+  const points = event?.statusEffect.params.points;
+  const stun = points === undefined ? "" : ` (Atordoado ${points})`;
+  const text = test.passed ? `${who} aguentou: ${result}.` : `${who} ficou atordoado: ${result}${stun}.`;
+  return event ? { text, ...statusReveal(event) } : { text };
+}
+
+function turnStatusDetails(turn: HistoryTurn, nameOf: (id: string) => string): HistoryDetail[] {
+  const hits = turn.automaticTests.filter((test) => test.cause === "hit");
+  // O mesmo Atordoado pode ter sido aplicado antes no turno. O golpe que o soma tem actionId.
+  const linked = new Set(turn.statusEffects.filter((event) => event.actionId).map((event) => event.statusEffect.id));
+  const details = [...turn.statusEffects]
+    .sort((x, y) => Date.parse(x.happenedAt) - Date.parse(y.happenedAt))
+    .map((event) => {
+      if (event.change === "removed" || (!event.actionId && linked.has(event.statusEffect.id))) return statusDetail(event, nameOf);
+      const index = hits.findIndex((test) => test.against === event.statusEffect.id);
+      if (index < 0) return statusDetail(event, nameOf);
+      const [hit] = hits.splice(index, 1);
+      return hitDetail(hit, nameOf, event);
+    });
+  return [...details, ...hits.map((test) => hitDetail(test, nameOf))];
+}
+
 /** Um turno fechado como o REST o guarda (já projetado para quem pede). */
 function turnLine(turn: HistoryTurn, nameOf: (id: string) => string, gridKind: GridKind, concealed?: ConcealedRef[]): HistoryLine {
   const a = turn.action;
@@ -207,10 +235,7 @@ function turnLine(turn: HistoryTurn, nameOf: (id: string) => string, gridKind: G
     text: `Turno de ${nameOf(a.actorId)}${what}${outcomes.length ? ` · ${outcomes.join(", ")}` : ""}`,
     details: [
       ...turn.masterActions.map((ma) => ({ text: masterActionText(ma, nameOf, gridKind) })),
-      // Em ordem de `happenedAt` (o servidor já entrega assim; o sort é estável para empates).
-      ...[...turn.statusEffects]
-        .sort((x, y) => Date.parse(x.happenedAt) - Date.parse(y.happenedAt))
-        .map((ev) => statusDetail(ev, nameOf)),
+      ...turnStatusDetails(turn, nameOf),
     ],
     ...(concealed?.length ? { concealed: true, reveal: concealedReveals(concealed, nameOf) } : {}),
   };
@@ -219,6 +244,8 @@ function turnLine(turn: HistoryTurn, nameOf: (id: string) => string, gridKind: G
 export function rowLine(row: HistoryRow, nameOf: (id: string) => string, gridKind: GridKind): HistoryLine {
   if (row.source === "live") return eventLine(row.event, nameOf, gridKind);
   switch (row.kind) {
+    case "statusTick":
+      return tickLine(row, nameOf, statusReveal);
     case "turn":
       return turnLine(row.turn, nameOf, gridKind, row.concealed);
     case "status":
@@ -233,7 +260,7 @@ export function rowLine(row: HistoryRow, nameOf: (id: string) => string, gridKin
       return { kind: "system", text: row.storyAt ? `${row.storyAt.slice(11)} · ${row.name}` : row.name };
     case "clock":
       // Mudança silenciosa (null) não vira linha com texto vazio.
-      return { kind: "system", text: noticeText(row.change) ?? "Relógio da história alterado" };
+      return { kind: "system", text: noticeText(row.change, "history") ?? "Relógio da história alterado" };
     case "master_action":
       return { kind: "master", text: masterActionText(row.masterAction, nameOf, gridKind) };
     case "action_cancelled": {

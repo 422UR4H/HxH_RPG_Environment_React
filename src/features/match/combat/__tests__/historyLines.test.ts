@@ -15,7 +15,7 @@ const line = (row: HistoryRow) => rowLine(row, nameOf, "square");
 const restTurn: HistoryTurn = {
   uuid: "t1", createdAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:01:00Z",
   action: { uuid: "a1", actorId: "c1", reactionKind: "" },
-  statusEffects: [], masterActions: [{
+  statusEffects: [], automaticTests: [], masterActions: [{
     uuid: "m1", kind: "removePiece", happenedAt: "2026-01-01T00:00:30Z",
     content: { characterId: "c2", pieceId: "p2" },
   }],
@@ -72,6 +72,20 @@ describe("rowLine", () => {
     expect(line({ ...restBase, kind: "scene", scene: { uuid: "s1", category: "battle", briefDesc: "Floresta", createdAt: "", rounds: [] } }))
       .toEqual({ kind: "system", text: "Cena: Floresta" });
     expect(line({ ...restBase, kind: "clock", change: { kind: "start" } }).kind).toBe("system");
+  });
+
+  it("uses the projected reason for pauses and never assumes a manual pause", () => {
+    expect(line({ ...restBase, kind: "clock", change: { kind: "pause", reason: "dying" } }).text)
+      .toBe("O tempo real parou antes de uma morte");
+    expect(line({ ...restBase, kind: "clock", change: { kind: "pause", reason: "awaitingMaster" } }).text)
+      .toBe("O tempo real parou, esperando o mestre");
+    expect(line({ ...restBase, kind: "clock", change: { kind: "pause" } }).text).toBe("O tempo real pausou");
+  });
+
+  it("shows a clock adjustment to the minute unless it includes seconds", () => {
+    const adjust = (to: string, deltaSeconds: number) => line({ ...restBase, kind: "clock", change: { kind: "adjust", to, deltaSeconds } });
+    expect(adjust("2000-01-01T08:31:00", 60).text).toBe("O mestre avançou o tempo 1 min — agora 01/01/2000 08:31");
+    expect(adjust("2000-01-01T08:31:01", 1).text).toContain("08:31:01");
   });
 
   it("classifies a master_action as master", () => {

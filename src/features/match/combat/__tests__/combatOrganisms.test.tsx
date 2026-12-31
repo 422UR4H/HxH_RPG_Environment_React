@@ -1062,7 +1062,7 @@ describe("EventStream", () => {
       const turn: HistoryTurn = {
         uuid: "t1", createdAt: "2026-01-01T00:01:00Z", finishedAt: "2026-01-01T00:01:30Z",
         action: { uuid: "a1", actorId: "c1", reactionKind: "" },
-        statusEffects: [], masterActions: [{
+        statusEffects: [], automaticTests: [], masterActions: [{
           uuid: "ma0", happenedAt: "2026-01-01T00:01:10Z", turnId: "t1",
           kind: "removePiece", content: { characterId: "n1", pieceId: "p1", from: [1, 1, 0] },
         } as HistoryMasterAction],
@@ -1098,18 +1098,18 @@ describe("EventStream", () => {
         targetId: ["n1", "c2"], attack: { weapon: "ThrowingDagger" },
       },
       resolution: { isSettled: true, targets: [target("n1", false, 7), target("c2", true, 0)] },
-      statusEffects: [], masterActions: [],
+      statusEffects: [], automaticTests: [], masterActions: [],
     };
     const unarmed: HistoryTurn = {
       uuid: "t2", createdAt: "2026-01-01T00:02:00Z", finishedAt: "2026-01-01T00:02:00Z",
       action: { uuid: "a2", actorId: "c2", reactionKind: "", targetId: ["n1"], attack: {}, move: { category: "Shift" } },
       resolution: { isSettled: true, targets: [target("n1", false, 0)] },
-      statusEffects: [], masterActions: [],
+      statusEffects: [], automaticTests: [], masterActions: [],
     };
     const bare: HistoryTurn = {
       uuid: "t3", createdAt: "2026-01-01T00:03:00Z",
       action: { uuid: "a3", actorId: "n1", reactionKind: "", interact: { kind: "open" } },
-      statusEffects: [], masterActions: [],
+      statusEffects: [], automaticTests: [], masterActions: [],
     };
     const history: MatchHistory = {
       characters: {}, scenes: [{
@@ -1139,7 +1139,7 @@ describe("EventStream", () => {
       uuid: "t1", createdAt: "2026-01-01T00:01:00Z", finishedAt: "2026-01-01T00:01:00Z",
       action: { uuid: "a1", actorId: "n1", reactionKind: "", targetId: ["c1", "c2"], attack: {} },
       resolution: { isSettled: true, targets: [fled("c1", [7, 6, 0]), fled("c2")] },
-      statusEffects: [], masterActions: [],
+      statusEffects: [], automaticTests: [], masterActions: [],
     };
     const history: MatchHistory = {
       characters: {}, scenes: [{
@@ -1160,7 +1160,7 @@ describe("EventStream", () => {
     const turnWithMaster: HistoryTurn = {
       uuid: "t1", createdAt: "2026-01-01T00:01:00Z", finishedAt: "2026-01-01T00:01:30Z",
       action: { uuid: "a1", actorId: "c1", reactionKind: "" },
-      statusEffects: [], masterActions: [{ ...inTurn, turnId: "t1" }],
+      statusEffects: [], automaticTests: [], masterActions: [{ ...inTurn, turnId: "t1" }],
     };
     const event = (m: HistoryMasterAction) => ({ uuid: m.uuid, kind: "masterAction" as const, createdAt: m.happenedAt, masterAction: m });
     const history: MatchHistory = {

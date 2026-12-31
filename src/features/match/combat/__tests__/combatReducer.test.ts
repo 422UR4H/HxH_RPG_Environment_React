@@ -428,7 +428,7 @@ describe("resolveLostCandidates (F10)", () => {
           uuid: `t${i}`, createdAt: "",
           action: { uuid: id, actorId: "c1", reactionKind: "" },
           reactions: reactionIds.map((r) => ({ uuid: r, actorId: "c2", reactionKind: "dodge" })),
-          statusEffects: [], masterActions: [],
+          statusEffects: [], automaticTests: [], masterActions: [],
         })),
         events: [],
       }],
@@ -646,7 +646,7 @@ describe("combatReducer — reações (Fase 7)", () => {
         rounds: [{
           uuid: "r1", mode: "Race", createdAt: "", events: [],
           turns: [{
-            uuid: "t1", createdAt: "", statusEffects: [], masterActions: [],
+            uuid: "t1", createdAt: "", statusEffects: [], automaticTests: [], masterActions: [],
             action: { uuid: "a1", actorId: "c1", reactionKind: "" },
             reactions: [{ uuid: "r1", actorId: "c2", reactionKind: "closedEscape", consumedActionIds: ["a9"] }],
           }],

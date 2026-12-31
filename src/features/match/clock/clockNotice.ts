@@ -13,7 +13,7 @@ const PAUSE_REASONS: Partial<Record<PauseReason, string>> = {
 const nowAt = (to: string) => `agora ${formatDateBR(to)} ${formatTime(to)}`;
 
 /** Texto do aviso/linha de histórico para uma mudança do relógio; `null` quando é silenciosa. */
-export function noticeText(change: ClockChange): string | null {
+export function noticeText(change: ClockChange, context: "live" | "history" = "live"): string | null {
   switch (change.kind) {
     case "adjust":
     case "set": {
@@ -23,12 +23,16 @@ export function noticeText(change: ClockChange): string | null {
       // O verbo já diz a direção: sem sinal no tamanho do salto (copy do spec).
       const size = formatDelta(Math.abs(delta)).slice(1);
       const verb = delta < 0 ? `voltou o tempo ${size}` : `avançou o tempo ${size}`;
-      return `O mestre ${verb} — ${nowAt(change.to)}`;
+      const at = nowAt(change.to);
+      return `O mestre ${verb} — ${context === "history" && at.endsWith(":00") ? at.slice(0, -3) : at}`;
     }
     case "play":
       return "O mestre ligou o tempo real";
     case "pause": {
-      if (change.reason === "manual" || !change.reason) {
+      if (change.reason === "dying") return "O tempo real parou antes de uma morte";
+      if (change.reason === "awaitingMaster") return "O tempo real parou, esperando o mestre";
+      if (!change.reason) return "O tempo real pausou";
+      if (change.reason === "manual") {
         // O tempo decorrido vem do servidor; `to − from` não serve (ajustes durante o play).
         const elapsed = change.elapsedSeconds !== undefined ? ` (${formatDelta(change.elapsedSeconds)})` : "";
         return `O mestre pausou o tempo real${elapsed}`;

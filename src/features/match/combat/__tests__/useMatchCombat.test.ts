@@ -305,6 +305,57 @@ describe("useMatchCombat: story clock sends", () => {
     expect(ok).toBe(false);
   });
 
+  it("refreshes immediately for HP and automatic tests while paused", () => {
+    const onHistoryChanged = vi.fn();
+    const { ws } = mount({ onHistoryChanged });
+    act(() => ws.emit("character_hp_changed", { characterId: "a", hp: 9, maxHp: 10, hpChange: -1 }));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+    act(() => ws.emit("automatic_tests", { tests: [] }));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("batches real-time updates in five-second windows and flushes on pause", () => {
+    const onHistoryChanged = vi.fn();
+    const { ws } = mount({ onHistoryChanged });
+    const clock = { storyAt: "2000-01-01T08:30:00", running: true, seq: 3 };
+    act(() => {
+      ws.emit("clock_changed", { clock, change: { kind: "play" } });
+      for (let i = 0; i < 5; i++) {
+        ws.emit("character_hp_changed", { characterId: "a", hp: 9 - i, maxHp: 10, hpChange: -1 });
+        ws.emit("status_effects_updated", { characterId: "a", statusEffects: [] });
+        ws.emit("automatic_tests", { tests: [] });
+        if (i < 4) vi.advanceTimersByTime(1000);
+      }
+      vi.advanceTimersByTime(999);
+    });
+    expect(onHistoryChanged).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+    act(() => ws.emit("automatic_tests", { tests: [] }));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+    act(() => ws.emit("clock_changed", {
+      clock: { ...clock, running: false, seq: 4 }, change: { kind: "pause", reason: "dying" },
+    }));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(onHistoryChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["disconnect", "unmount"])("batches from the full state and cancels the pending refresh on %s", (exit) => {
+    const onHistoryChanged = vi.fn();
+    const { ws, unmount } = mount({ onHistoryChanged });
+    const clock = { storyAt: "2000-01-01T08:30:00", running: true, seq: 3 };
+    act(() => {
+      ws.emit("match_full_state", { roundMode: "Free", bars: { seq: 1 }, clock });
+      ws.emit("status_effects_updated", { characterId: "a", statusEffects: [] });
+    });
+    expect(onHistoryChanged).not.toHaveBeenCalled();
+    if (exit === "disconnect") act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
+    else unmount();
+    act(() => vi.advanceTimersByTime(5000));
+    expect(onHistoryChanged).not.toHaveBeenCalled();
+  });
+
   it("routes clock_changed to the reducer; refetches history only for start/adjust/set/pause", () => {
     const onHistoryChanged = vi.fn();
     const { result, ws } = mount({ onHistoryChanged });
@@ -677,17 +728,26 @@ describe("clock account", () => {
     expect(ws.sent("adjust_clock")).toHaveLength(1);
   });
 
-  it("does not replay queued steps after a disconnect", () => {
+  it.each(["before", "after"])("does not replay queued steps after a disconnect %s the preview", (when) => {
     const { result, ws } = mount();
     act(() => {
       result.current.send.adjustClock(60);
-      result.current.send.adjustClock(3600);
-      ws.emit("clock_jump_preview", preview);
+      expect(result.current.send.adjustClock(3600)).toBe(true);
+      if (when === "after") ws.emit("clock_jump_preview", preview);
     });
+    expect(result.current.clockPending).toBe("adjust_clock");
     act(() => ws.onclose?.({ code: 1000 } as CloseEvent));
     expect(result.current.clockAccount).toBeNull();
     expect(result.current.clockPending).toBeNull();
     expect(ws.sent("adjust_clock")).toEqual([{ deltaSeconds: 60 }]);
+    act(() => result.current.reconnect());
+    const next = flushConnect(1);
+    act(() => {
+      next.onopen?.();
+      result.current.send.adjustClock(10);
+      next.emit("clock_changed", { clock: { storyAt: to, seq: 1 }, change: { kind: "adjust" } });
+    });
+    expect(next.sent("adjust_clock")).toEqual([{ deltaSeconds: 10 }]);
   });
 
   it("cancels without sending, then only refunds on rewind confirmation", () => {

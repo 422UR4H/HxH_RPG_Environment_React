@@ -1,7 +1,7 @@
 import type { CancelCause, TableEvent } from "./combatReducer";
 import type { ClockChange } from "../clock/clockMessages";
 import type { RoundMode } from "./combatMessages";
-import type { HistoryAction, HistoryMasterAction, HistoryScene, HistoryStatusEvent, HistoryTurn, MatchHistory } from "../../../types/matchHistory";
+import type { HistoryAction, HistoryMasterAction, HistoryScene, HistoryStatusEvent, HistoryStatusTick, HistoryTurn, MatchHistory } from "../../../types/matchHistory";
 import type { StatusEffect } from "./combatMessages";
 
 type RestBase = { source: "rest"; key: string; at: number };
@@ -9,7 +9,15 @@ type RestBase = { source: "rest"; key: string; at: number };
 /** Um Escondido que ainda esconde algo do turno (`concealedBy`) e de quem ele é, se der para saber. */
 export type ConcealedRef = { effectId: string; characterId?: string };
 
+type TickRow = RestBase & {
+  kind: "statusTick";
+  tickId: string;
+  ticks: HistoryStatusTick[];
+  changes: Map<string, { event: HistoryStatusEvent; before?: StatusEffect; edited: boolean }>;
+};
+
 export type HistoryRow =
+  | TickRow
   | (RestBase & { kind: "turn"; turn: HistoryTurn; concealed?: ConcealedRef[] })
   | (RestBase & { kind: "status"; event: HistoryStatusEvent })
   | (RestBase & { kind: "scene"; scene: HistoryScene })
@@ -46,16 +54,25 @@ export function historyRows(
   liveStatusEffects?: Readonly<Record<string, readonly StatusEffect[]>>,
 ): HistoryRow[] {
   const rest: HistoryRow[] = [];
+  const tickEvents = new Map<string, HistoryStatusEvent[]>();
   // id do efeito → personagem que o tem, pelos eventos de status do histórico (R18).
   const holders = new Map<string, string>();
   const concealedTurns: Array<{ row: TurnRow; ids: string[] }> = [];
   for (const scene of history?.scenes ?? []) {
     rest.push({ source: "rest", kind: "scene", key: `rest:scene:${scene.uuid}`, at: Date.parse(scene.createdAt), scene });
     scene.rounds.forEach((round, i) => {
+      const closingTicks: TickRow[] = [];
       for (const ev of round.events) {
         const at = Date.parse(ev.createdAt);
         const key = `rest:event:${ev.uuid}`;
-        if (ev.kind === "mapEntered") rest.push({ source: "rest", kind: "map", key, at, name: ev.payload.name, storyAt: ev.payload.storyAt });
+        if (ev.kind === "statusTick") {
+          tickEvents.set(ev.uuid, []);
+          const row: TickRow = { source: "rest", kind: "statusTick", key, at, tickId: ev.uuid, ticks: [ev.statusTick], changes: new Map() };
+          if (ev.statusTick.cause === "round" && round.finishedAt) {
+            // O servidor cobra durante o fechamento, microssegundos antes do marcador.
+            closingTicks.push({ ...row, at: Date.parse(round.finishedAt) });
+          } else rest.push(row);
+        } else if (ev.kind === "mapEntered") rest.push({ source: "rest", kind: "map", key, at, name: ev.payload.name, storyAt: ev.payload.storyAt });
         else if (ev.kind === "roundModeChanged") rest.push({ source: "rest", kind: "round_mode_changed", key, at, mode: ev.payload.to });
         else if (ev.kind === "clockStarted") rest.push({ source: "rest", kind: "clock", key, at, change: { kind: "start", to: ev.payload.at } });
         else if (ev.kind === "clockAdjusted") rest.push({ source: "rest", kind: "clock", key, at, change: { kind: "adjust", ...ev.payload } });
@@ -89,6 +106,7 @@ export function historyRows(
       if (round.finishedAt && i < scene.rounds.length - 1) {
         rest.push({ source: "rest", kind: "round_closed", key: `rest:round_closed:${round.uuid}`, at: Date.parse(round.finishedAt) });
       }
+      rest.push(...closingTicks);
     });
   }
 
@@ -119,5 +137,57 @@ export function historyRows(
 
   // Estável: REST vem antes no array, e o sort do JS é estável — empate fica REST antes, e
   // entre linhas do REST na mesma hora (precisão de segundo) a ordem da árvore desempata.
-  return [...rest, ...live].sort((a, b) => a.at - b.at);
+  const ordered = [...rest, ...live].sort((a, b) => a.at - b.at);
+  return groupTicks(ordered, tickEvents);
+}
+
+/** Liga pelo id, nunca pela hora: numa devolução parcial duas cobranças têm o mesmo carimbo. */
+function groupTicks(rows: HistoryRow[], events: Map<string, HistoryStatusEvent[]>): HistoryRow[] {
+  if (!events.size) return rows;
+  for (const row of rows) {
+    if (row.source === "rest" && row.kind === "status" && row.event.tickId) {
+      events.get(row.event.tickId)?.push(row.event);
+    }
+  }
+
+  const result: HistoryRow[] = [];
+  const previous = new Map<string, StatusEffect>();
+  function remember(event: HistoryStatusEvent) {
+    const effect = event.statusEffect;
+    if (event.change === "removed") previous.delete(effect.id);
+    else previous.set(effect.id, effect);
+  }
+  for (const row of rows) {
+    if (row.source === "live" || row.kind !== "statusTick") {
+      if (row.source === "rest" && row.kind === "status") {
+        if (row.event.tickId && events.has(row.event.tickId)) continue;
+        remember(row.event);
+      }
+      if (row.source === "rest" && row.kind === "turn") row.turn.statusEffects.forEach(remember);
+      result.push(row);
+      continue;
+    }
+    const tick = row.ticks[0];
+    const changes = events.get(row.tickId) ?? [];
+    if (!changes.length && !tick.tests.length && !tick.characters.some((c) => c.hpLost || c.died)) continue;
+    const last = result[result.length - 1];
+    let group = row;
+    if (last?.source === "rest" && last.kind === "statusTick" &&
+        tick.cause === "realTime" && last.ticks[0].cause === "realTime" &&
+        !!tick.refundedAt === !!last.ticks[0].refundedAt) {
+      group = last;
+      group.ticks.push(tick);
+    } else result.push(group);
+
+    for (const event of changes) {
+      const id = event.statusEffect.id;
+      const existing = group.changes.get(id);
+      if (existing) {
+        existing.event = event;
+        existing.edited ||= event.change === "edited";
+      } else group.changes.set(id, { event, before: previous.get(id), edited: event.change === "edited" });
+      remember(event);
+    }
+  }
+  return result;
 }

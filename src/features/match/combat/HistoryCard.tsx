@@ -1,5 +1,7 @@
 import styled, { css } from "styled-components";
 import { alpha, colors } from "../../../styles/tokens";
+import { touchArea } from "../../../styles/touchArea";
+import StatusTickCard from "./StatusTickCard";
 import { kindIcon } from "../status/statusCatalog";
 import type { HistoryCardKind, HistoryLine, RevealAction } from "./historyLines";
 
@@ -38,6 +40,8 @@ const LOOK: Record<HistoryCardKind, Look> = {
   system: { background: "transparent", frame: colors.borderHistoryFrameSystem, quiet: true, marker: true },
 };
 
+const neutralTick = { ...LOOK.hp, stripe: colors.borderHistoryMaster };
+
 const HiddenIcon = kindIcon("hidden");
 
 /** O "Revelar" de cada efeito (só com `onReveal`, isto é, só no mestre) ou o "revelado" miúdo. */
@@ -65,9 +69,20 @@ const hasReveal = (l: { reveal?: RevealAction[]; revealed?: boolean }, onReveal?
  * Um acontecimento do Histórico. Só desenha: o texto vem pronto de `rowLine`. As master actions
  * e os status feitos dentro de um turno (`details`) ficam dentro do card do turno, abaixo de um fio.
  * Não é clicável — herda a linguagem do card do site (raio, moldura, sombra), não o hover. A única
- * ação é o "Revelar" do mestre (`onReveal`; no jogador a prop não existe e nada de revelar aparece).
+ * ação do mestre é "Revelar". Nas cobranças, todos podem abrir os testes que receberam.
  */
 export default function HistoryCard({ line, onReveal }: { line: HistoryLine; onReveal?: (effectId: string) => void }) {
+  if (line.kind === "statusTick") {
+    const hurt = line.people.some((p) => p.hpLost || p.died);
+    const look = line.refunded ? LOOK.cancelled : hurt ? LOOK.damage : neutralTick;
+    return (
+      <Card data-testid="event-row" data-kind={line.kind} $look={look}>
+        <StatusTickCard line={line} renderReveal={(change) => hasReveal(change, onReveal) && (
+          <Extras><RevealControls {...change} onReveal={onReveal} /></Extras>
+        )} />
+      </Card>
+    );
+  }
   const look = LOOK[line.kind];
   return (
     <Card data-testid="event-row" data-kind={line.kind} $look={look}>
@@ -101,6 +116,7 @@ const Card = styled.li<{ $look: Look }>`
   position: relative;
   /* À esquerda, o espaço da faixa — mesmo nos cards sem ela, para os textos alinharem. */
   padding: 6px 8px 6px 11px;
+  &[data-kind="statusTick"] { padding-bottom: 7px; }
   border-radius: 6px;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -152,7 +168,7 @@ const DetailText = styled.span`
 `;
 
 /** Marca, "revelado" e botões, abaixo do texto do card. */
-const Extras = styled.div`
+const Extras = styled.span`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -185,6 +201,8 @@ const Revealed = styled.span`
 const RevealButton = styled.button`
   flex: none;
   padding: 3px 10px;
+  ${touchArea}
+  [data-kind="statusTick"] & { margin: 10px 0 16px; }
   border: 1px solid ${colors.textMuted};
   border-radius: 6px;
   background: transparent;

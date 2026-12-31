@@ -1,5 +1,6 @@
 // 1:1 com `System_X_System/docs/dev/api/match-history.md`. A resposta já vem
 // projetada por leitor — não filtre no cliente.
+import type { SkillSubject } from "../features/match/skills/skillSubjects";
 import type { PauseReason } from "../features/match/clock/clockMessages";
 import type { ResolutionPayload, RoundMode, SceneCategory, StatusEffect } from "../features/match/combat/combatMessages";
 
@@ -91,6 +92,8 @@ export type HistoryStatusEvent = {
   turnId?: string;
   /** A causa (ação ou reação do turno); ausente = o turno ou o round como um todo. */
   actionId?: string;
+  /** Cobrança que causou a mudança, fora de turno. */
+  tickId?: string;
   /** RFC3339Nano, instante real. */
   happenedAt: string;
   statusEffect: StatusEffect;
@@ -98,12 +101,43 @@ export type HistoryStatusEvent = {
   revealed?: boolean;
 };
 
+/** Campos lidos dos testes automáticos. O mestre recebe outcome e CD em objeto, o jogador números. */
+export type HistoryAutomaticTest = {
+  id: string;
+  characterId: string;
+  subject: SkillSubject;
+  state: "rolled";
+  producer: "system";
+  origin: "automatic";
+  display: "afterRoll";
+  cause: "round" | "clock" | "realTime" | "hit" | "skillTest";
+  turnId?: string;
+  batchId?: string;
+  against?: string;
+  noDifficulty?: boolean;
+  passed?: boolean;
+  leftover?: number;
+  total?: number;
+  outcome?: { total: number };
+  difficulty?: number | { value: number };
+};
+
+export type HistoryStatusTick = {
+  cause: "round" | "clock" | "realTime";
+  from: string;
+  to: string;
+  characters: { characterId: string; hpLost: number; died: boolean }[];
+  tests: HistoryAutomaticTest[];
+  refundedAt?: string;
+};
+
 /** `rounds[].events[]`: o que aconteceu no round sem ser turno, em ordem de tempo. */
 export type HistoryRoundEvent =
+  | { uuid: string; kind: "statusTick"; createdAt: string; statusTick: HistoryStatusTick }
   | { uuid: string; kind: "clockStarted"; createdAt: string; payload: { at: string } }
   | { uuid: string; kind: "mapEntered"; createdAt: string; payload: { mapUuid: string; name: string; storyAt?: string } }
   | { uuid: string; kind: "clockAdjusted"; createdAt: string; payload: { from: string; to: string; deltaSeconds: number } }
-  | { uuid: string; kind: "clockRealTime"; createdAt: string; payload: { from: string; to: string; elapsedSeconds: number; reason: PauseReason } }
+  | { uuid: string; kind: "clockRealTime"; createdAt: string; payload: { from: string; to: string; elapsedSeconds: number; reason?: PauseReason } }
   | { uuid: string; kind: "roundModeChanged"; createdAt: string; payload: { from: RoundMode; to: RoundMode } }
   | { uuid: string; kind: "masterAction"; createdAt: string; masterAction: HistoryMasterAction }
   /**
@@ -129,6 +163,7 @@ export type HistoryTurn = {
   masterActions: HistoryMasterAction[];
   /** Mudanças de status feitas com este turno aberto, em ordem de `happenedAt` (o serviço garante a lista). */
   statusEffects: HistoryStatusEvent[];
+  automaticTests: HistoryAutomaticTest[];
   /**
    * Só do mestre: os efeitos Escondido que ainda escondem algo deste turno de alguém (omitido
    * quando vazio). Cada id pede um "revelar".
