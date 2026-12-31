@@ -202,19 +202,29 @@ function hitDetail(test: HistoryAutomaticTest, nameOf: (id: string) => string, e
 function turnStatusDetails(turn: HistoryTurn, nameOf: (id: string) => string): HistoryDetail[] {
   const hits = turn.automaticTests.filter((test) => test.cause === "hit");
   const events = [...turn.statusEffects].sort((x, y) => Date.parse(x.happenedAt) - Date.parse(y.happenedAt));
-  // O mestre pode ter ancorado a primeira aplicação na mesma ação. A soma do golpe é a última.
-  const closing = new Map<string, HistoryStatusEvent>();
+  // O fechamento pode somar vários golpes ao mesmo Atordoado. Consuma os últimos
+  // eventos na ordem inversa dos testes, sem dar preferência à ação sobre as reações.
+  const linked = new Set(events.filter((e) => e.actionId && e.change !== "removed").map((e) => e.statusEffect.id));
+  const byEffect = new Map<string, HistoryStatusEvent[]>();
   for (const event of events) {
-    if (event.change === "removed") continue;
     const id = event.statusEffect.id;
-    if (event.actionId === turn.action.uuid || closing.get(id)?.actionId !== turn.action.uuid) closing.set(id, event);
+    if (event.change === "removed" || (!event.actionId && linked.has(id))) continue;
+    const changes = byEffect.get(id) ?? [];
+    changes.push(event);
+    byEffect.set(id, changes);
+  }
+  const paired = new Map<HistoryStatusEvent, HistoryAutomaticTest>();
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const test = hits[i];
+    if (!test.against) continue;
+    const event = byEffect.get(test.against)?.pop();
+    if (!event) continue;
+    paired.set(event, test);
+    hits.splice(i, 1);
   }
   const details = events.map((event) => {
-    if (closing.get(event.statusEffect.id) !== event) return statusDetail(event, nameOf);
-    const index = hits.findIndex((test) => test.against === event.statusEffect.id);
-    if (index < 0) return statusDetail(event, nameOf);
-    const [hit] = hits.splice(index, 1);
-    return hitDetail(hit, nameOf, event);
+    const hit = paired.get(event);
+    return hit ? hitDetail(hit, nameOf, event) : statusDetail(event, nameOf);
   });
   return [...details, ...hits.map((test) => hitDetail(test, nameOf))];
 }

@@ -185,9 +185,10 @@ para `turns[].statusEffects` e `turns[].automaticTests`, inclusive em turnos ant
   ganha linha própria com o visual do cartão do mestre, salvo se estiver ligado a uma cobrança
   visível. Dentro do turno, as mudanças entram em ordem de `happenedAt` depois das ações do mestre.
   O teste automático do golpe ocupa a linha do Atordoado que criou ou somou, preservando o
-  “Revelar”. O `against` identifica o efeito. A última mudança ligada à ação do turno pelo
-  `actionId` tem prioridade, mesmo se o mestre vinculou uma aplicação anterior à mesma ação
-  ou a uma reação. Quem aguentou o golpe também ganha uma linha com o teste.
+  “Revelar”. O `against` identifica o efeito. Quando vários golpes somam pontos ao mesmo Atordoado,
+  a tela associa os testes às últimas mudanças vinculadas por `actionId`, na ordem de resolução
+  dos golpes. Assim, uma aplicação manual anterior fica na própria linha, mesmo que o mestre a
+  tenha vinculado a uma ação ou reação. Quem aguentou o golpe também ganha uma linha com o teste.
 - **Texto:** `applied` "{Nome} ficou {estado}."; `edited` "{Rótulo} de {Nome} mudou."; `removed` "{Nome} não está
   mais {estado}." Morto: "{Nome} morreu." / "{Nome} voltou à vida." Com número ou apelido a linha ganha
   " ({Rótulo} {número} · {apelido})". Nomes: `historyNameOf(characters, nameOf)` (o `characters` do histórico

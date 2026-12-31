@@ -184,6 +184,35 @@ describe("historyRows status ticks", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it.each([
+    ["counter1", "counter2"],
+    ["hit", "counter1"],
+    ["counter1", "hit"],
+  ])("pairs repeated stuns with %s then %s in resolution order after a manual application", (first, second) => {
+    const test = { ...recovery("t1", 12), cause: "hit" as const, turnId: "turn", noDifficulty: undefined, difficulty: 20, passed: false };
+    const turn: HistoryTurn = {
+      uuid: "turn", createdAt, action: { uuid: "hit", actorId: "a", reactionKind: "" }, masterActions: [],
+      reactions: ["counter1", "counter2"].map((uuid) => ({ uuid, actorId: "b", reactionKind: "counterattack", reactToId: "hit" })),
+      statusEffects: [
+        { uuid: "manual", characterId: "a", change: "applied", happenedAt: createdAt, actionId: "hit",
+          statusEffect: { id: "e", kind: "stunned", params: { points: 2 }, appliedAt: createdAt } },
+        { uuid: "s1", characterId: "a", change: "edited", happenedAt: createdAt, actionId: first, revealed: true,
+          statusEffect: { id: "e", kind: "stunned", params: { points: 10 }, appliedAt: createdAt, public: false } },
+        { uuid: "s2", characterId: "a", change: "edited", happenedAt: createdAt, actionId: second, revealed: false,
+          statusEffect: { id: "e", kind: "stunned", params: { points: 14 }, appliedAt: createdAt, public: false } },
+        { uuid: "unlinked", characterId: "a", change: "edited", happenedAt: createdAt,
+          statusEffect: { id: "e", kind: "stunned", params: { points: 15 }, appliedAt: createdAt } },
+      ],
+      automaticTests: [test, { ...test, id: "t2", total: 7, difficulty: 11 }],
+    };
+    expect(rowLine(rows([], [turn])[0], nameOf, "square").details).toEqual([
+      { text: "Guarda ficou atordoado (Atordoado 2)." },
+      { text: "Guarda ficou atordoado: Tenacidade 12 contra 20 (Atordoado 10).", revealed: true },
+      { text: "Guarda ficou atordoado: Tenacidade 7 contra 11 (Atordoado 14).", reveal: [{ effectId: "e", label: "Revelar" }] },
+      { text: "Atordoado de Guarda mudou (Atordoado 15)." },
+    ]);
+  });
+
   it.each([undefined, "hit", "reaction"])("replaces only the closing hit effect after an earlier change linked to %s", (actionId) => {
     const test = { ...recovery("t", 12), cause: "hit" as const, turnId: "turn", noDifficulty: undefined, difficulty: 20, passed: false };
     const turn: HistoryTurn = {
