@@ -484,3 +484,28 @@ Link: https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz. As telas que não apare
 - **Fase 1 despachada em prompt** (`2026-12-26-match-front-skill-tests-prompt-f1.md`), com o pedido dele: a tela pronta igual ao mockup. O código dos mockups foi guardado fora do git, em
   `.local/prototipo-testes-de-pericia/`, com o endereço de cada imagem. O campo "Teste" ganhou o diagrama nos cinco aparelhos: `f1-teste-v1`,
   https://claude.ai/artifact/6Luzk7mMDB7PU4hfsdK1KQ.
+
+### v3 (2026-12-30), à espera do dono: `f2-teste-v3.html`
+
+Link: https://claude.ai/artifact/CAipG1ARoiUmFwPWiHSXaa. Muda **só a aba Testes**; as outras telas continuam como na v2. O código está fora do git, em
+`.local/prototipo-testes-de-pericia-f2/`.
+
+- **O botão de confirmar vai para baixo** [PD]. O dono tinha razão. Em cima só faz sentido um botão que cria um item numa lista que cresce embaixo dele; o que
+  confirma vem depois do que se confirma, porque a pessoa lê de cima para baixo e, no celular, é onde o polegar alcança. É também onde ficam "Enviar ação", "Aplicar" e
+  "Concluir". Ele fica preso no pé do painel, à vista enquanto o resto rola: no caso comum, o mestre pede sem rolar nada.
+- **A aba já abre no pedido**, como o "Agir". A folha "Pedir teste" das versões 1 e 2 deixa de existir; por cima só abre o diagrama, a partir do campo "O que testar" (o mesmo
+  padrão do campo "Teste" da fase 1: folha no toque, janela de 800 no computador; escolher fecha, preenche e devolve o foco ao campo).
+- **Ordem única em todas as telas:** O que testar, De que jeito (só Tato), Quem testa, CD, Quem vê, Rolagem, Se falhar, Ajuste por personagem. Obrigatório é só o primeiro; o
+  resto já vem preenchido. Tudo aberto no tablet em pé (duas colunas; a segunda começa em Rolagem) e a partir de 1600 px; nas outras telas, de "Quem vê" para baixo
+  são linhas que dizem o que vai valer. "Ajuste por personagem" é sempre linha. Em caixa de até 310 px, o rótulo fica em cima do valor.
+- **CD num grupo só:** as seis prontas, "outra" e "dados". Na v2 eram três peças empilhadas (Número/Dados, atalhos e campo), que não cabem na coluna de 320. "Outra" mostra o
+  número escolhido no próprio botão e abre o campo embaixo; "dados" abre a mesa de dados.
+- **"Quem testa" diz o grupo** quando ele está inteiro ("Todos os jogadores", "Todos os NPCs", "Todos"), com os nomes embaixo numa linha; senão, os nomes. Grupo de um só
+  usa o nome dele.
+- **As abas "Pedir teste" e "Resultados"** só existem enquanto há algum pedido na aba; sem nenhum, é só o formulário. Pedir leva a "Resultados". Entrar em Testes abre
+  "Resultados" se algum pedido ainda espera alguém, e "Pedir teste" se não. "Decidir", no aviso de troca, leva a "Resultados". O número (trocas esperando) aparece na aba e na navegação.
+  O pedido mais novo fica em cima.
+- **O rascunho sobrevive** à troca de aba e de seção. **Pedir limpa tudo**, para um dano ou um status de antes não entrar escondido no teste seguinte. Se o servidor recusar, nada
+  se perde: o formulário volta como estava, com o erro.
+- **Descartado:** pedidos em cima e formulário embaixo (a tela pularia a cada rolagem, e o formulário sairia de vista); o diagrama direto na aba (não cabe na coluna de 280 a 320 px
+  com alvos de 44, e o desenho dele ainda vai mudar com o designer).
