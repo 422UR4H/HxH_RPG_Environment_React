@@ -38,3 +38,12 @@ coverage/.env
 
 # Claude Code local session config
 .claude/
+
+# Imagem de documento fica no disco e nos links dos artefatos, nunca no histórico (dono, 2026-12-30).
+# As que já estavam versionadas continuam.
+docs/superpowers/specs/*-mockups/
+docs/**/*.png
+docs/**/*.webp
+docs/**/*.jpg
+docs/**/*.jpeg
+docs/**/*.gif
