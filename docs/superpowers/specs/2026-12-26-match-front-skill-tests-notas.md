@@ -447,7 +447,7 @@ Link: https://claude.ai/artifact/C41xpsLGh16HLAbmsSwR1W. Decisões do PD, a conf
 - O jogador não recebe o valor da perícia nem a consequência: o cartão mostra os dados, o total e o desfecho; status e Vida chegam pelos
   avisos que já existem.
 
-### v2 (2026-12-30), à espera do dono: `f2-teste-v2.html`
+### v2 (2026-12-30), respondida no mesmo dia: `f2-teste-v2.html`
 
 Link: https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz. As telas que não aparecem nela continuam como na v1.
 
@@ -474,3 +474,13 @@ Link: https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz. As telas que não apare
 - **No computador,** o formulário já aparece antes da escolha, com o botão bloqueado ("Escolha o que testar.").
 - **Regime com turno aberto** [PO]: a outra opção fica desligada, com o motivo. No spec da fase 1, §4.13.
 - **Imagens** [dono]: fora dos repositórios. Regra no `CLAUDE.md` raiz e no `.gitignore` do front.
+
+### Resposta do dono à v2 (2026-12-30)
+
+- **Diagrama: opção 1, "no momento".** Ele vai fazer uma sessão com o designer para redesenhar a apresentação das perícias. Por isso o seletor é uma peça só, trocável sem mexer no
+  resto. As opções 2 e 3 saem.
+- **O resto da v2 está aprovado**, menos a aba Testes sem nenhum pedido, em que o botão "Pedir teste" aparece sozinho no topo: "melhor já vir de forma explícita". Ele também
+  estranhou um botão de confirmar em cima da tela, porque os outros ficam embaixo, e deixou a decisão com o PD.
+- **Fase 1 despachada em prompt** (`2026-12-26-match-front-skill-tests-prompt-f1.md`), com o pedido dele: a tela pronta igual ao mockup. O código dos mockups foi guardado fora do git, em
+  `.local/prototipo-testes-de-pericia/`, com o endereço de cada imagem. O campo "Teste" ganhou o diagrama nos cinco aparelhos: `f1-teste-v1`,
+  https://claude.ai/artifact/6Luzk7mMDB7PU4hfsdK1KQ.

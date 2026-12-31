@@ -1,16 +1,16 @@
 # Testes de perícia na mesa (front): design de produto
 
 > Escrito pela sessão de Product Design (2026-12-26 a 2026-12-30). É o documento que quem planeja e implementa o front lê.
-> A **fase 1 está detalhada**; só o campo "Teste" espera o dono escolher o arranjo do diagrama (§6.1). As fases 2 a 6 têm escopo e ganham a
-> seção delas antes de cada despacho.
+> A **fase 1 está fechada e pode ser despachada inteira**: prompt em `2026-12-26-match-front-skill-tests-prompt-f1.md`. As fases 2 a 6 têm
+> escopo e ganham a seção delas antes de cada despacho.
 > Marcação: **[dono]** decidido pelo dono; **[PO]** regra respondida pela PO; **[PD]** desenho desta sessão, sem objeção do dono.
 > Os itens **[PD, revisar]** nasceram ao escrever este documento, e o dono ainda não os viu (lista na §8).
 
 ## 1. Leitura obrigatória (nesta ordem)
 
-1. Este documento, inteiro. As telas valem pela imagem; aqui está o que a imagem não diz.
-2. Os mockups que valem. Abra pelo link ou, no computador do dono, o `.html` em `2026-12-26-match-front-skill-tests-mockups/`. **As imagens não vão ao
-   repositório** [dono, 2026-12-30]:
+1. Este documento, inteiro. As telas valem pela imagem; aqui está o que a imagem não diz. **A tela pronta tem de ficar igual ao mockup** [dono, 2026-12-30].
+2. Os mockups que valem, **todas as imagens**. Abra pelo link ou, no computador do dono, o `.html` em `2026-12-26-match-front-skill-tests-mockups/`. **As imagens não
+   vão ao repositório** [dono, 2026-12-30]:
 
    | Arquivo | O que mostra | Link |
    |---|---|---|
@@ -19,15 +19,18 @@
    | `f1-relogio-v4` | a conta do tempo, o aviso de morte, o painel | https://claude.ai/artifact/GVPBPPDCAReAZaZ3jLaLR8 |
    | `f1-soltar-v1` | o aviso "Soltar" | https://claude.ai/artifact/XTWLF1Be6LYHUMkVqbfdKX |
    | `f1-historico-v1` | os status no histórico | https://claude.ai/artifact/QsE6QN5xZmBkUWAhkL8TkN |
-   | `f2-teste-v2` | o diagrama de perícias (campo "Teste") e o botão de regime | https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz |
+   | `f1-teste-v1` | o campo "Teste" e o diagrama de perícias que ele abre | https://claude.ai/artifact/6Luzk7mMDB7PU4hfsdK1KQ |
+   | `f2-teste-v2` | **só a última seção**, "Trocar o regime com turno aberto" (§4.13); o resto é da fase 2 | https://claude.ai/artifact/6BSHqM4eVrxusQoZYyJ8Rz |
 
-   O `f1-congelando-v2` mostra "Mestre e alvo" como padrão de "Quem vê". **Vale "Todos"** (§4.4).
-3. O Design System (link em `src/styles/CLAUDE.md`) e os `CLAUDE.md` do front (raiz, `src/components/`, `src/styles/`, `src/pages/`).
-4. Os docs vivos das telas que mudam, em `docs/dev/match/`: `status-aplicar.md`, `status-na-mesa.md`, `status-destaque.md`,
-   `relogio-da-historia.md`, `troca-de-mapa.md`.
-5. Os contratos, em `System_X_System/docs/dev/api/`, lidos do `origin/main` do back. Cada seção abaixo diz a parte. **O contrato
+   O `f1-congelando-v2` mostra "Mestre e alvo" como padrão de "Quem vê". **Vale "Todos"** (§4.4), como no `f1-status-final`.
+3. **O código dos mockups**, a fonte das medidas, das cores e dos textos: `System_X_System_React/.local/prototipo-testes-de-pericia/`, no computador do dono (fora do git).
+   Comece pelo `LEIA-ME.md`: como rodar, o endereço de cada imagem, o que copiar e o que não copiar. `mudancas-no-front.diff` mostra o que mudou em arquivos que já existem.
+4. O Design System (link em `src/styles/CLAUDE.md`) e os `CLAUDE.md` do front (raiz, `src/components/`, `src/styles/`, `src/pages/`).
+5. Os docs vivos das telas que mudam, em `docs/dev/match/`: `status-aplicar.md`, `status-na-mesa.md`, `status-destaque.md`,
+   `relogio-da-historia.md`, `troca-de-mapa.md`, `layout-da-mesa.md`. E `src/features/diagrams/CLAUDE.md`, para o diagrama.
+6. Os contratos, em `System_X_System/docs/dev/api/`, lidos do `origin/main` do back. Cada seção abaixo diz a parte. **O contrato
    é a fonte do fio:** se faltar algo, liste e pare.
-6. As notas (`2026-12-26-match-front-skill-tests-notas.md`) só para saber por que algo foi decidido. Em conflito, vale este documento.
+7. As notas (`2026-12-26-match-front-skill-tests-notas.md`) só para saber por que algo foi decidido. Em conflito, vale este documento.
 
 ## 2. Por que
 
@@ -107,11 +110,14 @@ Contrato: `match-status-effects.md` §4, §5, "Mudanças da fase 3, PR 1" e "PR 
   [PD, revisar].
 - "Como sai": **Fim da causa** (`cause`, padrão), **Com testes** (`recovery`), **Com tratamento** (`treatment`). `points` e `recoveryTest` só
   vão com "Com testes".
-- **Teste** (`recoveryTest`): Tenacidade já escolhida. Por fora, o campo é o do mockup (nome e seta); tocar abre o **diagrama de perícias** (§6.1) [dono,
-  2026-12-30] por cima do formulário, e escolher volta para ele. Não é mais uma lista suspensa. Com Tato, o jeito aparece embaixo do campo (`face`).
-  Resiliência é atributo (`{ "attribute": "Resilience" }`).
-- **Os nomes das perícias em português não existem no front.** Crie um lugar só para eles, a partir de `System_X_System/docs/game/ficha-de-personagem/pericias.md`.
-  As fases 2 e 3 usam o mesmo.
+- **Teste** (`recoveryTest`): Tenacidade já escolhida. O campo é um botão com o nome e a seta; tocar abre o **diagrama de perícias** (§6.1) [dono,
+  2026-12-30], com o título "Teste para se recuperar". Não é mais uma lista suspensa.
+  - Na folha, o diagrama é um passo da mesma folha: Voltar devolve ao formulário sem mudar nada, e o X fecha tudo. Na janela, abre outra de 800 px por cima, e o X fecha só ela.
+  - Escolher aplica na hora e volta ao formulário, que está como o mestre deixou: campos, rolagem e foco no campo "Teste".
+  - Com Tato, "De que jeito" aparece embaixo do campo: Toque (`face: "touch"`, padrão), Equilíbrio (`balance`), Preempção (`preemption`).
+  - Um atributo vai como `{ "attribute": "Resilience" }`; uma perícia, como `{ "skill": "Tenacity" }`.
+- **Os nomes das perícias em português não existem no front.** Crie um lugar só para eles, a partir de `System_X_System/docs/game/ficha-de-personagem/pericias.md`
+  (a coluna "Na ficha" é o nome do fio) e de `match-skill-tests.md` §3, "Assunto". As fases 2 e 3 usam o mesmo.
 - **Anulado**, embaixo de "Peso nos testes" [PO]: "Testes de visão: **falham sozinhos**." e, só na Visão, "Ataque, defesa e esquiva: **1 de
   desvantagem**.". No Tato, a primeira linha fala das faces marcadas; com o equilíbrio marcado, a segunda diz "Ataque, defesa, esquiva e
   movimento". Os outros sentidos têm só a primeira.
@@ -269,7 +275,7 @@ Contrato: `match-history.md`, "Mudanças da fase 3, PR 2". Código: `matchHistor
 
 ### 4.9 Dependências para despachar
 
-1. **Nada impede começar.** O back do `main` (`609b7da7`) já tem tudo desta fase, menos o item 2. Rode as migrações (`make migrate-up`) antes de testar.
+1. **Nada impede começar.** O back do `main` (conferido até `27ac56af`) já tem tudo desta fase, menos o item 2. Rode as migrações (`make migrate-up`) antes de testar.
 2. **Congelando visível a todos:** o back ainda usa o padrão "mestre e jogador do personagem", e essa mudança **não tem branch nem PR**. `freezing` só entra em `PUBLIC_KINDS` quando ela chegar ao `main`; antes disso, a tela diria "Todos" e o servidor esconderia. O resto do Congelando não espera.
 3. **PO:** `docs/game/tempo.md` ainda descreve o "não devolveu" e o anúncio de quem está morrendo. Enquanto não mudar, vale o que está aqui [dono].
 
@@ -285,7 +291,10 @@ Contrato: `match-history.md`, "Mudanças da fase 3, PR 2". Código: `matchHistor
 ### 4.11 Como provar
 
 - Mesa do `go run ./cmd/devseed` (`System_X_System/docs/dev/seed.md`), com **mestre e jogador**, nas contas do seed. Nunca derrubar a aba do dono.
-- Larguras: **427 × 907**, **360 × 740**, **753 × 1205** (o Tab S9 do dono em pé), **907 × 427**, **1280 × 800**, **1920 × 1080**. Prints no PR.
+- Larguras: **427 × 907**, **360 × 740**, **753 × 1205** (o Tab S9 do dono em pé), **907 × 427**, **1280 × 800**, **1920 × 1080**.
+- **Igual ao mockup:** para cada imagem dos mockups desta fase, capture a mesma tela, com o mesmo tamanho e a densidade 2, e olhe as duas lado a lado. Medida, cor, texto,
+  alinhamento ou espaço diferente se corrige; se não der, vai para o PR com o motivo. O fundo do mockup (topo, mapa e navegação lisos) não conta.
+- **As capturas ficam fora do repositório**, no disco ou num artefato com link no PR.
 - **Status:** aplicar e editar cada tipo da tabela da §4.3 contra o servidor real, inclusive Preso nos quatro caminhos da CD e somar em dois personagens com apelidos diferentes.
 - **Avançar:** Sangrando com intensidade 600 num NPC e +1 min: a conta mostra a morte. Cancelar, confirmar, voltar e devolver. Repetir pela troca de cena e pela de mapa. Com a conta aberta, mudar um status por uma segunda conexão do mestre: a conta se refaz.
 - **Tempo real:** deixar um NPC a poucos segundos de morrer e ligar o tempo. Conferir o aviso, o painel, a tela do jogador e o F5 do mestre.
@@ -300,6 +309,7 @@ Contrato: `match-history.md`, "Mudanças da fase 3, PR 2". Código: `matchHistor
 
 `status-aplicar.md` (campos, somar, dados da CD, botão no fim), `status-na-mesa.md` (número da etiqueta, quem vê o Congelando), `status-destaque.md` (avisos,
 "Soltar", cartão da cobrança), `relogio-da-historia.md` (a conta, a volta, a parada antes da morte, o painel) e `troca-de-mapa.md` (a conta na troca).
+Os tokens novos (§4.5) entram também no Design System, que é o espelho deles.
 
 ### 4.13 O botão de regime com turno aberto [PO, 2026-12-30]
 
@@ -311,7 +321,7 @@ O servidor recusa a troca Livre ↔ Disputado com turno aberto, até para repeti
 - Vale nos dois lugares do `RoundModeSwitch`: o topo da mesa (`HeaderRound`) e o topo da Fila, no celular em pé.
 - Fechar um turno e abrir o seguinte no mesmo comando não religa o botão, nem por um instante.
 - O erro do servidor ("Feche o turno aberto antes de trocar o regime do round.") continua no banner, para o caso de os dois se cruzarem.
-- Doc vivo: `docs/dev/match/layout-da-mesa.md`.
+- Doc vivo: `docs/dev/match/layout-da-mesa.md`. Mockup: a última seção do `f2-teste-v2`, no celular e no computador.
 
 ## 5. Fases 2 a 6
 
@@ -326,9 +336,10 @@ O escopo está na §3. Cada uma ganha a sua seção aqui, com mockups aprovados,
 ### 6.1 O diagrama de perícias [dono, 2026-12-30]
 
 **Um componente só, para mestre e jogadores, em todo lugar em que se escolhe um teste:** o campo "Teste" dos status (fase 1), o pedido do mestre, mudar a troca, usar
-outra perícia (fase 2) e os testes da ação (fase 3). Nasce na fase 1. Mockup: `f2-teste-v2`.
+outra perícia (fase 2) e os testes da ação (fase 3). Nasce na fase 1. Mockup: `f1-teste-v1`. Código: `skillPicker.tsx` do protótipo.
 
-- ⏳ **Arranjo:** o dono escolhe entre 1 (tudo em volta, recomendada), 2 (um atributo de cada vez) e 3 (cartões). O resto desta seção vale para as três.
+- **Arranjo: "tudo em volta"** [dono, 2026-12-30], com as perícias em volta do losango. **É provisório:** o dono vai redesenhar a apresentação com o designer. Por isso, quem usa
+  o componente só passa a escolhida e recebe a nova; ninguém de fora conhece o losango, a ordem nem as listas. Trocar o desenho depois é trocar um arquivo.
 - **Ordem, a do rascunho do dono:** RES: Vitalidade, Energia, Defesa. Con: Tenacidade, Curar, Respiração. SEN: Visão, Audição, Olfato, Tato, Paladar. Dex: Reflexo,
   Furtividade, Precisão. FLX: Acrobacia, Evasão, Deslizar. Cel: Ligeireza, Repelir, Finta. AGI: Aceleração, Freio, Rapidez. Str: Agarrar, Forçar, Carga.
 - **Em lista:** Mental (Resiliência, Adaptabilidade, Julgamento, Criatividade) e Nen (Foco, Força de Vontade, Autoconhecimento, Controle de Aura), só com o título "Nen".
@@ -339,6 +350,22 @@ outra perícia (fase 2) e os testes da ação (fase 3). Nasce na fase 1. Mockup:
 - A escolhida fica no verde de selecionado e o atributo dela ganha o contorno verde. A que está sendo trocada fica apagada e não se toca. Para o jogador, cada uma mostra o valor
   da ficha dele.
 - Linhas de 44 px no toque, em qualquer tela; 34 px só com mouse. Ao abrir com uma já escolhida, a tela rola até ela.
+- **Leitor de tela:** cada sigla tem o nome inteiro do atributo ("Constituição"), e a escolhida diz que está escolhida.
+
+**Medidas** (as do protótipo; px, salvo quando dito):
+
+| Peça | Medida |
+|---|---|
+| Colunas | três: Str, AGI, Cel à esquerda, alinhadas à direita; RES, losango, FLX no meio, centralizados; Con, SEN, Dex à direita, alinhadas à esquerda. Vão de 4; o meio tem no máximo 320 (262 com mouse) |
+| Grupo de um atributo | raio 10, fundo `alpha(surfaceRecessed, .62)` |
+| Linha | fonte 14,5 e margem interna 7; até 399 de largura, 13,5 e 5; com mouse, 14. Raio 8, peso 500. Escolhida: `brandAccent` com borda de 1 `actionConfirm`. Desligada: opacidade .4 |
+| Losango | `PHYSICAL_GEOMETRY` recortada em `174 46 932 932`, tudo pintado de `physical` |
+| Sigla | botão quadrado girado 45°, 18,6% da largura do losango, raio 18%; centro em (50%, 50,3%) + posição × 14,1%: RES (0, −2), Con (1, −1), SEN (2, 0), Dex (1, 1), FLX (0, 2), Cel (−1, 1), AGI (−2, 0), Str (−1, −1). Fundo `alpha(textPrimary, .045)`; fonte `min(7,4cqi, 24px)`, peso 700 |
+| Sigla escolhida | `brandAccent` com contorno interno de 1 `actionConfirm`. O atributo da perícia escolhida: `alpha(brandAccent, .4)` com o mesmo contorno |
+| Raios que saem dos lados | quatro, em degradê de `diagramLight` a `diagramPhysical` transparente; coordenadas e espessuras no protótipo |
+| Mental e Nen | título de 28 de altura, `surfaceInput`, faixa de 3 em `diagramMental` ou `diagramNen`, fonte 13,5 e peso 700 |
+| Onde ficam as listas | embaixo, em duas colunas, no celular em pé; ao lado, numa coluna de 210 (164 no celular deitado), a partir de 610 de largura e na janela de 800 |
+| Celular deitado (até 540 de altura) | losango de 226; RES e FLX numa linha só; os outros grupos em duas colunas; o título sobe para a faixa do Voltar e do X |
 
 ## 7. Lacunas para a PO
 
